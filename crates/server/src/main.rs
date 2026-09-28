@@ -204,6 +204,18 @@ async fn diary_for_day(State(state): State<AppState>, Query(params): Query<Diary
     Ok(Json(entries.into_iter().map(DiaryEntry::from).collect()))
 }
 
+#[derive(Deserialize)]
+struct DiaryAmount { portion_id: String, quantity: f64 }
+
+async fn update_diary_amount(State(state): State<AppState>, Path(id): Path<String>, Json(amount): Json<DiaryAmount>)
+    -> Result<StatusCode, StatusCode> {
+    let user_id = state.user_id.clone();
+    if with_db(state, move |conn| tracker_db::diary::update_amount(conn, &user_id,
+        &id, &amount.portion_id, amount.quantity)).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else { Err(StatusCode::NOT_FOUND) }
+}
+
 async fn delete_diary_entry(State(state): State<AppState>, Path(id): Path<String>)
     -> Result<StatusCode, StatusCode> {
     let user_id = state.user_id.clone();
@@ -580,7 +592,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/foods/barcode/{code}", get(barcode))
         .route("/api/v1/foods/{id}", get(food_detail))
         .route("/api/v1/diary", get(diary_for_day).post(add_diary_entry))
-        .route("/api/v1/diary/{id}", axum::routing::delete(delete_diary_entry))
+        .route("/api/v1/diary/{id}", axum::routing::delete(delete_diary_entry).patch(update_diary_amount))
         .route("/api/v1/weigh-ins", get(list_weights).post(add_weight))
         .route("/api/v1/weigh-ins/{id}", axum::routing::delete(delete_weight))
         .route("/api/v1/weight-trend", get(weight_trend))
@@ -674,6 +686,15 @@ mod tests {
             .body(Body::empty()).unwrap()).await.unwrap();
         let listed: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(listed[0]["grams"], 177.0);
+        let amount = serde_json::json!({"portion_id": portion_id, "quantity": 2.0});
+        let response = router.clone().oneshot(Request::builder().method("PATCH")
+            .uri(format!("/api/v1/diary/{entry_id}"))
+            .header("content-type", "application/json").body(Body::from(amount.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let response = router.clone().oneshot(Request::builder().uri("/api/v1/diary?date=2025-12-31")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let listed: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(listed[0]["grams"], 236.0);
         let response = router.oneshot(Request::builder().method("DELETE")
             .uri(format!("/api/v1/diary/{entry_id}")).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
