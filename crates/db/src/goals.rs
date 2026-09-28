@@ -8,21 +8,34 @@ use uuid::Uuid;
 pub struct Goal {
     pub id: String,
     pub rate_kg_week: f64,
+    pub rate_percent_week: Option<f64>,
     pub protein_g_kg: f64,
     pub fat_g_kg: f64,
 }
 
 pub fn current(conn: &Connection, user_id: &str) -> Result<Option<Goal>> {
-    conn.query_row("SELECT id, rate_kg_week, protein_g_kg, fat_g_kg FROM goals
+    conn.query_row("SELECT id, rate_kg_week, protein_g_kg, fat_g_kg, rate_percent_week FROM goals
         WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT 1",
         [user_id], |row| Ok(Goal { id: row.get(0)?, rate_kg_week: row.get(1)?,
-            protein_g_kg: row.get(2)?, fat_g_kg: row.get(3)? })).optional()
+            protein_g_kg: row.get(2)?, fat_g_kg: row.get(3)?, rate_percent_week: row.get(4)? })).optional()
 }
 
 /// Start a new goal without erasing old targets' references to prior goals.
 pub fn set_goal(conn: &mut Connection, user_id: &str, rate_kg_week: f64,
     protein_g_kg: f64, fat_g_kg: f64) -> Result<String> {
+    set_goal_with_rate(conn, user_id, rate_kg_week, None, protein_g_kg, fat_g_kg)
+}
+
+/// A signed percentage of trend body weight each week (loss is negative).
+pub fn set_percent_goal(conn: &mut Connection, user_id: &str, rate_percent_week: f64,
+    protein_g_kg: f64, fat_g_kg: f64) -> Result<String> {
+    set_goal_with_rate(conn, user_id, 0.0, Some(rate_percent_week), protein_g_kg, fat_g_kg)
+}
+
+fn set_goal_with_rate(conn: &mut Connection, user_id: &str, rate_kg_week: f64,
+    rate_percent_week: Option<f64>, protein_g_kg: f64, fat_g_kg: f64) -> Result<String> {
     if [rate_kg_week, protein_g_kg, fat_g_kg].iter().any(|v| !v.is_finite())
+        || rate_percent_week.is_some_and(|v| !v.is_finite())
         || protein_g_kg < 0.0 || fat_g_kg < 0.0 {
         return Err(Error::InvalidParameterName("goal".into()));
     }
@@ -30,8 +43,8 @@ pub fn set_goal(conn: &mut Connection, user_id: &str, rate_kg_week: f64,
     tx.execute("UPDATE goals SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
         WHERE user_id = ?1 AND deleted_at IS NULL", [user_id])?;
     let id = Uuid::now_v7().to_string();
-    tx.execute("INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg)
-        VALUES (?1,?2,?3,?4,?5)", params![id,user_id,rate_kg_week,protein_g_kg,fat_g_kg])?;
+    tx.execute("INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,rate_percent_week)
+        VALUES (?1,?2,?3,?4,?5,?6)", params![id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,rate_percent_week])?;
     tx.commit()?;
     Ok(id)
 }
@@ -51,8 +64,10 @@ pub struct WeeklyTarget {
 pub fn check_in(conn: &Connection, user_id: &str, monday: &str,
     expenditure_kcal: f64, trend_kg: f64) -> Result<WeeklyTarget> {
     let goal = current(conn, user_id)?.ok_or(Error::QueryReturnedNoRows)?;
+    let rate_kg_week = goal.rate_percent_week.map_or(goal.rate_kg_week,
+        |percent| trend_kg * percent / 100.0);
     let Targets { calories, protein_g, fat_g, carbohydrate_g, fibre_g } =
-        tracker_core::targets::weekly_targets(expenditure_kcal, goal.rate_kg_week, trend_kg,
+        tracker_core::targets::weekly_targets(expenditure_kcal, rate_kg_week, trend_kg,
             MacroStrategy { protein_g_per_kg: goal.protein_g_kg, fat_g_per_kg: goal.fat_g_kg,
                 ..MacroStrategy::default() })
             .ok_or_else(|| Error::InvalidParameterName("unachievable target".into()))?;
@@ -91,5 +106,9 @@ mod tests {
         assert_ne!(current(&conn, "user").unwrap().unwrap().id, first_id);
         assert_eq!(for_week(&conn, "user", "2026-01-05").unwrap(), Some(first));
         assert_eq!(check_in(&conn, "user", "2026-01-12", 2500.0, 80.0).unwrap().calories, 2500.0);
+        set_percent_goal(&mut conn, "user", -0.5, 1.5, 0.8).unwrap();
+        let percentage = check_in(&conn, "user", "2026-01-19", 2500.0, 80.0).unwrap();
+        assert_eq!(percentage.calories, 2060.0);
+        assert_eq!(current(&conn, "user").unwrap().unwrap().rate_percent_week, Some(-0.5));
     }
 }

@@ -198,6 +198,10 @@ CREATE TABLE profiles (
 ALTER TABLE log_entries ADD COLUMN import_key TEXT;
 CREATE UNIQUE INDEX log_entries_import_key ON log_entries(user_id, import_key)
   WHERE import_key IS NOT NULL;
+"#, r#"
+-- MacroFactor expresses goal pace as a percentage of current body
+-- weight per week. Keep that mode instead of freezing it to kg/week.
+ALTER TABLE goals ADD COLUMN rate_percent_week REAL;
 "#];
 
 /// Applies every migration newer than the database's `user_version`.
