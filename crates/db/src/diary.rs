@@ -1,6 +1,6 @@
 //! Timestamped diary entries with immutable nutrient snapshots.
 
-use rusqlite::{Connection, Error, Result, params};
+use rusqlite::{Connection, Error, OptionalExtension, Result, params};
 use uuid::Uuid;
 
 #[derive(Debug)]
@@ -63,6 +63,33 @@ pub fn entries_for_day(conn: &Connection, user_id: &str, local_date: &str) -> Re
     })?.collect()
 }
 
+/// Change an entry's portion or quantity without re-reading the food's
+/// current nutrient profile. Scale its historical snapshot by mass instead.
+/// Returns false when the entry is absent or belongs to another user.
+pub fn update_amount(conn: &mut Connection, user_id: &str, id: &str,
+    portion_id: &str, quantity: f64) -> Result<bool> {
+    if !quantity.is_finite() || quantity <= 0.0 {
+        return Err(Error::InvalidParameterName("quantity".into()));
+    }
+    let tx = conn.transaction()?;
+    let entry: Option<(String, f64)> = tx.query_row(
+        "SELECT food_id, grams FROM log_entries WHERE id = ?1 AND user_id = ?2 AND deleted_at IS NULL",
+        params![id, user_id], |row| Ok((row.get(0)?, row.get(1)?))).optional()?;
+    let Some((food_id, old_grams)) = entry else { return Ok(false); };
+    let grams_per_portion: f64 = tx.query_row(
+        "SELECT grams FROM portions WHERE id = ?1 AND food_id = ?2 AND deleted_at IS NULL",
+        params![portion_id, food_id], |row| row.get(0))?;
+    let grams = tracker_core::portions::portion_grams(grams_per_portion, quantity)
+        .filter(|g| *g > 0.0).ok_or_else(|| Error::InvalidParameterName("quantity".into()))?;
+    tx.execute("UPDATE log_entries SET portion_id = ?1, quantity = ?2, grams = ?3,
+        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?4",
+        params![portion_id, quantity, grams, id])?;
+    tx.execute("UPDATE log_nutrients SET amount = amount * ?1 / ?2 WHERE entry_id = ?3",
+        params![grams, old_grams, id])?;
+    tx.commit()?;
+    Ok(true)
+}
+
 /// Tombstone an entry belonging to this user; return whether one was found.
 pub fn delete_entry(conn: &Connection, user_id: &str, id: &str) -> Result<bool> {
     Ok(conn.execute("UPDATE log_entries SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
@@ -94,6 +121,10 @@ mod tests {
         foods::set_nutrient(&conn, &food, "energy", 200.0).unwrap();
         let kcal: f64 = conn.query_row("SELECT amount FROM log_nutrients WHERE entry_id = ?1 AND nutrient_key = 'energy'", [&id], |r| r.get(0)).unwrap();
         assert_eq!(kcal, 180.0);
+        assert!(!update_amount(&mut conn, "b", &id, &portion, 2.0).unwrap());
+        assert!(update_amount(&mut conn, "a", &id, &portion, 2.0).unwrap());
+        let kcal: f64 = conn.query_row("SELECT amount FROM log_nutrients WHERE entry_id = ?1 AND nutrient_key = 'energy'", [&id], |r| r.get(0)).unwrap();
+        assert_eq!(kcal, 240.0, "scales the original 100 kcal per 100 g snapshot");
         assert!(!delete_entry(&conn, "b", &id).unwrap());
         assert!(delete_entry(&conn, "a", &id).unwrap());
         assert!(entries_for_day(&conn, "a", "2025-12-31").unwrap().is_empty());
