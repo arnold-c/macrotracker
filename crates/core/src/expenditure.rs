@@ -63,6 +63,22 @@ pub fn data_estimate(days: &[Day], window_days: i32) -> Option<f64> {
     (estimate.is_finite() && estimate > 0.0).then_some(estimate)
 }
 
+/// Daily smoothed data estimates; a day without enough complete intake
+/// remains unknown rather than becoming zero. The last estimate is retained
+/// for smoothing once observations resume, but gaps are not charted.
+pub fn data_series(days: &[Day], window_days: i32, min_logged: usize, alpha: f64) -> Vec<Option<f64>> {
+    let mut previous = None;
+    days.iter().enumerate().map(|(index, today)| {
+        let window_start = today.day - (window_days - 1);
+        if days[..=index].iter().filter(|d| d.day >= window_start && d.intake_kcal.is_some()).count() < min_logged {
+            return None;
+        }
+        let current = data_estimate(&days[..=index], window_days)?;
+        previous = smooth_estimate(previous, current, alpha);
+        previous
+    }).collect()
+}
+
 /// Blend the formula seed toward the data estimate after up to 14
 /// consecutive days with both logged intake and measured weight.
 pub fn blend_estimate(formula_kcal: f64, data_kcal: Option<f64>, consecutive_days: u32) -> Option<f64> {
@@ -96,6 +112,18 @@ mod tests {
         ];
         assert!((data_estimate(&days, 3).unwrap() - 2870.0).abs() < 1e-9);
         assert!(data_estimate(&days, 1).is_none());
+    }
+
+    #[test]
+    fn series_keeps_missing_days_unknown_until_enough_intake_exists() {
+        let days = [
+            Day { day: 0, trend_kg: 80.0, intake_kcal: Some(2000.0) },
+            Day { day: 1, trend_kg: 80.0, intake_kcal: None },
+            Day { day: 2, trend_kg: 80.0, intake_kcal: Some(2200.0) },
+            Day { day: 3, trend_kg: 80.0, intake_kcal: None },
+        ];
+        let series = data_series(&days, 3, 2, 0.5);
+        assert_eq!(series, [None, None, Some(2100.0), None]);
     }
 
     #[test]
