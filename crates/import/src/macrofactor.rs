@@ -121,6 +121,55 @@ pub fn compare_trend(path: &Path, alpha: f64) -> Result<TrendComparison, Box<dyn
         mean_absolute_error_kg: errors.iter().sum::<f64>() / errors.len() as f64 })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ExpenditureComparison {
+    pub overlapping_days: usize,
+    pub mean_absolute_error_kcal: f64,
+}
+
+/// Compare the first data-only expenditure model against the exported
+/// reference. Only days with at least 14 logged intakes in the trailing
+/// 28 days count; cold-start formula and smoothing are excluded.
+pub fn compare_expenditure(path: &Path) -> Result<ExpenditureComparison, Box<dyn std::error::Error>> {
+    use std::collections::{HashMap, HashSet};
+    let mut workbook = open_workbook_auto(path)?;
+    let partial = workbook.worksheet_range("Partial Logging")?;
+    let incomplete: HashSet<_> = partial.rows().skip(1).filter_map(|row| {
+        (row.get(1)?.get_string()? == "Yes").then(|| row.first()?.get_string().map(str::to_owned)).flatten()
+    }).collect();
+    let calories = workbook.worksheet_range("Calories & Macros")?;
+    let intake: HashMap<_, _> = calories.rows().skip(1).filter_map(|row| {
+        let date = row.first()?.as_date()?;
+        let kcal = row.get(1)?.as_f64()?;
+        (!incomplete.contains(&date.to_string())).then_some((chrono::Datelike::num_days_from_ce(&date), kcal))
+    }).collect();
+    let weights = workbook.worksheet_range("Scale Weight")?;
+    let measured: Vec<_> = weights.rows().skip(1).filter_map(|row| {
+        Some(tracker_core::trend::WeighIn {
+            day: chrono::Datelike::num_days_from_ce(&row.first()?.as_date()?),
+            kg: row.get(1)?.as_f64()?,
+        })
+    }).collect();
+    let trend = tracker_core::trend::trend_weights(&measured, 0.1).ok_or("invalid scale weights")?;
+    let reference = workbook.worksheet_range("Expenditure")?;
+    let reference: HashMap<_, _> = reference.rows().skip(1).filter_map(|row| {
+        Some((chrono::Datelike::num_days_from_ce(&row.first()?.as_date()?), row.get(1)?.as_f64()?))
+    }).collect();
+    let days: Vec<_> = trend.iter().map(|point| tracker_core::expenditure::Day {
+        day: point.day, trend_kg: point.kg, intake_kcal: intake.get(&point.day).copied(),
+    }).collect();
+    let errors: Vec<_> = days.iter().enumerate().filter_map(|(index, today)| {
+        let start = today.day - 27;
+        let window: Vec<_> = days[..=index].iter().copied().filter(|d| d.day >= start).collect();
+        if window.iter().filter(|d| d.intake_kcal.is_some()).count() < 14 { return None; }
+        let calculated = tracker_core::expenditure::data_estimate(&window, 28)?;
+        Some((calculated - reference.get(&today.day)?).abs())
+    }).collect();
+    if errors.is_empty() { return Err("no overlapping expenditure dates".into()); }
+    Ok(ExpenditureComparison { overlapping_days: errors.len(),
+        mean_absolute_error_kcal: errors.iter().sum::<f64>() / errors.len() as f64 })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,6 +198,18 @@ mod tests {
         assert_eq!(import_partial_logging(&mut conn, &path, "user").unwrap(), 7);
         assert!(!summary::for_day(&conn, "user", "2024-12-18").unwrap().logged);
         assert!(summary::for_day(&conn, "user", "2024-12-20").unwrap().logged);
+    }
+
+    #[test]
+    #[ignore = "needs a local MacroFactor export in data/"]
+    fn compares_expenditure_with_export() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let path = std::fs::read_dir(&data).unwrap().filter_map(Result::ok)
+            .map(|entry| entry.path()).find(|path| path.extension().is_some_and(|e| e == "xlsx")).unwrap();
+        let comparison = compare_expenditure(&path).unwrap();
+        println!("{comparison:?}");
+        assert!(comparison.overlapping_days > 100);
+        assert!(comparison.mean_absolute_error_kcal.is_finite());
     }
 
     #[test]

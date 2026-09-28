@@ -98,7 +98,10 @@ data/                 raw downloads and exports (gitignored)
 - **Missing data**: unlogged days are excluded from intake, never zero.
 - Validation: trend weight at alpha 0.1 differs from MacroFactor by
   ~0.0096 kg MAE over 741 overlapping days in the local export.
-  Expenditure still needs comparison against the exported history.
+  The first data-only expenditure formula differs by ~207 kcal/day MAE
+  over 375 overlapping days with at least 14 logged intakes in 28 days.
+  Tune the slope/window and add day-to-day smoothing before relying on
+  the estimate for targets.
 
 ## Weekly targets
 
