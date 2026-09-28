@@ -129,14 +129,19 @@ configurable):
 - [ ] Label-scan spike with a vision model on 3 Canadian labels.
 
 ### 1. Core domain (pure, fully tested)
-- [ ] Units (kg/lb, g/oz/mL), nutrient registry, portion math.
-- [ ] Recipe derivation from ingredients and yield.
-- [ ] Trend weight, expenditure, weekly targets.
+- [x] Units (kg/lb, g/oz/mL), nutrient registry, portion math.
+- [x] Recipe derivation from ingredients and yield.
+- [ ] Trend weight, expenditure, weekly targets (calculation pieces and
+      Monday check-in wired up; validate against MacroFactor history,
+      integrate daily expenditure smoothing).
 
 ### 2. Server and schema
-- [ ] Migrations: users, preferences, nutrients, foods, portions,
+- [x] Migrations: users, preferences, nutrients, foods, portions,
       barcodes, log entries, weigh-ins, recipes, goals, targets.
-- [ ] API: search, barcode lookup, log CRUD, weigh-ins, summary.
+- [ ] API: search, barcode lookup, log CRUD, weigh-ins, summary
+      (local search/barcode, log create/list/delete, weigh-ins,
+      summaries, profile, preferences and check-ins implemented;
+      editing entries and live OFF fallback outstanding).
 
 ### 3. Web app MVP
 - [ ] Diary (timestamped entries, daily totals vs. targets).
