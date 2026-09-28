@@ -2,7 +2,7 @@
 
 use rusqlite::{Connection, Error, OptionalExtension, Result, params};
 use uuid::Uuid;
-use crate::foods::{self, GRAMS_100_ID};
+use crate::foods::{self, GRAMS_100_ID, GRAMS_1_ID};
 
 #[derive(Debug)]
 pub struct NewEntry<'a> {
@@ -54,7 +54,7 @@ pub fn add_entry(conn: &mut Connection, entry: &NewEntry<'_>) -> Result<String> 
         "INSERT INTO log_entries (id, user_id, food_id, portion_id, quantity, grams, eaten_at, local_date, time_zone)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![id, entry.user_id, entry.food_id,
-            (entry.portion_id != GRAMS_100_ID).then_some(entry.portion_id), entry.quantity, grams,
+            (![GRAMS_100_ID, GRAMS_1_ID].contains(&entry.portion_id)).then_some(entry.portion_id), entry.quantity, grams,
             entry.eaten_at, entry.local_date, entry.time_zone])?;
     tx.execute(
         "INSERT INTO log_nutrients (entry_id, nutrient_key, amount)
@@ -75,10 +75,13 @@ pub fn entries_for_day(conn: &Connection, user_id: &str, local_date: &str) -> Re
          WHERE e.user_id = ?1 AND e.local_date = ?2 AND e.deleted_at IS NULL
          ORDER BY e.eaten_at, e.id",
     )?.query_map(params![user_id, local_date], |row| {
-        let portion_id: Option<String> = row.get(4)?;
+        let stored_id: Option<String> = row.get(4)?;
+        let quantity: f64 = row.get(6)?;
+        let grams: f64 = row.get(7)?;
+        let portion_id = stored_id.unwrap_or_else(|| foods::virtual_portion(grams, quantity).into());
+        let portion_name = if portion_id == GRAMS_1_ID { "1 g".into() } else { row.get(5)? };
         Ok(Entry { id: row.get(0)?, food_id: row.get(1)?, food_name: row.get(2)?,
-            brand: row.get(3)?, portion_id: portion_id.unwrap_or_else(|| GRAMS_100_ID.into()),
-            portion_name: row.get(5)?, quantity: row.get(6)?, grams: row.get(7)?,
+            brand: row.get(3)?, portion_id, portion_name, quantity, grams,
             eaten_at: row.get(8)?, local_date: row.get(9)?, time_zone: row.get(10)?,
             nutrients: vec![] })
     })?.collect::<Result<_>>()?;
@@ -119,7 +122,7 @@ pub fn update_amount(conn: &mut Connection, user_id: &str, id: &str,
         .filter(|g| *g > 0.0).ok_or_else(|| Error::InvalidParameterName("quantity".into()))?;
     tx.execute("UPDATE log_entries SET portion_id = ?1, quantity = ?2, grams = ?3,
         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?4",
-        params![(portion_id != GRAMS_100_ID).then_some(portion_id), quantity, grams, id])?;
+        params![(![GRAMS_100_ID, GRAMS_1_ID].contains(&portion_id)).then_some(portion_id), quantity, grams, id])?;
     tx.execute("UPDATE log_nutrients SET amount = amount * ?1 / ?2 WHERE entry_id = ?3",
         params![grams, old_grams, id])?;
     tx.commit()?;
@@ -173,6 +176,12 @@ mod tests {
         assert_eq!(stored[0].grams, 100.0);
         assert_eq!(stored[0].portion_id, GRAMS_100_ID);
         assert_eq!(stored[0].nutrients[0].amount, 100.0);
+        assert!(update_amount(&mut conn, "a", &id, GRAMS_1_ID, 42.0).unwrap());
+        let stored = entries_for_day(&conn, "a", "2025-12-31").unwrap();
+        assert_eq!(stored[0].grams, 42.0);
+        assert_eq!(stored[0].portion_id, GRAMS_1_ID);
+        assert_eq!(stored[0].portion_name, "1 g");
+        assert_eq!(stored[0].nutrients[0].amount, 42.0);
         assert!(delete_entry(&conn, "a", &id).unwrap());
         assert!(entries_for_day(&conn, "a", "2025-12-31").unwrap().is_empty());
     }

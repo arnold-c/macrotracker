@@ -188,13 +188,15 @@ async fn food_detail(
         let mut portions: Vec<_> = foods::portions(conn, &id)?.into_iter().map(|p| Portion {
             id: p.id, name: p.name, grams: p.grams, is_label_serving: p.is_label_serving,
         }).collect();
+        portions.push(Portion { id: foods::GRAMS_1_ID.into(), name: "1 g".into(),
+            grams: 1.0, is_label_serving: false });
         portions.push(Portion { id: foods::GRAMS_100_ID.into(), name: "100 g".into(),
             grams: 100.0, is_label_serving: false });
         let nutrients = foods::nutrients(conn, &id)?.into_iter().map(|(key, amount_per_100g)| NutrientAmount {
             key, amount_per_100g,
         }).collect();
         let default_portion_id = foods::default_portion(conn, &user_id, &id)?
-            .map_or_else(|| foods::GRAMS_100_ID.into(), |p| p.id);
+            .map_or_else(|| foods::GRAMS_1_ID.into(), |p| p.id);
         Ok(Some(FoodDetail { portions, default_portion_id, nutrients }))
     }).await?;
     detail.map(Json).ok_or(StatusCode::NOT_FOUND)
@@ -893,8 +895,9 @@ mod tests {
         let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/foods/{id}"))
             .body(Body::empty()).unwrap()).await.unwrap();
         let detail: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
-        assert_eq!(detail["default_portion_id"], "100g");
-        assert_eq!(detail["portions"][0]["name"], "100 g");
+        assert_eq!(detail["default_portion_id"], "1g");
+        assert_eq!(detail["portions"][0]["name"], "1 g");
+        assert_eq!(detail["portions"][1]["name"], "100 g");
         let entry = serde_json::json!({"food_id":id,"portion_id":"100g","quantity":1.25,
             "eaten_at":"2026-01-01T12:00:00Z","local_date":"2026-01-01","time_zone":"UTC"});
         let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/diary")

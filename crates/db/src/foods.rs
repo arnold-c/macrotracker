@@ -7,11 +7,17 @@ use uuid::Uuid;
 /// A virtual portion available for every food without storing millions
 /// of redundant 100 g rows in the reference catalogue.
 pub const GRAMS_100_ID: &str = "100g";
+pub const GRAMS_1_ID: &str = "1g";
+
+pub fn virtual_portion(grams: f64, quantity: f64) -> &'static str {
+    if (grams - quantity).abs() < 1e-8 { GRAMS_1_ID } else { GRAMS_100_ID }
+}
 
 pub fn grams_per_portion(conn: &Connection, food_id: &str, portion_id: &str) -> Result<f64> {
-    if portion_id == GRAMS_100_ID {
-        conn.query_row("SELECT 100.0 FROM foods WHERE id=?1 AND deleted_at IS NULL",
-            [food_id], |row| row.get(0))
+    if portion_id == GRAMS_100_ID || portion_id == GRAMS_1_ID {
+        let mass = if portion_id == GRAMS_1_ID { 1.0 } else { 100.0 };
+        conn.query_row("SELECT ?2 FROM foods WHERE id=?1 AND deleted_at IS NULL",
+            params![food_id, mass], |row| row.get(0))
     } else {
         conn.query_row("SELECT p.grams FROM portions p JOIN foods f ON f.id=p.food_id
             WHERE p.id=?1 AND p.food_id=?2 AND p.deleted_at IS NULL AND f.deleted_at IS NULL",
@@ -301,17 +307,20 @@ pub fn portions(conn: &Connection, food_id: &str) -> Result<Vec<Portion>> {
 }
 
 /// Choose the most recently logged portion, then label serving, then
-/// a household portion, then a volume, finally virtual 100 g.
+/// a household portion, then a volume, finally virtual 1 g.
 pub fn default_portion(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<Portion>> {
     let mut available = portions(conn, food_id)?;
+    available.push(Portion { id: GRAMS_1_ID.into(), name: "1 g".into(),
+        grams: 1.0, is_label_serving: false });
     available.push(Portion { id: GRAMS_100_ID.into(), name: "100 g".into(),
         grams: 100.0, is_label_serving: false });
-    // The virtual 100 g portion is stored as NULL on log entries.
+    // Virtual portions are stored as NULL; mass/quantity identifies them.
     let last: Option<Option<String>> = conn.query_row(
-        "SELECT e.portion_id FROM log_entries e
+        "SELECT CASE WHEN e.portion_id IS NULL AND abs(e.grams - e.quantity) < 0.00000001
+                     THEN ?3 ELSE e.portion_id END FROM log_entries e
          WHERE e.user_id = ?1 AND e.food_id = ?2 AND e.deleted_at IS NULL
          ORDER BY e.eaten_at DESC, e.id DESC LIMIT 1",
-        params![user_id, food_id], |row| row.get(0)).optional()?;
+        params![user_id, food_id, GRAMS_1_ID], |row| row.get(0)).optional()?;
     let last_id = last.map(|id| id.unwrap_or_else(|| GRAMS_100_ID.into()));
     if let Some(portion) = available.iter().find(|p| Some(&p.id) == last_id.as_ref()) {
         return Ok(Some(portion.clone()));
@@ -366,6 +375,7 @@ mod tests {
         let conn = open_in_memory().unwrap();
         let id = insert_food(&conn, &banana()).unwrap().unwrap();
         assert_eq!(grams_per_portion(&conn, &id, GRAMS_100_ID).unwrap(), 100.0);
+        assert_eq!(grams_per_portion(&conn, &id, GRAMS_1_ID).unwrap(), 1.0);
         assert!(grams_per_portion(&conn, "missing", GRAMS_100_ID).is_err());
     }
 
@@ -442,6 +452,8 @@ mod tests {
         assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().name, "1 medium");
         conn.execute("UPDATE log_entries SET portion_id = NULL WHERE id = 'entry'", []).unwrap();
         assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().id, GRAMS_100_ID);
+        conn.execute("UPDATE log_entries SET quantity = 118, grams = 118 WHERE id = 'entry'", []).unwrap();
+        assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().id, GRAMS_1_ID);
         conn.execute("UPDATE log_entries SET deleted_at = '2026-01-02' WHERE id = 'entry'", []).unwrap();
         assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().name, "1 small");
     }
