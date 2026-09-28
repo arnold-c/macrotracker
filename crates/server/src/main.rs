@@ -118,15 +118,19 @@ async fn barcode_with_source(state: AppState, code: String, base_url: &str)
     let candidates = tracker_core::barcode::lookup_candidates(&code);
     if candidates.is_empty() { return Err(StatusCode::BAD_REQUEST); }
     let local_candidates = candidates.clone();
+    let user_id = state.user_id.clone();
     let found = with_db(state.clone(), move |conn| {
         let mut result = Vec::new();
         for candidate in local_candidates {
-            for food in foods::foods_by_barcode(conn, &candidate)? {
+            for food in foods::barcode_matches_for_user(conn, &user_id, &candidate)? {
                 if !result.iter().any(|existing: &foods::FoodSummary| existing.id == food.id) {
                     result.push(food);
                 }
             }
         }
+        result.sort_by_key(|food| match food.source.as_str() {
+            "custom" => 0, "off" => 1, _ => 2,
+        });
         Ok(result)
     }).await?;
     if !found.is_empty() { return Ok(Json(found.into_iter().map(Food::from).collect())); }
@@ -136,13 +140,14 @@ async fn barcode_with_source(state: AppState, code: String, base_url: &str)
     if !product.barcodes.iter().any(|gtin| candidates.contains(gtin)) {
         return Ok(Json(vec![]));
     }
+    let user_id = state.user_id.clone();
     let found = with_db(state, move |conn| {
         let gtin = &product.barcodes[0];
         let inserted = foods::insert_food(conn, &product)?;
         if let Some(id) = inserted {
             Ok(vec![foods::FoodSummary { id, name: product.name, brand: product.brand,
                 source: product.source.as_str().into() }])
-        } else { foods::foods_by_barcode(conn, gtin) }
+        } else { foods::barcode_matches_for_user(conn, &user_id, gtin) }
     }).await?;
     Ok(Json(found.into_iter().map(Food::from).collect()))
 }
@@ -1199,6 +1204,11 @@ mod tests {
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
         conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        foods::insert_food(&conn, &foods::NewFood { source: FoodSource::OpenFoodFacts,
+            source_id: Some("027000612323".into()), name: "Incorrect bar".into(),
+            brand: None, aliases: None, nutrients: vec![], portions: vec![],
+            barcodes: vec!["00027000612323".into()],
+        }).unwrap();
         drop(conn);
         let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
         let payload = serde_json::json!({"name":"Protein bar", "brand":"Example",
@@ -1212,6 +1222,7 @@ mod tests {
             .body(Body::empty()).unwrap()).await.unwrap();
         let found: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(found[0]["name"], "Protein bar");
+        assert_eq!(found[1]["name"], "Incorrect bar");
     }
 
     #[tokio::test]
