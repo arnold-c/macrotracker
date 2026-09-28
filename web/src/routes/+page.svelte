@@ -8,6 +8,10 @@
   let loading = $state(false);
   let error = $state('');
   let request = 0;
+  let editing = $state('');
+  let editPortions = $state<{ id: string; name: string; grams: number }[]>([]);
+  let editPortion = $state('');
+  let editQuantity = $state(1);
 
   async function load(day: string) {
     const current = ++request;
@@ -30,6 +34,29 @@
 
   function selectDay(day: string) { if (day) { date = day; void load(day); } }
   onMount(() => selectDay(new URLSearchParams(window.location.search).get('date') || localDay(new Date())));
+
+  async function edit(entry: DiaryEntry) {
+    editing = entry.id;
+    editPortions = [];
+    editPortion = entry.portion_id;
+    editQuantity = entry.quantity;
+    try {
+      const detail = await api<{ portions: { id: string; name: string; grams: number }[] }>(`/foods/${entry.food_id}`);
+      if (editing === entry.id) editPortions = detail.portions;
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not load portions'; editing = ''; }
+  }
+
+  async function saveAmount(event: SubmitEvent, entry: DiaryEntry) {
+    event.preventDefault();
+    if (!Number.isFinite(editQuantity) || editQuantity <= 0) return;
+    try {
+      await api<void>(`/diary/${entry.id}`, { method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ portion_id: editPortion, quantity: editQuantity }) });
+      editing = '';
+      await load(date);
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not update amount'; }
+  }
 
   async function remove(entry: DiaryEntry) {
     if (!confirm(`Remove ${entry.food_name}?`)) return;
@@ -91,8 +118,21 @@
             </div>
             <div class="entry-actions">
               <span>{show(amount(entry.nutrients, 'energy'))} kcal</span>
+              <button class="quiet" aria-label={`Edit amount of ${entry.food_name}`} onclick={() => edit(entry)}>Edit</button>
               <button class="quiet" aria-label={`Remove ${entry.food_name}`} onclick={() => remove(entry)}>Remove</button>
             </div>
+            {#if editing === entry.id && editPortions.length}
+              <form class="edit-form" onsubmit={(event) => saveAmount(event, entry)}>
+                <label>Portion <select bind:value={editPortion}>
+                  {#each editPortions as portion (portion.id)}
+                    <option value={portion.id}>{portion.name} ({portion.grams} g)</option>
+                  {/each}
+                </select></label>
+                <label>Quantity <input type="number" step="any" min="0.01" required bind:value={editQuantity} /></label>
+                <button class="action" type="submit">Save amount</button>
+                <button class="quiet" type="button" onclick={() => editing = ''}>Cancel</button>
+              </form>
+            {/if}
           </li>
         {/each}
       </ul>

@@ -21,6 +21,8 @@ input[type=date] { padding: .5rem; max-width: 12rem; }
 small { color: #526555; }
 ul { list-style: none; padding: 0; }
 .entry-actions { text-align: right; }
+.entry { flex-wrap: wrap; }
+.edit-form { width: 100%; border-top: 1px solid #dce5d9; padding-top: 1rem; }
 .quiet { background: none; color: #285e39; border: 0; padding: .3rem 0; }
 .error { color: #9d2630; }
 input[type=search], input[type=number], input[type=time], select { display: block; width: 100%; padding: .7rem; border: 1px solid #b7c9b7; border-radius: .5rem; margin: .4rem 0 1rem; background: white; }
