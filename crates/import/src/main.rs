@@ -13,7 +13,8 @@ fn run(args: &[String]) -> Result<String, Box<dyn Error>> {
             let goal = tracker_import::macrofactor::import_goal(&mut conn, path, user_id)?;
             let weigh_ins = tracker_import::macrofactor::import_scale_weights(&mut conn, path, user_id)?;
             let incomplete_days = tracker_import::macrofactor::import_partial_logging(&mut conn, path, user_id)?;
-            Ok(format!("Imported profile: {profile}, goal: {goal}, {weigh_ins} weigh-ins and {incomplete_days} incomplete-day markers"))
+            let targets = tracker_import::macrofactor::import_program_targets(&mut conn, path, user_id)?;
+            Ok(format!("Imported profile: {profile}, goal: {goal}, {weigh_ins} weigh-ins, {incomplete_days} incomplete-day markers and {targets} historic weekday targets"))
         }
         [command, csv, database, user_id, zone] if command == "macrofactor-food-log"
             && csv.ends_with(".csv") && !user_id.is_empty() => {
