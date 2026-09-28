@@ -1,0 +1,103 @@
+//! Schema migrations, tracked with `PRAGMA user_version`.
+//!
+//! Conventions (ADR 0004): user-owned rows carry `user_id`, UUIDv7 text
+//! ids, `updated_at` and a `deleted_at` tombstone. Reference foods from
+//! USDA / CNF / Open Food Facts have a NULL `user_id`.
+
+use rusqlite::{Connection, Result};
+
+/// Each entry is one migration; never edit a released one, append.
+pub const MIGRATIONS: &[&str] = &[r#"
+CREATE TABLE users (
+  id         TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE nutrients (
+  key           TEXT PRIMARY KEY,
+  name          TEXT NOT NULL,
+  unit          TEXT NOT NULL,
+  display_order INTEGER NOT NULL
+);
+
+-- `seq` is a stable integer key for the full-text index; `id` is the
+-- public identifier.
+CREATE TABLE foods (
+  seq        INTEGER PRIMARY KEY,
+  id         TEXT NOT NULL UNIQUE,
+  user_id    TEXT REFERENCES users (id),
+  source     TEXT NOT NULL
+             CHECK (source IN ('usda', 'cnf', 'off', 'custom', 'recipe', 'import')),
+  source_id  TEXT,
+  name       TEXT NOT NULL,
+  brand      TEXT,
+  aliases    TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  deleted_at TEXT,
+  UNIQUE (source, source_id)
+);
+
+CREATE TABLE food_nutrients (
+  food_id         TEXT NOT NULL REFERENCES foods (id) ON DELETE CASCADE,
+  nutrient_key    TEXT NOT NULL REFERENCES nutrients (key),
+  amount_per_100g REAL NOT NULL CHECK (amount_per_100g >= 0),
+  PRIMARY KEY (food_id, nutrient_key)
+) WITHOUT ROWID;
+
+CREATE TABLE portions (
+  id               TEXT PRIMARY KEY,
+  food_id          TEXT NOT NULL REFERENCES foods (id) ON DELETE CASCADE,
+  name             TEXT NOT NULL,
+  grams            REAL NOT NULL CHECK (grams > 0),
+  is_label_serving INTEGER NOT NULL DEFAULT 0,
+  position         INTEGER NOT NULL DEFAULT 0,
+  updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  deleted_at       TEXT
+);
+CREATE INDEX portions_by_food ON portions (food_id, position);
+
+-- GTINs normalised to 14 digits.
+CREATE TABLE barcodes (
+  gtin    TEXT NOT NULL,
+  food_id TEXT NOT NULL REFERENCES foods (id) ON DELETE CASCADE,
+  PRIMARY KEY (gtin, food_id)
+) WITHOUT ROWID;
+CREATE INDEX barcodes_by_food ON barcodes (food_id);
+
+CREATE VIRTUAL TABLE foods_fts USING fts5 (
+  name, brand, aliases,
+  content = 'foods', content_rowid = 'seq',
+  tokenize = 'unicode61 remove_diacritics 2',
+  prefix = '2 3'
+);
+
+CREATE TRIGGER foods_fts_insert AFTER INSERT ON foods BEGIN
+  INSERT INTO foods_fts (rowid, name, brand, aliases)
+  VALUES (new.seq, new.name, new.brand, new.aliases);
+END;
+
+CREATE TRIGGER foods_fts_delete AFTER DELETE ON foods BEGIN
+  INSERT INTO foods_fts (foods_fts, rowid, name, brand, aliases)
+  VALUES ('delete', old.seq, old.name, old.brand, old.aliases);
+END;
+
+CREATE TRIGGER foods_fts_update AFTER UPDATE OF name, brand, aliases ON foods BEGIN
+  INSERT INTO foods_fts (foods_fts, rowid, name, brand, aliases)
+  VALUES ('delete', old.seq, old.name, old.brand, old.aliases);
+  INSERT INTO foods_fts (rowid, name, brand, aliases)
+  VALUES (new.seq, new.name, new.brand, new.aliases);
+END;
+"#];
+
+/// Applies every migration newer than the database's `user_version`.
+pub fn migrate(conn: &mut Connection) -> Result<()> {
+    let current: usize = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    for (index, sql) in MIGRATIONS.iter().enumerate().skip(current) {
+        let tx = conn.transaction()?;
+        tx.execute_batch(sql)?;
+        tx.pragma_update(None, "user_version", index + 1)?;
+        tx.commit()?;
+    }
+    Ok(())
+}

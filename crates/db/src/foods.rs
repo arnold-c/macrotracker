@@ -1,0 +1,288 @@
+//! Foods: insertion, full-text search and detail lookups.
+
+use rusqlite::{Connection, OptionalExtension, Result, params};
+use tracker_core::food::FoodSource;
+use uuid::Uuid;
+
+/// A food to insert, with its nutrients (per 100 g), portions and barcodes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewFood {
+    pub source: FoodSource,
+    pub source_id: Option<String>,
+    pub name: String,
+    pub brand: Option<String>,
+    /// Extra search terms (e.g. CNF alternate descriptions).
+    pub aliases: Option<String>,
+    pub nutrients: Vec<(&'static str, f64)>,
+    pub portions: Vec<NewPortion>,
+    /// Normalised 14-digit GTINs.
+    pub barcodes: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewPortion {
+    pub name: String,
+    pub grams: f64,
+    pub is_label_serving: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FoodSummary {
+    pub id: String,
+    pub name: String,
+    pub brand: Option<String>,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Portion {
+    pub id: String,
+    pub name: String,
+    pub grams: f64,
+    pub is_label_serving: bool,
+}
+
+/// Inserts a food unless one with the same source and source id exists.
+/// Returns the new food's id, or `None` if it was already present.
+pub fn insert_food(conn: &Connection, food: &NewFood) -> Result<Option<String>> {
+    if let Some(source_id) = &food.source_id
+        && exists(conn, food.source, source_id)?
+    {
+        return Ok(None);
+    }
+    let id = Uuid::now_v7().to_string();
+    conn.prepare_cached(
+        "INSERT INTO foods (id, source, source_id, name, brand, aliases)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    )?
+    .execute(params![
+        id,
+        food.source.as_str(),
+        food.source_id,
+        food.name,
+        food.brand,
+        food.aliases
+    ])?;
+    insert_nutrients(conn, &id, &food.nutrients)?;
+    insert_portions(conn, &id, &food.portions)?;
+    insert_barcodes(conn, &id, &food.barcodes)?;
+    Ok(Some(id))
+}
+
+fn exists(conn: &Connection, source: FoodSource, source_id: &str) -> Result<bool> {
+    conn.prepare_cached("SELECT 1 FROM foods WHERE source = ?1 AND source_id = ?2")?
+        .query_row(params![source.as_str(), source_id], |_| Ok(()))
+        .optional()
+        .map(|found| found.is_some())
+}
+
+fn insert_nutrients(conn: &Connection, food_id: &str, nutrients: &[(&str, f64)]) -> Result<()> {
+    let mut insert = conn.prepare_cached(
+        "INSERT INTO food_nutrients (food_id, nutrient_key, amount_per_100g) VALUES (?1, ?2, ?3)",
+    )?;
+    for (key, amount) in nutrients {
+        insert.execute(params![food_id, key, amount])?;
+    }
+    Ok(())
+}
+
+fn insert_portions(conn: &Connection, food_id: &str, portions: &[NewPortion]) -> Result<()> {
+    let mut insert = conn.prepare_cached(
+        "INSERT INTO portions (id, food_id, name, grams, is_label_serving, position)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    )?;
+    for (position, portion) in portions.iter().enumerate() {
+        insert.execute(params![
+            Uuid::now_v7().to_string(),
+            food_id,
+            portion.name,
+            portion.grams,
+            portion.is_label_serving,
+            position
+        ])?;
+    }
+    Ok(())
+}
+
+fn insert_barcodes(conn: &Connection, food_id: &str, barcodes: &[String]) -> Result<()> {
+    let mut insert =
+        conn.prepare_cached("INSERT OR IGNORE INTO barcodes (gtin, food_id) VALUES (?1, ?2)")?;
+    for gtin in barcodes {
+        insert.execute(params![gtin, food_id])?;
+    }
+    Ok(())
+}
+
+/// Turns free text into an FTS5 query: every word must match as a prefix.
+pub fn fts_query(input: &str) -> Option<String> {
+    let terms: Vec<String> = input
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(|word| format!("\"{}\"*", word.to_lowercase()))
+        .collect();
+    (!terms.is_empty()).then(|| terms.join(" "))
+}
+
+/// Full-text search over food names, brands and aliases, best match first.
+pub fn search_foods(conn: &Connection, input: &str, limit: usize) -> Result<Vec<FoodSummary>> {
+    let Some(query) = fts_query(input) else {
+        return Ok(Vec::new());
+    };
+    conn.prepare_cached(
+        "SELECT f.id, f.name, f.brand, f.source
+         FROM foods_fts
+         JOIN foods f ON f.seq = foods_fts.rowid
+         WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL
+         ORDER BY bm25(foods_fts, 10.0, 2.0, 1.0)
+         LIMIT ?2",
+    )?
+    .query_map(params![query, limit], |row| {
+        Ok(FoodSummary {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            brand: row.get(2)?,
+            source: row.get(3)?,
+        })
+    })?
+    .collect()
+}
+
+/// Foods with the given normalised GTIN.
+pub fn foods_by_barcode(conn: &Connection, gtin: &str) -> Result<Vec<FoodSummary>> {
+    conn.prepare_cached(
+        "SELECT f.id, f.name, f.brand, f.source
+         FROM barcodes b JOIN foods f ON f.id = b.food_id
+         WHERE b.gtin = ?1 AND f.deleted_at IS NULL",
+    )?
+    .query_map([gtin], |row| {
+        Ok(FoodSummary {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            brand: row.get(2)?,
+            source: row.get(3)?,
+        })
+    })?
+    .collect()
+}
+
+/// A food's live portions, in their stored order.
+pub fn portions(conn: &Connection, food_id: &str) -> Result<Vec<Portion>> {
+    conn.prepare_cached(
+        "SELECT id, name, grams, is_label_serving FROM portions
+         WHERE food_id = ?1 AND deleted_at IS NULL ORDER BY position",
+    )?
+    .query_map([food_id], |row| {
+        Ok(Portion {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            grams: row.get(2)?,
+            is_label_serving: row.get(3)?,
+        })
+    })?
+    .collect()
+}
+
+/// A food's nutrient amounts per 100 g, in label display order.
+pub fn nutrients(conn: &Connection, food_id: &str) -> Result<Vec<(String, f64)>> {
+    conn.prepare_cached(
+        "SELECT fn.nutrient_key, fn.amount_per_100g
+         FROM food_nutrients fn JOIN nutrients n ON n.key = fn.nutrient_key
+         WHERE fn.food_id = ?1 ORDER BY n.display_order",
+    )?
+    .query_map([food_id], |row| Ok((row.get(0)?, row.get(1)?)))?
+    .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::open_in_memory;
+
+    fn banana() -> NewFood {
+        NewFood {
+            source: FoodSource::Cnf,
+            source_id: Some("1".into()),
+            name: "Banana, raw".into(),
+            brand: None,
+            aliases: Some("plantain-free fruit".into()),
+            nutrients: vec![("protein", 1.09), ("energy", 89.0)],
+            portions: vec![
+                NewPortion {
+                    name: "1 medium".into(),
+                    grams: 118.0,
+                    is_label_serving: false,
+                },
+                NewPortion {
+                    name: "1 small".into(),
+                    grams: 101.0,
+                    is_label_serving: false,
+                },
+            ],
+            barcodes: vec!["00000000000017".into()],
+        }
+    }
+
+    #[test]
+    fn builds_prefix_queries() {
+        assert_eq!(
+            fts_query("Medium banana!").as_deref(),
+            Some("\"medium\"* \"banana\"*")
+        );
+        assert_eq!(fts_query("  -- "), None);
+    }
+
+    #[test]
+    fn inserts_and_finds_by_prefix() {
+        let conn = open_in_memory().unwrap();
+        insert_food(&conn, &banana()).unwrap().unwrap();
+        let found = search_foods(&conn, "bana", 10).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "Banana, raw");
+        assert_eq!(found[0].source, "cnf");
+    }
+
+    #[test]
+    fn searches_aliases_and_ignores_diacritics() {
+        let conn = open_in_memory().unwrap();
+        insert_food(
+            &conn,
+            &NewFood {
+                name: "Crème brûlée".into(),
+                ..banana()
+            },
+        )
+        .unwrap();
+        assert_eq!(search_foods(&conn, "creme brulee", 10).unwrap().len(), 1);
+        assert_eq!(search_foods(&conn, "fruit", 10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn skips_duplicates_from_the_same_source() {
+        let conn = open_in_memory().unwrap();
+        assert!(insert_food(&conn, &banana()).unwrap().is_some());
+        assert!(insert_food(&conn, &banana()).unwrap().is_none());
+    }
+
+    #[test]
+    fn returns_portions_nutrients_and_barcodes() {
+        let conn = open_in_memory().unwrap();
+        let id = insert_food(&conn, &banana()).unwrap().unwrap();
+
+        let names: Vec<_> = portions(&conn, &id)
+            .unwrap()
+            .into_iter()
+            .map(|p| p.name)
+            .collect();
+        assert_eq!(names, ["1 medium", "1 small"]);
+
+        let keys: Vec<_> = nutrients(&conn, &id)
+            .unwrap()
+            .into_iter()
+            .map(|(key, _)| key)
+            .collect();
+        assert_eq!(keys, ["energy", "protein"], "label order, not insert order");
+
+        let by_barcode = foods_by_barcode(&conn, "00000000000017").unwrap();
+        assert_eq!(by_barcode[0].id, id);
+    }
+}

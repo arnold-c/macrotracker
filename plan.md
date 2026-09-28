@@ -30,16 +30,21 @@ Out of scope for now: quick add, exercise tracking, social features.
 Cargo.toml            workspace
 crates/core/          pure domain (no I/O): units, nutrients, portions,
                       recipes, trend weight, expenditure, targets
-crates/server/        axum HTTP API, sqlx + SQLite, migrations,
-                      AI adapters, serves web/build
+crates/db/            SQLite schema, migrations, queries (rusqlite)
+crates/server/        axum HTTP API, AI adapters, serves web/build
 crates/import/        CLI: USDA FDC, CNF, MacroFactor CSV importers
 web/                  SvelteKit + TypeScript, adapter-static
 apps/ios/             later: Tauri 2 shell + WidgetKit extension
 data/                 raw downloads and exports (gitignored)
 ```
 
-- **Server**: axum, tokio, sqlx (SQLite, FTS5), serde, tower-http,
-  rust-embed for the built frontend, reqwest for Open Food Facts and AI.
+- **Server**: axum, tokio, serde, tower-http, rust-embed for the built
+  frontend, reqwest for Open Food Facts and AI.
+- **Database**: rusqlite (bundled SQLite with FTS5) in a shared `db`
+  crate used by both the server and the importers; the server calls it
+  via `spawn_blocking`. One SQLite binding only, since `sqlx` and
+  `rusqlite` would each link their own `libsqlite3-sys`. Migrations are
+  plain SQL tracked with `PRAGMA user_version`.
 - **Hosting**: one binary + one SQLite file on the Mac mini, exposed
   with `tailscale serve` (gives HTTPS, needed for the camera in iOS
   Safari). Tailscale identity headers can later identify users.
