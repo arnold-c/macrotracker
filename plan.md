@@ -159,13 +159,14 @@ configurable):
 - [x] Diary (timestamped entries, daily totals vs. targets and
       completeness; food deletion).
 - [ ] Search + scan + portion picker with remembered default (search,
-      portion picker, logging and camera scanner built; verify camera
-      on iPhone Safari and handle unknown barcode custom food form).
+      portion picker, logging, camera scanner and unknown-barcode custom
+      food flow built; verify camera on iPhone Safari).
 - [ ] Weigh-in entry; weight/trend and expenditure charts (weigh-in,
       unit preference and trend chart built; expenditure chart pending).
 
 ### 4. Custom foods and label scan
-- [ ] Custom food form (all label fields, portions, barcodes).
+- [x] Custom food form (all registry label fields, one named serving,
+      optional barcode; per-serving amounts converted using serving mass).
 - [ ] Label scan → reviewed custom food → barcode attached.
 
 ### 5. AI describe
