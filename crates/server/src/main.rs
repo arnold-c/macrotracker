@@ -198,6 +198,53 @@ async fn delete_diary_entry(State(state): State<AppState>, Path(id): Path<String
     } else { Err(StatusCode::NOT_FOUND) }
 }
 
+#[derive(Deserialize)]
+struct NewWeight {
+    measured_at: String,
+    local_date: String,
+    time_zone: String,
+    kg: f64,
+}
+
+#[derive(Serialize)]
+struct Weight {
+    id: String,
+    measured_at: String,
+    local_date: String,
+    kg: f64,
+}
+
+impl From<tracker_db::weigh_ins::WeighIn> for Weight {
+    fn from(weight: tracker_db::weigh_ins::WeighIn) -> Self {
+        Self { id: weight.id, measured_at: weight.measured_at,
+            local_date: weight.local_date, kg: weight.kg }
+    }
+}
+
+async fn add_weight(State(state): State<AppState>, Json(weight): Json<NewWeight>)
+    -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
+    let user_id = state.user_id.clone();
+    let id = with_db(state, move |conn| tracker_db::weigh_ins::add(conn, &tracker_db::weigh_ins::NewWeighIn {
+        user_id: &user_id, measured_at: &weight.measured_at, local_date: &weight.local_date,
+        time_zone: &weight.time_zone, kg: weight.kg,
+    })).await?;
+    Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
+}
+
+async fn list_weights(State(state): State<AppState>) -> Result<Json<Vec<Weight>>, StatusCode> {
+    let user_id = state.user_id.clone();
+    let weights = with_db(state, move |conn| tracker_db::weigh_ins::list(conn, &user_id)).await?;
+    Ok(Json(weights.into_iter().map(Weight::from).collect()))
+}
+
+async fn delete_weight(State(state): State<AppState>, Path(id): Path<String>)
+    -> Result<StatusCode, StatusCode> {
+    let user_id = state.user_id.clone();
+    if with_db(state, move |conn| tracker_db::weigh_ins::delete(conn, &user_id, &id)).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else { Err(StatusCode::NOT_FOUND) }
+}
+
 fn app(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/foods/search", get(search))
@@ -205,6 +252,8 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/foods/{id}", get(food_detail))
         .route("/api/v1/diary", get(diary_for_day).post(add_diary_entry))
         .route("/api/v1/diary/{id}", axum::routing::delete(delete_diary_entry))
+        .route("/api/v1/weigh-ins", get(list_weights).post(add_weight))
+        .route("/api/v1/weigh-ins/{id}", axum::routing::delete(delete_weight))
         .with_state(state)
 }
 
@@ -283,6 +332,30 @@ mod tests {
         assert_eq!(listed[0]["grams"], 177.0);
         let response = router.oneshot(Request::builder().method("DELETE")
             .uri(format!("/api/v1/diary/{entry_id}")).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    }
+
+    #[tokio::test]
+    async fn weigh_in_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let payload = serde_json::json!({"measured_at":"2026-01-01T04:30:00Z",
+            "local_date":"2025-12-31", "time_zone":"America/Toronto", "kg":80.2});
+        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/weigh-ins")
+            .header("content-type", "application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let created: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let entry_id = created["id"].as_str().unwrap();
+        let response = router.clone().oneshot(Request::builder().uri("/api/v1/weigh-ins")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let listed: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(listed[0]["local_date"], "2025-12-31");
+        let response = router.oneshot(Request::builder().method("DELETE")
+            .uri(format!("/api/v1/weigh-ins/{entry_id}")).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
     }
 }
