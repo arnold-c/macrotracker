@@ -23,3 +23,7 @@ ul { list-style: none; padding: 0; }
 .entry-actions { text-align: right; }
 .quiet { background: none; color: #285e39; border: 0; padding: .3rem 0; }
 .error { color: #9d2630; }
+input[type=search], input[type=number], input[type=time], select { display: block; width: 100%; padding: .7rem; border: 1px solid #b7c9b7; border-radius: .5rem; margin: .4rem 0 1rem; background: white; }
+.food-result { display: grid; gap: .3rem; width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+form .action { border: 0; width: 100%; }
+button:disabled { opacity: .5; cursor: default; }

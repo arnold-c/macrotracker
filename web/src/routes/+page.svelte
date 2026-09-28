@@ -29,7 +29,7 @@
   }
 
   function selectDay(day: string) { if (day) { date = day; void load(day); } }
-  onMount(() => selectDay(localDay(new Date())));
+  onMount(() => selectDay(new URLSearchParams(window.location.search).get('date') || localDay(new Date())));
 
   async function remove(entry: DiaryEntry) {
     if (!confirm(`Remove ${entry.food_name}?`)) return;
@@ -53,7 +53,7 @@
 
 <svelte:head><title>Diary · Fitness Tracker</title></svelte:head>
 <main>
-  <header><h1>Diary</h1><a class="action" href="/foods">Add food</a></header>
+  <header><h1>Diary</h1><a class="action" href={date ? `/foods?date=${date}` : '/foods'}>Add food</a></header>
   {#if date}
     <nav aria-label="Diary date">
       <button aria-label="Previous day" onclick={() => selectDay(moveDay(date, -1))}>‹</button>
