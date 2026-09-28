@@ -940,11 +940,13 @@ version = "0.1.0"
 dependencies = [
  "calamine",
  "chrono",
+ "chrono-tz",
  "csv",
  "flate2",
  "serde",
  "tracker-core",
  "tracker-db",
+ "uuid",
 ]
 
 [[package]]

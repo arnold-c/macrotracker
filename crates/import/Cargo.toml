@@ -9,8 +9,10 @@ publish.workspace = true
 [dependencies]
 tracker-core.workspace = true
 tracker-db.workspace = true
+uuid.workspace = true
 calamine = { version = "0.30", features = ["dates"] }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono-tz = "0.10"
 csv = "1"
 flate2 = "1"
 serde = { version = "1", features = ["derive"] }
