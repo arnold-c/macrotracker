@@ -301,16 +301,19 @@ pub fn portions(conn: &Connection, food_id: &str) -> Result<Vec<Portion>> {
 }
 
 /// Choose the most recently logged portion, then label serving, then
-/// a household portion, then a volume. The caller offers grams when None.
+/// a household portion, then a volume, finally virtual 100 g.
 pub fn default_portion(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<Portion>> {
-    let available = portions(conn, food_id)?;
-    if available.is_empty() { return Ok(None); }
-    let last: Option<String> = conn.query_row(
-        "SELECT e.portion_id FROM log_entries e JOIN portions p ON p.id = e.portion_id
+    let mut available = portions(conn, food_id)?;
+    available.push(Portion { id: GRAMS_100_ID.into(), name: "100 g".into(),
+        grams: 100.0, is_label_serving: false });
+    // The virtual 100 g portion is stored as NULL on log entries.
+    let last: Option<Option<String>> = conn.query_row(
+        "SELECT e.portion_id FROM log_entries e
          WHERE e.user_id = ?1 AND e.food_id = ?2 AND e.deleted_at IS NULL
-           AND p.deleted_at IS NULL ORDER BY e.eaten_at DESC, e.id DESC LIMIT 1",
+         ORDER BY e.eaten_at DESC, e.id DESC LIMIT 1",
         params![user_id, food_id], |row| row.get(0)).optional()?;
-    if let Some(portion) = available.iter().find(|p| Some(&p.id) == last.as_ref()) {
+    let last_id = last.map(|id| id.unwrap_or_else(|| GRAMS_100_ID.into()));
+    if let Some(portion) = available.iter().find(|p| Some(&p.id) == last_id.as_ref()) {
         return Ok(Some(portion.clone()));
     }
     Ok(available.into_iter().min_by_key(|p| (
@@ -437,6 +440,8 @@ mod tests {
             VALUES ('entry','user',?1,?2,1,118,'2026-01-01T12:00:00Z','2026-01-01','UTC')",
             params![id, medium.id]).unwrap();
         assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().name, "1 medium");
+        conn.execute("UPDATE log_entries SET portion_id = NULL WHERE id = 'entry'", []).unwrap();
+        assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().id, GRAMS_100_ID);
         conn.execute("UPDATE log_entries SET deleted_at = '2026-01-02' WHERE id = 'entry'", []).unwrap();
         assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().name, "1 small");
     }
