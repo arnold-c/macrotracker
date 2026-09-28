@@ -9,9 +9,10 @@ fn run(args: &[String]) -> Result<String, Box<dyn Error>> {
             let mut conn = tracker_db::open(Path::new(database))?;
             conn.execute("INSERT OR IGNORE INTO users(id) VALUES (?1)", [user_id])?;
             let path = Path::new(workbook);
+            let profile = tracker_import::macrofactor::import_profile(&conn, path, user_id)?;
             let weigh_ins = tracker_import::macrofactor::import_scale_weights(&mut conn, path, user_id)?;
             let incomplete_days = tracker_import::macrofactor::import_partial_logging(&mut conn, path, user_id)?;
-            Ok(format!("Imported {weigh_ins} weigh-ins and {incomplete_days} incomplete-day markers"))
+            Ok(format!("Imported profile: {profile}, {weigh_ins} weigh-ins and {incomplete_days} incomplete-day markers"))
         }
         [command, csv, database, user_id, zone] if command == "macrofactor-food-log"
             && csv.ends_with(".csv") && !user_id.is_empty() => {
