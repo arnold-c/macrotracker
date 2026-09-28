@@ -15,7 +15,7 @@ describe('portion choices', () => {
     expect(initialPortion(portions, '100g')).toEqual({ id: '1g', quantity: 100 });
   });
   it('recognizes weight-only names but keeps countable servings with gram annotations', () => {
-    for (const name of ['1g', '100 g (100g)', '1 oz', '2 ounces', '30 grams cereal']) {
+    for (const name of ['g', 'oz', '1g', '100 g (100g)', '1 oz', '2 ounces', '30 grams cereal']) {
       expect(isMassOnly(name)).toBe(true);
     }
     for (const name of ['1 egg (70g)', '1 bar (2 oz)', '1 cup (30 g)', '1 medium']) {

@@ -4,7 +4,7 @@ export const GRAMS_ID = '1g';
 
 /** A weight is an amount, not a countable serving. Keep household measures. */
 export function isMassOnly(name: string): boolean {
-  return /^\s*(?:\d+(?:[.,]\d+)?|\d+\s*\/\s*\d+)\s*(?:g|grams?|oz|ounces?)\b/i.test(name);
+  return /^\s*(?:(?:\d+(?:[.,]\d+)?|\d+\s*\/\s*\d+)\s*)?(?:g|grams?|oz|ounces?)\b/i.test(name);
 }
 
 export function portionChoices(portions: Portion[]): Portion[] {

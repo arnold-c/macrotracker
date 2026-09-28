@@ -3,6 +3,8 @@
   import { goto } from '$app/navigation';
   import { api, amount, localDay, type Nutrient } from '$lib/api';
   import { preferredBarcodeMatch } from '$lib/barcode';
+  import PortionPicker from '$lib/PortionPicker.svelte';
+  import { initialPortion } from '$lib/portions';
 
   interface Food { id: string; name: string; brand: string | null; source: string }
   interface Portion { id: string; name: string; grams: number; is_label_serving: boolean }
@@ -72,7 +74,12 @@
     error = '';
     try {
       const found = await api<Detail>(`/foods/${food.id}`);
-      if (selected?.id === food.id) { detail = found; portionId = found.default_portion_id; quantity = 1; }
+      if (selected?.id === food.id) {
+        detail = found;
+        const initial = initialPortion(found.portions, found.default_portion_id);
+        portionId = initial.id;
+        quantity = initial.quantity;
+      }
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not load food'; }
   }
 
@@ -87,7 +94,6 @@
     { key: 'sugars', label: 'Sugars', unit: 'g' }
   ];
   function display(value: number | undefined) { return value === undefined ? '—' : Number(value.toFixed(1)).toString(); }
-  function useGrams() { quantity = mass || 100; portionId = '1g'; }
   let scaled = $derived((detail?.nutrients || []).map(({ key, amount_per_100g }) => ({
     key, amount: amount_per_100g * (portion?.grams || 0) * quantity / 100
   })) satisfies Nutrient[]);
@@ -146,13 +152,7 @@
     {/if}
     {#if detail}
       <form class="card" onsubmit={log}>
-        <label>Portion <select bind:value={portionId}>
-          {#each detail.portions as option (option.id)}
-            <option value={option.id}>{option.name} ({option.grams} g)</option>
-          {/each}
-        </select></label>
-        {#if portionId !== '1g'}<button class="quiet" type="button" onclick={useGrams}>Enter grams directly</button>{/if}
-        <label>{portionId === '1g' ? 'Amount (g)' : 'Quantity'} <input type="number" min="0.01" step="any" required bind:value={quantity} /></label>
+        <PortionPicker portions={detail.portions} bind:portionId bind:quantity />
         <h3>Nutrition preview</h3>
         <p>Values from {selected.source === 'custom' ? 'your custom food' : selected.source === 'off' ? 'Open Food Facts' : selected.source.toUpperCase()}. Confirm the label before logging.</p>
         <table class="nutrition"><thead><tr><th>Nutrient</th><th>Per 100 g</th><th>For {display(mass)} g</th></tr></thead>

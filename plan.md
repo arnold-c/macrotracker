@@ -88,7 +88,9 @@ data/                 raw downloads and exports (gitignored)
 - Search ranking: recent/frequent → custom → CNF → USDA generic →
   branded.
 - Default portion: last used → label serving → typical named portion →
-  1 g (direct gram entry); 100 g remains available.
+  direct grams. In the picker, countable named servings are pills; bare
+  gram/ounce portions collapse into one `g` pill with a mass input.
+  Stored 100 g entries remain readable and editable in grams.
 
 ## Expenditure model (first version)
 

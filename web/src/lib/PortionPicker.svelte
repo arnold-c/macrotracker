@@ -1,0 +1,33 @@
+<script lang="ts">
+  import { GRAMS_ID, portionChoices, portionLabel, type Portion } from './portions';
+
+  let { portions, portionId = $bindable(), quantity = $bindable() }: {
+    portions: Portion[]; portionId: string; quantity: number;
+  } = $props();
+
+  let choices = $derived(portionChoices(portions));
+  let selected = $derived(portions.find((p) => p.id === portionId));
+
+  function choose(id: string) {
+    if (id === portionId) return;
+    const grams = (selected?.grams ?? 1) * quantity;
+    quantity = id === GRAMS_ID ? grams || 100 : 1;
+    portionId = id;
+  }
+</script>
+
+<fieldset class="portion-picker">
+  <legend>Portion</legend>
+  <div class="portion-pills">
+    {#each choices as choice (choice.id)}
+      <label class:active={portionId === choice.id}>
+        <input type="radio" name="portion" value={choice.id} checked={portionId === choice.id}
+          onchange={() => choose(choice.id)} />
+        {portionLabel(choice)}
+      </label>
+    {/each}
+  </div>
+</fieldset>
+<label>{portionId === GRAMS_ID ? 'Amount (g)' : 'Quantity'}
+  <input type="number" min="0.01" step="any" required bind:value={quantity} />
+</label>
