@@ -183,6 +183,16 @@ CREATE TABLE targets (
   deleted_at     TEXT,
   UNIQUE(user_id, week_start)
 );
+"#, r#"
+CREATE TABLE profiles (
+  user_id         TEXT PRIMARY KEY REFERENCES users(id),
+  formula_sex     TEXT NOT NULL CHECK (formula_sex IN ('male', 'female')),
+  birth_date      TEXT NOT NULL,
+  height_cm       REAL NOT NULL CHECK (height_cm > 0),
+  activity_factor REAL NOT NULL CHECK (activity_factor > 0),
+  updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  deleted_at      TEXT
+);
 "#];
 
 /// Applies every migration newer than the database's `user_version`.

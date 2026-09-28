@@ -2,6 +2,7 @@
 
 pub mod diary;
 pub mod foods;
+pub mod profile;
 pub mod summary;
 pub mod weigh_ins;
 mod schema;
