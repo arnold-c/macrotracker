@@ -25,6 +25,18 @@ pub fn portion_grams(grams_per_portion: f64, quantity: f64) -> Option<f64> {
     grams.is_finite().then_some(grams)
 }
 
+/// Whether free-text serving size explicitly uses millilitres.
+/// Without a known food density, a numeric mL quantity is not grams.
+pub fn mentions_millilitres(text: &str) -> bool {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .any(|word| {
+            let lower = word.to_ascii_lowercase();
+            lower == "ml" || lower.strip_suffix("ml")
+                .is_some_and(|prefix| !prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_digit()))
+        })
+}
+
 /// What a portion's name says about it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PortionKind {
@@ -96,6 +108,14 @@ mod tests {
         assert_eq!(portion_grams(f64::INFINITY, 1.0), None);
         assert_eq!(portion_grams(f64::MAX, 2.0), None);
         assert_eq!(nutrients_for_grams(&NutrientProfile::new(), f64::NAN), None);
+    }
+
+    #[test]
+    fn recognizes_millilitres_in_label_servings() {
+        assert!(mentions_millilitres("15 ml"));
+        assert!(mentions_millilitres("1 tbsp (15mL)"));
+        assert!(!mentions_millilitres("1 medium"));
+        assert!(!mentions_millilitres("150 g"));
     }
 
     #[test]
