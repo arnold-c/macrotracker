@@ -234,6 +234,25 @@ Conclusions:
   numeric `serving_quantity`; some products have none.
 - Requests need a custom `User-Agent`; cache every hit as an `off` food.
 
+### OFF CSV export (local)
+
+`data/off/en.openfoodfacts.org.products.csv` (13 GB; `.csv.gz` also
+works) filtered to `en:canada` + `en:united-states`: **202 145 products
+in ~32 s** (release). All five user barcodes now resolve locally with
+no network call. The live API remains the fallback for products newer
+than the snapshot. Re-download every few months; re-import skips
+existing codes.
+
+Findings for the search work:
+
+- Many near-duplicates of varying quality (six unbranded "Corn
+  Flakes" without servings; brand spelled `LIBERTÉ`/`Liberté`/
+  `Liberte`). Rank branded results by completeness (has serving, has
+  brand) and popularity: import OFF's `unique_scans_n`.
+- Serving text is sometimes just a weight ("142 g", "150g"); treat like
+  CNF bare weights and name it "1 serving (142 g)".
+- OFF `alcohol_100g` is % vol, not grams, so it is not imported.
+
 ## MacroFactor export
 
 `data/MacroFactor-*.csv` — food log, ~5 200 entries, 2024-08-14 to

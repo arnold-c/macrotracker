@@ -1,4 +1,29 @@
-//! Classifying and cleaning named portions from reference databases.
+//! Classifying named portions and scaling nutrient profiles.
+
+use std::collections::BTreeMap;
+
+/// Nutrient amounts per 100 g, keyed by the nutrient registry's stable keys.
+/// Missing keys mean unknown, not zero.
+pub type NutrientProfile = BTreeMap<String, f64>;
+
+/// Scale known nutrient amounts to an eaten mass in grams.
+/// Returns `None` for invalid masses; unknown nutrients remain absent.
+pub fn nutrients_for_grams(profile: &NutrientProfile, grams: f64) -> Option<NutrientProfile> {
+    if !grams.is_finite() || grams < 0.0 {
+        return None;
+    }
+    Some(profile.iter().map(|(key, amount)| (key.clone(), amount * grams / 100.0)).collect())
+}
+
+/// Convert a number of named portions to grams, validating both inputs.
+pub fn portion_grams(grams_per_portion: f64, quantity: f64) -> Option<f64> {
+    if !grams_per_portion.is_finite() || grams_per_portion <= 0.0
+        || !quantity.is_finite() || quantity < 0.0 {
+        return None;
+    }
+    let grams = grams_per_portion * quantity;
+    grams.is_finite().then_some(grams)
+}
 
 /// What a portion's name says about it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -50,6 +75,28 @@ pub fn display_rank(name: &str) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scales_a_named_portion_without_inventing_missing_nutrients() {
+        let profile = NutrientProfile::from([
+            ("energy".into(), 89.0),
+            ("potassium".into(), 358.0),
+        ]);
+        let grams = portion_grams(118.0, 1.5).unwrap();
+        let eaten = nutrients_for_grams(&profile, grams).unwrap();
+        assert!((eaten["energy"] - 157.53).abs() < 1e-9);
+        assert!((eaten["potassium"] - 633.66).abs() < 1e-9);
+        assert!(!eaten.contains_key("sodium"));
+    }
+
+    #[test]
+    fn rejects_invalid_amounts() {
+        assert_eq!(portion_grams(0.0, 1.0), None);
+        assert_eq!(portion_grams(100.0, -1.0), None);
+        assert_eq!(portion_grams(f64::INFINITY, 1.0), None);
+        assert_eq!(portion_grams(f64::MAX, 2.0), None);
+        assert_eq!(nutrients_for_grams(&NutrientProfile::new(), f64::NAN), None);
+    }
 
     #[test]
     fn classifies_names() {

@@ -3,6 +3,7 @@
 pub mod cnf;
 pub mod fdc;
 pub mod macrofactor;
+pub mod off;
 
 /// Importer errors: I/O, CSV parsing or database failures.
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
