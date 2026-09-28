@@ -30,7 +30,9 @@
     const params = new URLSearchParams(window.location.search);
     date = params.get('date') || localDay(new Date());
     const barcode = params.get('barcode');
-    if (barcode) void lookupBarcode(barcode);
+    const saved = params.get('selected');
+    if (saved) void choose({ id: saved, name: params.get('name') || 'Custom food', brand: null, source: 'custom' });
+    else if (barcode) void lookupBarcode(barcode);
     const now = new Date();
     time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     return () => { clearTimeout(searchTimer); searchRequest++; };
@@ -101,7 +103,9 @@
 <main>
   <header><h1>Add food</h1><div class="links"><a href={date ? `/scan?date=${date}` : '/scan'}>Scan barcode</a><a href={date ? `/?date=${date}` : '/'}>Diary</a></div></header>
   <label>Search foods <input type="search" placeholder="Banana, eggs, protein bar…" bind:value={query} oninput={search} /></label>
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" role="alert">{error}</p>
+    {#if scannedBarcode && !selected}<p><a href={`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`}>Create food manually</a></p>{/if}
+  {/if}
   {#if results && !selected}
     {#each ['custom', 'common', 'branded'] as group}
       {@const foods = results[group as keyof Results]}
@@ -116,9 +120,11 @@
       {/if}
     {/each}
     {#if !results.custom.length && !results.common.length && !results.branded.length}
-      <p>{scannedBarcode ? `No food found for ${scannedBarcode}. Try a name search or add a custom food.` : 'No matches. Try a different name.'}</p>
+      <p>{scannedBarcode ? `No food found for ${scannedBarcode}. Try a name search or create it from its label.` : 'No matches. Try a different name.'}</p>
+      {#if scannedBarcode}<a class="action" href={`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`}>Create food for barcode</a>{/if}
     {/if}
   {/if}
+  {#if !selected}<p><a href={date ? `/custom-food?date=${date}` : '/custom-food'}>Create a custom food</a></p>{/if}
   {#if selected}
     <button class="quiet" onclick={() => { selected = null; detail = null; }}>← Results</button>
     <h2>{selected.name}</h2>
