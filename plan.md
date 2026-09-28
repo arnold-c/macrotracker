@@ -118,7 +118,7 @@ configurable):
 - [ ] Barcode lookup for a few Canadian products: USDA branded vs. OFF.
 - [ ] Scanner page working on iPhone Safari via `tailscale serve`.
 - [x] Inspect the MacroFactor food-log CSV (see below).
-- [ ] Inspect the MacroFactor `.xlsx` (measurements, expenditure).
+- [x] Inspect the MacroFactor `.xlsx` (see below).
 - [ ] Label-scan spike with a vision model on 3 Canadian labels.
 
 ### 1. Core domain (pure, fully tested)
@@ -177,7 +177,25 @@ distinct serving label, nutrient profile per 100 g derived from the
 totals ÷ (qty × serving weight). Watch for odd weights (e.g. an `ml`
 row with 0.28 g/mL) and flag them rather than trust them.
 
+`data/MacroFactor-*.xlsx` — full export. Sheets we use:
+
+| Sheet | Rows | Use |
+| --- | --- | --- |
+| Scale Weight | 412 | Weigh-ins (`Weight (kg)`, `Fat Percent`) |
+| Weight Trend | 776 | Reference trend weight to validate ours |
+| Expenditure | 776 | Reference expenditure to validate ours |
+| Calories & Macros | 363 | Daily totals (cross-check the food log) |
+| Partial Logging | 29 | Days flagged incomplete → not logged days |
+| Nutrition Program Settings | 525 | Past targets, weekday, mode |
+| Weight Goals | 1 | Goal, rate (% per week) |
+| User Profile | 1 | Sex, birthday, height, activity |
+| Recipes | 44 | Recipes (ingredients as text, steps) |
+| Custom Foods | 100 | Custom foods with serving and nutrients |
+
+Ignored: Micronutrients (in the food log), Body Metrics, exercise and
+gym sheets. Note MacroFactor's goal rate is **% of body weight per
+week**; support that as well as kg/week.
+
 ## Open questions
 
-- Contents of the `.xlsx` export (weigh-ins, trend, expenditure?).
 - Should custom foods ever be contributed back to Open Food Facts?
