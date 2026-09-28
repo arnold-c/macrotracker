@@ -121,7 +121,8 @@ configurable):
 - [x] Import CNF + USDA FDC into SQLite with FTS5; check search and
       portions for banana, eggs, sourdough, a protein bar (see
       "Food data spike" below).
-- [ ] Barcode lookup for a few Canadian products: USDA branded vs. OFF.
+- [x] Barcode lookup for a few Canadian products: USDA branded vs. OFF
+      (see "Barcode spike" below).
 - [ ] Scanner page working on iPhone Safari via `tailscale serve`.
 - [x] Inspect the MacroFactor food-log CSV (see below).
 - [x] Inspect the MacroFactor `.xlsx` (see below).
@@ -191,9 +192,10 @@ To fix before the search API:
 
 1. **Branded foods drown generic ones** for plain queries ("banana"
    returns banana-flavoured products first; "sourdough" returns only
-   brands). Proposal: return two groups like MacroFactor — *common*
-   (CNF, Foundation, SR, FNDDS) and *branded* — and boost the user's
-   recent/frequent foods above both.
+   brands). **Decided:** search returns two groups like MacroFactor —
+   *common* (CNF, Foundation, SR, FNDDS) and *branded* (FDC Branded,
+   Open Food Facts) — with the user's recent/frequent and custom foods
+   boosted above both.
 2. Short names win too easily; the canonical "Egg, chicken, whole,
    fresh or frozen, raw" loses to "Egg Benedict" for "egg". Usage
    history and the common/branded split should fix most of this.
@@ -206,6 +208,31 @@ To fix before the search API:
    ligatures): fold œ/æ in aliases at import.
 7. Data quirks handled: CNF volume portions with impossible densities
    are dropped; FDC Foundation has portion rows without a food id.
+
+## Barcode spike (results)
+
+Five Canadian-shelf products scanned by the user:
+
+| Barcode | Product | USDA | Open Food Facts |
+| --- | --- | --- | --- |
+| 0 640701 4 (UPC-E) | Kellogg's All-Bran Buds | – | ✓ stored as `06407014` |
+| 0 64100 14452 1 | Kellogg's Corn Flakes | – | ✓ "1 cup (30 g)" |
+| 0 59749 89878 2 | Selection Ketchup | – | ✓ no serving size |
+| 8 720182 046987 | Maille Dijon mayonnaise | – | ✓ "15 ml" |
+| 0 65684 11804 5 | Liberté Greek yogurt | – | ✓ "175 g" |
+
+Conclusions:
+
+- **USDA Branded is nearly useless for Canadian barcodes; Open Food
+  Facts is the primary barcode source.** Keep USDA Branded for search
+  (and US products), but consider dropping it if it only adds noise.
+- 8-digit codes are ambiguous (UPC-E vs EAN-8) and databases differ:
+  `core::barcode::lookup_candidates` tries both.
+- OFF `nutriments` are **all in grams** (`sodium_100g: 0.633` = 633 mg;
+  vitamins likewise) and energy may be only kJ: convert on import.
+- OFF serving sizes are free text ("1 serving (1/3 cup) (30 g)") plus a
+  numeric `serving_quantity`; some products have none.
+- Requests need a custom `User-Agent`; cache every hit as an `off` food.
 
 ## MacroFactor export
 

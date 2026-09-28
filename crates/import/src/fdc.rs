@@ -430,15 +430,11 @@ mod tests {
     fn spike_barcodes() {
         let conn = tracker_db::open(&crate::spike::data_dir().join("spike.sqlite")).unwrap();
         for scanned in ["06407014", "064100144521", "059749898782", "8720182046987", "065684118045"] {
-            let gtin = if scanned.len() == 8 {
-                barcode::normalize_upc_e(scanned).or_else(|| barcode::normalize(scanned))
-            } else {
-                barcode::normalize(scanned)
-            };
-            let found = gtin
-                .as_deref()
-                .map(|gtin| foods_by_barcode(&conn, gtin).unwrap())
-                .unwrap_or_default();
+            let gtin = barcode::lookup_candidates(scanned);
+            let found: Vec<_> = gtin
+                .iter()
+                .flat_map(|gtin| foods_by_barcode(&conn, gtin).unwrap())
+                .collect();
             let names: Vec<_> = found
                 .iter()
                 .map(|f| format!("{} ({})", f.name, f.brand.as_deref().unwrap_or("-")))

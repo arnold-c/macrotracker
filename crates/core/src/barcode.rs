@@ -31,6 +31,25 @@ pub fn normalize_upc_e(code: &str) -> Option<String> {
     normalize(&format!("{system}{body}{check}"))
 }
 
+/// Every normalised GTIN a scanned code might be stored under.
+///
+/// An 8-digit code is ambiguous: it may be an EAN-8 or a UPC-E, and
+/// databases disagree (Open Food Facts stores Kellogg's Canada UPC-E
+/// `06407014` as-is, USDA would store the expanded UPC-A). Try both.
+pub fn lookup_candidates(scanned: &str) -> Vec<String> {
+    let digits: String = scanned.chars().filter(char::is_ascii_digit).collect();
+    let mut candidates: Vec<String> = [normalize_upc_e(&digits), normalize(&digits)]
+        .into_iter()
+        .flatten()
+        .collect();
+    if digits.len() == 8 && !candidates.iter().any(|c| c.ends_with(&digits)) {
+        // Valid UPC-E whose digits fail the EAN-8 check: still stored as-is.
+        candidates.push(format!("{digits:0>14}"));
+    }
+    candidates.dedup();
+    candidates
+}
+
 /// GS1 mod-10: weights 3,1,3,… from the digit left of the check digit.
 fn has_valid_check_digit(code: &str) -> bool {
     let digits: Vec<u32> = code.chars().filter_map(|c| c.to_digit(10)).collect();
@@ -65,6 +84,20 @@ mod tests {
         assert_eq!(normalize("027000612324"), None);
         assert_eq!(normalize("12345"), None);
         assert_eq!(normalize("02700061232x"), None);
+    }
+
+    #[test]
+    fn looks_up_8_digit_codes_both_ways() {
+        assert_eq!(
+            lookup_candidates("0 640701 4"),
+            ["00064100000704", "00000006407014"]
+        );
+    }
+
+    #[test]
+    fn looks_up_longer_codes_once_ignoring_spaces() {
+        assert_eq!(lookup_candidates("0 64100 14452 1"), ["00064100144521"]);
+        assert!(lookup_candidates("0 64100 14452 2").is_empty());
     }
 
     #[test]
