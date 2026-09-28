@@ -1,0 +1,95 @@
+//! Versioned goals and stored weekly check-in targets.
+
+use rusqlite::{Connection, Error, OptionalExtension, Result, params};
+use tracker_core::targets::{MacroStrategy, Targets};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Goal {
+    pub id: String,
+    pub rate_kg_week: f64,
+    pub protein_g_kg: f64,
+    pub fat_g_kg: f64,
+}
+
+pub fn current(conn: &Connection, user_id: &str) -> Result<Option<Goal>> {
+    conn.query_row("SELECT id, rate_kg_week, protein_g_kg, fat_g_kg FROM goals
+        WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT 1",
+        [user_id], |row| Ok(Goal { id: row.get(0)?, rate_kg_week: row.get(1)?,
+            protein_g_kg: row.get(2)?, fat_g_kg: row.get(3)? })).optional()
+}
+
+/// Start a new goal without erasing old targets' references to prior goals.
+pub fn set_goal(conn: &mut Connection, user_id: &str, rate_kg_week: f64,
+    protein_g_kg: f64, fat_g_kg: f64) -> Result<String> {
+    if [rate_kg_week, protein_g_kg, fat_g_kg].iter().any(|v| !v.is_finite())
+        || protein_g_kg < 0.0 || fat_g_kg < 0.0 {
+        return Err(Error::InvalidParameterName("goal".into()));
+    }
+    let tx = conn.transaction()?;
+    tx.execute("UPDATE goals SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE user_id = ?1 AND deleted_at IS NULL", [user_id])?;
+    let id = Uuid::now_v7().to_string();
+    tx.execute("INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg)
+        VALUES (?1,?2,?3,?4,?5)", params![id,user_id,rate_kg_week,protein_g_kg,fat_g_kg])?;
+    tx.commit()?;
+    Ok(id)
+}
+
+#[derive(Debug, PartialEq)]
+pub struct WeeklyTarget {
+    pub week_start: String,
+    pub calories: f64,
+    pub protein_g: f64,
+    pub fat_g: f64,
+    pub carbohydrate_g: f64,
+    pub fibre_g: f64,
+}
+
+/// Compute and persist a Monday check-in. Repeating a check-in for the
+/// same week updates its target while preserving targets for other weeks.
+pub fn check_in(conn: &Connection, user_id: &str, monday: &str,
+    expenditure_kcal: f64, trend_kg: f64) -> Result<WeeklyTarget> {
+    let goal = current(conn, user_id)?.ok_or(Error::QueryReturnedNoRows)?;
+    let Targets { calories, protein_g, fat_g, carbohydrate_g, fibre_g } =
+        tracker_core::targets::weekly_targets(expenditure_kcal, goal.rate_kg_week, trend_kg,
+            MacroStrategy { protein_g_per_kg: goal.protein_g_kg, fat_g_per_kg: goal.fat_g_kg,
+                ..MacroStrategy::default() })
+            .ok_or_else(|| Error::InvalidParameterName("unachievable target".into()))?;
+    conn.execute("INSERT INTO targets(id,user_id,goal_id,week_start,calories,protein_g,fat_g,carbohydrate_g,fibre_g)
+        VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+        ON CONFLICT(user_id,week_start) DO UPDATE SET goal_id=excluded.goal_id,
+        calories=excluded.calories, protein_g=excluded.protein_g, fat_g=excluded.fat_g,
+        carbohydrate_g=excluded.carbohydrate_g, fibre_g=excluded.fibre_g,
+        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), deleted_at=NULL",
+        params![Uuid::now_v7().to_string(),user_id,goal.id,monday,calories,protein_g,fat_g,carbohydrate_g,fibre_g])?;
+    Ok(WeeklyTarget { week_start: monday.into(), calories, protein_g, fat_g, carbohydrate_g, fibre_g })
+}
+
+/// Target for a date, if a check-in was stored for its week.
+pub fn for_week(conn: &Connection, user_id: &str, monday: &str) -> Result<Option<WeeklyTarget>> {
+    conn.query_row("SELECT week_start,calories,protein_g,fat_g,carbohydrate_g,fibre_g FROM targets
+        WHERE user_id=?1 AND week_start=?2 AND deleted_at IS NULL", params![user_id,monday],
+        |row| Ok(WeeklyTarget { week_start: row.get(0)?, calories: row.get(1)?,
+            protein_g: row.get(2)?, fat_g: row.get(3)?, carbohydrate_g: row.get(4)?, fibre_g: row.get(5)? }))
+        .optional()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::open_in_memory;
+
+    #[test]
+    fn goal_changes_preserve_weekly_history() {
+        let mut conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        let first_id = set_goal(&mut conn, "user", -0.5, 1.5, 0.8).unwrap();
+        let first = check_in(&conn, "user", "2026-01-05", 2500.0, 80.0).unwrap();
+        assert_eq!(first.calories, 1950.0);
+        set_goal(&mut conn, "user", 0.0, 1.5, 0.8).unwrap();
+        assert_ne!(current(&conn, "user").unwrap().unwrap().id, first_id);
+        assert_eq!(for_week(&conn, "user", "2026-01-05").unwrap(), Some(first));
+        assert_eq!(check_in(&conn, "user", "2026-01-12", 2500.0, 80.0).unwrap().calories, 2500.0);
+    }
+}
