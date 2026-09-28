@@ -99,9 +99,9 @@ data/                 raw downloads and exports (gitignored)
 - Validation: trend weight at alpha 0.1 differs from MacroFactor by
   ~0.0096 kg MAE over 741 overlapping days in the local export.
   The first data-only expenditure formula differs by ~207 kcal/day MAE
-  over 375 overlapping days with at least 14 logged intakes in 28 days.
-  Tune the slope/window and add day-to-day smoothing before relying on
-  the estimate for targets.
+  over 375 overlapping days with at least 14 logged intakes in 28 days;
+  smoothing with alpha 0.1 reduces this to ~172 kcal/day. Tune the
+  slope/window before relying on the estimate for targets.
 
 ## Weekly targets
 

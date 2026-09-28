@@ -127,10 +127,14 @@ pub struct ExpenditureComparison {
     pub mean_absolute_error_kcal: f64,
 }
 
-/// Compare the first data-only expenditure model against the exported
-/// reference. Only days with at least 14 logged intakes in the trailing
-/// 28 days count; cold-start formula and smoothing are excluded.
-pub fn compare_expenditure(path: &Path) -> Result<ExpenditureComparison, Box<dyn std::error::Error>> {
+/// Compare a data-only expenditure model against the exported reference.
+/// Only days with at least 14 logged intakes in the trailing window count;
+/// cold-start formula is excluded. `smoothing = 1` uses the raw estimate.
+pub fn compare_expenditure(path: &Path, window_days: i32, smoothing: f64)
+    -> Result<ExpenditureComparison, Box<dyn std::error::Error>> {
+    if window_days < 2 || !(0.0 < smoothing && smoothing <= 1.0) {
+        return Err("invalid expenditure parameters".into());
+    }
     use std::collections::{HashMap, HashSet};
     let mut workbook = open_workbook_auto(path)?;
     let partial = workbook.worksheet_range("Partial Logging")?;
@@ -158,11 +162,14 @@ pub fn compare_expenditure(path: &Path) -> Result<ExpenditureComparison, Box<dyn
     let days: Vec<_> = trend.iter().map(|point| tracker_core::expenditure::Day {
         day: point.day, trend_kg: point.kg, intake_kcal: intake.get(&point.day).copied(),
     }).collect();
+    let mut previous = None;
     let errors: Vec<_> = days.iter().enumerate().filter_map(|(index, today)| {
-        let start = today.day - 27;
+        let start = today.day - (window_days - 1);
         let window: Vec<_> = days[..=index].iter().copied().filter(|d| d.day >= start).collect();
         if window.iter().filter(|d| d.intake_kcal.is_some()).count() < 14 { return None; }
-        let calculated = tracker_core::expenditure::data_estimate(&window, 28)?;
+        let raw = tracker_core::expenditure::data_estimate(&window, window_days)?;
+        let calculated = tracker_core::expenditure::smooth_estimate(previous, raw, smoothing)?;
+        previous = Some(calculated);
         Some((calculated - reference.get(&today.day)?).abs())
     }).collect();
     if errors.is_empty() { return Err("no overlapping expenditure dates".into()); }
@@ -206,10 +213,11 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let path = std::fs::read_dir(&data).unwrap().filter_map(Result::ok)
             .map(|entry| entry.path()).find(|path| path.extension().is_some_and(|e| e == "xlsx")).unwrap();
-        let comparison = compare_expenditure(&path).unwrap();
-        println!("{comparison:?}");
-        assert!(comparison.overlapping_days > 100);
-        assert!(comparison.mean_absolute_error_kcal.is_finite());
+        let baseline = compare_expenditure(&path, 28, 1.0).unwrap();
+        let smoothed = compare_expenditure(&path, 28, 0.1).unwrap();
+        println!("baseline {baseline:?}, smoothed {smoothed:?}");
+        assert!(baseline.overlapping_days > 100);
+        assert!(smoothed.mean_absolute_error_kcal.is_finite());
     }
 
     #[test]
