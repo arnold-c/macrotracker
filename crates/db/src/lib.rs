@@ -4,6 +4,7 @@ pub mod custom_foods;
 pub mod diary;
 pub mod foods;
 pub mod goals;
+pub mod historical_targets;
 pub mod preferences;
 pub mod profile;
 pub mod recipes;
