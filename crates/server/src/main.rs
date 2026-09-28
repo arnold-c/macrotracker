@@ -217,15 +217,28 @@ struct CreatedEntry { id: String }
 struct DiaryEntry {
     id: String,
     food_id: String,
+    food_name: String,
+    brand: Option<String>,
+    portion_id: String,
+    portion_name: String,
+    quantity: f64,
     grams: f64,
     eaten_at: String,
     local_date: String,
+    time_zone: String,
+    nutrients: Vec<DiaryNutrient>,
 }
+
+#[derive(Serialize)]
+struct DiaryNutrient { key: String, amount: f64 }
 
 impl From<tracker_db::diary::Entry> for DiaryEntry {
     fn from(entry: tracker_db::diary::Entry) -> Self {
-        Self { id: entry.id, food_id: entry.food_id, grams: entry.grams,
-            eaten_at: entry.eaten_at, local_date: entry.local_date }
+        Self { id: entry.id, food_id: entry.food_id, food_name: entry.food_name,
+            brand: entry.brand, portion_id: entry.portion_id, portion_name: entry.portion_name,
+            quantity: entry.quantity, grams: entry.grams, eaten_at: entry.eaten_at,
+            local_date: entry.local_date, time_zone: entry.time_zone,
+            nutrients: entry.nutrients.into_iter().map(|n| DiaryNutrient { key: n.key, amount: n.amount }).collect() }
     }
 }
 
@@ -742,6 +755,10 @@ mod tests {
             .body(Body::empty()).unwrap()).await.unwrap();
         let entries: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(entries[0]["grams"], 125.0);
+        assert_eq!(entries[0]["food_name"], "Plain food");
+        assert_eq!(entries[0]["portion_name"], "100 g");
+        assert_eq!(entries[0]["quantity"], 1.25);
+        assert_eq!(entries[0]["nutrients"][0]["amount"], 125.0);
     }
 
     #[tokio::test]
