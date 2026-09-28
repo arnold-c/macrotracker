@@ -8,3 +8,4 @@ publish.workspace = true
 
 [dependencies]
 tracker-core.workspace = true
+calamine = "0.30"

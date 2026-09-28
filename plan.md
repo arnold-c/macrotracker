@@ -102,7 +102,8 @@ goal_rate × 7700 / 7`. Each week's targets are stored as history.
 Default macro strategy for fat loss while resistance training (all
 configurable):
 
-- **Protein**: 1.8 g/kg of trend weight (sensible range 1.6–2.2).
+- **Protein**: 1.5 g/kg of trend weight (user's choice; research range
+  for fat loss while training is roughly 1.6–2.2).
 - **Fat**: 0.8 g/kg, never below 20 % of calories.
 - **Carbs**: the remaining calories.
 - **Fibre**: 14 g per 1000 kcal (guidance only).
@@ -110,7 +111,8 @@ configurable):
 ## Milestones
 
 ### 0. Spikes (answer the risky questions first)
-- [ ] Scaffold workspace (`core`, `server`, `import`) and SvelteKit app.
+- [x] Scaffold Rust workspace (`core`, `server`, `import`).
+- [ ] Scaffold SvelteKit app.
 - [ ] Import CNF + USDA FDC into SQLite with FTS5; check search and
       portions for banana, eggs, sourdough, a protein bar.
 - [ ] Barcode lookup for a few Canadian products: USDA branded vs. OFF.
