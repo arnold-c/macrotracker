@@ -30,8 +30,30 @@ struct Food {
 
 impl From<foods::FoodSummary> for Food {
     fn from(food: foods::FoodSummary) -> Self {
-        Self { id: food.id, name: food.name, brand: food.brand, source: food.source }
+        let name = display_name(&food.name, &food.source);
+        Self { id: food.id, name, brand: food.brand, source: food.source }
     }
+}
+
+/// Leave canonical names untouched; only format uppercase USDA display text.
+fn display_name(name: &str, source: &str) -> String {
+    if source != "usda" || !name.chars().any(char::is_alphabetic)
+        || !name.chars().filter(|c| c.is_alphabetic()).all(|c| c.is_uppercase()) {
+        return name.into();
+    }
+    let mut start = true;
+    let mut formatted = String::new();
+    for c in name.chars() {
+        if c.is_alphabetic() {
+            if start { formatted.extend(c.to_uppercase()); }
+            else { formatted.extend(c.to_lowercase()); }
+            start = false;
+        } else {
+            formatted.push(c);
+            if c.is_whitespace() || matches!(c, ',' | '-' | '/' | '(') { start = true; }
+        }
+    }
+    formatted
 }
 
 #[derive(Serialize)]
@@ -969,6 +991,14 @@ mod tests {
             .body(Body::empty()).unwrap()).await.unwrap();
         let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(saved["height_cm"], 165.0);
+    }
+
+    #[test]
+    fn formats_only_uppercase_usda_names_for_display() {
+        assert_eq!(display_name("EGG, CHICKEN, RAW", "usda"), "Egg, Chicken, Raw");
+        assert_eq!(display_name("SOURDOUGH-BREAD", "usda"), "Sourdough-Bread");
+        assert_eq!(display_name("Kellogg's Corn Flakes", "off"), "Kellogg's Corn Flakes");
+        assert_eq!(display_name("iPhone BAR", "usda"), "iPhone BAR");
     }
 
     #[tokio::test]
