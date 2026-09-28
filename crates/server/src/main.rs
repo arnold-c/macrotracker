@@ -245,6 +245,34 @@ async fn delete_weight(State(state): State<AppState>, Path(id): Path<String>)
     } else { Err(StatusCode::NOT_FOUND) }
 }
 
+#[derive(Serialize)]
+struct DailyTotal { key: String, amount: f64 }
+
+#[derive(Serialize)]
+struct DailySummary {
+    entry_count: u32,
+    logged: bool,
+    nutrients: Vec<DailyTotal>,
+}
+
+async fn day_summary(State(state): State<AppState>, Path(date): Path<String>)
+    -> Result<Json<DailySummary>, StatusCode> {
+    let user_id = state.user_id.clone();
+    let summary = with_db(state, move |conn| tracker_db::summary::for_day(conn, &user_id, &date)).await?;
+    Ok(Json(DailySummary { entry_count: summary.entry_count, logged: summary.logged,
+        nutrients: summary.nutrients.into_iter().map(|(key, amount)| DailyTotal { key, amount }).collect() }))
+}
+
+#[derive(Deserialize)]
+struct Completeness { complete: bool }
+
+async fn mark_day(State(state): State<AppState>, Path(date): Path<String>, Json(body): Json<Completeness>)
+    -> Result<StatusCode, StatusCode> {
+    let user_id = state.user_id.clone();
+    with_db(state, move |conn| tracker_db::summary::set_complete(conn, &user_id, &date, body.complete)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 fn app(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/foods/search", get(search))
@@ -254,6 +282,8 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/diary/{id}", axum::routing::delete(delete_diary_entry))
         .route("/api/v1/weigh-ins", get(list_weights).post(add_weight))
         .route("/api/v1/weigh-ins/{id}", axum::routing::delete(delete_weight))
+        .route("/api/v1/summary/{date}", get(day_summary))
+        .route("/api/v1/logged-days/{date}", axum::routing::put(mark_day))
         .with_state(state)
 }
 
@@ -333,6 +363,27 @@ mod tests {
         let response = router.oneshot(Request::builder().method("DELETE")
             .uri(format!("/api/v1/diary/{entry_id}")).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    }
+
+    #[tokio::test]
+    async fn daily_summary_respects_incomplete_markers() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let uri = "/api/v1/summary/2026-01-01";
+        let response = router.clone().oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(body["logged"], false);
+        let response = router.clone().oneshot(Request::builder().method("PUT").uri("/api/v1/logged-days/2026-01-01")
+            .header("content-type", "application/json").body(Body::from(r#"{"complete":true}"#)).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let response = router.oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(body["logged"], true);
+        assert_eq!(body["entry_count"], 0);
     }
 
     #[tokio::test]
