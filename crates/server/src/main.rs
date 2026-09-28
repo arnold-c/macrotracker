@@ -828,6 +828,13 @@ mod tests {
             assert_eq!(response.status(), StatusCode::OK);
             assert!(response.headers()["content-type"].to_str().unwrap().starts_with("text/html"));
         }
+        let wasm = <WebAssets as rust_embed::RustEmbed>::iter()
+            .find(|name| name.ends_with(".wasm")).expect("scanner WASM in web build");
+        let response = router.clone().oneshot(Request::builder().uri(format!("/{wasm}"))
+            .body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "application/wasm");
+        assert!(response.headers()["cache-control"].to_str().unwrap().contains("immutable"));
         let response = router.oneshot(Request::builder().uri("/api/v1/missing").body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
