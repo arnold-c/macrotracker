@@ -336,3 +336,22 @@ week**; support that as well as kg/week.
 ## Open questions
 
 - Should custom foods ever be contributed back to Open Food Facts?
+
+## Thoughts about features
+
+- [ ] It should be "mark as day incomplete"
+    - Default to be to assume that a day is complete IF it is in the past and has entries
+        - Today is assumed to be incomplete
+        - Prior days without entries are "incomplete" so they are skipped from calculations
+    - Prior days with entries but marked as "incomplete" do not contribute to calculations
+- [ ] Need a "library" section where I can see and edit custom items
+    - [ ] Custom foods
+        - Editing a custom food should edit prior entries of that food (with a warning, unless you select "don't edit prior entries")
+            - This updates all prior expenditure calculations
+    - [ ] Recipes
+        - Editing a custom food should NOT edit prior entries of that food (with a warning, unless you select "edit prior entries")
+            - This updates all prior expenditure calculations
+            - The default is different to custom foods as it's more likely that a custom food was incorrectly input, but a recipe is updated moving forwards
+- [ ] Should be able to filter food sources when searching
+    - [ ] Should also be able to use a drag and drop to re-order the preferences so by default it shows USDA -> CNF etc, and this should persist between sessions
+- [ ] Should be able to favourite food items so they are prioritized in searches
