@@ -1,0 +1,181 @@
+# Plan
+
+Self-hosted MacroFactor replacement. Glossary in `CONTEXT.md`;
+decisions in `docs/adr/`.
+
+## Requirements
+
+- Log foods by **search**, **barcode scan**, **AI describe** (text or
+  voice) and from **recipes**; entries are timestamped (no fixed meals).
+- Log by **named portion** ("1 medium banana"), not only grams.
+- **Label scan** creates a custom food when a barcode is unknown, and
+  attaches that barcode for next time.
+- Track all nutrients on US and Canadian Nutrition Facts labels.
+- Daily **weigh-ins**; **trend weight**; estimated **expenditure**.
+- **Goals** with a weekly **check-in** that updates targets.
+- **Charts**: weight/trend, intake vs. target, expenditure, macros.
+- **CSV import** of MacroFactor history (weights, food log).
+- **Recipe import** from URLs and cookbook photos (later).
+- **Profile** (sex, birth date, height, activity) editable at any time.
+- kg by default; lb as a preference.
+- Days follow the phone's local date and time zone (midnight boundary).
+- Web app first (mobile-first, installable), over Tailscale HTTPS.
+- Later: Tauri iOS app, iPhone widgets, offline logging, more users.
+
+Out of scope for now: quick add, exercise tracking, social features.
+
+## Architecture
+
+```
+Cargo.toml            workspace
+crates/core/          pure domain (no I/O): units, nutrients, portions,
+                      recipes, trend weight, expenditure, targets
+crates/server/        axum HTTP API, sqlx + SQLite, migrations,
+                      AI adapters, serves web/build
+crates/import/        CLI: USDA FDC, CNF, MacroFactor CSV importers
+web/                  SvelteKit + TypeScript, adapter-static
+apps/ios/             later: Tauri 2 shell + WidgetKit extension
+data/                 raw downloads and exports (gitignored)
+```
+
+- **Server**: axum, tokio, sqlx (SQLite, FTS5), serde, tower-http,
+  rust-embed for the built frontend, reqwest for Open Food Facts and AI.
+- **Hosting**: one binary + one SQLite file on the Mac mini, exposed
+  with `tailscale serve` (gives HTTPS, needed for the camera in iOS
+  Safari). Tailscale identity headers can later identify users.
+- **Frontend**: SvelteKit, mobile-first; barcode scanning via
+  `zxing-wasm` (Safari lacks `BarcodeDetector`); Tauri's barcode
+  plugin replaces it in the iOS app.
+- **AI** (ADR 0006): user-supplied key for OpenAI, Anthropic, Gemini or
+  OpenRouter, held in server config. One `AiProvider` interface with
+  OpenAI-compatible, Anthropic and Gemini adapters (evaluate the
+  `genai` crate before writing our own). The LLM gets read-only tools
+  (`search_foods`, `get_portions`) and returns structured proposals;
+  nothing is saved without confirmation. Label scan and cookbook
+  photos use image input with a JSON schema.
+- **Recipe import from URL**: parse schema.org `Recipe` JSON-LD first
+  (most recipe sites have it, no AI needed); fall back to the LLM.
+  Ingredients are then matched like AI describe.
+- **Voice**: start with iOS keyboard dictation into the describe box
+  (no extra work); consider on-device/server speech-to-text later.
+- **Widgets**: a compact `GET /api/v1/summary/today` endpoint that a
+  WidgetKit extension can read.
+
+## Food data
+
+| Source | Use | Notes |
+| --- | --- | --- |
+| CNF 2026 | Canadian generic foods | Has measures ("1 medium") |
+| USDA FDC Foundation, SR Legacy, FNDDS | Generic foods | Have `food_portion` rows |
+| USDA FDC Branded | Barcodes, packaged foods | US-centric; label serving text |
+| Open Food Facts | Barcode misses | Live lookup, cached; custom User-Agent, rate-limited |
+| Custom / label scan | Everything else | User reviewed |
+
+- Barcodes normalised to GTIN-14 (zero-padded) for matching.
+- Search ranking: recent/frequent → custom → CNF → USDA generic →
+  branded.
+- Default portion: last used → label serving → typical named portion →
+  100 g.
+
+## Expenditure model (first version)
+
+- **Trend weight**: exponentially weighted moving average of weigh-ins
+  (tuneable smoothing), interpolating missing days.
+- **Expenditure**: over a rolling window (≈ 21–28 days),
+  `mean intake on logged days − energy_density × trend slope`, with
+  energy density ≈ 7700 kcal/kg; then smoothed day-to-day.
+- **Cold start**: formula estimate from Mifflin–St Jeor × activity
+  factor, blended linearly toward the data estimate as logged days
+  with weigh-ins accumulate. After 14 continuous such days the
+  estimate is **stabilised** and the formula weight is zero. Profile
+  edits recompute the formula estimate (so they only matter before
+  stabilisation, or after a long gap in logging).
+- **Missing data**: unlogged days are excluded from intake, never zero.
+- Validate against MacroFactor's own expenditure in the imported
+  history.
+
+## Weekly targets
+
+Every Monday (phone's local date): `calories = expenditure +
+goal_rate × 7700 / 7`. Each week's targets are stored as history.
+
+Default macro strategy for fat loss while resistance training (all
+configurable):
+
+- **Protein**: 1.8 g/kg of trend weight (sensible range 1.6–2.2).
+- **Fat**: 0.8 g/kg, never below 20 % of calories.
+- **Carbs**: the remaining calories.
+- **Fibre**: 14 g per 1000 kcal (guidance only).
+
+## Milestones
+
+### 0. Spikes (answer the risky questions first)
+- [ ] Scaffold workspace (`core`, `server`, `import`) and SvelteKit app.
+- [ ] Import CNF + USDA FDC into SQLite with FTS5; check search and
+      portions for banana, eggs, sourdough, a protein bar.
+- [ ] Barcode lookup for a few Canadian products: USDA branded vs. OFF.
+- [ ] Scanner page working on iPhone Safari via `tailscale serve`.
+- [x] Inspect the MacroFactor food-log CSV (see below).
+- [ ] Inspect the MacroFactor `.xlsx` (measurements, expenditure).
+- [ ] Label-scan spike with a vision model on 3 Canadian labels.
+
+### 1. Core domain (pure, fully tested)
+- [ ] Units (kg/lb, g/oz/mL), nutrient registry, portion math.
+- [ ] Recipe derivation from ingredients and yield.
+- [ ] Trend weight, expenditure, weekly targets.
+
+### 2. Server and schema
+- [ ] Migrations: users, preferences, nutrients, foods, portions,
+      barcodes, log entries, weigh-ins, recipes, goals, targets.
+- [ ] API: search, barcode lookup, log CRUD, weigh-ins, summary.
+
+### 3. Web app MVP
+- [ ] Diary (timestamped entries, daily totals vs. targets).
+- [ ] Search + scan + portion picker with remembered default.
+- [ ] Weigh-in entry; weight/trend and expenditure charts.
+
+### 4. Custom foods and label scan
+- [ ] Custom food form (all label fields, portions, barcodes).
+- [ ] Label scan → reviewed custom food → barcode attached.
+
+### 5. AI describe
+- [ ] Text describe → proposals → confirm → log entries.
+- [ ] Describe into a recipe.
+
+### 6. Goals, check-ins, import
+- [ ] Profile, goal setup, Monday check-in, targets history.
+- [ ] MacroFactor import; compare expenditure estimates.
+
+### 6b. Recipe import
+- [ ] From URL (JSON-LD, then LLM fallback).
+- [ ] From cookbook photo.
+
+### 7. iOS
+- [ ] Tauri 2 iOS shell, native barcode scanner.
+- [ ] WidgetKit widget (today's calories/macros, trend weight).
+
+### 8. Later
+- [ ] Offline logging and sync.
+- [ ] Additional users.
+
+## MacroFactor export
+
+`data/MacroFactor-*.csv` — food log, ~5 200 entries, 2024-08-14 to
+2026-08-18. One row per entry:
+
+- `Date`, `Time` (local, no time zone) → assume the current zone.
+- `Food Name`, `Serving Size` (label: `g`, `serving`, `each`, `can`,
+  `pieces`, …), `Serving Qty`, `Serving Weight (g)` = grams per one
+  serving unit.
+- ~55 nutrient columns, values are **totals for the entry**; blanks
+  mean unknown, not zero.
+
+Import plan: one `import` food per distinct name, one portion per
+distinct serving label, nutrient profile per 100 g derived from the
+totals ÷ (qty × serving weight). Watch for odd weights (e.g. an `ml`
+row with 0.28 g/mL) and flag them rather than trust them.
+
+## Open questions
+
+- Contents of the `.xlsx` export (weigh-ins, trend, expenditure?).
+- Should custom foods ever be contributed back to Open Food Facts?

@@ -1,0 +1,97 @@
+# Fitness Tracker — Domain Context
+
+A self-hosted replacement for MacroFactor: log food and body weight,
+estimate energy expenditure from the trends, and adjust calorie and
+macro targets weekly.
+
+## Glossary
+
+### Food
+
+- **Food** — anything that can be logged. Has a name, an optional brand,
+  a source, a nutrient profile, one or more portions, and zero or more
+  barcodes.
+- **Food source** — where a food came from: `usda` (FoodData Central),
+  `cnf` (Canadian Nutrient File), `off` (Open Food Facts), `custom`
+  (created by the user, e.g. from a label scan), `recipe`, or `import`
+  (reconstructed from a MacroFactor export).
+- **Nutrient** — a single labelled component (energy, fat, sodium,
+  vitamin D, …). The set covers every field on the US and Canadian
+  Nutrition Facts labels, including optional ones, plus the extra
+  fields MacroFactor exports (alcohol, caffeine, water, amino acids,
+  omega-3 breakdown).
+- **Nutrient profile** — a food's nutrient amounts per 100 g (or
+  per 100 mL for liquids with a known density). This is the single
+  canonical basis; everything else is derived.
+- **Portion** — a named, human-friendly amount of a food with a gram
+  weight: "1 medium", "1 slice", "1 scoop", "1 cup", "1 serving (label)".
+  Grams, ounces and millilitres are portions too.
+- **Default portion** — the portion pre-selected when logging a food.
+  Chosen as: last portion used → label serving → most typical named
+  portion → 100 g. Never raw grams if something better exists.
+- **Barcode** — a GTIN (UPC-A, EAN-13, …) attached to a food. Stored in
+  one normalised form so the same product always matches. A food may
+  have several barcodes.
+- **Label scan** — photographing a Nutrition Facts label to create a
+  custom food. The result is always reviewed by the user before saving.
+
+### Recipes
+
+- **Recipe** — a food made of ingredients. Its nutrient profile is
+  derived from its ingredients and its yield.
+- **Ingredient** — a food plus a quantity of one of its portions, inside
+  a recipe.
+- **Yield** — the total cooked weight and/or number of servings a recipe
+  makes. Defines the recipe's "1 serving" portion.
+- **Recipe import** — creating a recipe from a web page URL or a photo
+  of a cookbook page. Like every AI result, it is reviewed first.
+
+### Logging
+
+- **Log entry** — a food eaten at a timestamp: food + portion + quantity.
+  It keeps a snapshot of the nutrients at logging time, so editing the
+  food later does not rewrite history.
+- **Day** — a calendar day as seen by the phone. Each log entry and
+  weigh-in records the phone's time zone when it was made and belongs
+  to the phone's local date at that moment (midnight boundary).
+  Travelling does not move past entries to other days.
+- **Logged day** — a day the user marked as fully logged (or that has
+  entries and is not flagged incomplete). Only logged days count as
+  intake data; an empty day is *missing*, never zero.
+- **AI describe** — describing food in words ("two eggs, a slice of
+  sourdough with butter, a medium banana") by text or voice. The AI
+  proposes matched foods, portions and quantities; the user confirms
+  before anything is logged. Works for the diary and for recipes.
+
+### Body and energy
+
+- **Weigh-in** — a body weight measurement at a timestamp.
+- **Trend weight** — smoothed weight that filters out day-to-day water
+  noise.
+- **Intake** — energy eaten on a logged day.
+- **Expenditure** — estimated average daily energy burned, inferred from
+  average intake and the change in trend weight over a window.
+- **Energy density** — kcal per kg of body-weight change used to convert
+  weight change to energy (about 7700 kcal/kg).
+- **Profile** — sex, birth date, height and activity level. Editable at
+  any time.
+- **Formula estimate** — expenditure from the Mifflin–St Jeor equation
+  and the profile. Used only to seed the expenditure estimate.
+- **Stabilised** — the expenditure estimate is stabilised once there are
+  about two weeks of continuous logged days with weigh-ins; from then on
+  the formula estimate has no influence and profile edits no longer
+  change it.
+
+### Goals
+
+- **Goal** — the user's objective: lose, maintain or gain, with a goal
+  rate (kg or lb per week) and a macro strategy.
+- **Check-in** — every Monday, when targets for the coming week are
+  recalculated from the current expenditure and goal.
+- **Targets** — daily calorie and macro amounts in effect for one week,
+  produced by a check-in and kept as history.
+
+### Preferences
+
+- **Unit system** — kg (default) or lb for body weight; the canonical
+  stored unit is always kg.
