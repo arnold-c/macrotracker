@@ -154,9 +154,12 @@ configurable):
       summaries, profile, preferences and check-ins.
 
 ### 3. Web app MVP
-- [ ] Diary (timestamped entries, daily totals vs. targets).
-- [ ] Search + scan + portion picker with remembered default.
-- [ ] Weigh-in entry; weight/trend and expenditure charts.
+- [x] Diary (timestamped entries, daily totals vs. targets and
+      completeness; food deletion).
+- [ ] Search + scan + portion picker with remembered default (search,
+      portion picker and logging built; camera scanner outstanding).
+- [ ] Weigh-in entry; weight/trend and expenditure charts (weigh-in,
+      unit preference and trend chart built; expenditure chart pending).
 
 ### 4. Custom foods and label scan
 - [ ] Custom food form (all label fields, portions, barcodes).
