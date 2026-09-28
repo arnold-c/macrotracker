@@ -101,7 +101,9 @@ data/                 raw downloads and exports (gitignored)
   The first data-only expenditure formula differs by ~207 kcal/day MAE
   over 375 overlapping days with at least 14 logged intakes in 28 days;
   smoothing with alpha 0.1 reduces this to ~172 kcal/day. Tune the
-  slope/window before relying on the estimate for targets.
+  slope/window before relying on the estimate for targets. A 35-day
+  window yields ~169 kcal/day MAE, but covers a different set of days;
+  compare matched dates before choosing a window.
 
 ## Weekly targets
 

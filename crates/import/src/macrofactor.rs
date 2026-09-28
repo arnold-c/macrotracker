@@ -215,6 +215,9 @@ mod tests {
             .map(|entry| entry.path()).find(|path| path.extension().is_some_and(|e| e == "xlsx")).unwrap();
         let baseline = compare_expenditure(&path, 28, 1.0).unwrap();
         let smoothed = compare_expenditure(&path, 28, 0.1).unwrap();
+        for window in [21, 28, 35] {
+            println!("{window} days: {:?}", compare_expenditure(&path, window, 0.1).unwrap());
+        }
         println!("baseline {baseline:?}, smoothed {smoothed:?}");
         assert!(baseline.overlapping_days > 100);
         assert!(smoothed.mean_absolute_error_kcal.is_finite());
