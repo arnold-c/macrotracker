@@ -468,7 +468,17 @@ async fn check_in(State(state): State<AppState>, Path(date): Path<String>)
             let logged = days.iter().any(|d| d.day == day.num_days_from_ce() && d.intake_kcal.is_some());
             if measured && logged { consecutive += 1; } else { streak_active = false; }
         }
-        let data = tracker_core::expenditure::data_estimate(&days, 28);
+        let mut data = None;
+        for (index, today) in days.iter().enumerate() {
+            let window_start = today.day - 27;
+            let window = &days[..=index];
+            if window.iter().filter(|d| d.day >= window_start && d.intake_kcal.is_some()).count() < 14 {
+                continue;
+            }
+            if let Some(raw) = tracker_core::expenditure::data_estimate(window, 28) {
+                data = tracker_core::expenditure::smooth_estimate(data, raw, 0.1);
+            }
+        }
         let estimate = tracker_core::expenditure::blend_estimate(formula, data, consecutive)
             .ok_or_else(bad_input)?;
         let trend_kg = days.last().map_or(*last_kg, |day| day.trend_kg);
@@ -620,6 +630,46 @@ mod tests {
         assert!(valid_local_day("2026-07-01T03:30:00Z", "2026-06-30", "America/Toronto"));
         assert!(!valid_local_day("2026-07-01T03:30:00Z", "2026-07-01", "America/Toronto"));
         assert!(!valid_local_day("2026-01-01T04:30:00Z", "2025-12-31", "bogus"));
+    }
+
+    #[tokio::test]
+    async fn check_in_uses_logged_intake_after_fourteen_complete_days() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let mut conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        tracker_db::profile::save(&conn, "test-user", &tracker_db::profile::Profile {
+            formula_sex: "male".into(), birth_date: "1990-01-01".into(),
+            height_cm: 180.0, activity_factor: 1.2,
+        }).unwrap();
+        tracker_db::goals::set_goal(&mut conn, "test-user", 0.0, 1.5, 0.8).unwrap();
+        let food_id = foods::insert_food(&conn, &foods::NewFood {
+            source: FoodSource::Custom, source_id: None, name: "Meal".into(),
+            brand: None, aliases: None, nutrients: vec![("energy", 2400.0)],
+            portions: vec![foods::NewPortion { name: "1 serving".into(), grams: 100.0, is_label_serving: true }],
+            barcodes: vec![],
+        }).unwrap().unwrap();
+        let portion_id = foods::portions(&conn, &food_id).unwrap().remove(0).id;
+        let monday = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
+        for offset in (1..=14).rev() {
+            let day = (monday - Duration::days(offset)).to_string();
+            let instant = format!("{day}T12:00:00Z");
+            tracker_db::weigh_ins::add(&conn, &tracker_db::weigh_ins::NewWeighIn {
+                user_id: "test-user", measured_at: &instant, local_date: &day,
+                time_zone: "UTC", kg: 80.0,
+            }).unwrap();
+            tracker_db::diary::add_entry(&mut conn, &tracker_db::diary::NewEntry {
+                user_id: "test-user", food_id: &food_id, portion_id: &portion_id,
+                quantity: 1.0, eaten_at: &instant, local_date: &day, time_zone: "UTC",
+            }).unwrap();
+        }
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let response = router.oneshot(Request::builder().method("POST")
+            .uri("/api/v1/check-ins/2026-01-05").body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let target: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(target["calories"], 2400.0);
     }
 
     #[tokio::test]
