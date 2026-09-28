@@ -683,8 +683,44 @@ async fn create_custom_food(State(state): State<AppState>, Json(food): Json<Cust
     Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
 }
 
+#[cfg(feature = "web")]
+#[derive(rust_embed::RustEmbed)]
+#[folder = "../../web/build/"]
+struct WebAssets;
+
+#[cfg(feature = "web")]
+async fn frontend(uri: axum::http::Uri) -> axum::response::Response {
+    use axum::{http::header, response::IntoResponse};
+    let path = uri.path().trim_start_matches('/');
+    if path == "api" || path.starts_with("api/") { return StatusCode::NOT_FOUND.into_response(); }
+    let asset = if path.is_empty() { "index.html" } else { path };
+    let found = WebAssets::get(asset);
+    // The static adapter generates one HTML entry point; client-side
+    // navigation owns paths without an extension, not missing assets.
+    let (name, file) = match found {
+        Some(file) => (asset, file),
+        None if !asset.contains('.') => match WebAssets::get("index.html") {
+            Some(file) => ("index.html", file),
+            None => return StatusCode::NOT_FOUND.into_response(),
+        },
+        None => return StatusCode::NOT_FOUND.into_response(),
+    };
+    let mime = if name.ends_with(".js") { "text/javascript" }
+        else if name.ends_with(".css") { "text/css" }
+        else if name.ends_with(".json") { "application/json" }
+        else if name.ends_with(".svg") { "image/svg+xml" }
+        else if name.ends_with(".png") { "image/png" }
+        else if name.ends_with(".ico") { "image/x-icon" }
+        else if name.ends_with(".wasm") { "application/wasm" }
+        else if name.ends_with(".woff2") { "font/woff2" }
+        else { "text/html; charset=utf-8" };
+    let cache = if name.starts_with("_app/immutable/") { "public, max-age=31536000, immutable" }
+        else { "no-cache" };
+    ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, cache)], file.data.into_owned()).into_response()
+}
+
 fn app(state: AppState) -> Router {
-    Router::new()
+    let router = Router::new()
         .route("/api/v1/foods/search", get(search))
         .route("/api/v1/foods/barcode/{code}", get(barcode))
         .route("/api/v1/foods/{id}", get(food_detail))
@@ -703,7 +739,11 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/custom-foods", axum::routing::post(create_custom_food))
         .route("/api/v1/targets/{date}", get(week_target))
         .route("/api/v1/check-ins/{date}", axum::routing::post(check_in))
-        .with_state(state)
+        .with_state(state);
+    #[cfg(feature = "web")]
+    { router.fallback(frontend) }
+    #[cfg(not(feature = "web"))]
+    { router }
 }
 
 #[tokio::main]
@@ -727,6 +767,22 @@ mod tests {
     use axum::{body::{Body, to_bytes}, http::Request};
     use tower::ServiceExt;
     use tracker_core::food::FoodSource;
+
+    #[cfg(feature = "web")]
+    #[tokio::test]
+    async fn serves_embedded_web_and_rejects_unknown_api_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        tracker_db::open(&database).unwrap();
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        for path in ["/", "/foods"] {
+            let response = router.clone().oneshot(Request::builder().uri(path).body(Body::empty()).unwrap()).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert!(response.headers()["content-type"].to_str().unwrap().starts_with("text/html"));
+        }
+        let response = router.oneshot(Request::builder().uri("/api/v1/missing").body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
 
     #[tokio::test]
     async fn food_without_named_portions_can_be_logged_by_grams() {

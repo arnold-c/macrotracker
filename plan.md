@@ -38,8 +38,13 @@ apps/ios/             later: Tauri 2 shell + WidgetKit extension
 data/                 raw downloads and exports (gitignored)
 ```
 
-- **Server**: axum, tokio, serde, tower-http, rust-embed for the built
-  frontend, reqwest for Open Food Facts and AI.
+- **Server**: axum, tokio, serde, rust-embed for the built frontend,
+  reqwest for Open Food Facts and AI. Build the UI with
+  `corepack yarn --cwd web install && corepack yarn --cwd web build`,
+  then `cargo build -p tracker-server --features web` to embed it in
+  a single binary. Plain `cargo test` does not require Node or a UI
+  build; `cargo test -p tracker-server --features web` tests embedded
+  routes after building the UI.
 - **Database**: rusqlite (bundled SQLite with FTS5) in a shared `db`
   crate used by both the server and the importers; the server calls it
   via `spawn_blocking`. One SQLite binding only, since `sqlx` and
