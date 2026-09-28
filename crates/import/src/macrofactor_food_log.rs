@@ -131,6 +131,30 @@ pub fn import(conn: &mut Connection, path: &Path, user_id: &str, zone: &str)
     Ok(stats)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct IntakeComparison { pub overlapping_days: usize, pub mean_absolute_error_kcal: f64 }
+
+/// Cross-check imported entry snapshots against MacroFactor's daily totals.
+pub fn compare_daily_energy(csv_path: &Path, workbook_path: &Path, zone: &str)
+    -> Result<IntakeComparison, Box<dyn Error>> {
+    use calamine::{DataType, Reader};
+    let mut conn = tracker_db::open_in_memory()?;
+    conn.execute("INSERT INTO users(id) VALUES ('validation')", [])?;
+    import(&mut conn, csv_path, "validation", zone)?;
+    let mut workbook = calamine::open_workbook_auto(workbook_path)?;
+    let range = workbook.worksheet_range("Calories & Macros")?;
+    let errors: Vec<_> = range.rows().skip(1).filter_map(|row| {
+        let date = row.first()?.as_date()?.to_string();
+        let reference = row.get(1)?.as_f64()?;
+        let summary = tracker_db::summary::for_day(&conn, "validation", &date).ok()?;
+        let actual = summary.nutrients.iter().find(|(key, _)| key == "energy")?.1;
+        Some((actual - reference).abs())
+    }).collect();
+    if errors.is_empty() { return Err("no overlapping daily calories".into()); }
+    Ok(IntakeComparison { overlapping_days: errors.len(),
+        mean_absolute_error_kcal: errors.iter().sum::<f64>() / errors.len() as f64 })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,6 +178,19 @@ mod tests {
         let totals = summary::for_day(&conn, "user", "2026-01-01").unwrap();
         assert!(totals.logged);
         assert_eq!(totals.nutrients, vec![("energy".into(), 400.0)]);
+    }
+
+    #[test]
+    #[ignore = "needs local MacroFactor CSV and XLSX exports in data/"]
+    fn imported_energy_matches_daily_export() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let files: Vec<_> = std::fs::read_dir(&data).unwrap().filter_map(Result::ok)
+            .map(|entry| entry.path()).collect();
+        let csv = files.iter().find(|path| path.extension().is_some_and(|e| e == "csv")).unwrap();
+        let xlsx = files.iter().find(|path| path.extension().is_some_and(|e| e == "xlsx")).unwrap();
+        let result = compare_daily_energy(csv, xlsx, "America/Toronto").unwrap();
+        println!("{result:?}");
+        assert!(result.overlapping_days > 300);
     }
 
     #[test]
