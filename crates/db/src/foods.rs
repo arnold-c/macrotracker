@@ -272,6 +272,24 @@ pub fn portions(conn: &Connection, food_id: &str) -> Result<Vec<Portion>> {
     .collect()
 }
 
+/// Choose the most recently logged portion, then label serving, then
+/// a household portion, then a volume. The caller offers grams when None.
+pub fn default_portion(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<Portion>> {
+    let available = portions(conn, food_id)?;
+    if available.is_empty() { return Ok(None); }
+    let last: Option<String> = conn.query_row(
+        "SELECT e.portion_id FROM log_entries e JOIN portions p ON p.id = e.portion_id
+         WHERE e.user_id = ?1 AND e.food_id = ?2 AND e.deleted_at IS NULL
+           AND p.deleted_at IS NULL ORDER BY e.eaten_at DESC, e.id DESC LIMIT 1",
+        params![user_id, food_id], |row| row.get(0)).optional()?;
+    if let Some(portion) = available.iter().find(|p| Some(&p.id) == last.as_ref()) {
+        return Ok(Some(portion.clone()));
+    }
+    Ok(available.into_iter().min_by_key(|p| (
+        !p.is_label_serving, tracker_core::portions::display_rank(&p.name),
+    )))
+}
+
 /// A food's nutrient amounts per 100 g, in label display order.
 pub fn nutrients(conn: &Connection, food_id: &str) -> Result<Vec<(String, f64)>> {
     conn.prepare_cached(
@@ -352,6 +370,23 @@ mod tests {
             .map(|f| f.name)
             .collect();
         assert_eq!(names[0], "Egg, whole, raw");
+    }
+
+    #[test]
+    fn default_portion_prefers_last_used_over_label_serving() {
+        let conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        let mut food = banana();
+        food.portions[1].is_label_serving = true;
+        let id = insert_food(&conn, &food).unwrap().unwrap();
+        assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().name, "1 small");
+        let medium = portions(&conn, &id).unwrap().remove(0);
+        conn.execute("INSERT INTO log_entries(id,user_id,food_id,portion_id,quantity,grams,eaten_at,local_date,time_zone)
+            VALUES ('entry','user',?1,?2,1,118,'2026-01-01T12:00:00Z','2026-01-01','UTC')",
+            params![id, medium.id]).unwrap();
+        assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().name, "1 medium");
+        conn.execute("UPDATE log_entries SET deleted_at = '2026-01-02' WHERE id = 'entry'", []).unwrap();
+        assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().name, "1 small");
     }
 
     #[test]
