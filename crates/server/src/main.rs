@@ -195,6 +195,9 @@ async fn food_detail(
         }).collect();
         portions.push(Portion { id: foods::GRAMS_1_ID.into(), name: "1 g".into(),
             grams: 1.0, is_label_serving: false });
+        portions.push(Portion { id: foods::OUNCES_1_ID.into(), name: "1 oz".into(),
+            grams: tracker_core::units::FoodUnit::Ounce.to_grams(1.0, None).unwrap(),
+            is_label_serving: false });
         portions.push(Portion { id: foods::GRAMS_100_ID.into(), name: "100 g".into(),
             grams: 100.0, is_label_serving: false });
         let nutrients = foods::nutrients(conn, &id)?.into_iter().map(|(key, amount_per_100g)| NutrientAmount {
@@ -902,7 +905,8 @@ mod tests {
         let detail: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(detail["default_portion_id"], "1g");
         assert_eq!(detail["portions"][0]["name"], "1 g");
-        assert_eq!(detail["portions"][1]["name"], "100 g");
+        assert_eq!(detail["portions"][1]["name"], "1 oz");
+        assert_eq!(detail["portions"][2]["name"], "100 g");
         let entry = serde_json::json!({"food_id":id,"portion_id":"100g","quantity":1.25,
             "eaten_at":"2026-01-01T12:00:00Z","local_date":"2026-01-01","time_zone":"UTC"});
         let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/diary")
@@ -926,6 +930,18 @@ mod tests {
         let entries = tracker_db::diary::entries_for_day(&conn, "test-user", "2026-01-01").unwrap();
         assert_eq!(entries[1].grams, 37.0);
         assert_eq!(entries[1].nutrients[0].amount, 37.0);
+        drop(conn);
+        let ounces = serde_json::json!({"food_id":id,"portion_id":"1oz","quantity":2.0,
+            "eaten_at":"2026-01-01T16:00:00Z","local_date":"2026-01-01","time_zone":"UTC"});
+        let response = app(AppState { database: Arc::new(dir.path().join("tracker.sqlite")), user_id: "test-user".into() })
+            .oneshot(Request::builder().method("POST").uri("/api/v1/diary")
+                .header("content-type", "application/json").body(Body::from(ounces.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let conn = tracker_db::open_existing(&dir.path().join("tracker.sqlite")).unwrap();
+        let entries = tracker_db::diary::entries_for_day(&conn, "test-user", "2026-01-01").unwrap();
+        assert_eq!(entries[2].portion_id, "1oz");
+        assert!((entries[2].grams - 56.699_046_25).abs() < 1e-9);
+        assert!((entries[2].nutrients[0].amount - 56.699_046_25).abs() < 1e-9);
     }
 
     #[tokio::test]

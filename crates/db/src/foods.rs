@@ -356,7 +356,10 @@ pub fn default_portion(conn: &Connection, user_id: &str, food_id: &str) -> Resul
         return Ok(Some(portion.clone()));
     }
     Ok(available.into_iter().min_by_key(|p| (
-        !p.is_label_serving, tracker_core::portions::display_rank(&p.name),
+        [GRAMS_1_ID, OUNCES_1_ID, GRAMS_100_ID].contains(&p.id.as_str()),
+        !p.is_label_serving,
+        if p.id == GRAMS_1_ID { 0 } else if p.id == OUNCES_1_ID { 1 }
+        else { tracker_core::portions::display_rank(&p.name) },
     )))
 }
 
