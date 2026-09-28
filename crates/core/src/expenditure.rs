@@ -2,6 +2,36 @@
 
 const KCAL_PER_KG: f64 = 7700.0;
 
+/// Mifflin–St Jeor uses a binary sex coefficient. Keep this distinct
+/// from any broader profile identity field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormulaSex {
+    Male,
+    Female,
+}
+
+/// Cold-start expenditure from Mifflin–St Jeor and an activity multiplier.
+/// Age is supplied at the check-in date, not stored as a fixed profile value.
+pub fn formula_estimate(kg: f64, height_cm: f64, age_years: f64, sex: FormulaSex, activity_factor: f64) -> Option<f64> {
+    if [kg, height_cm, age_years, activity_factor].iter().any(|v| !v.is_finite() || *v <= 0.0) {
+        return None;
+    }
+    let coefficient = match sex { FormulaSex::Male => 5.0, FormulaSex::Female => -161.0 };
+    let basal = 10.0 * kg + 6.25 * height_cm - 5.0 * age_years + coefficient;
+    let estimate = basal * activity_factor;
+    (estimate.is_finite() && estimate > 0.0).then_some(estimate)
+}
+
+/// Smooth a new expenditure estimate against yesterday's estimate.
+/// Alpha is the fraction assigned to today's estimate (0 < alpha <= 1).
+pub fn smooth_estimate(previous: Option<f64>, current: f64, alpha: f64) -> Option<f64> {
+    if !current.is_finite() || current <= 0.0 || !alpha.is_finite() || !(0.0 < alpha && alpha <= 1.0)
+        || previous.is_some_and(|v| !v.is_finite() || v <= 0.0) {
+        return None;
+    }
+    Some(previous.map_or(current, |old| old + alpha * (current - old)))
+}
+
 /// A calendar day. `None` intake means unlogged, not zero.
 #[derive(Debug, Clone, Copy)]
 pub struct Day {
@@ -46,6 +76,16 @@ pub fn blend_estimate(formula_kcal: f64, data_kcal: Option<f64>, consecutive_day
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cold_start_formula_and_smoothing() {
+        assert_eq!(formula_estimate(80.0, 180.0, 30.0, FormulaSex::Male, 1.0), Some(1780.0));
+        assert_eq!(formula_estimate(80.0, 180.0, 30.0, FormulaSex::Female, 1.0), Some(1614.0));
+        assert_eq!(formula_estimate(0.0, 180.0, 30.0, FormulaSex::Male, 1.0), None);
+        assert_eq!(smooth_estimate(None, 2400.0, 0.25), Some(2400.0));
+        assert_eq!(smooth_estimate(Some(2000.0), 2400.0, 0.25), Some(2100.0));
+        assert_eq!(smooth_estimate(Some(2000.0), 2400.0, 0.0), None);
+    }
 
     #[test]
     fn missing_intake_is_not_zero() {
