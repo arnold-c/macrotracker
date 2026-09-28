@@ -23,19 +23,34 @@
   let busy = $state(false);
   let error = $state('');
   let searchRequest = 0;
+  let scannedBarcode = $state('');
   let searchTimer: ReturnType<typeof setTimeout>;
 
   onMount(() => {
-    date = new URLSearchParams(window.location.search).get('date') || localDay(new Date());
+    const params = new URLSearchParams(window.location.search);
+    date = params.get('date') || localDay(new Date());
+    const barcode = params.get('barcode');
+    if (barcode) void lookupBarcode(barcode);
     const now = new Date();
     time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     return () => { clearTimeout(searchTimer); searchRequest++; };
   });
 
+  async function lookupBarcode(code: string) {
+    scannedBarcode = code;
+    error = '';
+    try {
+      const matches = await api<Food[]>(`/foods/barcode/${encodeURIComponent(code)}`);
+      if (matches.length === 1) await choose(matches[0]);
+      else results = { custom: matches, common: [], branded: [] };
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Barcode lookup failed'; }
+  }
+
   function search() {
     clearTimeout(searchTimer);
     const current = ++searchRequest;
     results = null;
+    scannedBarcode = '';
     selected = null;
     detail = null;
     if (!query.trim()) return;
@@ -84,14 +99,14 @@
 
 <svelte:head><title>Add food · Fitness Tracker</title></svelte:head>
 <main>
-  <header><h1>Add food</h1><a href={date ? `/?date=${date}` : '/'}>Diary</a></header>
+  <header><h1>Add food</h1><div class="links"><a href={date ? `/scan?date=${date}` : '/scan'}>Scan barcode</a><a href={date ? `/?date=${date}` : '/'}>Diary</a></div></header>
   <label>Search foods <input type="search" placeholder="Banana, eggs, protein bar…" bind:value={query} oninput={search} /></label>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if results && !selected}
     {#each ['custom', 'common', 'branded'] as group}
       {@const foods = results[group as keyof Results]}
       {#if foods.length}
-        <section><h2>{group === 'custom' ? 'Yours' : group === 'common' ? 'Common foods' : 'Branded foods'}</h2>
+        <section><h2>{group === 'custom' ? (scannedBarcode ? 'Barcode matches' : 'Yours') : group === 'common' ? 'Common foods' : 'Branded foods'}</h2>
           <ul>{#each foods as food (food.id)}
             <li><button class="food-result card" onclick={() => choose(food)}>
               <strong>{food.name}</strong><small>{food.brand || food.source}</small>
@@ -101,7 +116,7 @@
       {/if}
     {/each}
     {#if !results.custom.length && !results.common.length && !results.branded.length}
-      <p>No matches. Try a different name.</p>
+      <p>{scannedBarcode ? `No food found for ${scannedBarcode}. Try a name search or add a custom food.` : 'No matches. Try a different name.'}</p>
     {/if}
   {/if}
   {#if selected}
