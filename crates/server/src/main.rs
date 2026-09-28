@@ -453,6 +453,30 @@ async fn week_target(State(state): State<AppState>, Path(date): Path<String>)
     Ok(Json(target.into()))
 }
 
+#[derive(Serialize, Deserialize)]
+struct PreferencesPayload { weight_unit: String }
+
+async fn get_preferences(State(state): State<AppState>) -> Result<Json<PreferencesPayload>, StatusCode> {
+    let user_id = state.user_id.clone();
+    let unit = with_db(state, move |conn| tracker_db::preferences::weight_unit(conn, &user_id)).await?;
+    Ok(Json(PreferencesPayload { weight_unit: match unit {
+        tracker_core::units::WeightUnit::Kilogram => "kg",
+        tracker_core::units::WeightUnit::Pound => "lb",
+    }.into() }))
+}
+
+async fn put_preferences(State(state): State<AppState>, Json(payload): Json<PreferencesPayload>)
+    -> Result<StatusCode, StatusCode> {
+    let unit = match payload.weight_unit.as_str() {
+        "kg" => tracker_core::units::WeightUnit::Kilogram,
+        "lb" => tracker_core::units::WeightUnit::Pound,
+        _ => return Err(StatusCode::BAD_REQUEST),
+    };
+    let user_id = state.user_id.clone();
+    with_db(state, move |conn| tracker_db::preferences::set_weight_unit(conn, &user_id, unit)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 fn app(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/foods/search", get(search))
@@ -466,6 +490,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/summary/{date}", get(day_summary))
         .route("/api/v1/logged-days/{date}", axum::routing::put(mark_day))
         .route("/api/v1/profile", get(get_profile).put(put_profile))
+        .route("/api/v1/preferences", get(get_preferences).put(put_preferences))
         .route("/api/v1/goal", get(get_goal).post(set_goal))
         .route("/api/v1/targets/{date}", get(week_target))
         .route("/api/v1/check-ins/{date}", axum::routing::post(check_in))
@@ -613,6 +638,27 @@ mod tests {
         let response = router.oneshot(Request::builder().uri("/api/v1/targets/2026-01-06")
             .body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn weight_unit_preference_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let response = router.clone().oneshot(Request::builder().uri("/api/v1/preferences")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let initial: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(initial["weight_unit"], "kg");
+        let response = router.clone().oneshot(Request::builder().method("PUT").uri("/api/v1/preferences")
+            .header("content-type", "application/json").body(Body::from(r#"{"weight_unit":"lb"}"#)).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let response = router.oneshot(Request::builder().uri("/api/v1/preferences")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(saved["weight_unit"], "lb");
     }
 
     #[tokio::test]
