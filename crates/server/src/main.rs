@@ -142,7 +142,7 @@ struct NutrientAmount {
 #[derive(Serialize)]
 struct FoodDetail {
     portions: Vec<Portion>,
-    default_portion_id: Option<String>,
+    default_portion_id: String,
     nutrients: Vec<NutrientAmount>,
 }
 
@@ -154,13 +154,16 @@ async fn food_detail(
     let detail = with_db(state, move |conn| {
         let exists: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM foods WHERE id = ?1 AND deleted_at IS NULL)", [&id], |row| row.get(0))?;
         if !exists { return Ok(None); }
-        let portions = foods::portions(conn, &id)?.into_iter().map(|p| Portion {
+        let mut portions: Vec<_> = foods::portions(conn, &id)?.into_iter().map(|p| Portion {
             id: p.id, name: p.name, grams: p.grams, is_label_serving: p.is_label_serving,
         }).collect();
+        portions.push(Portion { id: foods::GRAMS_100_ID.into(), name: "100 g".into(),
+            grams: 100.0, is_label_serving: false });
         let nutrients = foods::nutrients(conn, &id)?.into_iter().map(|(key, amount_per_100g)| NutrientAmount {
             key, amount_per_100g,
         }).collect();
-        let default_portion_id = foods::default_portion(conn, &user_id, &id)?.map(|p| p.id);
+        let default_portion_id = foods::default_portion(conn, &user_id, &id)?
+            .map_or_else(|| foods::GRAMS_100_ID.into(), |p| p.id);
         Ok(Some(FoodDetail { portions, default_portion_id, nutrients }))
     }).await?;
     detail.map(Json).ok_or(StatusCode::NOT_FOUND)
@@ -689,6 +692,35 @@ mod tests {
     use axum::{body::{Body, to_bytes}, http::Request};
     use tower::ServiceExt;
     use tracker_core::food::FoodSource;
+
+    #[tokio::test]
+    async fn food_without_named_portions_can_be_logged_by_grams() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        let id = foods::insert_food(&conn, &foods::NewFood {
+            source: FoodSource::Cnf, source_id: Some("plain".into()),
+            name: "Plain food".into(), brand: None, aliases: None,
+            nutrients: vec![("energy", 100.0)], portions: vec![], barcodes: vec![],
+        }).unwrap().unwrap();
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/foods/{id}"))
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let detail: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(detail["default_portion_id"], "100g");
+        assert_eq!(detail["portions"][0]["name"], "100 g");
+        let entry = serde_json::json!({"food_id":id,"portion_id":"100g","quantity":1.25,
+            "eaten_at":"2026-01-01T12:00:00Z","local_date":"2026-01-01","time_zone":"UTC"});
+        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/diary")
+            .header("content-type", "application/json").body(Body::from(entry.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let response = router.oneshot(Request::builder().uri("/api/v1/diary?date=2026-01-01")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let entries: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(entries[0]["grams"], 125.0);
+    }
 
     #[tokio::test]
     async fn food_lookup_and_diary_round_trip() {
