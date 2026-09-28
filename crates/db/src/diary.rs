@@ -19,9 +19,22 @@ pub struct NewEntry<'a> {
 pub struct Entry {
     pub id: String,
     pub food_id: String,
+    pub food_name: String,
+    pub brand: Option<String>,
+    pub portion_id: String,
+    pub portion_name: String,
+    pub quantity: f64,
     pub grams: f64,
     pub eaten_at: String,
     pub local_date: String,
+    pub time_zone: String,
+    pub nutrients: Vec<EntryNutrient>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct EntryNutrient {
+    pub key: String,
+    pub amount: f64,
 }
 
 /// Record the amount and the food's current nutrients in one transaction.
@@ -53,13 +66,39 @@ pub fn add_entry(conn: &mut Connection, entry: &NewEntry<'_>) -> Result<String> 
 }
 
 pub fn entries_for_day(conn: &Connection, user_id: &str, local_date: &str) -> Result<Vec<Entry>> {
-    conn.prepare_cached(
-        "SELECT id, food_id, grams, eaten_at, local_date FROM log_entries
-         WHERE user_id = ?1 AND local_date = ?2 AND deleted_at IS NULL ORDER BY eaten_at, id",
+    let mut entries: Vec<Entry> = conn.prepare_cached(
+        "SELECT e.id, e.food_id, f.name, f.brand, e.portion_id,
+                COALESCE(p.name, '100 g'), e.quantity, e.grams,
+                e.eaten_at, e.local_date, e.time_zone
+         FROM log_entries e JOIN foods f ON f.id = e.food_id
+         LEFT JOIN portions p ON p.id = e.portion_id
+         WHERE e.user_id = ?1 AND e.local_date = ?2 AND e.deleted_at IS NULL
+         ORDER BY e.eaten_at, e.id",
     )?.query_map(params![user_id, local_date], |row| {
-        Ok(Entry { id: row.get(0)?, food_id: row.get(1)?, grams: row.get(2)?,
-            eaten_at: row.get(3)?, local_date: row.get(4)? })
-    })?.collect()
+        let portion_id: Option<String> = row.get(4)?;
+        Ok(Entry { id: row.get(0)?, food_id: row.get(1)?, food_name: row.get(2)?,
+            brand: row.get(3)?, portion_id: portion_id.unwrap_or_else(|| GRAMS_100_ID.into()),
+            portion_name: row.get(5)?, quantity: row.get(6)?, grams: row.get(7)?,
+            eaten_at: row.get(8)?, local_date: row.get(9)?, time_zone: row.get(10)?,
+            nutrients: vec![] })
+    })?.collect::<Result<_>>()?;
+    let mut by_id = std::collections::HashMap::new();
+    for (index, entry) in entries.iter().enumerate() { by_id.insert(entry.id.clone(), index); }
+    let mut stmt = conn.prepare_cached(
+        "SELECT n.entry_id, n.nutrient_key, n.amount FROM log_nutrients n
+         JOIN log_entries e ON e.id=n.entry_id
+         JOIN nutrients r ON r.key=n.nutrient_key
+         WHERE e.user_id=?1 AND e.local_date=?2 AND e.deleted_at IS NULL
+         ORDER BY r.display_order",
+    )?;
+    let rows = stmt.query_map(params![user_id, local_date], |row| {
+        Ok((row.get::<_, String>(0)?, EntryNutrient { key: row.get(1)?, amount: row.get(2)? }))
+    })?;
+    for row in rows {
+        let (id, nutrient) = row?;
+        if let Some(&index) = by_id.get(&id) { entries[index].nutrients.push(nutrient); }
+    }
+    Ok(entries)
 }
 
 /// Change an entry's portion or quantity without re-reading the food's
@@ -114,7 +153,13 @@ mod tests {
         let entry = NewEntry { user_id: "a", food_id: &food, portion_id: &portion, quantity: 1.5,
             eaten_at: "2026-01-01T04:30:00Z", local_date: "2025-12-31", time_zone: "America/Toronto" };
         let id = add_entry(&mut conn, &entry).unwrap();
-        assert_eq!(entries_for_day(&conn, "a", "2025-12-31").unwrap()[0].grams, 180.0);
+        let stored = entries_for_day(&conn, "a", "2025-12-31").unwrap();
+        assert_eq!(stored[0].grams, 180.0);
+        assert_eq!(stored[0].food_name, "Banana");
+        assert_eq!(stored[0].portion_name, "1 medium");
+        assert_eq!(stored[0].quantity, 1.5);
+        assert_eq!(stored[0].time_zone, "America/Toronto");
+        assert_eq!(stored[0].nutrients, [EntryNutrient { key: "energy".into(), amount: 180.0 }]);
         foods::set_nutrient(&conn, &food, "energy", 200.0).unwrap();
         let kcal: f64 = conn.query_row("SELECT amount FROM log_nutrients WHERE entry_id = ?1 AND nutrient_key = 'energy'", [&id], |r| r.get(0)).unwrap();
         assert_eq!(kcal, 180.0);
@@ -124,7 +169,10 @@ mod tests {
         assert_eq!(kcal, 240.0, "scales the original 100 kcal per 100 g snapshot");
         assert!(!delete_entry(&conn, "b", &id).unwrap());
         assert!(update_amount(&mut conn, "a", &id, GRAMS_100_ID, 1.0).unwrap());
-        assert_eq!(entries_for_day(&conn, "a", "2025-12-31").unwrap()[0].grams, 100.0);
+        let stored = entries_for_day(&conn, "a", "2025-12-31").unwrap();
+        assert_eq!(stored[0].grams, 100.0);
+        assert_eq!(stored[0].portion_id, GRAMS_100_ID);
+        assert_eq!(stored[0].nutrients[0].amount, 100.0);
         assert!(delete_entry(&conn, "a", &id).unwrap());
         assert!(entries_for_day(&conn, "a", "2025-12-31").unwrap().is_empty());
     }
