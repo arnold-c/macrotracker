@@ -423,6 +423,30 @@ mod tests {
         );
     }
 
+    /// Spike: looks up the user's Canadian barcodes in `data/spike.sqlite`
+    /// (built by `spike_all`).
+    #[test]
+    #[ignore = "needs data/spike.sqlite from spike_all"]
+    fn spike_barcodes() {
+        let conn = tracker_db::open(&crate::spike::data_dir().join("spike.sqlite")).unwrap();
+        for scanned in ["06407014", "064100144521", "059749898782", "8720182046987", "065684118045"] {
+            let gtin = if scanned.len() == 8 {
+                barcode::normalize_upc_e(scanned).or_else(|| barcode::normalize(scanned))
+            } else {
+                barcode::normalize(scanned)
+            };
+            let found = gtin
+                .as_deref()
+                .map(|gtin| foods_by_barcode(&conn, gtin).unwrap())
+                .unwrap_or_default();
+            let names: Vec<_> = found
+                .iter()
+                .map(|f| format!("{} ({})", f.name, f.brand.as_deref().unwrap_or("-")))
+                .collect();
+            println!("{scanned} -> {gtin:?}: {names:?}");
+        }
+    }
+
     #[test]
     fn imports_latest_branded_revision_with_barcode_brand_and_label_serving() {
         let mut conn = tracker_db::open_in_memory().unwrap();

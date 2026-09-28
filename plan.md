@@ -118,8 +118,9 @@ configurable):
 ### 0. Spikes (answer the risky questions first)
 - [x] Scaffold Rust workspace (`core`, `server`, `import`).
 - [ ] Scaffold SvelteKit app.
-- [ ] Import CNF + USDA FDC into SQLite with FTS5; check search and
-      portions for banana, eggs, sourdough, a protein bar.
+- [x] Import CNF + USDA FDC into SQLite with FTS5; check search and
+      portions for banana, eggs, sourdough, a protein bar (see
+      "Food data spike" below).
 - [ ] Barcode lookup for a few Canadian products: USDA branded vs. OFF.
 - [ ] Scanner page working on iPhone Safari via `tailscale serve`.
 - [x] Inspect the MacroFactor food-log CSV (see below).
@@ -164,6 +165,47 @@ configurable):
 ### 8. Later
 - [ ] Offline logging and sync.
 - [ ] Additional users.
+
+## Food data spike (results)
+
+Run: `cargo test --release -p tracker-import spike_all -- --ignored
+--nocapture` → `data/spike.sqlite`.
+
+| Source | Foods | Time |
+| --- | --- | --- |
+| CNF 2026 | 5 993 | ~1 s |
+| FDC Foundation | 395 | <1 s |
+| FDC SR Legacy | 7 793 | ~1 s |
+| FDC FNDDS | 5 432 | <1 s |
+| FDC Branded | 482 410 (430 240 barcodes) | ~54 s |
+
+What works:
+
+- Household portions are there for generic foods: "Banana, raw" →
+  "1 medium (18cm to 20cm long) = 118 g"; "Egg, whole, raw, fresh" →
+  "1 large = 50 g". Branded foods get their label serving ("1 BAR =
+  40 g", "1 CONTAINER = 150 g").
+- CNF measure weights are grams (verified: banana medium = 118 g).
+
+To fix before the search API:
+
+1. **Branded foods drown generic ones** for plain queries ("banana"
+   returns banana-flavoured products first; "sourdough" returns only
+   brands). Proposal: return two groups like MacroFactor — *common*
+   (CNF, Foundation, SR, FNDDS) and *branded* — and boost the user's
+   recent/frequent foods above both.
+2. Short names win too easily; the canonical "Egg, chicken, whole,
+   fresh or frozen, raw" loses to "Egg Benedict" for "egg". Usage
+   history and the common/branded split should fix most of this.
+3. Branded names are UPPER CASE: title-case for display.
+4. Some label servings are junk ("39 = 39 g"): name numeric-only
+   household text "1 serving".
+5. CNF and USDA duplicate many generic foods; show the source, prefer
+   CNF when both match equally.
+6. `Œuf` does not match "oeuf" (FTS diacritic folding ignores
+   ligatures): fold œ/æ in aliases at import.
+7. Data quirks handled: CNF volume portions with impossible densities
+   are dropped; FDC Foundation has portion rows without a food id.
 
 ## MacroFactor export
 
