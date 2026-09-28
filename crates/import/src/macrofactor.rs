@@ -1,7 +1,7 @@
 //! MacroFactor export files (`data/MacroFactor-*.xlsx`, `*.csv`).
 
 use calamine::{DataType, Reader, open_workbook_auto};
-use tracker_db::{rusqlite::{Connection, OptionalExtension, params}, weigh_ins};
+use tracker_db::{rusqlite::{Connection, OptionalExtension, params}, summary, weigh_ins};
 use std::path::Path;
 
 /// A sheet's name, its header row and its number of data rows.
@@ -69,6 +69,27 @@ pub fn import_scale_weights(conn: &mut Connection, path: &Path, user_id: &str)
     Ok(imported)
 }
 
+/// Preserve explicit partial-logging flags. Only "Yes" means incomplete;
+/// "No" marks a fully logged day even if no entries survive import.
+pub fn import_partial_logging(conn: &mut Connection, path: &Path, user_id: &str)
+    -> Result<usize, Box<dyn std::error::Error>> {
+    let mut workbook = open_workbook_auto(path)?;
+    let range = workbook.worksheet_range("Partial Logging")?;
+    let tx = conn.transaction()?;
+    let mut incomplete = 0;
+    for row in range.rows().skip(1) {
+        let Some(date) = row.first().and_then(DataType::get_string) else { continue; };
+        let complete = match row.get(1).and_then(DataType::get_string) {
+            Some("Yes") => { incomplete += 1; false },
+            Some("No") => true,
+            _ => return Err("unrecognised Partial Logging flag".into()),
+        };
+        summary::set_complete(&tx, user_id, date, complete)?;
+    }
+    tx.commit()?;
+    Ok(incomplete)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,6 +105,19 @@ mod tests {
         assert_eq!(import_scale_weights(&mut conn, &path, "user").unwrap(), 412);
         assert_eq!(import_scale_weights(&mut conn, &path, "user").unwrap(), 0);
         assert_eq!(weigh_ins::list(&conn, "user").unwrap().len(), 412);
+    }
+
+    #[test]
+    #[ignore = "needs a local MacroFactor export in data/"]
+    fn imports_partial_logging_flags() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let path = std::fs::read_dir(&data).unwrap().filter_map(Result::ok)
+            .map(|entry| entry.path()).find(|path| path.extension().is_some_and(|e| e == "xlsx")).unwrap();
+        let mut conn = tracker_db::open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        assert_eq!(import_partial_logging(&mut conn, &path, "user").unwrap(), 7);
+        assert!(!summary::for_day(&conn, "user", "2024-12-18").unwrap().logged);
+        assert!(summary::for_day(&conn, "user", "2024-12-20").unwrap().logged);
     }
 
     /// Spike: prints the structure of the local export.

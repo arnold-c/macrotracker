@@ -283,7 +283,7 @@ row with 0.28 g/mL) and flag them rather than trust them.
 | Weight Trend | 776 | Reference trend weight to validate ours |
 | Expenditure | 776 | Reference expenditure to validate ours |
 | Calories & Macros | 363 | Daily totals (cross-check the food log) |
-| Partial Logging | 29 | Days flagged incomplete → not logged days |
+| Partial Logging | 29 | 7 "Yes" days are incomplete; "No" days are complete |
 | Nutrition Program Settings | 525 | Past targets, weekday, mode |
 | Weight Goals | 1 | Goal, rate (% per week) |
 | User Profile | 1 | Sex, birthday, height, activity |
