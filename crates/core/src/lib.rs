@@ -6,4 +6,5 @@
 
 pub mod food;
 pub mod nutrients;
+pub mod portions;
 pub mod units;

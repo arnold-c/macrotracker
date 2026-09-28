@@ -124,19 +124,32 @@ pub fn fts_query(input: &str) -> Option<String> {
 }
 
 /// Full-text search over food names, brands and aliases, best match first.
+///
+/// Ranking: foods whose name *starts with* the first search word ("Egg,
+/// whole" for "egg", not "Eggplant"), then shorter names (generic before
+/// elaborate), then FTS relevance.
 pub fn search_foods(conn: &Connection, input: &str, limit: usize) -> Result<Vec<FoodSummary>> {
     let Some(query) = fts_query(input) else {
         return Ok(Vec::new());
     };
+    let first = input
+        .split(|c: char| !c.is_alphanumeric())
+        .find(|word| !word.is_empty())
+        .unwrap_or_default()
+        .to_lowercase();
     conn.prepare_cached(
         "SELECT f.id, f.name, f.brand, f.source
          FROM foods_fts
          JOIN foods f ON f.seq = foods_fts.rowid
          WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL
-         ORDER BY bm25(foods_fts, 10.0, 2.0, 1.0)
+         ORDER BY (lower(f.name) = ?3
+                   OR lower(f.name) LIKE ?3 || ',%'
+                   OR lower(f.name) LIKE ?3 || ' %') DESC,
+                  length(f.name),
+                  bm25(foods_fts, 10.0, 2.0, 1.0)
          LIMIT ?2",
     )?
-    .query_map(params![query, limit], |row| {
+    .query_map(params![query, limit, first], |row| {
         Ok(FoodSummary {
             id: row.get(0)?,
             name: row.get(1)?,
@@ -239,6 +252,29 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].name, "Banana, raw");
         assert_eq!(found[0].source, "cnf");
+    }
+
+    #[test]
+    fn ranks_names_starting_with_the_first_word_first() {
+        let conn = open_in_memory().unwrap();
+        for (id, name) in [("1", "Eggplant, raw"), ("2", "Bagel, egg"), ("3", "Egg, whole, raw")] {
+            insert_food(
+                &conn,
+                &NewFood {
+                    source_id: Some(id.into()),
+                    name: name.into(),
+                    aliases: None,
+                    ..banana()
+                },
+            )
+            .unwrap();
+        }
+        let names: Vec<_> = search_foods(&conn, "egg", 10)
+            .unwrap()
+            .into_iter()
+            .map(|f| f.name)
+            .collect();
+        assert_eq!(names[0], "Egg, whole, raw");
     }
 
     #[test]
