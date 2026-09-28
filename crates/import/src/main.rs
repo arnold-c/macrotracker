@@ -3,18 +3,28 @@
 use std::{error::Error, path::Path};
 
 fn run(args: &[String]) -> Result<String, Box<dyn Error>> {
-    let [command, workbook, database, user_id] = args else {
-        return Err("usage: tracker-import macrofactor <export.xlsx> <database.sqlite> <user-id>".into());
-    };
-    if command != "macrofactor" || !workbook.ends_with(".xlsx") || user_id.is_empty() {
-        return Err("usage: tracker-import macrofactor <export.xlsx> <database.sqlite> <user-id>".into());
+    match args {
+        [command, workbook, database, user_id] if command == "macrofactor"
+            && workbook.ends_with(".xlsx") && !user_id.is_empty() => {
+            let mut conn = tracker_db::open(Path::new(database))?;
+            conn.execute("INSERT OR IGNORE INTO users(id) VALUES (?1)", [user_id])?;
+            let path = Path::new(workbook);
+            let weigh_ins = tracker_import::macrofactor::import_scale_weights(&mut conn, path, user_id)?;
+            let incomplete_days = tracker_import::macrofactor::import_partial_logging(&mut conn, path, user_id)?;
+            Ok(format!("Imported {weigh_ins} weigh-ins and {incomplete_days} incomplete-day markers"))
+        }
+        [command, csv, database, user_id, zone] if command == "macrofactor-food-log"
+            && csv.ends_with(".csv") && !user_id.is_empty() => {
+            // Reject an invalid zone before creating the database or user.
+            let _: chrono_tz::Tz = zone.parse()?;
+            let mut conn = tracker_db::open(Path::new(database))?;
+            conn.execute("INSERT OR IGNORE INTO users(id) VALUES (?1)", [user_id])?;
+            let stats = tracker_import::macrofactor_food_log::import(&mut conn, Path::new(csv), user_id, zone)?;
+            Ok(format!("Imported {} entries and {} foods ({} skipped)",
+                stats.entries, stats.foods, stats.skipped))
+        }
+        _ => Err("usage: tracker-import macrofactor <export.xlsx> <database.sqlite> <user-id>\n       tracker-import macrofactor-food-log <export.csv> <database.sqlite> <user-id> <IANA-zone>".into()),
     }
-    let mut conn = tracker_db::open(Path::new(database))?;
-    conn.execute("INSERT OR IGNORE INTO users(id) VALUES (?1)", [user_id])?;
-    let path = Path::new(workbook);
-    let weigh_ins = tracker_import::macrofactor::import_scale_weights(&mut conn, path, user_id)?;
-    let incomplete_days = tracker_import::macrofactor::import_partial_logging(&mut conn, path, user_id)?;
-    Ok(format!("Imported {weigh_ins} weigh-ins and {incomplete_days} incomplete-day markers"))
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
