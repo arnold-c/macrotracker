@@ -1,7 +1,7 @@
 //! MacroFactor export files (`data/MacroFactor-*.xlsx`, `*.csv`).
 
 use calamine::{DataType, Reader, open_workbook_auto};
-use tracker_db::{goals, profile, rusqlite::{Connection, OptionalExtension, params}, summary, weigh_ins};
+use tracker_db::{goals, historical_targets, profile, rusqlite::{Connection, OptionalExtension, params}, summary, weigh_ins};
 use std::path::Path;
 
 /// A sheet's name, its header row and its number of data rows.
@@ -92,6 +92,45 @@ pub fn import_goal(conn: &mut Connection, path: &Path, user_id: &str)
     };
     goals::set_percent_goal(conn, user_id, signed, 1.5, 0.8)?;
     Ok(true)
+}
+
+/// Preserve each weekday-specific target from every program update,
+/// without forcing it into this app's single-target-per-week model.
+pub fn import_program_targets(conn: &mut Connection, path: &Path, user_id: &str)
+    -> Result<usize, Box<dyn std::error::Error>> {
+    let mut workbook = open_workbook_auto(path)?;
+    let range = workbook.worksheet_range("Nutrition Program Settings")?;
+    let mut rows = range.rows();
+    let headers = rows.next().ok_or("missing Nutrition Program Settings headers")?;
+    let column = |name| headers.iter().position(|cell| cell.get_string() == Some(name))
+        .ok_or_else(|| format!("missing program column: {name}"));
+    let (date, weekday, calories, fat, protein, carbs, expenditure) = (
+        column("Program Update Date")?, column("Program Weekday")?, column("Calories (kcal)")?,
+        column("Fat (g)")?, column("Protein (g)")?, column("Carbs (g)")?,
+        column("Expenditure (kcal)")?,
+    );
+    let tx = conn.transaction()?;
+    let mut count = 0;
+    for row in rows {
+        let field = |index| row.get(index).ok_or("short program target row");
+        let program_date = field(date)?.get_string().ok_or("invalid program update date")?;
+        let weekday = match field(weekday)?.get_string() {
+            Some("Monday") => 0, Some("Tuesday") => 1, Some("Wednesday") => 2,
+            Some("Thursday") => 3, Some("Friday") => 4, Some("Saturday") => 5,
+            Some("Sunday") => 6, _ => return Err("invalid program weekday".into()),
+        };
+        let value = |index| -> Result<f64, Box<dyn std::error::Error>> {
+            field(index)?.as_f64().ok_or_else(|| "missing target value".into())
+        };
+        historical_targets::save(&tx, user_id, &historical_targets::HistoricalTarget {
+            program_date: program_date.into(), weekday,
+            calories: value(calories)?, fat_g: value(fat)?, protein_g: value(protein)?,
+            carbohydrate_g: value(carbs)?, expenditure_kcal: field(expenditure)?.as_f64(),
+        })?;
+        count += 1;
+    }
+    tx.commit()?;
+    Ok(count)
 }
 
 /// Import date-only historical measurements. MacroFactor exports no time
@@ -318,6 +357,20 @@ mod tests {
         assert!(import_goal(&mut conn, &path, "user").unwrap());
         assert_eq!(goals::current(&conn, "user").unwrap().unwrap().rate_percent_week, Some(-0.5));
         assert!(!import_goal(&mut conn, &path, "user").unwrap());
+    }
+
+    #[test]
+    #[ignore = "needs a local MacroFactor export in data/"]
+    fn imports_weekday_specific_targets() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let path = std::fs::read_dir(&data).unwrap().filter_map(Result::ok)
+            .map(|entry| entry.path()).find(|path| path.extension().is_some_and(|e| e == "xlsx")).unwrap();
+        let mut conn = tracker_db::open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        assert_eq!(import_program_targets(&mut conn, &path, "user").unwrap(), 525);
+        let count: i64 = conn.query_row("SELECT count(*) FROM historical_targets", [], |row| row.get(0)).unwrap();
+        assert_eq!(count, 525);
+        assert_eq!(import_program_targets(&mut conn, &path, "user").unwrap(), 525);
     }
 
     /// Spike: prints the structure of the local export.
