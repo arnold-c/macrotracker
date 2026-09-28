@@ -4,4 +4,5 @@
 //! language and `docs/adr/0001-rust-workspace-with-shared-core.md` for
 //! why this crate exists.
 
+pub mod nutrients;
 pub mod units;
