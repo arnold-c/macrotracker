@@ -9,7 +9,7 @@ use axum::{
     routing::get,
 };
 use serde::{Deserialize, Serialize};
-use chrono::{Datelike, NaiveDate};
+use chrono::{Datelike, DateTime, NaiveDate};
 use tracker_db::{foods, rusqlite::Connection};
 
 #[derive(Clone)]
@@ -137,6 +137,15 @@ async fn food_detail(
     detail.map(Json).ok_or(StatusCode::NOT_FOUND)
 }
 
+/// Reject client dates that disagree with the timestamp and IANA zone.
+/// The local date is fixed at entry time and never reinterpreted later.
+fn valid_local_day(timestamp: &str, local_date: &str, zone: &str) -> bool {
+    let Ok(instant) = DateTime::parse_from_rfc3339(timestamp) else { return false; };
+    let Ok(day) = NaiveDate::parse_from_str(local_date, "%Y-%m-%d") else { return false; };
+    let Ok(zone) = zone.parse::<chrono_tz::Tz>() else { return false; };
+    instant.with_timezone(&zone).date_naive() == day
+}
+
 #[derive(Deserialize)]
 struct NewDiaryEntry {
     food_id: String,
@@ -171,8 +180,8 @@ struct DiaryParams { date: String }
 
 async fn add_diary_entry(State(state): State<AppState>, Json(entry): Json<NewDiaryEntry>)
     -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
-    if !entry.quantity.is_finite() || entry.quantity <= 0.0 || entry.local_date.is_empty()
-        || entry.eaten_at.is_empty() || entry.time_zone.is_empty() {
+    if !entry.quantity.is_finite() || entry.quantity <= 0.0
+        || !valid_local_day(&entry.eaten_at, &entry.local_date, &entry.time_zone) {
         return Err(StatusCode::BAD_REQUEST);
     }
     let user_id = state.user_id.clone();
@@ -224,6 +233,10 @@ impl From<tracker_db::weigh_ins::WeighIn> for Weight {
 
 async fn add_weight(State(state): State<AppState>, Json(weight): Json<NewWeight>)
     -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
+    if !weight.kg.is_finite() || weight.kg <= 0.0
+        || !valid_local_day(&weight.measured_at, &weight.local_date, &weight.time_zone) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let user_id = state.user_id.clone();
     let id = with_db(state, move |conn| tracker_db::weigh_ins::add(conn, &tracker_db::weigh_ins::NewWeighIn {
         user_id: &user_id, measured_at: &weight.measured_at, local_date: &weight.local_date,
@@ -385,6 +398,14 @@ mod tests {
         let response = router.oneshot(Request::builder().method("DELETE")
             .uri(format!("/api/v1/diary/{entry_id}")).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    }
+
+    #[test]
+    fn local_day_handles_midnight_and_daylight_saving() {
+        assert!(valid_local_day("2026-01-01T04:30:00Z", "2025-12-31", "America/Toronto"));
+        assert!(valid_local_day("2026-07-01T03:30:00Z", "2026-06-30", "America/Toronto"));
+        assert!(!valid_local_day("2026-07-01T03:30:00Z", "2026-07-01", "America/Toronto"));
+        assert!(!valid_local_day("2026-01-01T04:30:00Z", "2025-12-31", "bogus"));
     }
 
     #[tokio::test]
