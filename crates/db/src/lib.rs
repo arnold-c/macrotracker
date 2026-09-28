@@ -3,6 +3,7 @@
 pub mod diary;
 pub mod foods;
 pub mod goals;
+pub mod preferences;
 pub mod profile;
 pub mod summary;
 pub mod weigh_ins;
