@@ -4,6 +4,21 @@ use rusqlite::{Connection, OptionalExtension, Result, params};
 use tracker_core::food::FoodSource;
 use uuid::Uuid;
 
+/// A virtual portion available for every food without storing millions
+/// of redundant 100 g rows in the reference catalogue.
+pub const GRAMS_100_ID: &str = "100g";
+
+pub fn grams_per_portion(conn: &Connection, food_id: &str, portion_id: &str) -> Result<f64> {
+    if portion_id == GRAMS_100_ID {
+        conn.query_row("SELECT 100.0 FROM foods WHERE id=?1 AND deleted_at IS NULL",
+            [food_id], |row| row.get(0))
+    } else {
+        conn.query_row("SELECT p.grams FROM portions p JOIN foods f ON f.id=p.food_id
+            WHERE p.id=?1 AND p.food_id=?2 AND p.deleted_at IS NULL AND f.deleted_at IS NULL",
+            params![portion_id, food_id], |row| row.get(0))
+    }
+}
+
 /// A food to insert, with its nutrients (per 100 g), portions and barcodes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewFood {
@@ -341,6 +356,14 @@ mod tests {
             ],
             barcodes: vec!["00000000000017".into()],
         }
+    }
+
+    #[test]
+    fn virtual_100g_portion_requires_a_live_food() {
+        let conn = open_in_memory().unwrap();
+        let id = insert_food(&conn, &banana()).unwrap().unwrap();
+        assert_eq!(grams_per_portion(&conn, &id, GRAMS_100_ID).unwrap(), 100.0);
+        assert!(grams_per_portion(&conn, "missing", GRAMS_100_ID).is_err());
     }
 
     #[test]

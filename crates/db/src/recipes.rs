@@ -22,10 +22,7 @@ pub fn create(conn: &mut Connection, user_id: &str, name: &str, cooked_grams: f6
     let mut profiles = Vec::new();
     let mut masses = Vec::new();
     for ingredient in ingredients {
-        let grams_per_portion: f64 = tx.query_row(
-            "SELECT p.grams FROM portions p JOIN foods f ON f.id = p.food_id
-             WHERE p.id = ?1 AND p.food_id = ?2 AND p.deleted_at IS NULL AND f.deleted_at IS NULL",
-            params![ingredient.portion_id, ingredient.food_id], |row| row.get(0))?;
+        let grams_per_portion = foods::grams_per_portion(&tx, ingredient.food_id, ingredient.portion_id)?;
         let grams = tracker_core::portions::portion_grams(grams_per_portion, ingredient.quantity)
             .filter(|g| *g > 0.0).ok_or_else(bad)?;
         let profile: NutrientProfile = foods::nutrients(&tx, ingredient.food_id)?.into_iter().collect();
@@ -86,8 +83,11 @@ mod tests {
         assert_eq!(foods::nutrients(&conn, &recipe).unwrap(), vec![("energy".into(), 200.0)]);
         let count: i64 = conn.query_row("SELECT count(*) FROM recipe_ingredients", [], |row| row.get(0)).unwrap();
         assert_eq!(count, 2);
+        let grams_recipe = create(&mut conn, "user", "Plain", 100.0, 1.0,
+            &[RecipeIngredient { food_id: &a, portion_id: foods::GRAMS_100_ID, quantity: 1.0 }]).unwrap();
+        assert_eq!(foods::nutrients(&conn, &grams_recipe).unwrap()[0], ("energy".into(), 200.0));
         assert!(create(&mut conn, "user", "Bad", 250.0, 2.0,
             &[RecipeIngredient { food_id: &a, portion_id: &pb, quantity: 1.0 }]).is_err());
-        assert_eq!(conn.query_row("SELECT count(*) FROM recipes", [], |row| row.get::<_, i64>(0)).unwrap(), 1);
+        assert_eq!(conn.query_row("SELECT count(*) FROM recipes", [], |row| row.get::<_, i64>(0)).unwrap(), 2);
     }
 }

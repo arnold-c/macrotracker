@@ -2,6 +2,7 @@
 
 use rusqlite::{Connection, Error, OptionalExtension, Result, params};
 use uuid::Uuid;
+use crate::foods::{self, GRAMS_100_ID};
 
 #[derive(Debug)]
 pub struct NewEntry<'a> {
@@ -32,17 +33,15 @@ pub fn add_entry(conn: &mut Connection, entry: &NewEntry<'_>) -> Result<String> 
         return Err(Error::InvalidParameterName("entry amount or timestamp".into()));
     }
     let tx = conn.transaction()?;
-    let portion_grams: f64 = tx.query_row(
-        "SELECT p.grams FROM portions p JOIN foods f ON f.id = p.food_id
-         WHERE p.id = ?1 AND p.food_id = ?2 AND p.deleted_at IS NULL AND f.deleted_at IS NULL",
-        params![entry.portion_id, entry.food_id], |row| row.get(0))?;
+    let portion_grams = foods::grams_per_portion(&tx, entry.food_id, entry.portion_id)?;
     let grams = tracker_core::portions::portion_grams(portion_grams, entry.quantity)
         .filter(|g| *g > 0.0).ok_or_else(|| Error::InvalidParameterName("quantity".into()))?;
     let id = Uuid::now_v7().to_string();
     tx.execute(
         "INSERT INTO log_entries (id, user_id, food_id, portion_id, quantity, grams, eaten_at, local_date, time_zone)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-        params![id, entry.user_id, entry.food_id, entry.portion_id, entry.quantity, grams,
+        params![id, entry.user_id, entry.food_id,
+            (entry.portion_id != GRAMS_100_ID).then_some(entry.portion_id), entry.quantity, grams,
             entry.eaten_at, entry.local_date, entry.time_zone])?;
     tx.execute(
         "INSERT INTO log_nutrients (entry_id, nutrient_key, amount)
@@ -76,14 +75,12 @@ pub fn update_amount(conn: &mut Connection, user_id: &str, id: &str,
         "SELECT food_id, grams FROM log_entries WHERE id = ?1 AND user_id = ?2 AND deleted_at IS NULL",
         params![id, user_id], |row| Ok((row.get(0)?, row.get(1)?))).optional()?;
     let Some((food_id, old_grams)) = entry else { return Ok(false); };
-    let grams_per_portion: f64 = tx.query_row(
-        "SELECT grams FROM portions WHERE id = ?1 AND food_id = ?2 AND deleted_at IS NULL",
-        params![portion_id, food_id], |row| row.get(0))?;
+    let grams_per_portion = foods::grams_per_portion(&tx, &food_id, portion_id)?;
     let grams = tracker_core::portions::portion_grams(grams_per_portion, quantity)
         .filter(|g| *g > 0.0).ok_or_else(|| Error::InvalidParameterName("quantity".into()))?;
     tx.execute("UPDATE log_entries SET portion_id = ?1, quantity = ?2, grams = ?3,
         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?4",
-        params![portion_id, quantity, grams, id])?;
+        params![(portion_id != GRAMS_100_ID).then_some(portion_id), quantity, grams, id])?;
     tx.execute("UPDATE log_nutrients SET amount = amount * ?1 / ?2 WHERE entry_id = ?3",
         params![grams, old_grams, id])?;
     tx.commit()?;
@@ -126,6 +123,8 @@ mod tests {
         let kcal: f64 = conn.query_row("SELECT amount FROM log_nutrients WHERE entry_id = ?1 AND nutrient_key = 'energy'", [&id], |r| r.get(0)).unwrap();
         assert_eq!(kcal, 240.0, "scales the original 100 kcal per 100 g snapshot");
         assert!(!delete_entry(&conn, "b", &id).unwrap());
+        assert!(update_amount(&mut conn, "a", &id, GRAMS_100_ID, 1.0).unwrap());
+        assert_eq!(entries_for_day(&conn, "a", "2025-12-31").unwrap()[0].grams, 100.0);
         assert!(delete_entry(&conn, "a", &id).unwrap());
         assert!(entries_for_day(&conn, "a", "2025-12-31").unwrap().is_empty());
     }
