@@ -5,6 +5,7 @@
 //! why this crate exists.
 
 pub mod barcode;
+pub mod expenditure;
 pub mod food;
 pub mod nutrients;
 pub mod portions;
