@@ -387,24 +387,42 @@ async fn put_profile(State(state): State<AppState>, Json(profile): Json<ProfileP
 }
 
 #[derive(Deserialize)]
-struct NewGoal { rate_kg_week: f64, protein_g_kg: f64, fat_g_kg: f64 }
+struct NewGoal {
+    rate_kg_week: Option<f64>,
+    rate_percent_week: Option<f64>,
+    protein_g_kg: f64,
+    fat_g_kg: f64,
+}
 
 #[derive(Serialize)]
-struct GoalPayload { id: String, rate_kg_week: f64, protein_g_kg: f64, fat_g_kg: f64 }
+struct GoalPayload {
+    id: String,
+    rate_kg_week: Option<f64>,
+    rate_percent_week: Option<f64>,
+    protein_g_kg: f64,
+    fat_g_kg: f64,
+}
 
 async fn get_goal(State(state): State<AppState>) -> Result<Json<GoalPayload>, StatusCode> {
     let user_id = state.user_id.clone();
     let goal = with_db(state, move |conn| tracker_db::goals::current(conn, &user_id)).await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    Ok(Json(GoalPayload { id: goal.id, rate_kg_week: goal.rate_kg_week,
+    Ok(Json(GoalPayload { id: goal.id,
+        rate_kg_week: goal.rate_percent_week.is_none().then_some(goal.rate_kg_week),
+        rate_percent_week: goal.rate_percent_week,
         protein_g_kg: goal.protein_g_kg, fat_g_kg: goal.fat_g_kg }))
 }
 
 async fn set_goal(State(state): State<AppState>, Json(goal): Json<NewGoal>)
     -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
     let user_id = state.user_id.clone();
-    let id = with_db(state, move |conn| tracker_db::goals::set_goal(conn, &user_id,
-        goal.rate_kg_week, goal.protein_g_kg, goal.fat_g_kg)).await?;
+    let id = match (goal.rate_kg_week, goal.rate_percent_week) {
+        (Some(rate), None) => with_db(state, move |conn| tracker_db::goals::set_goal(conn, &user_id,
+            rate, goal.protein_g_kg, goal.fat_g_kg)).await?,
+        (None, Some(rate)) => with_db(state, move |conn| tracker_db::goals::set_percent_goal(conn, &user_id,
+            rate, goal.protein_g_kg, goal.fat_g_kg)).await?,
+        _ => return Err(StatusCode::BAD_REQUEST),
+    };
     Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
 }
 
@@ -796,6 +814,15 @@ mod tests {
             .body(Body::empty()).unwrap()).await.unwrap();
         let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(saved["rate_kg_week"], -0.5);
+        let percent = serde_json::json!({"rate_percent_week":-0.5, "protein_g_kg":1.5, "fat_g_kg":0.8});
+        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/goal")
+            .header("content-type", "application/json").body(Body::from(percent.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let response = router.clone().oneshot(Request::builder().uri("/api/v1/goal")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(saved["rate_percent_week"], -0.5);
+        assert!(saved["rate_kg_week"].is_null());
         let response = router.oneshot(Request::builder().uri("/api/v1/targets/2026-01-06")
             .body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
