@@ -5,6 +5,7 @@ pub mod foods;
 pub mod goals;
 pub mod preferences;
 pub mod profile;
+pub mod recipes;
 pub mod summary;
 pub mod weigh_ins;
 mod schema;
