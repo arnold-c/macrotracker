@@ -1,0 +1,9 @@
+# Keep local metadata and generated files out of COPY . .
+.git/
+.sbx/
+**/target/
+**/node_modules/
+**/.svelte-kit/
+**/dist/
+**/build/
+**/data/
