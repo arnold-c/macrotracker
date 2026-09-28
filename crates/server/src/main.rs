@@ -2,6 +2,7 @@
 
 mod off;
 mod import;
+mod restore;
 
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
@@ -779,6 +780,7 @@ async fn frontend(uri: axum::http::Uri) -> axum::response::Response {
 fn app(state: AppState) -> Router {
     let router = Router::new()
         .merge(import::route())
+        .merge(restore::route())
         .route("/api/v1/nutrients", get(nutrient_definitions))
         .route("/api/v1/foods/search", get(search))
         .route("/api/v1/foods/barcode/{code}", get(barcode))
@@ -835,7 +837,7 @@ mod tests {
         let database = dir.path().join("tracker.sqlite");
         tracker_db::open(&database).unwrap();
         let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
-        for path in ["/", "/foods"] {
+        for path in ["/", "/foods", "/settings"] {
             let response = router.clone().oneshot(Request::builder().uri(path).body(Body::empty()).unwrap()).await.unwrap();
             assert_eq!(response.status(), StatusCode::OK);
             assert!(response.headers()["content-type"].to_str().unwrap().starts_with("text/html"));

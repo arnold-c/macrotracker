@@ -226,7 +226,7 @@ const USER_TABLES: &[(&str, &str)] = &[
     ("foods", "user_id"),
 ];
 
-fn backup(conn: &Connection, user_id: &str) -> Result<serde_json::Value, String> {
+pub(super) fn backup(conn: &Connection, user_id: &str) -> Result<serde_json::Value, String> {
     let mut tables = serde_json::Map::new();
     for &(table, column) in USER_TABLES {
         tables.insert(table.into(), table_rows(conn, &format!("SELECT * FROM {table} WHERE {column}=?1"), user_id)?);
