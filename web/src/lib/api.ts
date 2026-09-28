@@ -1,0 +1,42 @@
+export interface Nutrient { key: string; amount: number }
+export interface DiaryEntry {
+  id: string;
+  food_id: string;
+  food_name: string;
+  brand: string | null;
+  portion_id: string;
+  portion_name: string;
+  quantity: number;
+  grams: number;
+  eaten_at: string;
+  local_date: string;
+  time_zone: string;
+  nutrients: Nutrient[];
+}
+export interface TodaySummary {
+  date: string;
+  diary: { entry_count: number; logged: boolean; nutrients: Nutrient[] };
+  target: { calories: number; protein_g: number; fat_g: number; carbohydrate_g: number } | null;
+  trend_kg: number | null;
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api/v1${path}`, init);
+  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  return response.status === 204 ? undefined as T : response.json() as Promise<T>;
+}
+
+export function amount(nutrients: Nutrient[], key: string): number | undefined {
+  return nutrients.find((nutrient) => nutrient.key === key)?.amount;
+}
+
+/** YYYY-MM-DD in the phone's zone; never derive it from UTC ISO text. */
+export function localDay(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function moveDay(day: string, days: number): string {
+  const [year, month, date] = day.split('-').map(Number);
+  return localDay(new Date(year, month - 1, date + days));
+}

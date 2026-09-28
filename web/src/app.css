@@ -3,4 +3,23 @@
 body { margin: 0; }
 button, input { font: inherit; }
 a { color: inherit; }
+button { cursor: pointer; }
 main { width: min(100%, 720px); margin: 0 auto; padding: 1.5rem; }
+header, nav, .entry, .calories, .macros { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+header { margin-bottom: 1rem; }
+h1 { font-size: 1.7rem; margin: 0; }
+h2 { font-size: 1.15rem; }
+nav { margin: 1rem 0; }
+nav button { border: 0; background: transparent; font-size: 2rem; min-width: 2rem; }
+input[type=date] { padding: .5rem; max-width: 12rem; }
+.card { border: 1px solid #dce5d9; border-radius: 1rem; background: white; padding: 1rem; margin: .6rem 0; }
+.action { text-decoration: none; color: white; background: #2c633a; padding: .7rem 1rem; border-radius: .6rem; }
+.calories { justify-content: start; }
+.calories strong { font-size: 2rem; }
+.macros { flex-wrap: wrap; margin: 1rem 0; }
+.macros span, .entry div { display: grid; gap: .3rem; }
+small { color: #526555; }
+ul { list-style: none; padding: 0; }
+.entry-actions { text-align: right; }
+.quiet { background: none; color: #285e39; border: 0; padding: .3rem 0; }
+.error { color: #9d2630; }

@@ -1,5 +1,101 @@
-<svelte:head><title>Fitness Tracker</title></svelte:head>
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { api, amount, localDay, moveDay, type DiaryEntry, type TodaySummary } from '$lib/api';
+
+  let date = $state('');
+  let entries = $state<DiaryEntry[]>([]);
+  let summary = $state<TodaySummary | null>(null);
+  let loading = $state(false);
+  let error = $state('');
+  let request = 0;
+
+  async function load(day: string) {
+    const current = ++request;
+    loading = true;
+    error = '';
+    entries = [];
+    summary = null;
+    try {
+      const [diary, today] = await Promise.all([
+        api<DiaryEntry[]>(`/diary?date=${day}`),
+        api<TodaySummary>(`/summary/today?date=${day}`)
+      ]);
+      if (current === request) { entries = diary; summary = today; }
+    } catch (cause) {
+      if (current === request) error = cause instanceof Error ? cause.message : 'Could not load diary';
+    } finally {
+      if (current === request) loading = false;
+    }
+  }
+
+  function selectDay(day: string) { if (day) { date = day; void load(day); } }
+  onMount(() => selectDay(localDay(new Date())));
+
+  async function remove(entry: DiaryEntry) {
+    if (!confirm(`Remove ${entry.food_name}?`)) return;
+    try { await api<void>(`/diary/${entry.id}`, { method: 'DELETE' }); await load(date); }
+    catch (cause) { error = cause instanceof Error ? cause.message : 'Could not remove entry'; }
+  }
+
+  async function setComplete(complete: boolean) {
+    try {
+      await api<void>(`/logged-days/${date}`, {
+        method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ complete })
+      });
+      await load(date);
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not update day'; }
+  }
+
+  const show = (value: number | undefined, suffix = '') =>
+    value === undefined ? '—' : `${Math.round(value)}${suffix}`;
+</script>
+
+<svelte:head><title>Diary · Fitness Tracker</title></svelte:head>
 <main>
-  <h1>Fitness Tracker</h1>
-  <p>Your diary, weigh-ins and targets in one place.</p>
+  <header><h1>Diary</h1><a class="action" href="/foods">Add food</a></header>
+  {#if date}
+    <nav aria-label="Diary date">
+      <button aria-label="Previous day" onclick={() => selectDay(moveDay(date, -1))}>‹</button>
+      <label>Day <input type="date" value={date} onchange={(event) => selectDay(event.currentTarget.value)} /></label>
+      <button aria-label="Next day" onclick={() => selectDay(moveDay(date, 1))}>›</button>
+    </nav>
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    {#if loading}<p aria-live="polite">Loading…</p>{/if}
+    {#if summary}
+      <section class="card" aria-label="Daily totals">
+        <div class="calories">
+          <strong>{show(amount(summary.diary.nutrients, 'energy'))}</strong>
+          <span>kcal logged{summary.target ? ` / ${show(summary.target.calories)} target` : ''}</span>
+        </div>
+        <div class="macros">
+          <span>Protein <strong>{show(amount(summary.diary.nutrients, 'protein'), ' g')}</strong></span>
+          <span>Carbs <strong>{show(amount(summary.diary.nutrients, 'carbohydrate'), ' g')}</strong></span>
+          <span>Fat <strong>{show(amount(summary.diary.nutrients, 'fat'), ' g')}</strong></span>
+        </div>
+        <button class="quiet" onclick={() => setComplete(!summary!.diary.logged)}>
+          {summary.diary.logged ? 'Marked complete · Undo' : 'Mark day complete'}
+        </button>
+      </section>
+    {/if}
+    <section aria-label="Food entries">
+      <h2>Foods</h2>
+      {#if !loading && entries.length === 0}<p>No foods logged on this day.</p>{/if}
+      <ul>
+        {#each entries as entry (entry.id)}
+          <li class="card entry">
+            <div>
+              <strong>{entry.food_name}</strong>
+              {#if entry.brand}<small>{entry.brand}</small>{/if}
+              <small>{entry.quantity} × {entry.portion_name} · {new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}</small>
+            </div>
+            <div class="entry-actions">
+              <span>{show(amount(entry.nutrients, 'energy'))} kcal</span>
+              <button class="quiet" aria-label={`Remove ${entry.food_name}`} onclick={() => remove(entry)}>Remove</button>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 </main>
