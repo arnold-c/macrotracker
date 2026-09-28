@@ -295,7 +295,7 @@ row with 0.28 g/mL) and flag them rather than trust them.
 | Expenditure | 776 | Reference expenditure to validate ours |
 | Calories & Macros | 363 | Daily totals (cross-check the food log) |
 | Partial Logging | 29 | 7 "Yes" days are incomplete; "No" days are complete |
-| Nutrition Program Settings | 525 | Past targets, weekday, mode |
+| Nutrition Program Settings | 525 | Past targets, weekday, mode (up to 7 different daily targets per program update; cannot be flattened into one weekly target) |
 | Weight Goals | 1 | Goal, rate (% per week) |
 | User Profile | 1 | Sex, birthday, height, activity |
 | Recipes | 44 | Recipes (ingredients as text, steps) |
