@@ -281,6 +281,40 @@ async fn day_summary(State(state): State<AppState>, Path(date): Path<String>)
         nutrients: summary.nutrients.into_iter().map(|(key, amount)| DailyTotal { key, amount }).collect() }))
 }
 
+#[derive(Serialize)]
+struct TodaySummary {
+    date: String,
+    diary: DailySummary,
+    target: Option<TargetPayload>,
+    trend_kg: Option<f64>,
+}
+
+/// The phone supplies its local date; the server never guesses its zone.
+async fn today_summary(State(state): State<AppState>, Query(params): Query<DiaryParams>)
+    -> Result<Json<TodaySummary>, StatusCode> {
+    let day = NaiveDate::parse_from_str(&params.date, "%Y-%m-%d")
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let monday = (day - Duration::days(i64::from(day.weekday().num_days_from_monday()))).to_string();
+    let user_id = state.user_id.clone();
+    let (summary, target, weights) = with_db(state, move |conn| Ok((
+        tracker_db::summary::for_day(conn, &user_id, &params.date)?,
+        tracker_db::goals::for_week(conn, &user_id, &monday)?,
+        tracker_db::weigh_ins::list(conn, &user_id)?,
+    ))).await?;
+    let measurements: Vec<_> = weights.into_iter().filter_map(|weight| {
+        let measured = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d").ok()?;
+        (measured <= day).then_some(tracker_core::trend::WeighIn {
+            day: measured.num_days_from_ce(), kg: weight.kg,
+        })
+    }).collect();
+    let trend_kg = tracker_core::trend::trend_weights(&measurements, 0.1)
+        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?.last().map(|p| p.kg);
+    Ok(Json(TodaySummary { date: day.to_string(),
+        diary: DailySummary { entry_count: summary.entry_count, logged: summary.logged,
+            nutrients: summary.nutrients.into_iter().map(|(key, amount)| DailyTotal { key, amount }).collect() },
+        target: target.map(TargetPayload::from), trend_kg }))
+}
+
 #[derive(Deserialize)]
 struct Completeness { complete: bool }
 
@@ -488,6 +522,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/weigh-ins/{id}", axum::routing::delete(delete_weight))
         .route("/api/v1/weight-trend", get(weight_trend))
         .route("/api/v1/summary/{date}", get(day_summary))
+        .route("/api/v1/summary/today", get(today_summary))
         .route("/api/v1/logged-days/{date}", axum::routing::put(mark_day))
         .route("/api/v1/profile", get(get_profile).put(put_profile))
         .route("/api/v1/preferences", get(get_preferences).put(put_preferences))
@@ -681,6 +716,28 @@ mod tests {
             .body(Body::empty()).unwrap()).await.unwrap();
         let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(saved["height_cm"], 165.0);
+    }
+
+    #[tokio::test]
+    async fn widget_summary_uses_phone_date() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        tracker_db::weigh_ins::add(&conn, &tracker_db::weigh_ins::NewWeighIn {
+            user_id: "test-user", measured_at: "2026-01-01T12:00:00Z",
+            local_date: "2026-01-01", time_zone: "UTC", kg: 80.0,
+        }).unwrap();
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let response = router.oneshot(Request::builder().uri("/api/v1/summary/today?date=2026-01-02")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(body["date"], "2026-01-02");
+        assert_eq!(body["trend_kg"], 80.0);
+        assert_eq!(body["diary"]["logged"], false);
+        assert!(body["target"].is_null());
     }
 
     #[tokio::test]
