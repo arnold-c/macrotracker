@@ -226,10 +226,12 @@ fn energy_kcal(record: &ByteRecord, columns: &Columns) -> Option<f64> {
         .or_else(|| number(record, columns.energy).map(|kj| kj / KJ_PER_KCAL))
 }
 
-/// The label serving; `serving_quantity` is grams (or mL ≈ g).
+/// The label serving; `serving_quantity` can also be mL, which cannot be
+/// converted to mass without this product's density.
 fn label_serving(record: &ByteRecord, columns: &Columns) -> Option<NewPortion> {
     let grams = number(record, columns.serving_quantity).filter(|g| *g > 0.0)?;
     let text = text(record, columns.serving_size);
+    if tracker_core::portions::mentions_millilitres(text) { return None; }
     let name = if text.is_empty() || text.parse::<f64>().is_ok() {
         "1 serving".to_string()
     } else {
@@ -287,6 +289,16 @@ mod tests {
         assert_eq!(nutrient(&conn, &soda.id, "energy"), Some(41.84 / KJ_PER_KCAL));
         let serving = &foods::portions(&conn, &soda.id).unwrap()[0];
         assert_eq!(serving.name, "1 serving", "numeric-only serving text replaced");
+    }
+
+    #[test]
+    fn ignores_volume_servings_without_density() {
+        let data = "code\tproduct_name\tbrands\tcountries_tags\tserving_size\tserving_quantity\tenergy-kcal_100g\tenergy-kj_100g\tenergy_100g\n0064100144521\tDrink\tBrand\ten:canada\t1 bottle (250 ml)\t250\t50\t\t\n";
+        let mut reader = csv::ReaderBuilder::new().delimiter(b'\t').from_reader(data.as_bytes());
+        let columns = Columns::resolve(&reader.byte_headers().unwrap().clone()).unwrap();
+        let row = reader.byte_records().next().unwrap().unwrap();
+        let food = product(&row, &columns).unwrap();
+        assert!(food.portions.is_empty());
     }
 
     #[test]
