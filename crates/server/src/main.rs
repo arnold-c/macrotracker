@@ -14,6 +14,7 @@ use tracker_db::{foods, rusqlite::Connection};
 #[derive(Clone)]
 struct AppState {
     database: Arc<PathBuf>,
+    user_id: Arc<str>,
 }
 
 #[derive(Serialize)]
@@ -47,15 +48,21 @@ struct SearchParams {
 // readers while imports write. No connection crosses an async suspension.
 async fn with_db<T: Send + 'static>(
     state: AppState,
-    query: impl FnOnce(&Connection) -> tracker_db::rusqlite::Result<T> + Send + 'static,
+    query: impl FnOnce(&mut Connection) -> tracker_db::rusqlite::Result<T> + Send + 'static,
 ) -> Result<T, StatusCode> {
     tokio::task::spawn_blocking(move || {
-        let conn = tracker_db::open(&state.database)?;
-        query(&conn)
+        let mut conn = tracker_db::open(&state.database)?;
+        query(&mut conn)
     })
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+    .map_err(|err| match err {
+        tracker_db::rusqlite::Error::QueryReturnedNoRows
+        | tracker_db::rusqlite::Error::InvalidParameterName(_) => StatusCode::BAD_REQUEST,
+        tracker_db::rusqlite::Error::SqliteFailure(ref failure, _)
+            if failure.code == tracker_db::rusqlite::ErrorCode::ConstraintViolation => StatusCode::BAD_REQUEST,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    })
 }
 
 async fn search(
@@ -129,11 +136,75 @@ async fn food_detail(
     detail.map(Json).ok_or(StatusCode::NOT_FOUND)
 }
 
+#[derive(Deserialize)]
+struct NewDiaryEntry {
+    food_id: String,
+    portion_id: String,
+    quantity: f64,
+    eaten_at: String,
+    local_date: String,
+    time_zone: String,
+}
+
+#[derive(Serialize)]
+struct CreatedEntry { id: String }
+
+#[derive(Serialize)]
+struct DiaryEntry {
+    id: String,
+    food_id: String,
+    grams: f64,
+    eaten_at: String,
+    local_date: String,
+}
+
+impl From<tracker_db::diary::Entry> for DiaryEntry {
+    fn from(entry: tracker_db::diary::Entry) -> Self {
+        Self { id: entry.id, food_id: entry.food_id, grams: entry.grams,
+            eaten_at: entry.eaten_at, local_date: entry.local_date }
+    }
+}
+
+#[derive(Deserialize)]
+struct DiaryParams { date: String }
+
+async fn add_diary_entry(State(state): State<AppState>, Json(entry): Json<NewDiaryEntry>)
+    -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
+    if !entry.quantity.is_finite() || entry.quantity <= 0.0 || entry.local_date.is_empty()
+        || entry.eaten_at.is_empty() || entry.time_zone.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let user_id = state.user_id.clone();
+    let id = with_db(state, move |conn| tracker_db::diary::add_entry(conn, &tracker_db::diary::NewEntry {
+        user_id: &user_id, food_id: &entry.food_id, portion_id: &entry.portion_id,
+        quantity: entry.quantity, eaten_at: &entry.eaten_at, local_date: &entry.local_date,
+        time_zone: &entry.time_zone,
+    })).await?;
+    Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
+}
+
+async fn diary_for_day(State(state): State<AppState>, Query(params): Query<DiaryParams>)
+    -> Result<Json<Vec<DiaryEntry>>, StatusCode> {
+    let user_id = state.user_id.clone();
+    let entries = with_db(state, move |conn| tracker_db::diary::entries_for_day(conn, &user_id, &params.date)).await?;
+    Ok(Json(entries.into_iter().map(DiaryEntry::from).collect()))
+}
+
+async fn delete_diary_entry(State(state): State<AppState>, Path(id): Path<String>)
+    -> Result<StatusCode, StatusCode> {
+    let user_id = state.user_id.clone();
+    if with_db(state, move |conn| tracker_db::diary::delete_entry(conn, &user_id, &id)).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else { Err(StatusCode::NOT_FOUND) }
+}
+
 fn app(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/foods/search", get(search))
         .route("/api/v1/foods/barcode/{code}", get(barcode))
         .route("/api/v1/foods/{id}", get(food_detail))
+        .route("/api/v1/diary", get(diary_for_day).post(add_diary_entry))
+        .route("/api/v1/diary/{id}", axum::routing::delete(delete_diary_entry))
         .with_state(state)
 }
 
@@ -143,8 +214,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| PathBuf::from("data/tracker.sqlite"));
     let address: SocketAddr = std::env::var("TRACKER_LISTEN")
         .unwrap_or_else(|_| "127.0.0.1:3000".into()).parse()?;
+    let user_id = std::env::var("TRACKER_USER_ID").unwrap_or_else(|_| "single-user".into());
+    let conn = tracker_db::open(&database)?;
+    conn.execute("INSERT OR IGNORE INTO users(id) VALUES (?1)", [&user_id])?;
+    drop(conn);
     let listener = tokio::net::TcpListener::bind(address).await?;
-    axum::serve(listener, app(AppState { database: Arc::new(database) })).await?;
+    axum::serve(listener, app(AppState { database: Arc::new(database), user_id: user_id.into() })).await?;
     Ok(())
 }
 
@@ -156,10 +231,11 @@ mod tests {
     use tracker_core::food::FoodSource;
 
     #[tokio::test]
-    async fn search_barcode_and_detail() {
+    async fn food_lookup_and_diary_round_trip() {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
         let id = foods::insert_food(&conn, &foods::NewFood {
             source: FoodSource::Cnf,
             source_id: Some("banana".into()),
@@ -169,7 +245,7 @@ mod tests {
             barcodes: vec!["00064100144521".into()],
         }).unwrap().unwrap();
         drop(conn);
-        let router = app(AppState { database: Arc::new(database) });
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
         for (uri, expected) in [
             ("/api/v1/foods/search?q=banana", "Banana, raw"),
             ("/api/v1/foods/barcode/064100144521", "Banana, raw"),
@@ -180,7 +256,33 @@ mod tests {
             let body = to_bytes(response.into_body(), 1_000_000).await.unwrap();
             assert!(String::from_utf8_lossy(&body).contains(expected));
         }
-        let response = router.oneshot(Request::builder().uri("/api/v1/foods/missing").body(Body::empty()).unwrap()).await.unwrap();
+        let response = router.clone().oneshot(Request::builder().uri("/api/v1/foods/missing").body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+        let conn = tracker_db::open(&dir.path().join("tracker.sqlite")).unwrap();
+        let portion_id = foods::portions(&conn, &id).unwrap().remove(0).id;
+        drop(conn);
+        let payload = serde_json::json!({
+            "food_id": id, "portion_id": portion_id, "quantity": 1.5,
+            "eaten_at": "2026-01-01T04:30:00Z", "local_date": "2025-12-31",
+            "time_zone": "America/Toronto"
+        });
+        let mut invalid = payload.clone();
+        invalid["portion_id"] = "missing".into();
+        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/diary")
+            .header("content-type", "application/json").body(Body::from(invalid.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/diary")
+            .header("content-type", "application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let created: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let entry_id = created["id"].as_str().unwrap();
+        let response = router.clone().oneshot(Request::builder().uri("/api/v1/diary?date=2025-12-31")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let listed: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(listed[0]["grams"], 177.0);
+        let response = router.oneshot(Request::builder().method("DELETE")
+            .uri(format!("/api/v1/diary/{entry_id}")).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
     }
 }
