@@ -109,6 +109,14 @@ pub fn set_brand(conn: &Connection, food_id: &str, brand: &str) -> Result<()> {
     Ok(())
 }
 
+/// Provenance within FDC: a branded product is not necessarily labelled
+/// with a brand or barcode in the downloaded dataset.
+pub fn set_catalogue(conn: &Connection, food_id: &str, branded: bool) -> Result<()> {
+    conn.prepare_cached("UPDATE foods SET catalogue = ?2 WHERE id = ?1")?
+        .execute(params![food_id, if branded { "branded" } else { "common" }])?;
+    Ok(())
+}
+
 /// Appends portions to a food, after any it already has.
 pub fn add_portions(conn: &Connection, food_id: &str, portions: &[NewPortion]) -> Result<()> {
     insert_portions(conn, food_id, portions)
@@ -205,9 +213,8 @@ pub struct SearchGroups {
 }
 
 /// Search each group independently so a large branded catalogue cannot
-/// consume the result budget intended for generic foods. Until FDC
-/// provenance is stored explicitly, USDA foods with a brand or barcode
-/// are classified as branded.
+/// consume the result budget intended for generic foods. Older FDC rows
+/// without dataset provenance fall back to brand/barcode classification.
 pub fn search_groups(conn: &Connection, user_id: &str, input: &str, limit_per_group: usize) -> Result<SearchGroups> {
     let Some(query) = fts_query(input) else { return Ok(SearchGroups::default()); };
     let first = input.split(|c: char| !c.is_alphanumeric())
@@ -222,7 +229,8 @@ pub fn search_groups(conn: &Connection, user_id: &str, input: &str, limit_per_gr
          WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL
            AND (CASE WHEN f.source IN ('custom', 'recipe', 'import') THEN 0
                      WHEN f.source = 'off' OR (f.source = 'usda' AND
-                       (f.brand IS NOT NULL OR EXISTS (SELECT 1 FROM barcodes b WHERE b.food_id = f.id)))
+                       (f.catalogue = 'branded' OR (f.catalogue IS NULL AND
+                       (f.brand IS NOT NULL OR EXISTS (SELECT 1 FROM barcodes b WHERE b.food_id = f.id)))))
                        THEN 2 ELSE 1 END) = ?2
          ORDER BY (history.uses IS NOT NULL) DESC,
                   history.uses DESC, history.last_used DESC,
@@ -375,6 +383,22 @@ mod tests {
             .map(|f| f.name)
             .collect();
         assert_eq!(names[0], "Egg, whole, raw");
+    }
+
+    #[test]
+    fn catalogue_identifies_usda_branded_foods_without_barcodes() {
+        let conn = open_in_memory().unwrap();
+        let mut food = banana();
+        food.source = FoodSource::Usda;
+        food.barcodes.clear();
+        let id = insert_food(&conn, &food).unwrap().unwrap();
+        set_catalogue(&conn, &id, true).unwrap();
+        let groups = search_groups(&conn, "user", "banana", 10).unwrap();
+        assert_eq!(groups.branded.len(), 1);
+        assert!(groups.common.is_empty());
+        set_catalogue(&conn, &id, false).unwrap();
+        let groups = search_groups(&conn, "user", "banana", 10).unwrap();
+        assert_eq!(groups.common.len(), 1);
     }
 
     #[test]

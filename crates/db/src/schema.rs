@@ -217,6 +217,11 @@ CREATE TABLE historical_targets (
   expenditure_kcal REAL CHECK (expenditure_kcal > 0),
   PRIMARY KEY(user_id, program_date, weekday)
 ) WITHOUT ROWID;
+"#, r#"
+-- Record the FDC dataset rather than guessing branded status from
+-- availability of a brand or barcode. NULL for previously imported rows.
+ALTER TABLE foods ADD COLUMN catalogue TEXT
+  CHECK (catalogue IN ('common', 'branded'));
 "#];
 
 /// Applies every migration newer than the database's `user_version`.
