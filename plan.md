@@ -168,8 +168,8 @@ configurable):
       and XLSX weights/partial-day flags import; 5 223 food rows and
       412 weights verified locally; imported calories differ from the
       exported daily totals by ~0.77 kcal/day MAE over 363 days.
-      Profile, goals and historic targets still to import. Expenditure
-      comparison documented above).
+      Profile and percentage goal now import; historic targets still
+      to import. Expenditure comparison documented above).
 
 ### 6b. Recipe import
 - [ ] From URL (JSON-LD, then LLM fallback).
