@@ -5,12 +5,13 @@ const portions = [
   { id: 'egg', name: '1 egg (70g)', grams: 70 },
   { id: 'bare', name: '1 oz (28 g)', grams: 28 },
   { id: '1g', name: '1 g', grams: 1 },
+  { id: '1oz', name: '1 oz', grams: 28.349_523_125 },
   { id: '100g', name: '100 g', grams: 100 }
 ];
 
 describe('portion choices', () => {
   it('offers only a duck egg or direct grams, without weight quantities', () => {
-    expect(portionChoices(portions).map(portionLabel)).toEqual(['1 egg (70g)', 'g']);
+    expect(portionChoices(portions).map(portionLabel)).toEqual(['1 egg (70g)', 'g', 'oz']);
     expect(initialPortion(portions, 'egg')).toEqual({ id: 'egg', quantity: 1 });
     expect(initialPortion(portions, '100g')).toEqual({ id: '1g', quantity: 100 });
   });

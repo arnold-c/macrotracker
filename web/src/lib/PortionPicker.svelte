@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { GRAMS_ID, portionChoices, portionLabel, type Portion } from './portions';
+  import { GRAMS_ID, OUNCES_ID, GRAMS_PER_OUNCE, portionChoices, portionLabel, type Portion } from './portions';
 
   let { portions, portionId = $bindable(), quantity = $bindable() }: {
     portions: Portion[]; portionId: string; quantity: number;
@@ -11,7 +11,8 @@
   function choose(id: string) {
     if (id === portionId) return;
     const grams = (selected?.grams ?? 1) * quantity;
-    quantity = id === GRAMS_ID ? grams || 100 : 1;
+    quantity = id === GRAMS_ID ? grams || 100
+      : id === OUNCES_ID ? (grams || 100) / GRAMS_PER_OUNCE : 1;
     portionId = id;
   }
 </script>
@@ -28,6 +29,6 @@
     {/each}
   </div>
 </fieldset>
-<label>{portionId === GRAMS_ID ? 'Amount (g)' : 'Quantity'}
+<label>{portionId === GRAMS_ID ? 'Amount (g)' : portionId === OUNCES_ID ? 'Amount (oz)' : 'Quantity'}
   <input type="number" min="0.01" step="any" required bind:value={quantity} />
 </label>

@@ -122,7 +122,8 @@
             <div>
               <strong>{entry.food_name}</strong>
               {#if entry.brand}<small>{entry.brand}</small>{/if}
-              <small>{entry.portion_id === '1g' || entry.portion_id === '100g' || isMassOnly(entry.portion_name)
+              <small>{entry.portion_id === '1oz' ? `${Number(entry.quantity.toFixed(2))} oz`
+                : entry.portion_id === '1g' || entry.portion_id === '100g' || isMassOnly(entry.portion_name)
                 ? `${Number(entry.grams.toFixed(2))} g` : `${entry.quantity} × ${entry.portion_name}`} · {new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}</small>
               <small>Protein {show(amount(entry.nutrients, 'protein'), ' g')} · Carbs {show(amount(entry.nutrients, 'carbohydrate'), ' g')} · Fat {show(amount(entry.nutrients, 'fat'), ' g')}</small>
             </div>
