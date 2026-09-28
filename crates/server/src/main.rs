@@ -411,6 +411,43 @@ async fn mark_day(State(state): State<AppState>, Path(date): Path<String>, Json(
 #[derive(Serialize)]
 struct TrendPoint { date: String, kg: f64 }
 
+#[derive(Serialize)]
+struct ExpenditurePoint { date: String, kcal: Option<f64>, intake_kcal: Option<f64> }
+
+fn expenditure_history(conn: &Connection, user_id: &str, end: NaiveDate)
+    -> tracker_db::rusqlite::Result<Vec<ExpenditurePoint>> {
+    let weights = tracker_db::weigh_ins::list(conn, user_id)?;
+    let measured: Vec<_> = weights.into_iter().filter_map(|weight| {
+        let day = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d").ok()?;
+        (day <= end).then_some(tracker_core::trend::WeighIn { day: day.num_days_from_ce(), kg: weight.kg })
+    }).collect();
+    let trend = tracker_core::trend::trend_weights(&measured, 0.1).unwrap_or_default();
+    let start = end - Duration::days(364);
+    let days: Vec<_> = trend.into_iter().filter(|point| point.day >= start.num_days_from_ce())
+        .map(|point| {
+            let day = NaiveDate::from_num_days_from_ce_opt(point.day)
+                .expect("interpolated day between valid dates");
+            let summary = tracker_db::summary::for_day(conn, user_id, &day.to_string())?;
+            let intake = if !summary.logged { None }
+                else if summary.entry_count == 0 { Some(0.0) }
+                else { summary.nutrients.iter().find(|(key, _)| key == "energy").map(|(_, amount)| *amount) };
+            Ok(tracker_core::expenditure::Day { day: point.day, trend_kg: point.kg, intake_kcal: intake })
+        }).collect::<tracker_db::rusqlite::Result<_>>()?;
+    let estimates = tracker_core::expenditure::data_series(&days, 28, 14, 0.1);
+    Ok(days.into_iter().zip(estimates).map(|(point, kcal)| ExpenditurePoint {
+        date: NaiveDate::from_num_days_from_ce_opt(point.day).expect("valid trend day").to_string(),
+        kcal, intake_kcal: point.intake_kcal,
+    }).collect())
+}
+
+async fn expenditure_series(State(state): State<AppState>, Query(params): Query<DiaryParams>)
+    -> Result<Json<Vec<ExpenditurePoint>>, StatusCode> {
+    let day = NaiveDate::parse_from_str(&params.date, "%Y-%m-%d")
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let user_id = state.user_id.clone();
+    Ok(Json(with_db(state, move |conn| expenditure_history(conn, &user_id, day)).await?))
+}
+
 async fn weight_trend(State(state): State<AppState>) -> Result<Json<Vec<TrendPoint>>, StatusCode> {
     let user_id = state.user_id.clone();
     let weights = with_db(state, move |conn| tracker_db::weigh_ins::list(conn, &user_id)).await?;
@@ -739,6 +776,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/weigh-ins", get(list_weights).post(add_weight))
         .route("/api/v1/weigh-ins/{id}", axum::routing::delete(delete_weight))
         .route("/api/v1/weight-trend", get(weight_trend))
+        .route("/api/v1/expenditure", get(expenditure_series))
         .route("/api/v1/summary/{date}", get(day_summary))
         .route("/api/v1/summary/today", get(today_summary))
         .route("/api/v1/logged-days/{date}", axum::routing::put(mark_day))
@@ -792,6 +830,36 @@ mod tests {
         }
         let response = router.oneshot(Request::builder().uri("/api/v1/missing").body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn expenditure_requires_complete_energy_and_two_week_window() {
+        let mut conn = tracker_db::open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test')", []).unwrap();
+        let food_id = foods::insert_food(&conn, &foods::NewFood { source: FoodSource::Custom,
+            source_id: None, name: "Meal".into(), brand: None, aliases: None,
+            nutrients: vec![("energy", 2400.0)], portions: vec![], barcodes: vec![],
+        }).unwrap().unwrap();
+        for offset in 0..15 {
+            let day = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap() + Duration::days(offset);
+            let text = day.to_string();
+            let instant = format!("{text}T12:00:00Z");
+            tracker_db::weigh_ins::add(&conn, &tracker_db::weigh_ins::NewWeighIn {
+                user_id: "test", measured_at: &instant, local_date: &text, time_zone: "UTC", kg: 80.0,
+            }).unwrap();
+            if offset < 14 {
+                tracker_db::diary::add_entry(&mut conn, &tracker_db::diary::NewEntry {
+                    user_id: "test", food_id: &food_id, portion_id: foods::GRAMS_100_ID,
+                    quantity: 1.0, eaten_at: &instant, local_date: &text, time_zone: "UTC",
+                }).unwrap();
+            }
+        }
+        let end = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
+        let points = expenditure_history(&conn, "test", end).unwrap();
+        assert!(points[..13].iter().all(|point| point.kcal.is_none()));
+        assert_eq!(points[13].kcal, Some(2400.0));
+        assert_eq!(points[14].intake_kcal, None);
+        assert_eq!(points[14].kcal, Some(2400.0));
     }
 
     #[tokio::test]
