@@ -94,9 +94,10 @@ pub fn parse_product(response: &Value) -> Option<NewFood> {
     let brand = product.get("brands").and_then(Value::as_str)
         .and_then(|s| s.split(',').next()).map(str::trim)
         .filter(|s| !s.is_empty()).map(str::to_owned);
-    let grams = product.get("serving_quantity").and_then(number).filter(|g| *g > 0.0);
+    let text = product.get("serving_size").and_then(Value::as_str).unwrap_or("").trim();
+    let grams = product.get("serving_quantity").and_then(number)
+        .filter(|g| *g > 0.0 && !tracker_core::portions::mentions_millilitres(text));
     let portions = grams.map(|grams| {
-        let text = product.get("serving_size").and_then(Value::as_str).unwrap_or("").trim();
         let name = if text.is_empty() || text.parse::<f64>().is_ok() || text.ends_with(" g") {
             format!("1 serving ({grams} g)")
         } else { text.into() };
@@ -110,6 +111,15 @@ pub fn parse_product(response: &Value) -> Option<NewFood> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn does_not_treat_liquid_volume_as_mass() {
+        let response = serde_json::json!({"status":1,"product":{
+            "code":"06407014", "product_name":"Drink", "serving_size":"1 bottle (250 ml)",
+            "serving_quantity":250,"nutriments":{"energy-kcal_100g":42}
+        }});
+        assert!(parse_product(&response).unwrap().portions.is_empty());
+    }
 
     #[test]
     fn converts_micronutrients_and_energy_and_keeps_upc_e() {
