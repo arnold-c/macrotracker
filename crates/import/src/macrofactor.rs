@@ -1,6 +1,7 @@
 //! MacroFactor export files (`data/MacroFactor-*.xlsx`, `*.csv`).
 
-use calamine::{Reader, open_workbook_auto};
+use calamine::{DataType, Reader, open_workbook_auto};
+use tracker_db::{rusqlite::{Connection, OptionalExtension, params}, weigh_ins};
 use std::path::Path;
 
 /// A sheet's name, its header row and its number of data rows.
@@ -33,9 +34,57 @@ pub fn summarise_workbook(path: &Path) -> Result<Vec<SheetSummary>, calamine::Er
         .collect()
 }
 
+/// Import date-only historical measurements. MacroFactor exports no time
+/// or time zone for weigh-ins: use noon UTC as a synthetic timestamp and
+/// preserve the workbook date as the authoritative local day. Reimports
+/// skip the same synthetic measurement without merging same-day user data.
+pub fn import_scale_weights(conn: &mut Connection, path: &Path, user_id: &str)
+    -> Result<usize, Box<dyn std::error::Error>> {
+    let mut workbook = open_workbook_auto(path)?;
+    let range = workbook.worksheet_range("Scale Weight")?;
+    let mut rows = range.rows();
+    let headers = rows.next().ok_or("missing Scale Weight headers")?;
+    let date_index = headers.iter().position(|cell| cell.get_string() == Some("Date"))
+        .ok_or("missing Date column")?;
+    let kg_index = headers.iter().position(|cell| cell.get_string() == Some("Weight (kg)"))
+        .ok_or("missing Weight (kg) column")?;
+    let tx = conn.transaction()?;
+    let mut imported = 0;
+    for row in rows {
+        let Some(date) = row.get(date_index).and_then(DataType::as_date) else { continue; };
+        let Some(kg) = row.get(kg_index).and_then(DataType::as_f64) else { continue; };
+        if !kg.is_finite() || kg <= 0.0 { continue; }
+        let local_date = date.to_string();
+        let measured_at = format!("{local_date}T12:00:00Z");
+        let exists: Option<String> = tx.query_row(
+            "SELECT id FROM weigh_ins WHERE user_id = ?1 AND measured_at = ?2 AND time_zone = 'UTC'
+             LIMIT 1", params![user_id, measured_at], |row| row.get(0)).optional()?;
+        if exists.is_some() { continue; }
+        weigh_ins::add(&tx, &weigh_ins::NewWeighIn {
+            user_id, measured_at: &measured_at, local_date: &local_date, time_zone: "UTC", kg,
+        })?;
+        imported += 1;
+    }
+    tx.commit()?;
+    Ok(imported)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "needs a local MacroFactor export in data/"]
+    fn imports_scale_weight_once() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let path = std::fs::read_dir(&data).unwrap().filter_map(Result::ok)
+            .map(|entry| entry.path()).find(|path| path.extension().is_some_and(|e| e == "xlsx")).unwrap();
+        let mut conn = tracker_db::open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        assert_eq!(import_scale_weights(&mut conn, &path, "user").unwrap(), 412);
+        assert_eq!(import_scale_weights(&mut conn, &path, "user").unwrap(), 0);
+        assert_eq!(weigh_ins::list(&conn, "user").unwrap().len(), 412);
+    }
 
     /// Spike: prints the structure of the local export.
     /// Run with `cargo test -p tracker-import -- --ignored --nocapture`.
