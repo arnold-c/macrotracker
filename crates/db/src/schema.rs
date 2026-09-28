@@ -193,6 +193,11 @@ CREATE TABLE profiles (
   updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   deleted_at      TEXT
 );
+"#, r#"
+-- Identity of a row within a historical import. NULL for manual logs.
+ALTER TABLE log_entries ADD COLUMN import_key TEXT;
+CREATE UNIQUE INDEX log_entries_import_key ON log_entries(user_id, import_key)
+  WHERE import_key IS NOT NULL;
 "#];
 
 /// Applies every migration newer than the database's `user_version`.

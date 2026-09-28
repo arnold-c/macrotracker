@@ -101,6 +101,17 @@ mod tests {
     }
 
     #[test]
+    fn imported_diary_rows_have_unique_identity_per_user() {
+        let conn = open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user');
+            INSERT INTO foods(id,source,name) VALUES ('food','import','Historical food');
+            INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone,import_key)
+            VALUES ('a','user','food',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC','file:row:1');").unwrap();
+        assert!(conn.execute("INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone,import_key)
+            VALUES ('b','user','food',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC','file:row:1')", []).is_err());
+    }
+
+    #[test]
     fn reopening_is_idempotent() {
         let conn = open_in_memory().unwrap();
         let conn = prepare(conn).unwrap();
