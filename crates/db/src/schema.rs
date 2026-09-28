@@ -88,6 +88,101 @@ CREATE TRIGGER foods_fts_update AFTER UPDATE OF name, brand, aliases ON foods BE
   INSERT INTO foods_fts (rowid, name, brand, aliases)
   VALUES (new.seq, new.name, new.brand, new.aliases);
 END;
+"#, r#"
+-- User-owned state. Local dates are fixed at entry time, so travelling
+-- cannot move a past entry across a midnight boundary.
+CREATE TABLE preferences (
+  user_id        TEXT PRIMARY KEY REFERENCES users(id),
+  weight_unit    TEXT NOT NULL DEFAULT 'kg' CHECK (weight_unit IN ('kg', 'lb')),
+  updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  deleted_at     TEXT
+);
+
+CREATE TABLE weigh_ins (
+  id             TEXT PRIMARY KEY,
+  user_id        TEXT NOT NULL REFERENCES users(id),
+  measured_at    TEXT NOT NULL,
+  local_date     TEXT NOT NULL,
+  time_zone      TEXT NOT NULL,
+  kg             REAL NOT NULL CHECK (kg > 0),
+  updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  deleted_at     TEXT
+);
+CREATE INDEX weigh_ins_by_day ON weigh_ins(user_id, local_date);
+
+CREATE TABLE recipes (
+  id             TEXT PRIMARY KEY,
+  user_id        TEXT NOT NULL REFERENCES users(id),
+  food_id        TEXT NOT NULL UNIQUE REFERENCES foods(id),
+  cooked_grams   REAL CHECK (cooked_grams > 0),
+  servings       REAL CHECK (servings > 0),
+  updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  deleted_at     TEXT,
+  CHECK (cooked_grams IS NOT NULL OR servings IS NOT NULL)
+);
+CREATE TABLE recipe_ingredients (
+  id             TEXT PRIMARY KEY,
+  recipe_id      TEXT NOT NULL REFERENCES recipes(id),
+  food_id        TEXT NOT NULL REFERENCES foods(id),
+  grams          REAL NOT NULL CHECK (grams > 0),
+  position       INTEGER NOT NULL,
+  updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  deleted_at     TEXT
+);
+
+CREATE TABLE log_entries (
+  id             TEXT PRIMARY KEY,
+  user_id        TEXT NOT NULL REFERENCES users(id),
+  food_id        TEXT NOT NULL REFERENCES foods(id),
+  portion_id     TEXT REFERENCES portions(id),
+  quantity       REAL NOT NULL CHECK (quantity > 0),
+  grams          REAL NOT NULL CHECK (grams > 0),
+  eaten_at       TEXT NOT NULL,
+  local_date     TEXT NOT NULL,
+  time_zone      TEXT NOT NULL,
+  updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  deleted_at     TEXT
+);
+CREATE INDEX log_entries_by_day ON log_entries(user_id, local_date);
+CREATE TABLE log_nutrients (
+  entry_id       TEXT NOT NULL REFERENCES log_entries(id) ON DELETE CASCADE,
+  nutrient_key   TEXT NOT NULL REFERENCES nutrients(key),
+  amount         REAL NOT NULL CHECK (amount >= 0),
+  PRIMARY KEY (entry_id, nutrient_key)
+) WITHOUT ROWID;
+
+CREATE TABLE logged_days (
+  user_id        TEXT NOT NULL REFERENCES users(id),
+  local_date     TEXT NOT NULL,
+  complete       INTEGER NOT NULL CHECK (complete IN (0, 1)),
+  updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  deleted_at     TEXT,
+  PRIMARY KEY (user_id, local_date)
+) WITHOUT ROWID;
+
+CREATE TABLE goals (
+  id             TEXT PRIMARY KEY,
+  user_id        TEXT NOT NULL REFERENCES users(id),
+  rate_kg_week   REAL NOT NULL,
+  protein_g_kg   REAL NOT NULL CHECK (protein_g_kg >= 0),
+  fat_g_kg       REAL NOT NULL CHECK (fat_g_kg >= 0),
+  updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  deleted_at     TEXT
+);
+CREATE TABLE targets (
+  id             TEXT PRIMARY KEY,
+  user_id        TEXT NOT NULL REFERENCES users(id),
+  goal_id        TEXT NOT NULL REFERENCES goals(id),
+  week_start     TEXT NOT NULL,
+  calories       REAL NOT NULL CHECK (calories > 0),
+  protein_g      REAL NOT NULL CHECK (protein_g >= 0),
+  fat_g          REAL NOT NULL CHECK (fat_g >= 0),
+  carbohydrate_g REAL NOT NULL CHECK (carbohydrate_g >= 0),
+  fibre_g        REAL NOT NULL CHECK (fibre_g >= 0),
+  updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  deleted_at     TEXT,
+  UNIQUE(user_id, week_start)
+);
 "#];
 
 /// Applies every migration newer than the database's `user_version`.

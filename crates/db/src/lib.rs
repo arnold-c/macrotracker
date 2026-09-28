@@ -60,6 +60,24 @@ mod tests {
     }
 
     #[test]
+    fn diary_snapshots_and_local_dates_survive_reopening() {
+        let conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        conn.execute("INSERT INTO foods(id, source, name) VALUES ('food', 'custom', 'Banana')", []).unwrap();
+        conn.execute("INSERT INTO log_entries(id, user_id, food_id, quantity, grams, eaten_at, local_date, time_zone)
+                      VALUES ('entry', 'user', 'food', 1, 118, '2026-01-01T04:30:00Z', '2025-12-31', 'America/Toronto')", []).unwrap();
+        conn.execute("INSERT INTO log_nutrients(entry_id, nutrient_key, amount) VALUES ('entry', 'energy', 105)", []).unwrap();
+        conn.execute("UPDATE foods SET name = 'Updated banana' WHERE id = 'food'", []).unwrap();
+        let (date, energy): (String, f64) = conn.query_row(
+            "SELECT e.local_date, n.amount FROM log_entries e JOIN log_nutrients n ON n.entry_id = e.id WHERE e.id = 'entry'",
+            [], |row| Ok((row.get(0)?, row.get(1)?))).unwrap();
+        assert_eq!(date, "2025-12-31");
+        assert_eq!(energy, 105.0);
+        assert!(conn.execute("INSERT INTO weigh_ins(id, user_id, measured_at, local_date, time_zone, kg)
+            VALUES ('invalid', 'user', '2025-12-31T12:00:00Z', '2025-12-31', 'America/Toronto', -1)", []).is_err());
+    }
+
+    #[test]
     fn reopening_is_idempotent() {
         let conn = open_in_memory().unwrap();
         let conn = prepare(conn).unwrap();
