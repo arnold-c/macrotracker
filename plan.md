@@ -39,12 +39,15 @@ data/                 raw downloads and exports (gitignored)
 ```
 
 - **Server**: axum, tokio, serde, rust-embed for the built frontend,
-  reqwest for Open Food Facts and AI. Build the UI with
-  `corepack yarn --cwd web install && corepack yarn --cwd web build`,
-  then `cargo build -p tracker-server --features web` to embed it in
-  a single binary. Plain `cargo test` does not require Node or a UI
-  build; `cargo test -p tracker-server --features web` tests embedded
-  routes after building the UI.
+  reqwest for Open Food Facts and AI. Run
+  `corepack yarn --cwd web install` once, then `cargo run-web` builds
+  the UI when its sources change, embeds it and serves it on
+  `127.0.0.1:3001` using `data/spike.sqlite`. These local defaults
+  and the alias live in `.cargo/config.toml`; set `TRACKER_DATABASE`
+  or `TRACKER_LISTEN` in your shell to override them. `data/spike.sqlite`
+  must already exist (or point to another database). Plain `cargo test`
+  does not require Node or a UI build; `cargo test -p tracker-server
+  --features web` also builds and tests embedded routes.
 - **Database**: rusqlite (bundled SQLite with FTS5) in a shared `db`
   crate used by both the server and the importers; the server calls it
   via `spawn_blocking`. One SQLite binding only, since `sqlx` and
