@@ -1,5 +1,6 @@
 //! SQLite storage shared by the server and the importers.
 
+pub mod diary;
 pub mod foods;
 mod schema;
 
