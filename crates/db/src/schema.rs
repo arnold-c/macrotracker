@@ -202,6 +202,21 @@ CREATE UNIQUE INDEX log_entries_import_key ON log_entries(user_id, import_key)
 -- MacroFactor expresses goal pace as a percentage of current body
 -- weight per week. Keep that mode instead of freezing it to kg/week.
 ALTER TABLE goals ADD COLUMN rate_percent_week REAL;
+"#, r#"
+-- MacroFactor exports weekday-specific program targets, sometimes
+-- multiple values within one week. Preserve them separately from our
+-- Monday check-in target history rather than flattening them.
+CREATE TABLE historical_targets (
+  user_id          TEXT NOT NULL REFERENCES users(id),
+  program_date     TEXT NOT NULL,
+  weekday          INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+  calories         REAL NOT NULL CHECK (calories > 0),
+  fat_g            REAL NOT NULL CHECK (fat_g >= 0),
+  protein_g        REAL NOT NULL CHECK (protein_g >= 0),
+  carbohydrate_g   REAL NOT NULL CHECK (carbohydrate_g >= 0),
+  expenditure_kcal REAL CHECK (expenditure_kcal > 0),
+  PRIMARY KEY(user_id, program_date, weekday)
+) WITHOUT ROWID;
 "#];
 
 /// Applies every migration newer than the database's `user_version`.
