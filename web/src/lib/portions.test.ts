@@ -14,7 +14,20 @@ describe('portion choices', () => {
     expect(portionChoices(portions).map(portionLabel)).toEqual(['1 egg (70g)', 'g', 'oz']);
     expect(initialPortion(portions, 'egg')).toEqual({ id: 'egg', quantity: 1 });
     expect(initialPortion(portions, '100g')).toEqual({ id: '1g', quantity: 100 });
+    expect(initialPortion(portions, '1oz')).toEqual({ id: '1oz', quantity: 1 });
   });
+  it('collapses a measured liquid serving into mL while preserving household measures', () => {
+    const liquid = [
+      { id: 'bottle', name: '250 mL', grams: 260 },
+      { id: 'ml', name: '1 mL', grams: 1.04 },
+      { id: 'tsp', name: '1 tsp', grams: 5.2 },
+      { id: '1g', name: '1 g', grams: 1 },
+      { id: '1oz', name: '1 oz', grams: 28.349_523_125 }
+    ];
+    expect(portionChoices(liquid).map(portionLabel)).toEqual(['1 tsp (5.2 g)', 'mL', 'g', 'oz']);
+    expect(initialPortion(liquid, 'bottle')).toEqual({ id: 'ml', quantity: 250 });
+  });
+
   it('recognizes weight-only names but keeps countable servings with gram annotations', () => {
     for (const name of ['g', 'oz', '1g', '100 g (100g)', '1 oz', '2 ounces', '30 grams cereal']) {
       expect(isMassOnly(name)).toBe(true);

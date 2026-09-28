@@ -47,6 +47,27 @@ mod tests {
     use crate::open_in_memory;
 
     #[test]
+    fn preserves_explicit_volume_to_mass_equivalences() {
+        let mut conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        let id = create(&mut conn, "user", &CustomFood {
+            name: "Measured sauce", brand: None, nutrients: &[("energy", 120.0)],
+            portions: &[
+                NewPortion { name: "1 tbsp".into(), grams: 14.0, is_label_serving: true },
+                NewPortion { name: "1 mL".into(), grams: 14.0 / 15.0, is_label_serving: false },
+            ], barcodes: &[],
+        }).unwrap();
+        let ml = foods::portions(&conn, &id).unwrap().remove(1);
+        let entry = crate::diary::add_entry(&mut conn, &crate::diary::NewEntry {
+            user_id: "user", food_id: &id, portion_id: &ml.id, quantity: 30.0,
+            eaten_at: "2026-01-01T12:00:00Z", local_date: "2026-01-01", time_zone: "UTC",
+        }).unwrap();
+        let energy: f64 = conn.query_row("SELECT amount FROM log_nutrients WHERE entry_id=?1 AND nutrient_key='energy'",
+            [&entry], |row| row.get(0)).unwrap();
+        assert!((energy - 33.6).abs() < 1e-9);
+    }
+
+    #[test]
     fn creates_owned_food_with_named_portion_and_barcode() {
         let mut conn = open_in_memory().unwrap();
         conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();

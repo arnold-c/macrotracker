@@ -88,9 +88,9 @@ data/                 raw downloads and exports (gitignored)
 - Search ranking: recent/frequent → custom → CNF → USDA generic →
   branded.
 - Default portion: last used → label serving → typical named portion →
-  direct grams. In the picker, countable named servings are pills; bare
-  gram/ounce portions collapse into one `g` pill with a mass input.
-  Stored 100 g entries remain readable and editable in grams.
+  direct grams. Countable servings are pills; bare masses collapse into
+  `g` and `oz` pills with direct amount inputs. Measured liquid foods
+  can also offer a direct `mL` pill. Existing 100 g logs remain editable.
 
 ## Expenditure model (first version)
 
@@ -171,10 +171,13 @@ configurable):
       plotted as zero).
 
 ### 4. Custom foods and label scan
-- [x] Custom food form (all registry label fields, one named serving,
-      optional barcode; per-serving amounts converted using serving mass).
-      Existing barcode matches can seed a corrected custom food, which
-      becomes the default match for that user's future scans.
+- [x] Custom food form (all registry label fields, measured serving and
+      equivalent portions, optional barcode; per-serving nutrients scaled
+      using measured g/oz mass). Serving quantity and label are separate;
+      suggested labels allow custom text. A measured mass plus known mL
+      volume yields metric tsp/tbsp/cup/mL equivalents without assuming
+      liquid density. Existing barcode matches can seed a corrected food,
+      which becomes the user's preferred future scan match.
 - [ ] Label scan → reviewed custom food → barcode attached.
 
 ### 5. AI describe

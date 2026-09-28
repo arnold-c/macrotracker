@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { api, amount, localDay, moveDay, type DiaryEntry, type TodaySummary } from '$lib/api';
   import PortionPicker from '$lib/PortionPicker.svelte';
-  import { isMassOnly, portionChoices } from '$lib/portions';
+  import { isMassOnly, isVolumeOnly, millilitrePortion, portionChoices } from '$lib/portions';
 
   let date = $state('');
   let entries = $state<DiaryEntry[]>([]);
@@ -47,8 +47,9 @@
       if (editing === entry.id) {
         editPortions = detail.portions;
         if (!portionChoices(detail.portions).some((p) => p.id === entry.portion_id)) {
-          editPortion = '1g';
-          editQuantity = entry.grams;
+          const ml = isVolumeOnly(entry.portion_name) ? millilitrePortion(detail.portions) : undefined;
+          editPortion = ml?.id ?? '1g';
+          editQuantity = ml ? entry.grams / ml.grams : entry.grams;
         }
       }
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not load portions'; editing = ''; }
@@ -123,6 +124,8 @@
               <strong>{entry.food_name}</strong>
               {#if entry.brand}<small>{entry.brand}</small>{/if}
               <small>{entry.portion_id === '1oz' ? `${Number(entry.quantity.toFixed(2))} oz`
+                : /^1\s*mL$/i.test(entry.portion_name)
+                ? `${Number(entry.quantity.toFixed(2))} mL`
                 : entry.portion_id === '1g' || entry.portion_id === '100g' || isMassOnly(entry.portion_name)
                 ? `${Number(entry.grams.toFixed(2))} g` : `${entry.quantity} × ${entry.portion_name}`} · {new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}</small>
               <small>Protein {show(amount(entry.nutrients, 'protein'), ' g')} · Carbs {show(amount(entry.nutrients, 'carbohydrate'), ' g')} · Fat {show(amount(entry.nutrients, 'fat'), ' g')}</small>

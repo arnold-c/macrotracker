@@ -4,6 +4,7 @@
   import { api, localDay } from '$lib/api';
   import { labelToPer100 } from '$lib/label';
   import { buildPortions, parseServingName, type MeasureInput } from '$lib/custom-portions';
+  import { isMassOnly } from '$lib/portions';
 
   interface Definition { key: string; name: string; unit: string }
   const common = new Set(['energy', 'fat', 'saturated_fat', 'trans_fat', 'carbohydrate',
@@ -36,8 +37,8 @@
       api<{ portions: { name: string; grams: number; is_label_serving: boolean }[];
         nutrients: { key: string; amount_per_100g: number }[] }>(`/foods/${encodeURIComponent(from)}`)
         .then((food) => {
-          const serving = food.portions.find((p) => p.is_label_serving)
-            || food.portions.find((p) => p.name !== '1 g' && p.name !== '100 g');
+          const serving = food.portions.find((p) => p.is_label_serving && !isMassOnly(p.name))
+            || food.portions.find((p) => !['1 g', '1 oz', '100 g'].includes(p.name) && !isMassOnly(p.name));
           const mass = serving?.grams ?? 100;
           const parsed = parseServingName(serving?.name ?? '1 serving');
           measures = [{ quantity: parsed.quantity, label: parsed.label,

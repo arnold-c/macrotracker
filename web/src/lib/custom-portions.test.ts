@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { buildPortions, GRAMS_PER_OUNCE, parseServingName } from './custom-portions';
+import { labelToPer100 } from './label';
 
 it('requires measured density before creating mL/tsp/tbsp/cup equivalents', () => {
   const [serving, ...equivalents] = buildPortions([
@@ -10,6 +11,8 @@ it('requires measured density before creating mL/tsp/tbsp/cup equivalents', () =
   expect(equivalents[0].grams).toBeCloseTo(GRAMS_PER_OUNCE / 30);
   expect(equivalents[2].grams).toBeCloseTo(GRAMS_PER_OUNCE / 2);
   expect(equivalents[3].grams).toBeCloseTo(GRAMS_PER_OUNCE * 250 / 30);
+  expect(labelToPer100({ energy: '80' }, serving.grams).energy * equivalents[0].grams / 100)
+    .toBeCloseTo(80 / 30);
   expect(buildPortions([{ quantity: 1, label: 'can', weight: 200, weightUnit: 'g' }]))
     .toEqual([{ name: '1 can', grams: 200, is_label_serving: true }]);
   expect(buildPortions([{ quantity: 1, label: 'cup', weight: 250, weightUnit: 'g' }])

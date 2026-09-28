@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { GRAMS_ID, OUNCES_ID, GRAMS_PER_OUNCE, portionChoices, portionLabel, type Portion } from './portions';
+  import { GRAMS_ID, OUNCES_ID, GRAMS_PER_OUNCE, millilitrePortion,
+    portionChoices, portionLabel, type Portion } from './portions';
 
   let { portions, portionId = $bindable(), quantity = $bindable() }: {
     portions: Portion[]; portionId: string; quantity: number;
@@ -7,12 +8,14 @@
 
   let choices = $derived(portionChoices(portions));
   let selected = $derived(portions.find((p) => p.id === portionId));
+  let ml = $derived(millilitrePortion(portions));
 
   function choose(id: string) {
     if (id === portionId) return;
     const grams = (selected?.grams ?? 1) * quantity;
     quantity = id === GRAMS_ID ? grams || 100
-      : id === OUNCES_ID ? (grams || 100) / GRAMS_PER_OUNCE : 1;
+      : id === OUNCES_ID ? (grams || 100) / GRAMS_PER_OUNCE
+      : id === ml?.id ? (grams || 100) / ml.grams : 1;
     portionId = id;
   }
 </script>
@@ -29,6 +32,7 @@
     {/each}
   </div>
 </fieldset>
-<label>{portionId === GRAMS_ID ? 'Amount (g)' : portionId === OUNCES_ID ? 'Amount (oz)' : 'Quantity'}
+<label>{portionId === GRAMS_ID ? 'Amount (g)' : portionId === OUNCES_ID ? 'Amount (oz)'
+  : portionId === ml?.id ? 'Amount (mL)' : 'Quantity'}
   <input type="number" min="0.01" step="any" required bind:value={quantity} />
 </label>

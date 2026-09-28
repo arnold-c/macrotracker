@@ -9,15 +9,28 @@ export function isMassOnly(name: string): boolean {
   return /^\s*(?:(?:\d+(?:[.,]\d+)?|\d+\s*\/\s*\d+)\s*)?(?:g|grams?|oz|ounces?)\b/i.test(name);
 }
 
+export function isVolumeOnly(name: string): boolean {
+  return /^\s*\d+(?:[.,]\d+)?\s*ml\s*(?:\([^)]*\))?\s*$/i.test(name);
+}
+
+export function millilitrePortion(portions: Portion[]): Portion | undefined {
+  return portions.find((p) => /^\s*1(?:\.0+)?\s*ml\s*$/i.test(p.name));
+}
+
 export function portionChoices(portions: Portion[]): Portion[] {
-  const named = portions.filter((p) => ![GRAMS_ID, OUNCES_ID, '100g'].includes(p.id) && !isMassOnly(p.name));
-  return [...named, ...[GRAMS_ID, OUNCES_ID].flatMap((id) => portions.filter((p) => p.id === id))];
+  const ml = millilitrePortion(portions);
+  const named = portions.filter((p) => ![GRAMS_ID, OUNCES_ID, '100g'].includes(p.id)
+    && !isMassOnly(p.name) && (!ml || !isVolumeOnly(p.name)));
+  return [...named, ...(ml ? [ml] : []),
+    ...[GRAMS_ID, OUNCES_ID].flatMap((id) => portions.filter((p) => p.id === id))];
 }
 
 export function initialPortion(portions: Portion[], defaultId: string): { id: string; quantity: number } {
   const selected = portions.find((p) => p.id === defaultId);
   if (selected && !portionChoices(portions).some((p) => p.id === defaultId)) {
-    return { id: GRAMS_ID, quantity: selected.grams };
+    const ml = isVolumeOnly(selected.name) ? millilitrePortion(portions) : undefined;
+    return ml ? { id: ml.id, quantity: selected.grams / ml.grams }
+      : { id: GRAMS_ID, quantity: selected.grams };
   }
   return { id: defaultId, quantity: defaultId === GRAMS_ID ? 100 : 1 };
 
@@ -26,6 +39,7 @@ export function initialPortion(portions: Portion[], defaultId: string): { id: st
 export function portionLabel(portion: Portion): string {
   if (portion.id === GRAMS_ID) return 'g';
   if (portion.id === OUNCES_ID) return 'oz';
+  if (/^\s*1(?:\.0+)?\s*ml\s*$/i.test(portion.name)) return 'mL';
   return /\b\d+(?:[.,]\d+)?\s*(?:g|oz)\b/i.test(portion.name)
     ? portion.name : `${portion.name} (${portion.grams} g)`;
 }
