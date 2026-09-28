@@ -9,5 +9,6 @@ pub mod food;
 pub mod nutrients;
 pub mod portions;
 pub mod recipes;
+pub mod targets;
 pub mod trend;
 pub mod units;
