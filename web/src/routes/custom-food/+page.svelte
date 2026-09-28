@@ -5,6 +5,7 @@
   import { labelToPer100 } from '$lib/label';
   import { buildPortions, parseServingName, type MeasureInput } from '$lib/custom-portions';
   import { isMassOnly } from '$lib/portions';
+  import ServingUnitPicker from '$lib/ServingUnitPicker.svelte';
 
   interface Definition { key: string; name: string; unit: string }
   const common = new Set(['energy', 'fat', 'saturated_fat', 'trans_fat', 'carbohydrate',
@@ -84,16 +85,13 @@
       <label>Brand <input bind:value={brand} /></label>
       <label>Barcode (optional) <input inputmode="numeric" bind:value={barcode} /></label>
       <h2>Serving from the nutrition label</h2>
-      <p>What amount do the Nutrition Facts below describe? Enter an amount and choose a unit, or type a custom serving label.</p>
-      <datalist id="serving-labels">
-        {#each suggestedLabels as suggestion}<option value={suggestion}></option>{/each}
-      </datalist>
+      <p>What amount do the Nutrition Facts below describe? Enter an amount and choose a unit, or select Custom label to type your own.</p>
       <div class="measure-fields">
         <label>{['g', 'oz'].includes(serving.label.trim().toLowerCase()) ? 'Serving weight' : 'Serving quantity'}
           <input type="number" min="0.0001" step="any" required value={serving.quantity}
             oninput={(event) => serving = { ...serving, quantity: Number(event.currentTarget.value) }} /></label>
-        <label>Serving unit or label <input list="serving-labels" required value={serving.label}
-          oninput={(event) => updateServingLabel(event.currentTarget.value)} /></label>
+        <ServingUnitPicker value={serving.label} options={suggestedLabels} caption="Serving unit or label"
+          onChange={updateServingLabel} />
       </div>
       <h3>Equivalent measures</h3>
       <p>Each row describes <strong>the same amount of food</strong> as the serving above. For example: 1 can = 250 mL = 260 g. Add a weight in g or oz unless the serving itself is a weight.</p>
@@ -103,8 +101,8 @@
             <label>{['g', 'oz'].includes(measure.label.trim().toLowerCase()) ? 'Equivalent weight' : 'Equivalent quantity'}
               <input type="number" min="0.0001" step="any" required value={measure.quantity || ''}
                 oninput={(event) => updateEquivalent(index, { quantity: Number(event.currentTarget.value) })} /></label>
-            <label>Unit or label <input list="serving-labels" required value={measure.label}
-              oninput={(event) => updateEquivalent(index, { label: event.currentTarget.value })} /></label>
+            <ServingUnitPicker value={measure.label} options={suggestedLabels} caption="Unit or label"
+              onChange={(label) => updateEquivalent(index, { label })} />
           </div>
           <button class="quiet" type="button" onclick={() => equivalents = equivalents.filter((_, position) => position !== index)}>Remove measure</button>
         </div>
