@@ -175,7 +175,8 @@ configurable):
 - [ ] Describe into a recipe.
 
 ### 6. Goals, check-ins, import
-- [ ] Profile, goal setup, Monday check-in, targets history.
+- [x] Profile, goal setup, Monday check-in, targets history
+      (API plus web setup/check-in; expenditure tuning still pending).
 - [ ] MacroFactor import; compare expenditure estimates (CSV food log
       and XLSX weights/partial-day flags import; 5 223 food rows and
       412 weights verified locally; imported calories differ from the
