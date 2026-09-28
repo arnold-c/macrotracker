@@ -4,6 +4,7 @@
 //! language and `docs/adr/0001-rust-workspace-with-shared-core.md` for
 //! why this crate exists.
 
+pub mod barcode;
 pub mod food;
 pub mod nutrients;
 pub mod portions;

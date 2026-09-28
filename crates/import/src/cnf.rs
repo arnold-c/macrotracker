@@ -220,23 +220,9 @@ mod tests {
     #[test]
     #[ignore = "needs the CNF CSVs extracted into data/cnf/"]
     fn spike_cnf() {
-        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let db = data.join("spike-cnf.sqlite");
-        for suffix in ["", "-wal", "-shm"] {
-            let _ = std::fs::remove_file(format!("{}{suffix}", db.display()));
-        }
-        let mut conn = tracker_db::open(&db).unwrap();
-        println!("{:?}", import(&mut conn, &data.join("cnf")).unwrap());
-        for query in ["banana", "egg", "sourdough", "oat", "greek yogurt"] {
-            println!("\n## {query}");
-            for food in search_foods(&conn, query, 5).unwrap() {
-                let portions: Vec<_> = foods::portions(&conn, &food.id)
-                    .unwrap()
-                    .into_iter()
-                    .map(|p| format!("{} = {} g", p.name, p.grams))
-                    .collect();
-                println!("- {} [{}]", food.name, portions.join(", "));
-            }
-        }
+        let mut conn = crate::spike::fresh_db("spike-cnf.sqlite");
+        let dir = crate::spike::data_dir().join("cnf");
+        println!("{:?}", import(&mut conn, &dir).unwrap());
+        crate::spike::print_searches(&conn, &["banana", "egg", "sourdough", "oat", "greek yogurt"]);
     }
 }

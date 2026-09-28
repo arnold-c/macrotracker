@@ -1,0 +1,5 @@
+"id","name","unit_name","nutrient_nbr","rank"
+"1003","Protein","G","203","600.0"
+"1008","Energy","KCAL","208","300.0"
+"2047","Energy (Atwater General Factors)","KCAL","957","280.0"
+"2048","Energy (Atwater Specific Factors)","KCAL","958","290.0"

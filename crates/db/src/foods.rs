@@ -77,16 +77,52 @@ fn exists(conn: &Connection, source: FoodSource, source_id: &str) -> Result<bool
 }
 
 fn insert_nutrients(conn: &Connection, food_id: &str, nutrients: &[(&str, f64)]) -> Result<()> {
-    let mut insert = conn.prepare_cached(
-        "INSERT INTO food_nutrients (food_id, nutrient_key, amount_per_100g) VALUES (?1, ?2, ?3)",
-    )?;
-    for (key, amount) in nutrients {
-        insert.execute(params![food_id, key, amount])?;
-    }
+    nutrients
+        .iter()
+        .try_for_each(|(key, amount)| set_nutrient(conn, food_id, key, *amount))
+}
+
+/// Sets a nutrient amount per 100 g, replacing any existing value.
+pub fn set_nutrient(conn: &Connection, food_id: &str, key: &str, amount: f64) -> Result<()> {
+    conn.prepare_cached(
+        "INSERT INTO food_nutrients (food_id, nutrient_key, amount_per_100g) VALUES (?1, ?2, ?3)
+         ON CONFLICT (food_id, nutrient_key) DO UPDATE SET amount_per_100g = excluded.amount_per_100g",
+    )?
+    .execute(params![food_id, key, amount])?;
     Ok(())
 }
 
+/// Sets a nutrient amount only if the food has no value for it yet
+/// (e.g. a fallback energy figure).
+pub fn set_nutrient_if_missing(conn: &Connection, food_id: &str, key: &str, amount: f64) -> Result<()> {
+    conn.prepare_cached(
+        "INSERT OR IGNORE INTO food_nutrients (food_id, nutrient_key, amount_per_100g) VALUES (?1, ?2, ?3)",
+    )?
+    .execute(params![food_id, key, amount])?;
+    Ok(())
+}
+
+/// Sets a food's brand.
+pub fn set_brand(conn: &Connection, food_id: &str, brand: &str) -> Result<()> {
+    conn.prepare_cached("UPDATE foods SET brand = ?2 WHERE id = ?1")?
+        .execute(params![food_id, brand])?;
+    Ok(())
+}
+
+/// Appends portions to a food, after any it already has.
+pub fn add_portions(conn: &Connection, food_id: &str, portions: &[NewPortion]) -> Result<()> {
+    insert_portions(conn, food_id, portions)
+}
+
+/// Attaches normalised GTINs to a food.
+pub fn add_barcodes(conn: &Connection, food_id: &str, barcodes: &[String]) -> Result<()> {
+    insert_barcodes(conn, food_id, barcodes)
+}
+
 fn insert_portions(conn: &Connection, food_id: &str, portions: &[NewPortion]) -> Result<()> {
+    let start: usize = conn
+        .prepare_cached("SELECT count(*) FROM portions WHERE food_id = ?1")?
+        .query_row([food_id], |row| row.get(0))?;
     let mut insert = conn.prepare_cached(
         "INSERT INTO portions (id, food_id, name, grams, is_label_serving, position)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -98,7 +134,7 @@ fn insert_portions(conn: &Connection, food_id: &str, portions: &[NewPortion]) ->
             portion.name,
             portion.grams,
             portion.is_label_serving,
-            position
+            start + position
         ])?;
     }
     Ok(())
@@ -275,6 +311,35 @@ mod tests {
             .map(|f| f.name)
             .collect();
         assert_eq!(names[0], "Egg, whole, raw");
+    }
+
+    #[test]
+    fn energy_fallback_does_not_override_a_real_value() {
+        let conn = open_in_memory().unwrap();
+        let id = insert_food(&conn, &banana()).unwrap().unwrap();
+        set_nutrient_if_missing(&conn, &id, "energy", 1.0).unwrap();
+        set_nutrient_if_missing(&conn, &id, "fat", 0.3).unwrap();
+        let all = nutrients(&conn, &id).unwrap();
+        assert!(all.contains(&("energy".into(), 89.0)));
+        assert!(all.contains(&("fat".into(), 0.3)));
+    }
+
+    #[test]
+    fn appended_portions_follow_existing_ones() {
+        let conn = open_in_memory().unwrap();
+        let id = insert_food(&conn, &banana()).unwrap().unwrap();
+        add_portions(
+            &conn,
+            &id,
+            &[NewPortion {
+                name: "1 large".into(),
+                grams: 136.0,
+                is_label_serving: false,
+            }],
+        )
+        .unwrap();
+        let names: Vec<_> = portions(&conn, &id).unwrap().into_iter().map(|p| p.name).collect();
+        assert_eq!(names, ["1 medium", "1 small", "1 large"]);
     }
 
     #[test]

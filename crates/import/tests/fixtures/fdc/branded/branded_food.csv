@@ -1,0 +1,4 @@
+"fdc_id","brand_owner","brand_name","subbrand_name","gtin_upc","ingredients","not_a_significant_source_of","serving_size","serving_size_unit","household_serving_fulltext","branded_food_category","data_source","package_weight","modified_date","available_date","market_country","discontinued_date"
+"100","PepsiCo","QUAKER","","027000612323","OATS","","40.0","g","1/2 cup","Cereal","GDSN","","2020-01-01","2020-01-01","United States",""
+"200","PepsiCo","QUAKER","","00027000612323","WHOLE GRAIN OATS","","40.0","g","1/2 cup","Cereal","GDSN","","2024-01-01","2024-01-01","United States",""
+"300","Acme","","","96385074","SUGAR","","30.0","g","","Candy","GDSN","","2020-01-01","2020-01-01","United States","2022-01-01"
