@@ -1,7 +1,7 @@
 //! MacroFactor export files (`data/MacroFactor-*.xlsx`, `*.csv`).
 
 use calamine::{DataType, Reader, open_workbook_auto};
-use tracker_db::{rusqlite::{Connection, OptionalExtension, params}, summary, weigh_ins};
+use tracker_db::{profile, rusqlite::{Connection, OptionalExtension, params}, summary, weigh_ins};
 use std::path::Path;
 
 /// A sheet's name, its header row and its number of data rows.
@@ -32,6 +32,39 @@ pub fn summarise_workbook(path: &Path) -> Result<Vec<SheetSummary>, calamine::Er
             })
         })
         .collect()
+}
+
+/// Import the profile only when the user has not edited one locally.
+/// The source's "Mostly Sedentary" level seeds the formula with 1.2;
+/// other labels require an explicit mapping rather than a silent guess.
+pub fn import_profile(conn: &Connection, path: &Path, user_id: &str)
+    -> Result<bool, Box<dyn std::error::Error>> {
+    if profile::get(conn, user_id)?.is_some() { return Ok(false); }
+    let mut workbook = open_workbook_auto(path)?;
+    let range = workbook.worksheet_range("User Profile")?;
+    let mut rows = range.rows();
+    let headers = rows.next().ok_or("missing User Profile headers")?;
+    let row = rows.next().ok_or("missing User Profile data")?;
+    let field = |name| -> Result<&calamine::Data, Box<dyn std::error::Error>> {
+        let index = headers.iter().position(|cell| cell.get_string() == Some(name))
+            .ok_or_else(|| format!("missing profile column: {name}"))?;
+        row.get(index).ok_or_else(|| format!("missing profile value: {name}").into())
+    };
+    let sex = match field("Sex")?.get_string() {
+        Some("Male") => "male",
+        Some("Female") => "female",
+        _ => return Err("unknown formula sex in profile".into()),
+    };
+    let birthday = field("Birthday")?.get_string().ok_or("missing birthday")?;
+    let height_cm = field("Height (cm)")?.as_f64().ok_or("missing height")?;
+    let activity_factor = match field("Basic Activity Level")?.get_string() {
+        Some("Mostly Sedentary") => 1.2,
+        _ => return Err("unmapped MacroFactor activity level".into()),
+    };
+    profile::save(conn, user_id, &profile::Profile {
+        formula_sex: sex.into(), birth_date: birthday.into(), height_cm, activity_factor,
+    })?;
+    Ok(true)
 }
 
 /// Import date-only historical measurements. MacroFactor exports no time
@@ -233,6 +266,18 @@ mod tests {
         println!("{comparison:?}");
         assert!(comparison.overlapping_days > 400);
         assert!(comparison.mean_absolute_error_kg.is_finite());
+    }
+
+    #[test]
+    #[ignore = "needs a local MacroFactor export in data/"]
+    fn imports_profile_once() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let path = std::fs::read_dir(&data).unwrap().filter_map(Result::ok)
+            .map(|entry| entry.path()).find(|path| path.extension().is_some_and(|e| e == "xlsx")).unwrap();
+        let conn = tracker_db::open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        assert!(import_profile(&conn, &path, "user").unwrap());
+        assert!(!import_profile(&conn, &path, "user").unwrap());
     }
 
     /// Spike: prints the structure of the local export.
