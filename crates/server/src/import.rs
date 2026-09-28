@@ -252,24 +252,28 @@ fn backup_tables(conn: &Connection, user_id: &str) -> Result<serde_json::Value, 
     Ok(serde_json::json!({"format": "fitness-tracker-user-backup-v1", "user_id": user_id, "tables": tables}))
 }
 
-fn table_rows(conn: &Connection, sql: &str, user_id: &str) -> Result<serde_json::Value, String> {
+pub(super) fn row_to_object(row: &tracker_db::rusqlite::Row<'_>, columns: &[String])
+    -> tracker_db::rusqlite::Result<serde_json::Map<String, serde_json::Value>> {
     use tracker_db::rusqlite::types::ValueRef;
+    let mut object = serde_json::Map::new();
+    for (i, key) in columns.iter().enumerate() {
+        let value = match row.get_ref(i)? {
+            ValueRef::Null => serde_json::Value::Null,
+            ValueRef::Integer(n) => n.into(),
+            ValueRef::Real(n) => serde_json::json!(n),
+            ValueRef::Text(s) => String::from_utf8_lossy(s).to_string().into(),
+            ValueRef::Blob(_) => serde_json::Value::Null,
+        };
+        object.insert(key.clone(), value);
+    }
+    Ok(object)
+}
+
+fn table_rows(conn: &Connection, sql: &str, user_id: &str) -> Result<serde_json::Value, String> {
     let mut statement = conn.prepare(sql).map_err(|e| e.to_string())?;
     let columns: Vec<_> = statement.column_names().iter().map(|s| s.to_string()).collect();
-    let rows = statement.query_map([user_id], |row| {
-        let mut object = serde_json::Map::new();
-        for (i, key) in columns.iter().enumerate() {
-            let value = match row.get_ref(i)? {
-                ValueRef::Null => serde_json::Value::Null,
-                ValueRef::Integer(n) => n.into(),
-                ValueRef::Real(n) => serde_json::json!(n),
-                ValueRef::Text(s) => String::from_utf8_lossy(s).to_string().into(),
-                ValueRef::Blob(_) => serde_json::Value::Null,
-            };
-            object.insert(key.clone(), value);
-        }
-        Ok(serde_json::Value::Object(object))
-    }).map_err(|e| e.to_string())?;
+    let rows = statement.query_map([user_id], |row| row_to_object(row, &columns).map(serde_json::Value::Object))
+        .map_err(|e| e.to_string())?;
     rows.collect::<Result<Vec<_>, _>>().map(serde_json::Value::Array).map_err(|e| e.to_string())
 }
 
