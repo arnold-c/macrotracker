@@ -156,6 +156,15 @@ struct Portion {
 }
 
 #[derive(Serialize)]
+struct NutrientDefinition { key: &'static str, name: &'static str, unit: &'static str }
+
+async fn nutrient_definitions() -> Json<Vec<NutrientDefinition>> {
+    Json(tracker_core::nutrients::NUTRIENTS.iter().map(|n| NutrientDefinition {
+        key: n.key, name: n.name, unit: n.unit.symbol(),
+    }).collect())
+}
+
+#[derive(Serialize)]
 struct NutrientAmount {
     key: String,
     amount_per_100g: f64,
@@ -721,6 +730,7 @@ async fn frontend(uri: axum::http::Uri) -> axum::response::Response {
 
 fn app(state: AppState) -> Router {
     let router = Router::new()
+        .route("/api/v1/nutrients", get(nutrient_definitions))
         .route("/api/v1/foods/search", get(search))
         .route("/api/v1/foods/barcode/{code}", get(barcode))
         .route("/api/v1/foods/{id}", get(food_detail))
@@ -782,6 +792,14 @@ mod tests {
         }
         let response = router.oneshot(Request::builder().uri("/api/v1/missing").body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn exposes_label_nutrient_units() {
+        let response = nutrient_definitions().await.0;
+        assert!(response.iter().any(|n| n.key == "energy" && n.unit == "kcal"));
+        assert!(response.iter().any(|n| n.key == "sodium" && n.unit == "mg"));
+        assert!(response.iter().any(|n| n.key == "vitamin_d" && n.unit == "µg"));
     }
 
     #[tokio::test]
