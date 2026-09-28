@@ -220,7 +220,7 @@ pub fn search_groups(conn: &Connection, user_id: &str, input: &str, limit_per_gr
                     FROM log_entries WHERE user_id = ?5 AND deleted_at IS NULL
                     GROUP BY food_id) history ON history.food_id = f.id
          WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL
-           AND (CASE WHEN f.source = 'custom' THEN 0
+           AND (CASE WHEN f.source IN ('custom', 'recipe', 'import') THEN 0
                      WHEN f.source = 'off' OR (f.source = 'usda' AND
                        (f.brand IS NOT NULL OR EXISTS (SELECT 1 FROM barcodes b WHERE b.food_id = f.id)))
                        THEN 2 ELSE 1 END) = ?2

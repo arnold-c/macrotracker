@@ -521,6 +521,30 @@ async fn put_preferences(State(state): State<AppState>, Json(payload): Json<Pref
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+struct RecipeItem { food_id: String, portion_id: String, quantity: f64 }
+
+#[derive(Deserialize)]
+struct NewRecipe {
+    name: String,
+    cooked_grams: f64,
+    servings: f64,
+    ingredients: Vec<RecipeItem>,
+}
+
+async fn create_recipe(State(state): State<AppState>, Json(recipe): Json<NewRecipe>)
+    -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
+    let user_id = state.user_id.clone();
+    let food_id = with_db(state, move |conn| {
+        let ingredients: Vec<_> = recipe.ingredients.iter().map(|item| tracker_db::recipes::RecipeIngredient {
+            food_id: &item.food_id, portion_id: &item.portion_id, quantity: item.quantity,
+        }).collect();
+        tracker_db::recipes::create(conn, &user_id, &recipe.name,
+            recipe.cooked_grams, recipe.servings, &ingredients)
+    }).await?;
+    Ok((StatusCode::CREATED, Json(CreatedEntry { id: food_id })))
+}
+
 fn app(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/foods/search", get(search))
@@ -537,6 +561,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/profile", get(get_profile).put(put_profile))
         .route("/api/v1/preferences", get(get_preferences).put(put_preferences))
         .route("/api/v1/goal", get(get_goal).post(set_goal))
+        .route("/api/v1/recipes", axum::routing::post(create_recipe))
         .route("/api/v1/targets/{date}", get(week_target))
         .route("/api/v1/check-ins/{date}", axum::routing::post(check_in))
         .with_state(state)
@@ -766,6 +791,35 @@ mod tests {
             .body(Body::empty()).unwrap()).await.unwrap();
         let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(saved["height_cm"], 165.0);
+    }
+
+    #[tokio::test]
+    async fn recipe_can_be_created_and_searched_as_a_food() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        let ingredient = foods::insert_food(&conn, &foods::NewFood {
+            source: FoodSource::Cnf, source_id: Some("ingredient".into()), name: "Carrot".into(),
+            brand: None, aliases: None, nutrients: vec![("energy", 40.0)],
+            portions: vec![foods::NewPortion { name: "1 medium".into(), grams: 100.0, is_label_serving: false }],
+            barcodes: vec![],
+        }).unwrap().unwrap();
+        let portion = foods::portions(&conn, &ingredient).unwrap().remove(0).id;
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let payload = serde_json::json!({ "name":"Carrot soup", "cooked_grams":200.0,
+            "servings":2.0, "ingredients":[{"food_id":ingredient,"portion_id":portion,"quantity":2.0}] });
+        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/recipes")
+            .header("content-type", "application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let created: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let id = created["id"].as_str().unwrap();
+        let response = router.oneshot(Request::builder().uri(format!("/api/v1/foods/{id}"))
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let detail: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(detail["portions"][0]["grams"], 100.0);
+        assert_eq!(detail["nutrients"][0]["amount_per_100g"], 40.0);
     }
 
     #[tokio::test]
