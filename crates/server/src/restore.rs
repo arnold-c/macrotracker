@@ -7,7 +7,10 @@ use serde_json::{Map, Value};
 use tracker_db::rusqlite::{Connection, Transaction, params_from_iter, types::Value as SqlValue};
 use crate::AppState;
 
-const MAX_BACKUP: usize = 32 * 1024 * 1024;
+// Diary entries snapshot ~55 nutrient rows each, so years of history reach
+// hundreds of thousands of rows and tens of megabytes of JSON.
+const MAX_BACKUP: usize = 512 * 1024 * 1024;
+const MAX_ROWS: usize = 5_000_000;
 const FORMAT: &str = "fitness-tracker-user-backup-v1";
 // Parent rows precede their dependents. Only these tables may be restored.
 const TABLES: &[&str] = &[
@@ -50,7 +53,7 @@ fn validate(conn: &Connection, backup: &Value, user_id: &str) -> Result<usize, S
         let columns: BTreeSet<_> = statement.column_names().iter().map(|s| s.to_string()).collect();
         let rows = rows(tables, table)?;
         count += rows.len();
-        if count > 100_000 { return Err("Backup has too many rows".into()); }
+        if count > MAX_ROWS { return Err(format!("Backup has more than {MAX_ROWS} rows")); }
         for row in rows {
             let object = row.as_object().ok_or_else(|| format!("Invalid {table} row"))?;
             if object.keys().collect::<BTreeSet<_>>() != columns.iter().collect::<BTreeSet<_>>() {

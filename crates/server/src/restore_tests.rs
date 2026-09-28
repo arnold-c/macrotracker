@@ -47,6 +47,47 @@ async fn backup_reset_restore_preserves_user_data_and_reference_catalogue() {
 }
 
 #[test]
+fn restores_backups_larger_than_one_hundred_thousand_rows() {
+    let mut conn = tracker_db::open_in_memory().unwrap();
+    conn.execute_batch("INSERT INTO users(id) VALUES ('test');
+        INSERT INTO foods(id,user_id,source,name) VALUES ('food','test','custom','Food');").unwrap();
+    let nutrients: i64 = conn.query_row("SELECT COUNT(*) FROM nutrients", [], |r| r.get(0)).unwrap();
+    let entries = 100_000 / nutrients + 100;
+    for i in 0..entries {
+        conn.execute("INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
+            VALUES (?1,'test','food',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC')", [format!("e{i}")]).unwrap();
+    }
+    conn.execute("INSERT INTO log_nutrients SELECT e.id, n.key, 1 FROM log_entries e, nutrients n", []).unwrap();
+    let backup = crate::import::backup(&conn, "test").unwrap();
+    conn.execute_batch("DELETE FROM log_entries; DELETE FROM foods;").unwrap();
+    let rows = restore(&mut conn, "test", &backup).unwrap();
+    assert!(rows > 100_000);
+}
+
+#[test]
+fn late_foreign_key_failure_rolls_back_every_insert() {
+    let mut conn = tracker_db::open_in_memory().unwrap();
+    conn.execute("INSERT INTO users(id) VALUES ('test')", []).unwrap();
+    let before = crate::import::backup(&conn, "test").unwrap();
+    let mut invalid = before.clone();
+    invalid["tables"]["foods"] = serde_json::json!([{
+        "seq": 10, "id": "new-food", "user_id": "test", "source": "custom",
+        "source_id": null, "name": "Food", "brand": null, "aliases": null,
+        "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
+        "deleted_at": null, "catalogue": null
+    }]);
+    invalid["tables"]["log_entries"] = serde_json::json!([{
+        "id": "entry", "user_id": "test", "food_id": "missing-reference",
+        "portion_id": null, "quantity": 1, "grams": 100,
+        "eaten_at": "2026-01-01T12:00:00Z", "local_date": "2026-01-01",
+        "time_zone": "UTC", "updated_at": "2026-01-01T12:00:00Z",
+        "deleted_at": null, "import_key": null
+    }]);
+    assert!(restore(&mut conn, "test", &invalid).is_err());
+    assert_eq!(crate::import::backup(&conn, "test").unwrap(), before);
+}
+
+#[test]
 fn malformed_or_cross_user_backup_cannot_partially_restore() {
     let mut conn = tracker_db::open_in_memory().unwrap();
     conn.execute("INSERT INTO users(id) VALUES ('test')", []).unwrap();

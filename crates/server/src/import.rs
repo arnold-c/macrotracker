@@ -227,6 +227,15 @@ const USER_TABLES: &[(&str, &str)] = &[
 ];
 
 pub(super) fn backup(conn: &Connection, user_id: &str) -> Result<serde_json::Value, String> {
+    // A read transaction keeps every table from the same SQLite snapshot,
+    // including while diary writes arrive on another connection.
+    conn.execute_batch("BEGIN DEFERRED").map_err(|e| e.to_string())?;
+    let result = backup_tables(conn, user_id);
+    conn.execute_batch("ROLLBACK").map_err(|e| e.to_string())?;
+    result
+}
+
+fn backup_tables(conn: &Connection, user_id: &str) -> Result<serde_json::Value, String> {
     let mut tables = serde_json::Map::new();
     for &(table, column) in USER_TABLES {
         tables.insert(table.into(), table_rows(conn, &format!("SELECT * FROM {table} WHERE {column}=?1"), user_id)?);
