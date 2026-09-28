@@ -545,6 +545,35 @@ async fn create_recipe(State(state): State<AppState>, Json(recipe): Json<NewReci
     Ok((StatusCode::CREATED, Json(CreatedEntry { id: food_id })))
 }
 
+#[derive(Deserialize)]
+struct CustomPortion { name: String, grams: f64, is_label_serving: bool }
+
+#[derive(Deserialize)]
+struct CustomFoodPayload {
+    name: String,
+    brand: Option<String>,
+    nutrients: std::collections::BTreeMap<String, f64>,
+    portions: Vec<CustomPortion>,
+    barcodes: Vec<String>,
+}
+
+async fn create_custom_food(State(state): State<AppState>, Json(food): Json<CustomFoodPayload>)
+    -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
+    let user_id = state.user_id.clone();
+    let id = with_db(state, move |conn| {
+        let nutrients: Vec<_> = food.nutrients.iter().map(|(key, value)| (key.as_str(), *value)).collect();
+        let portions: Vec<_> = food.portions.iter().map(|p| foods::NewPortion {
+            name: p.name.clone(), grams: p.grams, is_label_serving: p.is_label_serving,
+        }).collect();
+        let barcodes: Vec<_> = food.barcodes.iter().map(String::as_str).collect();
+        tracker_db::custom_foods::create(conn, &user_id, &tracker_db::custom_foods::CustomFood {
+            name: &food.name, brand: food.brand.as_deref(), nutrients: &nutrients,
+            portions: &portions, barcodes: &barcodes,
+        })
+    }).await?;
+    Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
+}
+
 fn app(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/foods/search", get(search))
@@ -562,6 +591,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/preferences", get(get_preferences).put(put_preferences))
         .route("/api/v1/goal", get(get_goal).post(set_goal))
         .route("/api/v1/recipes", axum::routing::post(create_recipe))
+        .route("/api/v1/custom-foods", axum::routing::post(create_custom_food))
         .route("/api/v1/targets/{date}", get(week_target))
         .route("/api/v1/check-ins/{date}", axum::routing::post(check_in))
         .with_state(state)
@@ -791,6 +821,27 @@ mod tests {
             .body(Body::empty()).unwrap()).await.unwrap();
         let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(saved["height_cm"], 165.0);
+    }
+
+    #[tokio::test]
+    async fn custom_food_can_be_found_by_barcode() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let payload = serde_json::json!({"name":"Protein bar", "brand":"Example",
+            "nutrients":{"energy":200,"protein":20},
+            "portions":[{"name":"1 bar","grams":40,"is_label_serving":true}],
+            "barcodes":["027000612323"]});
+        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/custom-foods")
+            .header("content-type", "application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let response = router.oneshot(Request::builder().uri("/api/v1/foods/barcode/027000612323")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let found: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(found[0]["name"], "Protein bar");
     }
 
     #[tokio::test]
