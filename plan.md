@@ -161,8 +161,9 @@ configurable):
 - [ ] Search + scan + portion picker with remembered default (search,
       portion picker, logging, camera scanner and unknown-barcode custom
       food flow built; verify camera on iPhone Safari).
-- [ ] Weigh-in entry; weight/trend and expenditure charts (weigh-in,
-      unit preference and trend chart built; expenditure chart pending).
+- [x] Weigh-in entry; weight/trend and expenditure charts (data-only
+      expenditure estimate remains experimental; missing intake is not
+      plotted as zero).
 
 ### 4. Custom foods and label scan
 - [x] Custom food form (all registry label fields, one named serving,
