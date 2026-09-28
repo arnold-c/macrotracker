@@ -145,9 +145,9 @@ configurable):
 - [x] Migrations: users, preferences, nutrients, foods, portions,
       barcodes, log entries, weigh-ins, recipes, goals, targets.
 - [ ] API: search, barcode lookup, log CRUD, weigh-ins, summary
-      (local search/barcode, log create/list/delete, weigh-ins,
-      summaries, profile, preferences and check-ins implemented;
-      editing entries and live OFF fallback outstanding).
+      (local search/barcode, log create/list/edit amount/delete,
+      weigh-ins, summaries, profile, preferences and check-ins
+      implemented; live OFF fallback outstanding).
 
 ### 3. Web app MVP
 - [ ] Diary (timestamped entries, daily totals vs. targets).
@@ -164,7 +164,10 @@ configurable):
 
 ### 6. Goals, check-ins, import
 - [ ] Profile, goal setup, Monday check-in, targets history.
-- [ ] MacroFactor import; compare expenditure estimates.
+- [ ] MacroFactor import; compare expenditure estimates (CSV food log
+      and XLSX weights/partial-day flags import; 5 223 food rows and
+      412 weights verified locally; profile, goals and historic targets
+      still to import. Expenditure comparison documented above).
 
 ### 6b. Recipe import
 - [ ] From URL (JSON-LD, then LLM fallback).
