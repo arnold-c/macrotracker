@@ -8,14 +8,22 @@ use uuid::Uuid;
 /// of redundant 100 g rows in the reference catalogue.
 pub const GRAMS_100_ID: &str = "100g";
 pub const GRAMS_1_ID: &str = "1g";
+pub const OUNCES_1_ID: &str = "1oz";
+const GRAMS_PER_OUNCE: f64 = 28.349_523_125;
 
 pub fn virtual_portion(grams: f64, quantity: f64) -> &'static str {
-    if (grams - quantity).abs() < 1e-8 { GRAMS_1_ID } else { GRAMS_100_ID }
+    if (grams - quantity).abs() < 1e-8 { GRAMS_1_ID }
+    else if (grams - quantity * GRAMS_PER_OUNCE).abs() < 1e-8 { OUNCES_1_ID }
+    else { GRAMS_100_ID }
 }
 
 pub fn grams_per_portion(conn: &Connection, food_id: &str, portion_id: &str) -> Result<f64> {
-    if portion_id == GRAMS_100_ID || portion_id == GRAMS_1_ID {
-        let mass = if portion_id == GRAMS_1_ID { 1.0 } else { 100.0 };
+    if [GRAMS_100_ID, GRAMS_1_ID, OUNCES_1_ID].contains(&portion_id) {
+        let mass = match portion_id {
+            GRAMS_1_ID => 1.0,
+            OUNCES_1_ID => GRAMS_PER_OUNCE,
+            _ => 100.0,
+        };
         conn.query_row("SELECT ?2 FROM foods WHERE id=?1 AND deleted_at IS NULL",
             params![food_id, mass], |row| row.get(0))
     } else {
@@ -330,15 +338,19 @@ pub fn default_portion(conn: &Connection, user_id: &str, food_id: &str) -> Resul
     let mut available = portions(conn, food_id)?;
     available.push(Portion { id: GRAMS_1_ID.into(), name: "1 g".into(),
         grams: 1.0, is_label_serving: false });
+    available.push(Portion { id: OUNCES_1_ID.into(), name: "1 oz".into(),
+        grams: GRAMS_PER_OUNCE, is_label_serving: false });
     available.push(Portion { id: GRAMS_100_ID.into(), name: "100 g".into(),
         grams: 100.0, is_label_serving: false });
     // Virtual portions are stored as NULL; mass/quantity identifies them.
     let last: Option<Option<String>> = conn.query_row(
         "SELECT CASE WHEN e.portion_id IS NULL AND abs(e.grams - e.quantity) < 0.00000001
-                     THEN ?3 ELSE e.portion_id END FROM log_entries e
+                     THEN ?3
+                     WHEN e.portion_id IS NULL AND abs(e.grams - e.quantity * 28.349523125) < 0.00000001
+                     THEN ?4 ELSE e.portion_id END FROM log_entries e
          WHERE e.user_id = ?1 AND e.food_id = ?2 AND e.deleted_at IS NULL
          ORDER BY e.eaten_at DESC, e.id DESC LIMIT 1",
-        params![user_id, food_id, GRAMS_1_ID], |row| row.get(0)).optional()?;
+        params![user_id, food_id, GRAMS_1_ID, OUNCES_1_ID], |row| row.get(0)).optional()?;
     let last_id = last.map(|id| id.unwrap_or_else(|| GRAMS_100_ID.into()));
     if let Some(portion) = available.iter().find(|p| Some(&p.id) == last_id.as_ref()) {
         return Ok(Some(portion.clone()));
@@ -414,6 +426,8 @@ mod tests {
         let id = insert_food(&conn, &banana()).unwrap().unwrap();
         assert_eq!(grams_per_portion(&conn, &id, GRAMS_100_ID).unwrap(), 100.0);
         assert_eq!(grams_per_portion(&conn, &id, GRAMS_1_ID).unwrap(), 1.0);
+        assert_eq!(grams_per_portion(&conn, &id, OUNCES_1_ID).unwrap(), GRAMS_PER_OUNCE);
+        assert_eq!(virtual_portion(GRAMS_PER_OUNCE * 2.0, 2.0), OUNCES_1_ID);
         assert!(grams_per_portion(&conn, "missing", GRAMS_100_ID).is_err());
     }
 
