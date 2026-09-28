@@ -52,7 +52,7 @@ async fn with_db<T: Send + 'static>(
     query: impl FnOnce(&mut Connection) -> tracker_db::rusqlite::Result<T> + Send + 'static,
 ) -> Result<T, StatusCode> {
     tokio::task::spawn_blocking(move || {
-        let mut conn = tracker_db::open(&state.database)?;
+        let mut conn = tracker_db::open_existing(&state.database)?;
         query(&mut conn)
     })
     .await

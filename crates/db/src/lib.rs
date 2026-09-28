@@ -11,7 +11,7 @@ mod schema;
 
 pub use rusqlite;
 
-use rusqlite::{Connection, Result, params};
+use rusqlite::{Connection, OpenFlags, Result, params};
 use std::path::Path;
 use tracker_core::nutrients::NUTRIENTS;
 
@@ -20,6 +20,15 @@ pub fn open(path: &Path) -> Result<Connection> {
     let conn = Connection::open(path)?;
     conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
     prepare(conn)
+}
+
+/// Open an already-initialized database for a request without rerunning
+/// migrations or writing the nutrient registry on every read.
+/// The server must call `open` once at startup before accepting traffic.
+pub fn open_existing(path: &Path) -> Result<Connection> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    conn.pragma_update(None, "foreign_keys", true)?;
+    Ok(conn)
 }
 
 /// Opens a fresh in-memory database, for tests.
@@ -81,6 +90,12 @@ mod tests {
         assert_eq!(energy, 105.0);
         assert!(conn.execute("INSERT INTO weigh_ins(id, user_id, measured_at, local_date, time_zone, kg)
             VALUES ('invalid', 'user', '2025-12-31T12:00:00Z', '2025-12-31', 'America/Toronto', -1)", []).is_err());
+    }
+
+    #[test]
+    fn request_connections_do_not_create_missing_databases() {
+        let dir = std::env::temp_dir().join(format!("tracker-missing-{}", uuid::Uuid::now_v7()));
+        assert!(open_existing(&dir).is_err());
     }
 
     #[test]
