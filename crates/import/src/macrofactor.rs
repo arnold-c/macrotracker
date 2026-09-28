@@ -1,7 +1,7 @@
 //! MacroFactor export files (`data/MacroFactor-*.xlsx`, `*.csv`).
 
 use calamine::{DataType, Reader, open_workbook_auto};
-use tracker_db::{profile, rusqlite::{Connection, OptionalExtension, params}, summary, weigh_ins};
+use tracker_db::{goals, profile, rusqlite::{Connection, OptionalExtension, params}, summary, weigh_ins};
 use std::path::Path;
 
 /// A sheet's name, its header row and its number of data rows.
@@ -64,6 +64,33 @@ pub fn import_profile(conn: &Connection, path: &Path, user_id: &str)
     profile::save(conn, user_id, &profile::Profile {
         formula_sex: sex.into(), birth_date: birthday.into(), height_cm, activity_factor,
     })?;
+    Ok(true)
+}
+
+/// Import the active MacroFactor goal once. Its rate is a positive
+/// magnitude on export; loss is converted to a negative weekly percent.
+pub fn import_goal(conn: &mut Connection, path: &Path, user_id: &str)
+    -> Result<bool, Box<dyn std::error::Error>> {
+    if goals::current(conn, user_id)?.is_some() { return Ok(false); }
+    let mut workbook = open_workbook_auto(path)?;
+    let range = workbook.worksheet_range("Weight Goals")?;
+    let mut rows = range.rows();
+    let headers = rows.next().ok_or("missing Weight Goals headers")?;
+    let row = rows.next().ok_or("missing Weight Goals data")?;
+    let field = |name| -> Result<&calamine::Data, Box<dyn std::error::Error>> {
+        let index = headers.iter().position(|cell| cell.get_string() == Some(name))
+            .ok_or_else(|| format!("missing goal column: {name}"))?;
+        row.get(index).ok_or_else(|| format!("missing goal value: {name}").into())
+    };
+    let rate = field("Goal Rate per Week (%)")?.as_f64().ok_or("missing goal rate")?;
+    if !rate.is_finite() || rate < 0.0 { return Err("invalid goal rate".into()); }
+    let signed = match field("Goal")?.get_string() {
+        Some("Weight Loss") => -rate,
+        Some("Weight Gain") => rate,
+        Some("Weight Maintenance") => 0.0,
+        _ => return Err("unrecognised weight goal".into()),
+    };
+    goals::set_percent_goal(conn, user_id, signed, 1.5, 0.8)?;
     Ok(true)
 }
 
@@ -278,6 +305,19 @@ mod tests {
         conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
         assert!(import_profile(&conn, &path, "user").unwrap());
         assert!(!import_profile(&conn, &path, "user").unwrap());
+    }
+
+    #[test]
+    #[ignore = "needs a local MacroFactor export in data/"]
+    fn imports_percentage_goal_once() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let path = std::fs::read_dir(&data).unwrap().filter_map(Result::ok)
+            .map(|entry| entry.path()).find(|path| path.extension().is_some_and(|e| e == "xlsx")).unwrap();
+        let mut conn = tracker_db::open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        assert!(import_goal(&mut conn, &path, "user").unwrap());
+        assert_eq!(goals::current(&conn, "user").unwrap().unwrap().rate_percent_week, Some(-0.5));
+        assert!(!import_goal(&mut conn, &path, "user").unwrap());
     }
 
     /// Spike: prints the structure of the local export.
