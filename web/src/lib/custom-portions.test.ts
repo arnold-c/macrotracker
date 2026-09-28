@@ -12,6 +12,8 @@ it('requires measured density before creating mL/tsp/tbsp/cup equivalents', () =
   expect(equivalents[3].grams).toBeCloseTo(GRAMS_PER_OUNCE * 250 / 30);
   expect(buildPortions([{ quantity: 1, label: 'can', weight: 200, weightUnit: 'g' }]))
     .toEqual([{ name: '1 can', grams: 200, is_label_serving: true }]);
+  expect(buildPortions([{ quantity: 1, label: 'cup', weight: 250, weightUnit: 'g' }])
+    .find((p) => p.name === '1 mL')?.grams).toBeCloseTo(1);
 });
 
 it('keeps explicit equivalents and supports custom labels', () => {

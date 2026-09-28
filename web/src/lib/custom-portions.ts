@@ -38,8 +38,10 @@ export function buildPortions(measures: MeasureInput[]): NewPortion[] {
       throw new Error(`Duplicate serving: ${name}`);
     }
     portions.push({ name, grams, is_label_serving: index === 0 });
-    if (volumeMl !== undefined && density === undefined) {
-      density = grams / volumeMl;
+    const standardVolume = METRIC_VOLUMES_ML.find((unit) => unit.label.toLowerCase() === label.trim().toLowerCase());
+    const volume = volumeMl ?? (standardVolume ? standardVolume.ml * quantity : undefined);
+    if (volume !== undefined && density === undefined) {
+      density = grams / volume;
       if (!Number.isFinite(density) || density <= 0) throw new Error('Invalid volume-to-weight equivalence.');
     }
   }
