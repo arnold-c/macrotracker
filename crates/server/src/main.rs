@@ -116,6 +116,7 @@ struct NutrientAmount {
 #[derive(Serialize)]
 struct FoodDetail {
     portions: Vec<Portion>,
+    default_portion_id: Option<String>,
     nutrients: Vec<NutrientAmount>,
 }
 
@@ -123,6 +124,7 @@ async fn food_detail(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<FoodDetail>, StatusCode> {
+    let user_id = state.user_id.clone();
     let detail = with_db(state, move |conn| {
         let exists: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM foods WHERE id = ?1 AND deleted_at IS NULL)", [&id], |row| row.get(0))?;
         if !exists { return Ok(None); }
@@ -132,7 +134,8 @@ async fn food_detail(
         let nutrients = foods::nutrients(conn, &id)?.into_iter().map(|(key, amount_per_100g)| NutrientAmount {
             key, amount_per_100g,
         }).collect();
-        Ok(Some(FoodDetail { portions, nutrients }))
+        let default_portion_id = foods::default_portion(conn, &user_id, &id)?.map(|p| p.id);
+        Ok(Some(FoodDetail { portions, default_portion_id, nutrients }))
     }).await?;
     detail.map(Json).ok_or(StatusCode::NOT_FOUND)
 }
@@ -522,6 +525,10 @@ mod tests {
         let conn = tracker_db::open(&dir.path().join("tracker.sqlite")).unwrap();
         let portion_id = foods::portions(&conn, &id).unwrap().remove(0).id;
         drop(conn);
+        let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/foods/{id}"))
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let detail: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(detail["default_portion_id"], portion_id);
         let payload = serde_json::json!({
             "food_id": id, "portion_id": portion_id, "quantity": 1.5,
             "eaten_at": "2026-01-01T04:30:00Z", "local_date": "2025-12-31",
