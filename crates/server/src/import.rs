@@ -1,6 +1,6 @@
 //! Preview-first MacroFactor import and user data management.
 
-use std::{collections::BTreeMap, io::Write, path::Path};
+use std::{collections::BTreeMap, io::{Cursor, Write}, path::Path};
 use axum::{Json, Router, extract::{DefaultBodyLimit, Multipart, State}, http::{StatusCode, header}, response::IntoResponse, routing::{get, post}};
 use serde::{Deserialize, Serialize};
 use tracker_db::rusqlite::{Connection, params};
@@ -264,6 +264,43 @@ fn table_rows(conn: &Connection, sql: &str, user_id: &str) -> Result<serde_json:
     rows.collect::<Result<Vec<_>, _>>().map(serde_json::Value::Array).map_err(|e| e.to_string())
 }
 
+fn csv_backup(conn: &Connection, user_id: &str) -> Result<Vec<u8>, String> {
+    use zip::{ZipWriter, write::SimpleFileOptions};
+    let snapshot = backup(conn, user_id)?;
+    let tables = snapshot["tables"].as_object().ok_or("Missing backup tables")?;
+    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+    for (table, rows) in tables {
+        let rows = rows.as_array().ok_or("Invalid backup table")?;
+        // Query the schema so empty tables still have a header row.
+        let statement = conn.prepare(&format!("SELECT * FROM {table} LIMIT 0")).map_err(|e| e.to_string())?;
+        let columns: Vec<_> = statement.column_names().iter().map(|s| s.to_string()).collect();
+        let mut writer = csv::Writer::from_writer(Vec::new());
+        writer.write_record(&columns).map_err(|e| e.to_string())?;
+        for row in rows {
+            let row = row.as_object().ok_or("Invalid backup row")?;
+            let values: Vec<_> = columns.iter().map(|column| match row.get(column) {
+                None | Some(serde_json::Value::Null) => String::new(),
+                Some(serde_json::Value::String(text)) => text.clone(),
+                Some(value) => value.to_string(),
+            }).collect();
+            writer.write_record(values).map_err(|e| e.to_string())?;
+        }
+        let bytes = writer.into_inner().map_err(|e| e.to_string())?;
+        archive.start_file(format!("{table}.csv"), SimpleFileOptions::default()).map_err(|e| e.to_string())?;
+        archive.write_all(&bytes).map_err(|e| e.to_string())?;
+    }
+    archive.finish().map(|cursor| cursor.into_inner()).map_err(|e| e.to_string())
+}
+
+async fn export_csv(State(state): State<AppState>) -> Result<impl IntoResponse, StatusCode> {
+    let user_id = state.user_id.clone();
+    let archive = crate::with_db(state, move |conn| {
+        csv_backup(conn, &user_id).map_err(tracker_db::rusqlite::Error::InvalidParameterName)
+    }).await?;
+    Ok(([(header::CONTENT_TYPE, "application/zip"),
+        (header::CONTENT_DISPOSITION, "attachment; filename=fitness-tracker-csv-backup.zip")], archive))
+}
+
 async fn export(State(state): State<AppState>) -> Result<impl IntoResponse, StatusCode> {
     let user_id = state.user_id.clone();
     let data = crate::with_db(state, move |conn| {
@@ -302,6 +339,7 @@ pub(super) fn route() -> Router<AppState> {
     Router::new().route("/api/v1/import/macrofactor/preview", post(preview))
         .route("/api/v1/import/macrofactor/confirm", post(confirm))
         .route("/api/v1/data/export", get(export))
+        .route("/api/v1/data/export/csv", get(export_csv))
         .route("/api/v1/data/reset", post(reset))
         .layer(DefaultBodyLimit::max(MAX_UPLOAD))
 }

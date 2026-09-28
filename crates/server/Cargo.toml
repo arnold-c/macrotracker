@@ -24,6 +24,7 @@ rust-embed = { version = "8", optional = true }
 tempfile = "3"
 csv = "1"
 calamine = { version = "0.30", features = ["dates"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

@@ -39,6 +39,35 @@ async fn preview_does_not_write_and_confirm_imports_edited_rows_once() {
 }
 
 #[tokio::test]
+async fn csv_backup_contains_user_rows_and_empty_table_headers() {
+    use std::io::Read;
+    let dir = tempfile::tempdir().unwrap();
+    let database = dir.path().join("tracker.sqlite");
+    let conn = tracker_db::open(&database).unwrap();
+    conn.execute_batch("INSERT INTO users(id) VALUES ('test'), ('other');
+        INSERT INTO foods(id,user_id,source,name) VALUES ('reference',NULL,'cnf','Banana'),
+        ('mine','test','custom','Food, with comma'), ('other-food','other','custom','Other');").unwrap();
+    drop(conn);
+    let router = crate::app(crate::AppState { database: database.into(), user_id: "test".into() });
+    let response = router.oneshot(Request::builder().uri("/api/v1/data/export/csv")
+        .body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["content-type"], "application/zip");
+    let bytes = to_bytes(response.into_body(), 10_000_000).await.unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut foods = String::new();
+    archive.by_name("foods.csv").unwrap().read_to_string(&mut foods).unwrap();
+    let mut reader = csv::Reader::from_reader(foods.as_bytes());
+    assert!(reader.headers().unwrap().iter().any(|column| column == "user_id"));
+    let rows: Vec<_> = reader.records().map(Result::unwrap).collect();
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].iter().any(|value| value == "Food, with comma"));
+    let mut weights = String::new();
+    archive.by_name("weigh_ins.csv").unwrap().read_to_string(&mut weights).unwrap();
+    assert!(weights.starts_with("id,user_id,measured_at,"));
+}
+
+#[tokio::test]
 async fn backup_then_reset_keeps_reference_foods_and_other_users() {
     let dir = tempfile::tempdir().unwrap();
     let database = dir.path().join("tracker.sqlite");

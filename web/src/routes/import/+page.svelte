@@ -133,6 +133,7 @@
     <h2>Backup &amp; reset</h2>
     <p>Download all user-owned data as a table-oriented JSON backup. Reference food catalogues are not included. Restore from this JSON is not yet supported; keep a separate copy of your original MacroFactor export too.</p>
     <a class="action" href="/api/v1/data/export" download="fitness-tracker-backup.json">Download JSON backup</a>
+    <a class="action" href="/api/v1/data/export/csv" download="fitness-tracker-csv-backup.zip">Download CSV tables (ZIP)</a>
     <p>Reset permanently removes your user data, including imported history, custom foods, recipes, goals and diary. CNF, USDA and Open Food Facts reference foods remain.</p>
     <button class="quiet" disabled={busy} onclick={resetData}>Reset my data…</button>
   </section>
