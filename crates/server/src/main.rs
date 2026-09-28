@@ -306,11 +306,10 @@ async fn today_summary(State(state): State<AppState>, Query(params): Query<Diary
     -> Result<Json<TodaySummary>, StatusCode> {
     let day = NaiveDate::parse_from_str(&params.date, "%Y-%m-%d")
         .map_err(|_| StatusCode::BAD_REQUEST)?;
-    let monday = (day - Duration::days(i64::from(day.weekday().num_days_from_monday()))).to_string();
     let user_id = state.user_id.clone();
     let (summary, target, weights) = with_db(state, move |conn| Ok((
         tracker_db::summary::for_day(conn, &user_id, &params.date)?,
-        tracker_db::goals::for_week(conn, &user_id, &monday)?,
+        target_for_day(conn, &user_id, day)?,
         tracker_db::weigh_ins::list(conn, &user_id)?,
     ))).await?;
     let measurements: Vec<_> = weights.into_iter().filter_map(|weight| {
@@ -324,7 +323,7 @@ async fn today_summary(State(state): State<AppState>, Query(params): Query<Diary
     Ok(Json(TodaySummary { date: day.to_string(),
         diary: DailySummary { entry_count: summary.entry_count, logged: summary.logged,
             nutrients: summary.nutrients.into_iter().map(|(key, amount)| DailyTotal { key, amount }).collect() },
-        target: target.map(TargetPayload::from), trend_kg }))
+        target, trend_kg }))
 }
 
 #[derive(Deserialize)]
@@ -433,15 +432,33 @@ struct TargetPayload {
     protein_g: f64,
     fat_g: f64,
     carbohydrate_g: f64,
-    fibre_g: f64,
+    fibre_g: Option<f64>,
+    expenditure_kcal: Option<f64>,
+    source: &'static str,
 }
 
 impl From<tracker_db::goals::WeeklyTarget> for TargetPayload {
     fn from(target: tracker_db::goals::WeeklyTarget) -> Self {
         Self { week_start: target.week_start, calories: target.calories,
             protein_g: target.protein_g, fat_g: target.fat_g,
-            carbohydrate_g: target.carbohydrate_g, fibre_g: target.fibre_g }
+            carbohydrate_g: target.carbohydrate_g, fibre_g: Some(target.fibre_g),
+            expenditure_kcal: None, source: "weekly" }
     }
+}
+
+fn target_for_day(conn: &Connection, user_id: &str, day: NaiveDate)
+    -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
+    let monday = day - Duration::days(i64::from(day.weekday().num_days_from_monday()));
+    if let Some(target) = tracker_db::goals::for_week(conn, user_id, &monday.to_string())? {
+        return Ok(Some(target.into()));
+    }
+    Ok(tracker_db::historical_targets::for_date(conn, user_id, &day.to_string(),
+        day.weekday().num_days_from_monday() as i32)?.map(|target| TargetPayload {
+        week_start: monday.to_string(), calories: target.calories,
+        protein_g: target.protein_g, fat_g: target.fat_g,
+        carbohydrate_g: target.carbohydrate_g, fibre_g: None,
+        expenditure_kcal: target.expenditure_kcal, source: "import",
+    }))
 }
 
 async fn check_in(State(state): State<AppState>, Path(date): Path<String>)
@@ -520,11 +537,10 @@ async fn check_in(State(state): State<AppState>, Path(date): Path<String>)
 async fn week_target(State(state): State<AppState>, Path(date): Path<String>)
     -> Result<Json<TargetPayload>, StatusCode> {
     let day = NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let monday = (day - chrono::Duration::days(i64::from(day.weekday().num_days_from_monday()))).to_string();
     let user_id = state.user_id.clone();
-    let target = with_db(state, move |conn| tracker_db::goals::for_week(conn, &user_id, &monday)).await?
+    let target = with_db(state, move |conn| target_for_day(conn, &user_id, day)).await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    Ok(Json(target.into()))
+    Ok(Json(target))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -796,6 +812,33 @@ mod tests {
         let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(saved["week_start"], "2026-01-05");
         assert_eq!(saved["calories"], 1550.0);
+    }
+
+    #[tokio::test]
+    async fn historical_targets_keep_weekday_variation() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        for (weekday, calories) in [(0, 2000.0), (1, 2200.0)] {
+            tracker_db::historical_targets::save(&conn, "test-user", &tracker_db::historical_targets::HistoricalTarget {
+                program_date: "2026-01-05".into(), weekday, calories, fat_g: 60.0,
+                protein_g: 120.0, carbohydrate_g: 245.0, expenditure_kcal: Some(2500.0),
+            }).unwrap();
+        }
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        for (date, calories) in [("2026-01-05", 2000.0), ("2026-01-06", 2200.0)] {
+            let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/targets/{date}"))
+                .body(Body::empty()).unwrap()).await.unwrap();
+            let target: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+            assert_eq!(target["calories"], calories);
+            assert_eq!(target["source"], "import");
+            assert!(target["fibre_g"].is_null());
+        }
+        let response = router.oneshot(Request::builder().uri("/api/v1/targets/2026-01-13")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
