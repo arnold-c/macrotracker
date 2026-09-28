@@ -307,6 +307,35 @@ async fn weight_trend(State(state): State<AppState>) -> Result<Json<Vec<TrendPoi
     }).collect()))
 }
 
+#[derive(Serialize, Deserialize)]
+struct ProfilePayload {
+    formula_sex: String,
+    birth_date: String,
+    height_cm: f64,
+    activity_factor: f64,
+}
+
+async fn get_profile(State(state): State<AppState>) -> Result<Json<ProfilePayload>, StatusCode> {
+    let user_id = state.user_id.clone();
+    let profile = with_db(state, move |conn| tracker_db::profile::get(conn, &user_id)).await?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    Ok(Json(ProfilePayload { formula_sex: profile.formula_sex, birth_date: profile.birth_date,
+        height_cm: profile.height_cm, activity_factor: profile.activity_factor }))
+}
+
+async fn put_profile(State(state): State<AppState>, Json(profile): Json<ProfilePayload>)
+    -> Result<StatusCode, StatusCode> {
+    if NaiveDate::parse_from_str(&profile.birth_date, "%Y-%m-%d").is_err() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let user_id = state.user_id.clone();
+    with_db(state, move |conn| tracker_db::profile::save(conn, &user_id, &tracker_db::profile::Profile {
+        formula_sex: profile.formula_sex, birth_date: profile.birth_date,
+        height_cm: profile.height_cm, activity_factor: profile.activity_factor,
+    })).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 fn app(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/foods/search", get(search))
@@ -319,6 +348,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/weight-trend", get(weight_trend))
         .route("/api/v1/summary/{date}", get(day_summary))
         .route("/api/v1/logged-days/{date}", axum::routing::put(mark_day))
+        .route("/api/v1/profile", get(get_profile).put(put_profile))
         .with_state(state)
 }
 
@@ -406,6 +436,28 @@ mod tests {
         assert!(valid_local_day("2026-07-01T03:30:00Z", "2026-06-30", "America/Toronto"));
         assert!(!valid_local_day("2026-07-01T03:30:00Z", "2026-07-01", "America/Toronto"));
         assert!(!valid_local_day("2026-01-01T04:30:00Z", "2025-12-31", "bogus"));
+    }
+
+    #[tokio::test]
+    async fn profile_can_be_revised() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let response = router.clone().oneshot(Request::builder().uri("/api/v1/profile")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let payload = serde_json::json!({"formula_sex":"female", "birth_date":"1990-01-01",
+            "height_cm":165.0, "activity_factor":1.3});
+        let response = router.clone().oneshot(Request::builder().method("PUT").uri("/api/v1/profile")
+            .header("content-type", "application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let response = router.oneshot(Request::builder().uri("/api/v1/profile")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(saved["height_cm"], 165.0);
     }
 
     #[tokio::test]
