@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, amount, localDay, type Nutrient } from '$lib/api';
+  import { preferredBarcodeMatch } from '$lib/barcode';
 
   interface Food { id: string; name: string; brand: string | null; source: string }
   interface Portion { id: string; name: string; grams: number; is_label_serving: boolean }
@@ -43,7 +44,8 @@
     error = '';
     try {
       const matches = await api<Food[]>(`/foods/barcode/${encodeURIComponent(code)}`);
-      if (matches.length === 1) await choose(matches[0]);
+      const preferred = preferredBarcodeMatch(matches);
+      if (preferred) await choose(preferred);
       else results = { custom: matches, common: [], branded: [] };
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Barcode lookup failed'; }
   }
@@ -75,6 +77,17 @@
   }
 
   let portion = $derived(detail?.portions.find((item) => item.id === portionId));
+  let mass = $derived((portion?.grams || 0) * quantity);
+  const macros = [
+    { key: 'energy', label: 'Calories', unit: 'kcal' },
+    { key: 'protein', label: 'Protein', unit: 'g' },
+    { key: 'carbohydrate', label: 'Carbs', unit: 'g' },
+    { key: 'fat', label: 'Fat', unit: 'g' },
+    { key: 'fibre', label: 'Fibre', unit: 'g' },
+    { key: 'sugars', label: 'Sugars', unit: 'g' }
+  ];
+  function display(value: number | undefined) { return value === undefined ? '—' : Number(value.toFixed(1)).toString(); }
+  function useGrams() { quantity = mass || 100; portionId = '1g'; }
   let scaled = $derived((detail?.nutrients || []).map(({ key, amount_per_100g }) => ({
     key, amount: amount_per_100g * (portion?.grams || 0) * quantity / 100
   })) satisfies Nutrient[]);
@@ -128,6 +141,9 @@
   {#if selected}
     <button class="quiet" onclick={() => { selected = null; detail = null; }}>← Results</button>
     <h2>{selected.name}</h2>
+    {#if scannedBarcode}
+      <p>Not the right nutrition or serving size? <a href={`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}&from=${encodeURIComponent(selected.id)}&name=${encodeURIComponent(selected.name)}&brand=${encodeURIComponent(selected.brand || '')}`}>Create a corrected food for this barcode</a>. It will be offered first next time you scan.</p>
+    {/if}
     {#if detail}
       <form class="card" onsubmit={log}>
         <label>Portion <select bind:value={portionId}>
@@ -135,9 +151,22 @@
             <option value={option.id}>{option.name} ({option.grams} g)</option>
           {/each}
         </select></label>
-        <label>Quantity <input type="number" min="0.01" step="any" required bind:value={quantity} /></label>
+        {#if portionId !== '1g'}<button class="quiet" type="button" onclick={useGrams}>Enter grams directly</button>{/if}
+        <label>{portionId === '1g' ? 'Amount (g)' : 'Quantity'} <input type="number" min="0.01" step="any" required bind:value={quantity} /></label>
+        <h3>Nutrition preview</h3>
+        <p>Values from {selected.source === 'custom' ? 'your custom food' : selected.source === 'off' ? 'Open Food Facts' : selected.source.toUpperCase()}. Confirm the label before logging.</p>
+        <table class="nutrition"><thead><tr><th>Nutrient</th><th>Per 100 g</th><th>For {display(mass)} g</th></tr></thead>
+          <tbody>{#each macros as macro}
+            <tr><th>{macro.label}</th><td>{display(detail.nutrients.find((n) => n.key === macro.key)?.amount_per_100g)} {macro.unit}</td>
+              <td>{display(amount(scaled, macro.key))} {macro.unit}</td></tr>
+          {/each}</tbody>
+        </table>
+        <details><summary>All reported nutrients</summary><ul>
+          {#each detail.nutrients as nutrient}
+            <li>{nutrient.key}: {display(nutrient.amount_per_100g)} per 100 g · {display(amount(scaled, nutrient.key))} for {display(mass)} g</li>
+          {/each}
+        </ul></details>
         <label>Time <input type="time" required bind:value={time} /></label>
-        <p>{portion ? `${Math.round(portion.grams * quantity)} g · ` : ''}{amount(scaled, 'energy') === undefined ? 'Calories unknown' : `${Math.round(amount(scaled, 'energy')!)} kcal`}</p>
         <button class="action" type="submit" disabled={busy || !portion}>Log food</button>
       </form>
     {:else}<p>Loading food…</p>{/if}

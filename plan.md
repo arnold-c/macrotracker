@@ -88,7 +88,7 @@ data/                 raw downloads and exports (gitignored)
 - Search ranking: recent/frequent → custom → CNF → USDA generic →
   branded.
 - Default portion: last used → label serving → typical named portion →
-  100 g.
+  1 g (direct gram entry); 100 g remains available.
 
 ## Expenditure model (first version)
 
@@ -137,9 +137,8 @@ configurable):
       "Food data spike" below).
 - [x] Barcode lookup for a few Canadian products: USDA branded vs. OFF
       (see "Barcode spike" below).
-- [ ] Scanner page working on iPhone Safari via `tailscale serve`
-      (camera/ZXing WASM page builds, WASM served locally; physical
-      iPhone and HTTPS test still needed).
+- [x] Scanner page works on iPhone via HTTPS (user verified in Brave;
+      Safari specifically remains untested).
 - [x] Inspect the MacroFactor food-log CSV (see below).
 - [x] Inspect the MacroFactor `.xlsx` (see below).
 - [ ] Label-scan spike with a vision model on 3 Canadian labels.
@@ -161,9 +160,9 @@ configurable):
 ### 3. Web app MVP
 - [x] Diary (timestamped entries, daily totals vs. targets and
       completeness; food deletion).
-- [ ] Search + scan + portion picker with remembered default (search,
-      portion picker, logging, camera scanner and unknown-barcode custom
-      food flow built; verify camera on iPhone Safari).
+- [x] Search + scan + portion picker with remembered default. Camera
+      scanner confirmed working in Brave on iPhone; gram entry, macro
+      preview, and user-corrected barcode override are supported.
 - [x] Weigh-in entry; weight/trend and expenditure charts (data-only
       expenditure estimate remains experimental; missing intake is not
       plotted as zero).
@@ -171,6 +170,8 @@ configurable):
 ### 4. Custom foods and label scan
 - [x] Custom food form (all registry label fields, one named serving,
       optional barcode; per-serving amounts converted using serving mass).
+      Existing barcode matches can seed a corrected custom food, which
+      becomes the default match for that user's future scans.
 - [ ] Label scan → reviewed custom food → barcode attached.
 
 ### 5. AI describe

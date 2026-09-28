@@ -114,7 +114,8 @@
             <div>
               <strong>{entry.food_name}</strong>
               {#if entry.brand}<small>{entry.brand}</small>{/if}
-              <small>{entry.quantity} × {entry.portion_name} · {new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}</small>
+              <small>{entry.portion_id === '1g' ? `${entry.quantity} g` : `${entry.quantity} × ${entry.portion_name}`} · {new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}</small>
+              <small>Protein {show(amount(entry.nutrients, 'protein'), ' g')} · Carbs {show(amount(entry.nutrients, 'carbohydrate'), ' g')} · Fat {show(amount(entry.nutrients, 'fat'), ' g')}</small>
             </div>
             <div class="entry-actions">
               <span>{show(amount(entry.nutrients, 'energy'))} kcal</span>
@@ -128,7 +129,7 @@
                     <option value={portion.id}>{portion.name} ({portion.grams} g)</option>
                   {/each}
                 </select></label>
-                <label>Quantity <input type="number" step="any" min="0.01" required bind:value={editQuantity} /></label>
+                <label>{editPortion === '1g' ? 'Amount (g)' : 'Quantity'} <input type="number" step="any" min="0.01" required bind:value={editQuantity} /></label>
                 <button class="action" type="submit">Save amount</button>
                 <button class="quiet" type="button" onclick={() => editing = ''}>Cancel</button>
               </form>

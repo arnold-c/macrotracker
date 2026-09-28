@@ -916,6 +916,16 @@ mod tests {
         assert_eq!(entries[0]["portion_name"], "100 g");
         assert_eq!(entries[0]["quantity"], 1.25);
         assert_eq!(entries[0]["nutrients"][0]["amount"], 125.0);
+        let direct = serde_json::json!({"food_id":id,"portion_id":"1g","quantity":37.0,
+            "eaten_at":"2026-01-01T14:00:00Z","local_date":"2026-01-01","time_zone":"UTC"});
+        let response = app(AppState { database: Arc::new(dir.path().join("tracker.sqlite")), user_id: "test-user".into() })
+            .oneshot(Request::builder().method("POST").uri("/api/v1/diary")
+                .header("content-type", "application/json").body(Body::from(direct.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let conn = tracker_db::open_existing(&dir.path().join("tracker.sqlite")).unwrap();
+        let entries = tracker_db::diary::entries_for_day(&conn, "test-user", "2026-01-01").unwrap();
+        assert_eq!(entries[1].grams, 37.0);
+        assert_eq!(entries[1].nutrients[0].amount, 37.0);
     }
 
     #[tokio::test]
