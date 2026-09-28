@@ -131,7 +131,7 @@ pub fn import(conn: &mut Connection, dir: &Path, dataset: Dataset) -> Result<Imp
     };
 
     let tx = conn.transaction()?;
-    let (food_ids, stats) = insert_foods(&tx, dir, &selected)?;
+    let (food_ids, stats) = insert_foods(&tx, dir, &selected, dataset)?;
     match dataset {
         Dataset::Branded => add_branded_details(&tx, dir, &food_ids)?,
         _ => add_portions(&tx, dir, &food_ids)?,
@@ -177,6 +177,7 @@ fn insert_foods(
     conn: &Connection,
     dir: &Path,
     selected: &HashSet<u32>,
+    dataset: Dataset,
 ) -> Result<(HashMap<u32, String>, ImportStats), Error> {
     let mut ids = HashMap::new();
     let mut stats = ImportStats::default();
@@ -196,10 +197,17 @@ fn insert_foods(
         };
         match foods::insert_food(conn, &food)? {
             Some(id) => {
+                foods::set_catalogue(conn, &id, dataset == Dataset::Branded)?;
                 ids.insert(row.fdc_id, id);
                 stats.added += 1;
             }
-            None => stats.skipped += 1,
+            None => {
+                // Backfill provenance for foods imported before the
+                // catalogue column existed, without duplicating portions.
+                conn.prepare_cached("UPDATE foods SET catalogue=?1 WHERE source='usda' AND source_id=?2")?
+                    .execute(tracker_db::rusqlite::params![if dataset == Dataset::Branded { "branded" } else { "common" }, row.fdc_id.to_string()])?;
+                stats.skipped += 1;
+            },
         }
         Ok(())
     })?;
@@ -361,6 +369,8 @@ mod tests {
         assert_eq!(stats, ImportStats { added: 2, skipped: 0 });
 
         let banana = &search_foods(&conn, "bananas", 5).unwrap()[0];
+        let catalogue: String = conn.query_row("SELECT catalogue FROM foods WHERE id=?1", [&banana.id], |r| r.get(0)).unwrap();
+        assert_eq!(catalogue, "common");
         let names: Vec<_> = foods::portions(&conn, &banana.id)
             .unwrap()
             .into_iter()
@@ -452,6 +462,11 @@ mod tests {
         let found = foods_by_barcode(&conn, "00027000612323").unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].brand.as_deref(), Some("QUAKER"));
+        let catalogue: String = conn.query_row("SELECT catalogue FROM foods WHERE id=?1", [&found[0].id], |r| r.get(0)).unwrap();
+        assert_eq!(catalogue, "branded");
+        assert_eq!(import(&mut conn, &fixtures("branded"), Dataset::Branded).unwrap().skipped, 1);
+        let catalogue: String = conn.query_row("SELECT catalogue FROM foods WHERE id=?1", [&found[0].id], |r| r.get(0)).unwrap();
+        assert_eq!(catalogue, "branded");
 
         let serving = &foods::portions(&conn, &found[0].id).unwrap()[0];
         assert_eq!((serving.name.as_str(), serving.grams), ("1/2 cup", 40.0));
