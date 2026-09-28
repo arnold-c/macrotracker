@@ -173,10 +173,10 @@ configurable):
 ### 4. Custom foods and label scan
 - [x] Custom food form (all registry label fields, measured serving and
       equivalent portions, optional barcode; per-serving nutrients scaled
-      using measured g/oz mass). Serving quantity and label are separate;
-      suggested labels allow custom text. A measured mass plus known mL
-      volume yields metric tsp/tbsp/cup/mL equivalents without assuming
-      liquid density. Existing barcode matches can seed a corrected food,
+      using measured g/oz mass). Serving and equivalents each have only an
+      amount and a unit/label (with custom labels); all equivalents describe
+      the same serving. Paired mass and volume amounts yield metric
+      tsp/tbsp/cup/mL portions without assuming liquid density. Existing barcode matches can seed a corrected food,
       which becomes the user's preferred future scan match.
 - [ ] Label scan → reviewed custom food → barcode attached.
 

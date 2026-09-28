@@ -14,13 +14,17 @@
   let barcode = $state('');
   let name = $state('');
   let brand = $state('');
-  let measures = $state<MeasureInput[]>([
-    { quantity: 1, label: 'serving', weight: 0, weightUnit: 'g' }
-  ]);
-  const suggestedLabels = ['serving', 'portion', 'tsp', 'tbsp', 'cup', 'mL',
+  let serving = $state<MeasureInput>({ quantity: 1, label: 'serving' });
+  let equivalents = $state<MeasureInput[]>([{ quantity: 0, label: 'g' }]);
+  const suggestedLabels = ['g', 'oz', 'mL', 'tsp', 'tbsp', 'cup', 'serving', 'portion',
     'can', 'bottle', 'container', 'scoop', 'piece', 'slice', 'bar', 'egg'];
-  function updateMeasure(index: number, change: Partial<MeasureInput>) {
-    measures = measures.map((measure, position) => position === index ? { ...measure, ...change } : measure);
+  function updateEquivalent(index: number, change: Partial<MeasureInput>) {
+    equivalents = equivalents.map((measure, position) => position === index ? { ...measure, ...change } : measure);
+  }
+  function updateServingLabel(label: string) {
+    if (['g', 'oz'].includes(label.trim().toLowerCase()) && equivalents.length === 1
+      && equivalents[0].label === 'g' && equivalents[0].quantity === 0) equivalents = [];
+    serving = { ...serving, label };
   }
   let values = $state<Record<string, string>>({});
   let error = $state('');
@@ -37,12 +41,11 @@
       api<{ portions: { name: string; grams: number; is_label_serving: boolean }[];
         nutrients: { key: string; amount_per_100g: number }[] }>(`/foods/${encodeURIComponent(from)}`)
         .then((food) => {
-          const serving = food.portions.find((p) => p.is_label_serving && !isMassOnly(p.name))
+          const labelPortion = food.portions.find((p) => p.is_label_serving && !isMassOnly(p.name))
             || food.portions.find((p) => !['1 g', '1 oz', '100 g'].includes(p.name) && !isMassOnly(p.name));
-          const mass = serving?.grams ?? 100;
-          const parsed = parseServingName(serving?.name ?? '1 serving');
-          measures = [{ quantity: parsed.quantity, label: parsed.label,
-            weight: mass, weightUnit: 'g' }];
+          const mass = labelPortion?.grams ?? 100;
+          serving = parseServingName(labelPortion?.name ?? '1 serving');
+          equivalents = [{ quantity: mass, label: 'g' }];
           values = Object.fromEntries(food.nutrients.map((n) =>
             [n.key, String(Number((n.amount_per_100g * mass / 100).toFixed(6)))]));
         }).catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load original food'; });
@@ -56,7 +59,7 @@
     busy = true;
     error = '';
     try {
-      const portions = buildPortions(measures);
+      const portions = buildPortions(serving, equivalents);
       const nutrients = labelToPer100(values, portions[0].grams);
       const created = await api<{ id: string }>('/custom-foods', {
         method: 'POST', headers: { 'content-type': 'application/json' },
@@ -81,36 +84,34 @@
       <label>Brand <input bind:value={brand} /></label>
       <label>Barcode (optional) <input inputmode="numeric" bind:value={barcode} /></label>
       <h2>Serving from the nutrition label</h2>
-      <p>Enter the serving quantity and its label separately (for example, 2 + tbsp). Choose a suggestion or type your own label.</p>
+      <p>What amount do the Nutrition Facts below describe? Enter an amount and choose a unit, or type a custom serving label.</p>
       <datalist id="serving-labels">
         {#each suggestedLabels as suggestion}<option value={suggestion}></option>{/each}
       </datalist>
-      {#each measures as measure, index (index)}
+      <div class="measure-fields">
+        <label>{['g', 'oz'].includes(serving.label.trim().toLowerCase()) ? 'Serving weight' : 'Serving quantity'}
+          <input type="number" min="0.0001" step="any" required value={serving.quantity}
+            oninput={(event) => serving = { ...serving, quantity: Number(event.currentTarget.value) }} /></label>
+        <label>Serving unit or label <input list="serving-labels" required value={serving.label}
+          oninput={(event) => updateServingLabel(event.currentTarget.value)} /></label>
+      </div>
+      <h3>Equivalent measures</h3>
+      <p>Each row describes <strong>the same amount of food</strong> as the serving above. For example: 1 can = 250 mL = 260 g. Add a weight in g or oz unless the serving itself is a weight.</p>
+      {#each equivalents as measure, index (index)}
         <div class="measure-row">
-          {#if index > 0}<h3>Equivalent measure {index}</h3>{/if}
           <div class="measure-fields">
-            <label>Serving quantity <input type="number" min="0.01" step="any" required value={measure.quantity}
-              oninput={(event) => updateMeasure(index, { quantity: Number(event.currentTarget.value) })} /></label>
-            <label>Serving label <input list="serving-labels" required value={measure.label}
-              oninput={(event) => updateMeasure(index, { label: event.currentTarget.value })} /></label>
-            <label>Measured weight <input type="number" min="0.0001" step="any" required value={measure.weight || ''}
-              oninput={(event) => updateMeasure(index, { weight: Number(event.currentTarget.value) })} /></label>
-            <label>Weight unit <select value={measure.weightUnit}
-              onchange={(event) => updateMeasure(index, { weightUnit: event.currentTarget.value as 'g' | 'oz' })}>
-              <option value="g">g</option><option value="oz">oz</option>
-            </select></label>
+            <label>{['g', 'oz'].includes(measure.label.trim().toLowerCase()) ? 'Equivalent weight' : 'Equivalent quantity'}
+              <input type="number" min="0.0001" step="any" required value={measure.quantity || ''}
+                oninput={(event) => updateEquivalent(index, { quantity: Number(event.currentTarget.value) })} /></label>
+            <label>Unit or label <input list="serving-labels" required value={measure.label}
+              oninput={(event) => updateEquivalent(index, { label: event.currentTarget.value })} /></label>
           </div>
-          <label>Known volume in mL (optional) <input type="number" min="0.0001" step="any"
-            value={measure.volumeMl ?? ''}
-            oninput={(event) => updateMeasure(index, {
-              volumeMl: event.currentTarget.value === '' ? undefined : Number(event.currentTarget.value)
-            })} /></label>
-          {#if index > 0}<button class="quiet" type="button" onclick={() => measures = measures.filter((_, position) => position !== index)}>Remove measure</button>{/if}
+          <button class="quiet" type="button" onclick={() => equivalents = equivalents.filter((_, position) => position !== index)}>Remove measure</button>
         </div>
       {/each}
-      <button class="quiet" type="button" onclick={() => measures = [...measures,
-        { quantity: 1, label: '', weight: 0, weightUnit: 'g' }]}>+ Add equivalent measure</button>
-      <p>Nutrition Facts values below apply to the first measured serving. A liquid's volume alone is not its weight: supply its measured g/oz weight. A known mL volume enables mL, tsp (5 mL), tbsp (15 mL), and metric cup (250 mL) portions. Standard volume labels provide their mL automatically; other labels can use the optional mL field. Explicit equivalents override calculated portions.</p>
+      <button class="quiet" type="button" onclick={() => equivalents = [...equivalents,
+        { quantity: 0, label: 'mL' }]}>+ Add equivalent measure</button>
+      <p>A volume is never assumed to weigh the same number of grams. Pair a volume with a measured g/oz weight to enable mL, tsp (5 mL), tbsp (15 mL), and metric cup (250 mL) portions.</p>
     </section>
     {#if definitions.length}
       <section class="card"><h2>Nutrition Facts · per serving</h2>

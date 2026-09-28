@@ -1,10 +1,6 @@
 export interface MeasureInput {
   quantity: number;
   label: string;
-  weight: number;
-  weightUnit: 'g' | 'oz';
-  /** Known total volume of this measured portion, not a density guess. */
-  volumeMl?: number;
 }
 
 export interface NewPortion { name: string; grams: number; is_label_serving: boolean }
@@ -19,46 +15,61 @@ export function portionName(quantity: number, label: string): string {
   return `${quantity} ${label.trim()}`;
 }
 
-/** Only supplied mass/volume pairs establish density. Never assume mL = g. */
-export function buildPortions(measures: MeasureInput[]): NewPortion[] {
-  if (!measures.length) throw new Error('Enter a label serving.');
-  const portions: NewPortion[] = [];
-  let density: number | undefined;
-  for (const [index, measure] of measures.entries()) {
-    const { quantity, label, weight, weightUnit, volumeMl } = measure;
-    if (!Number.isFinite(quantity) || quantity <= 0 || !label.trim()
-      || !Number.isFinite(weight) || weight <= 0 || !['g', 'oz'].includes(weightUnit)
-      || (volumeMl !== undefined && (!Number.isFinite(volumeMl) || volumeMl <= 0))) {
-      throw new Error('Each serving needs a positive quantity, label and measured weight.');
+function massInGrams(measure: MeasureInput): number | undefined {
+  const unit = measure.label.trim().toLowerCase();
+  if (unit === 'g') return measure.quantity;
+  if (unit === 'oz') return measure.quantity * GRAMS_PER_OUNCE;
+  return undefined;
+}
+
+function volumeInMl(measure: MeasureInput): number | undefined {
+  const unit = METRIC_VOLUMES_ML.find((item) => item.label.toLowerCase() === measure.label.trim().toLowerCase());
+  return unit ? measure.quantity * unit.ml : undefined;
+}
+
+/** All measures describe the same serving; volume only becomes mass with a measured mass equivalent. */
+export function buildPortions(serving: MeasureInput, equivalents: MeasureInput[] = []): NewPortion[] {
+  const measures = [serving, ...equivalents];
+  const names = new Set<string>();
+  for (const measure of measures) {
+    const name = portionName(measure.quantity, measure.label);
+    if (!Number.isFinite(measure.quantity) || measure.quantity <= 0 || !measure.label.trim()) {
+      throw new Error('Each measure needs a positive amount and a unit or serving label.');
     }
-    const grams = weightUnit === 'oz' ? weight * GRAMS_PER_OUNCE : weight;
-    if (!Number.isFinite(grams)) throw new Error('Invalid serving weight.');
-    const name = portionName(quantity, label);
-    if (portions.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
-      throw new Error(`Duplicate serving: ${name}`);
-    }
-    portions.push({ name, grams, is_label_serving: index === 0 });
-    const standardVolume = METRIC_VOLUMES_ML.find((unit) => unit.label.toLowerCase() === label.trim().toLowerCase());
-    const volume = volumeMl ?? (standardVolume ? standardVolume.ml * quantity : undefined);
-    if (volume !== undefined && density === undefined) {
-      density = grams / volume;
-      if (!Number.isFinite(density) || density <= 0) throw new Error('Invalid volume-to-weight equivalence.');
-    }
+    if (names.has(name.toLowerCase())) throw new Error(`Duplicate measure: ${name}`);
+    names.add(name.toLowerCase());
   }
-  if (density !== undefined) {
+  const masses = measures.map(massInGrams).filter((mass): mass is number => mass !== undefined);
+  if (!masses.length) throw new Error('Add an equivalent weight in g or oz to calculate nutrients.');
+  const grams = masses[0];
+  if (!Number.isFinite(grams) || grams <= 0) throw new Error('Invalid measured weight.');
+  if (masses.some((mass) => !Number.isFinite(mass) || Math.abs(mass - grams) > Math.max(grams, mass) * 0.001)) {
+    throw new Error('Equivalent weights must describe the same serving.');
+  }
+  const volumes = measures.map(volumeInMl).filter((volume): volume is number => volume !== undefined);
+  if (volumes.some((volume) => !Number.isFinite(volume) || Math.abs(volume - volumes[0]) > Math.max(volumes[0], volume) * 0.001)) {
+    throw new Error('Equivalent volumes must describe the same serving.');
+  }
+
+  const portions: NewPortion[] = measures
+    .filter((measure, index) => index === 0 || massInGrams(measure) === undefined)
+    .map((measure, index) => ({ name: portionName(measure.quantity, measure.label),
+      grams, is_label_serving: index === 0 }));
+  if (volumes.length) {
+    const density = grams / volumes[0];
     for (const { label, ml } of METRIC_VOLUMES_ML) {
       const name = portionName(1, label);
-      if (!portions.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
-        const grams = density * ml;
-        if (!Number.isFinite(grams) || grams <= 0) throw new Error('Invalid derived weight.');
-        portions.push({ name, grams, is_label_serving: false });
+      if (!portions.some((portion) => portion.name.toLowerCase() === name.toLowerCase())) {
+        const weight = density * ml;
+        if (!Number.isFinite(weight) || weight <= 0) throw new Error('Invalid derived weight.');
+        portions.push({ name, grams: weight, is_label_serving: false });
       }
     }
   }
   return portions;
 }
 
-export function parseServingName(name: string): { quantity: number; label: string } {
+export function parseServingName(name: string): MeasureInput {
   const clean = name.replace(/\s*\([^)]*\b(?:g|oz)\b[^)]*\)/gi, '').trim();
   const match = /^(\d+(?:\.\d+)?|\d+\s*\/\s*\d+)\s+(.+)$/i.exec(clean);
   if (!match) return { quantity: 1, label: clean };
