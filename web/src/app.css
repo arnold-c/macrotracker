@@ -1,0 +1,6 @@
+:root { font-family: system-ui, sans-serif; color: #172519; background: #f8faf5; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font: inherit; }
+a { color: inherit; }
+main { width: min(100%, 720px); margin: 0 auto; padding: 1.5rem; }

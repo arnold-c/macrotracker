@@ -36,6 +36,8 @@ rustc-ice-*.txt
 node_modules
 /build
 /.svelte-kit
+web/build/
+web/.svelte-kit/
 /package
 .env
 .env.*

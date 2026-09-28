@@ -123,7 +123,7 @@ configurable):
 
 ### 0. Spikes (answer the risky questions first)
 - [x] Scaffold Rust workspace (`core`, `server`, `import`).
-- [ ] Scaffold SvelteKit app.
+- [x] Scaffold SvelteKit app (static adapter, typecheck and build).
 - [x] Import CNF + USDA FDC into SQLite with FTS5; check search and
       portions for banana, eggs, sourdough, a protein bar (see
       "Food data spike" below).
