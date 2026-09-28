@@ -208,7 +208,7 @@ pub struct SearchGroups {
 /// consume the result budget intended for generic foods. Until FDC
 /// provenance is stored explicitly, USDA foods with a brand or barcode
 /// are classified as branded.
-pub fn search_groups(conn: &Connection, input: &str, limit_per_group: usize) -> Result<SearchGroups> {
+pub fn search_groups(conn: &Connection, user_id: &str, input: &str, limit_per_group: usize) -> Result<SearchGroups> {
     let Some(query) = fts_query(input) else { return Ok(SearchGroups::default()); };
     let first = input.split(|c: char| !c.is_alphanumeric())
         .find(|word| !word.is_empty()).unwrap_or_default().to_lowercase();
@@ -216,12 +216,17 @@ pub fn search_groups(conn: &Connection, input: &str, limit_per_group: usize) -> 
     let mut stmt = conn.prepare_cached(
         "SELECT f.id, f.name, f.brand, f.source
          FROM foods_fts JOIN foods f ON f.seq = foods_fts.rowid
+         LEFT JOIN (SELECT food_id, count(*) AS uses, max(eaten_at) AS last_used
+                    FROM log_entries WHERE user_id = ?5 AND deleted_at IS NULL
+                    GROUP BY food_id) history ON history.food_id = f.id
          WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL
            AND (CASE WHEN f.source = 'custom' THEN 0
                      WHEN f.source = 'off' OR (f.source = 'usda' AND
                        (f.brand IS NOT NULL OR EXISTS (SELECT 1 FROM barcodes b WHERE b.food_id = f.id)))
                        THEN 2 ELSE 1 END) = ?2
-         ORDER BY (lower(f.name) = ?3
+         ORDER BY (history.uses IS NOT NULL) DESC,
+                  history.uses DESC, history.last_used DESC,
+                  (lower(f.name) = ?3
                    OR lower(f.name) LIKE ?3 || ',%'
                    OR lower(f.name) LIKE ?3 || ' %') DESC,
                   CASE WHEN f.source = 'cnf' THEN 0 ELSE 1 END,
@@ -229,7 +234,7 @@ pub fn search_groups(conn: &Connection, input: &str, limit_per_group: usize) -> 
          LIMIT ?4",
     )?;
     for (category, destination) in [(0, &mut groups.custom), (1, &mut groups.common), (2, &mut groups.branded)] {
-        let rows = stmt.query_map(params![query, category, first, limit_per_group], |row| {
+        let rows = stmt.query_map(params![query, category, first, limit_per_group, user_id], |row| {
             Ok(FoodSummary { id: row.get(0)?, name: row.get(1)?, brand: row.get(2)?, source: row.get(3)? })
         })?;
         destination.extend(rows.collect::<Result<Vec<_>>>()?);
@@ -403,11 +408,25 @@ mod tests {
                 ..banana()
             }).unwrap();
         }
-        let found = search_groups(&conn, "banana", 2).unwrap();
+        let found = search_groups(&conn, "user", "banana", 2).unwrap();
         assert_eq!(found.common.len(), 1);
         assert_eq!(found.common[0].name, "Banana, raw");
         assert_eq!(found.branded.len(), 2);
         assert!(found.custom.is_empty());
+    }
+
+    #[test]
+    fn recently_logged_food_beats_unlogged_matches() {
+        let conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        let first = insert_food(&conn, &banana()).unwrap().unwrap();
+        let second = insert_food(&conn, &NewFood { source_id: Some("2".into()),
+            name: "Banana, cooked".into(), ..banana() }).unwrap().unwrap();
+        conn.execute("INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
+            VALUES ('entry','user',?1,1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC')", [&second]).unwrap();
+        let found = search_groups(&conn, "user", "banana", 2).unwrap();
+        assert_eq!(found.common[0].id, second);
+        assert_eq!(found.common[1].id, first);
     }
 
     #[test]

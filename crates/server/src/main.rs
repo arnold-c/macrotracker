@@ -71,7 +71,8 @@ async fn search(
     Query(params): Query<SearchParams>,
 ) -> Result<Json<SearchResponse>, StatusCode> {
     let limit = params.limit.unwrap_or(20).clamp(1, 50);
-    let found = with_db(state, move |conn| foods::search_groups(conn, &params.q, limit)).await?;
+    let user_id = state.user_id.clone();
+    let found = with_db(state, move |conn| foods::search_groups(conn, &user_id, &params.q, limit)).await?;
     Ok(Json(SearchResponse {
         custom: found.custom.into_iter().map(Food::from).collect(),
         common: found.common.into_iter().map(Food::from).collect(),
