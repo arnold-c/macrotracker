@@ -336,6 +336,50 @@ async fn put_profile(State(state): State<AppState>, Json(profile): Json<ProfileP
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+struct NewGoal { rate_kg_week: f64, protein_g_kg: f64, fat_g_kg: f64 }
+
+#[derive(Serialize)]
+struct GoalPayload { id: String, rate_kg_week: f64, protein_g_kg: f64, fat_g_kg: f64 }
+
+async fn get_goal(State(state): State<AppState>) -> Result<Json<GoalPayload>, StatusCode> {
+    let user_id = state.user_id.clone();
+    let goal = with_db(state, move |conn| tracker_db::goals::current(conn, &user_id)).await?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    Ok(Json(GoalPayload { id: goal.id, rate_kg_week: goal.rate_kg_week,
+        protein_g_kg: goal.protein_g_kg, fat_g_kg: goal.fat_g_kg }))
+}
+
+async fn set_goal(State(state): State<AppState>, Json(goal): Json<NewGoal>)
+    -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
+    let user_id = state.user_id.clone();
+    let id = with_db(state, move |conn| tracker_db::goals::set_goal(conn, &user_id,
+        goal.rate_kg_week, goal.protein_g_kg, goal.fat_g_kg)).await?;
+    Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
+}
+
+#[derive(Serialize)]
+struct TargetPayload {
+    week_start: String,
+    calories: f64,
+    protein_g: f64,
+    fat_g: f64,
+    carbohydrate_g: f64,
+    fibre_g: f64,
+}
+
+async fn week_target(State(state): State<AppState>, Path(date): Path<String>)
+    -> Result<Json<TargetPayload>, StatusCode> {
+    let day = NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    let monday = (day - chrono::Duration::days(i64::from(day.weekday().num_days_from_monday()))).to_string();
+    let user_id = state.user_id.clone();
+    let target = with_db(state, move |conn| tracker_db::goals::for_week(conn, &user_id, &monday)).await?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    Ok(Json(TargetPayload { week_start: target.week_start, calories: target.calories,
+        protein_g: target.protein_g, fat_g: target.fat_g,
+        carbohydrate_g: target.carbohydrate_g, fibre_g: target.fibre_g }))
+}
+
 fn app(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/foods/search", get(search))
@@ -349,6 +393,8 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/summary/{date}", get(day_summary))
         .route("/api/v1/logged-days/{date}", axum::routing::put(mark_day))
         .route("/api/v1/profile", get(get_profile).put(put_profile))
+        .route("/api/v1/goal", get(get_goal).post(set_goal))
+        .route("/api/v1/targets/{date}", get(week_target))
         .with_state(state)
 }
 
@@ -436,6 +482,27 @@ mod tests {
         assert!(valid_local_day("2026-07-01T03:30:00Z", "2026-06-30", "America/Toronto"));
         assert!(!valid_local_day("2026-07-01T03:30:00Z", "2026-07-01", "America/Toronto"));
         assert!(!valid_local_day("2026-01-01T04:30:00Z", "2025-12-31", "bogus"));
+    }
+
+    #[tokio::test]
+    async fn goal_endpoint_and_missing_targets() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let payload = serde_json::json!({"rate_kg_week":-0.5, "protein_g_kg":1.5, "fat_g_kg":0.8});
+        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/goal")
+            .header("content-type", "application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let response = router.clone().oneshot(Request::builder().uri("/api/v1/goal")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(saved["rate_kg_week"], -0.5);
+        let response = router.oneshot(Request::builder().uri("/api/v1/targets/2026-01-06")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
