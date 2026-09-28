@@ -1,0 +1,10 @@
+[package]
+name = "tracker-server"
+description = "HTTP API and static web host."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tracker-core.workspace = true

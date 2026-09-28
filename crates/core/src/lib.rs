@@ -1,0 +1,7 @@
+//! Pure domain logic shared by the server and, later, the Tauri app.
+//!
+//! Nothing in this crate performs I/O. See `CONTEXT.md` for the domain
+//! language and `docs/adr/0001-rust-workspace-with-shared-core.md` for
+//! why this crate exists.
+
+pub mod units;

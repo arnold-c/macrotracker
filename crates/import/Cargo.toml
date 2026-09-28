@@ -1,0 +1,10 @@
+[package]
+name = "tracker-import"
+description = "CLI importers: USDA FoodData Central, Canadian Nutrient File, MacroFactor."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tracker-core.workspace = true

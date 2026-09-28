@@ -1,0 +1,9 @@
+[package]
+name = "tracker-core"
+description = "Pure domain logic: units, nutrients, portions, recipes, trend weight, expenditure, targets."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
