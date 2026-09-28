@@ -96,8 +96,9 @@ data/                 raw downloads and exports (gitignored)
   edits recompute the formula estimate (so they only matter before
   stabilisation, or after a long gap in logging).
 - **Missing data**: unlogged days are excluded from intake, never zero.
-- Validate against MacroFactor's own expenditure in the imported
-  history.
+- Validation: trend weight at alpha 0.1 differs from MacroFactor by
+  ~0.0096 kg MAE over 741 overlapping days in the local export.
+  Expenditure still needs comparison against the exported history.
 
 ## Weekly targets
 
