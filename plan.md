@@ -134,7 +134,9 @@ configurable):
       "Food data spike" below).
 - [x] Barcode lookup for a few Canadian products: USDA branded vs. OFF
       (see "Barcode spike" below).
-- [ ] Scanner page working on iPhone Safari via `tailscale serve`.
+- [ ] Scanner page working on iPhone Safari via `tailscale serve`
+      (camera/ZXing WASM page builds, WASM served locally; physical
+      iPhone and HTTPS test still needed).
 - [x] Inspect the MacroFactor food-log CSV (see below).
 - [x] Inspect the MacroFactor `.xlsx` (see below).
 - [ ] Label-scan spike with a vision model on 3 Canadian labels.
@@ -157,7 +159,8 @@ configurable):
 - [x] Diary (timestamped entries, daily totals vs. targets and
       completeness; food deletion).
 - [ ] Search + scan + portion picker with remembered default (search,
-      portion picker and logging built; camera scanner outstanding).
+      portion picker, logging and camera scanner built; verify camera
+      on iPhone Safari and handle unknown barcode custom food form).
 - [ ] Weigh-in entry; weight/trend and expenditure charts (weigh-in,
       unit preference and trend chart built; expenditure chart pending).
 
