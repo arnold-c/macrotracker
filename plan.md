@@ -355,3 +355,16 @@ week**; support that as well as kg/week.
 - [ ] Should be able to filter food sources when searching
     - [ ] Should also be able to use a drag and drop to re-order the preferences so by default it shows USDA -> CNF etc, and this should persist between sessions
 - [ ] Should be able to favourite food items so they are prioritized in searches
+- [ ] Should be able to update the scale that the trend weight is calculated with e.g., go from 7-day to X-day moving average
+    - This should update the expenditure estimates and prompt recalculation of the future week's macro targets appropriately
+- [ ] There should be plot views for scale weight and estimated weight
+    - Trend weight should show the scale weight in the background with less opacity
+- Estimated expenditure should include credible intervals
+    - Should show a summary for each check-in (i.e., each Monday) of whether the estimate has increased, decreased, or stayed flat from the prior week to the one relevant to the estimate
+- All plots should:
+    - [ ] Show the dates on the horizontal ticks
+    - [ ] Have horizontal (y-axis) grid lines in dash
+    - [ ] Be resizable to different dates - choose last 1W, 2W, 1M, 3M, 6M, 1Y, All time
+        - [ ] When plots are below 3M, show main line with scatter plots as well (e.g., the trend weight, but not the scale weight)
+    - [ ] Be scrollable
+    - [ ] Be hoverable so a cursor will highlight the values at the cursor position (move a vertical dashed line to highlight which date is being highlighted)
