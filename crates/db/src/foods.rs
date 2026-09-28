@@ -289,6 +289,24 @@ pub fn foods_by_barcode(conn: &Connection, gtin: &str) -> Result<Vec<FoodSummary
     .collect()
 }
 
+/// Barcode candidates for this user: their corrections precede public
+/// catalogue entries, without exposing another user's custom foods.
+pub fn barcode_matches_for_user(conn: &Connection, user_id: &str, gtin: &str) -> Result<Vec<FoodSummary>> {
+    conn.prepare_cached(
+        "SELECT f.id, f.name, f.brand, f.source
+         FROM barcodes b JOIN foods f ON f.id = b.food_id
+         WHERE b.gtin = ?1 AND f.deleted_at IS NULL
+           AND (f.user_id IS NULL OR f.user_id = ?2)
+         ORDER BY (f.source = 'custom' AND f.user_id = ?2) DESC,
+                  (f.source = 'off') DESC, f.created_at DESC, f.id DESC",
+    )?
+    .query_map(params![gtin, user_id], |row| {
+        Ok(FoodSummary { id: row.get(0)?, name: row.get(1)?,
+            brand: row.get(2)?, source: row.get(3)? })
+    })?
+    .collect()
+}
+
 /// A food's live portions, in their stored order.
 pub fn portions(conn: &Connection, food_id: &str) -> Result<Vec<Portion>> {
     conn.prepare_cached(
@@ -368,6 +386,26 @@ mod tests {
             ],
             barcodes: vec!["00000000000017".into()],
         }
+    }
+
+    #[test]
+    fn barcode_candidates_put_own_custom_correction_before_catalogue() {
+        let mut conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('a'), ('b')", []).unwrap();
+        let mut product = banana();
+        product.source = FoodSource::OpenFoodFacts;
+        insert_food(&conn, &product).unwrap();
+        let own = crate::custom_foods::create(&mut conn, "a", &crate::custom_foods::CustomFood {
+            name: "Corrected banana", brand: None, nutrients: &[], portions: &[],
+            barcodes: &["00000000000017"],
+        }).unwrap();
+        crate::custom_foods::create(&mut conn, "b", &crate::custom_foods::CustomFood {
+            name: "Other user's banana", brand: None, nutrients: &[], portions: &[],
+            barcodes: &["00000000000017"],
+        }).unwrap();
+        let found = barcode_matches_for_user(&conn, "a", "00000000000017").unwrap();
+        assert_eq!(found[0].id, own);
+        assert_eq!(found.len(), 2);
     }
 
     #[test]
