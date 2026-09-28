@@ -9,6 +9,7 @@ use axum::{
     routing::get,
 };
 use serde::{Deserialize, Serialize};
+use chrono::{Datelike, NaiveDate};
 use tracker_db::{foods, rusqlite::Connection};
 
 #[derive(Clone)]
@@ -273,6 +274,26 @@ async fn mark_day(State(state): State<AppState>, Path(date): Path<String>, Json(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Serialize)]
+struct TrendPoint { date: String, kg: f64 }
+
+async fn weight_trend(State(state): State<AppState>) -> Result<Json<Vec<TrendPoint>>, StatusCode> {
+    let user_id = state.user_id.clone();
+    let weights = with_db(state, move |conn| tracker_db::weigh_ins::list(conn, &user_id)).await?;
+    let measurements: Vec<_> = weights.into_iter().map(|weight| {
+        let day = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d")
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?.num_days_from_ce();
+        Ok(tracker_core::trend::WeighIn { day, kg: weight.kg })
+    }).collect::<Result<_, StatusCode>>()?;
+    let trend = tracker_core::trend::trend_weights(&measurements, 0.1)
+        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(trend.into_iter().map(|point| {
+        let date = NaiveDate::from_num_days_from_ce_opt(point.day)
+            .expect("day was interpolated between valid dates").to_string();
+        TrendPoint { date, kg: point.kg }
+    }).collect()))
+}
+
 fn app(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/foods/search", get(search))
@@ -282,6 +303,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/diary/{id}", axum::routing::delete(delete_diary_entry))
         .route("/api/v1/weigh-ins", get(list_weights).post(add_weight))
         .route("/api/v1/weigh-ins/{id}", axum::routing::delete(delete_weight))
+        .route("/api/v1/weight-trend", get(weight_trend))
         .route("/api/v1/summary/{date}", get(day_summary))
         .route("/api/v1/logged-days/{date}", axum::routing::put(mark_day))
         .with_state(state)
@@ -405,6 +427,11 @@ mod tests {
             .body(Body::empty()).unwrap()).await.unwrap();
         let listed: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(listed[0]["local_date"], "2025-12-31");
+        let response = router.clone().oneshot(Request::builder().uri("/api/v1/weight-trend")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let trend: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(trend[0]["date"], "2025-12-31");
+        assert_eq!(trend[0]["kg"], 80.2);
         let response = router.oneshot(Request::builder().method("DELETE")
             .uri(format!("/api/v1/weigh-ins/{entry_id}")).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
