@@ -196,6 +196,47 @@ pub fn search_foods(conn: &Connection, input: &str, limit: usize) -> Result<Vec<
     .collect()
 }
 
+/// Search results split into custom, common and branded foods.
+#[derive(Debug, Default, PartialEq)]
+pub struct SearchGroups {
+    pub custom: Vec<FoodSummary>,
+    pub common: Vec<FoodSummary>,
+    pub branded: Vec<FoodSummary>,
+}
+
+/// Search each group independently so a large branded catalogue cannot
+/// consume the result budget intended for generic foods. Until FDC
+/// provenance is stored explicitly, USDA foods with a brand or barcode
+/// are classified as branded.
+pub fn search_groups(conn: &Connection, input: &str, limit_per_group: usize) -> Result<SearchGroups> {
+    let Some(query) = fts_query(input) else { return Ok(SearchGroups::default()); };
+    let first = input.split(|c: char| !c.is_alphanumeric())
+        .find(|word| !word.is_empty()).unwrap_or_default().to_lowercase();
+    let mut groups = SearchGroups::default();
+    let mut stmt = conn.prepare_cached(
+        "SELECT f.id, f.name, f.brand, f.source
+         FROM foods_fts JOIN foods f ON f.seq = foods_fts.rowid
+         WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL
+           AND (CASE WHEN f.source = 'custom' THEN 0
+                     WHEN f.source = 'off' OR (f.source = 'usda' AND
+                       (f.brand IS NOT NULL OR EXISTS (SELECT 1 FROM barcodes b WHERE b.food_id = f.id)))
+                       THEN 2 ELSE 1 END) = ?2
+         ORDER BY (lower(f.name) = ?3
+                   OR lower(f.name) LIKE ?3 || ',%'
+                   OR lower(f.name) LIKE ?3 || ' %') DESC,
+                  CASE WHEN f.source = 'cnf' THEN 0 ELSE 1 END,
+                  length(f.name), bm25(foods_fts, 10.0, 2.0, 1.0)
+         LIMIT ?4",
+    )?;
+    for (category, destination) in [(0, &mut groups.custom), (1, &mut groups.common), (2, &mut groups.branded)] {
+        let rows = stmt.query_map(params![query, category, first, limit_per_group], |row| {
+            Ok(FoodSummary { id: row.get(0)?, name: row.get(1)?, brand: row.get(2)?, source: row.get(3)? })
+        })?;
+        destination.extend(rows.collect::<Result<Vec<_>>>()?);
+    }
+    Ok(groups)
+}
+
 /// Foods with the given normalised GTIN.
 pub fn foods_by_barcode(conn: &Connection, gtin: &str) -> Result<Vec<FoodSummary>> {
     conn.prepare_cached(
@@ -311,6 +352,27 @@ mod tests {
             .map(|f| f.name)
             .collect();
         assert_eq!(names[0], "Egg, whole, raw");
+    }
+
+    #[test]
+    fn groups_keep_branded_results_from_crowding_out_common_foods() {
+        let conn = open_in_memory().unwrap();
+        let mut generic = banana();
+        generic.barcodes.clear();
+        insert_food(&conn, &generic).unwrap();
+        for i in 0..4 {
+            insert_food(&conn, &NewFood {
+                source: FoodSource::OpenFoodFacts,
+                source_id: Some(format!("off-{i}")),
+                name: format!("Banana bar {i}"),
+                ..banana()
+            }).unwrap();
+        }
+        let found = search_groups(&conn, "banana", 2).unwrap();
+        assert_eq!(found.common.len(), 1);
+        assert_eq!(found.common[0].name, "Banana, raw");
+        assert_eq!(found.branded.len(), 2);
+        assert!(found.custom.is_empty());
     }
 
     #[test]
