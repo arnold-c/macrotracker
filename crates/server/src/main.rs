@@ -1,4 +1,6 @@
-//! Read-only food API; every SQLite operation runs off the async executor.
+//! Food and diary API; every SQLite operation runs off the async executor.
+
+mod off;
 
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
@@ -84,11 +86,19 @@ async fn barcode(
     State(state): State<AppState>,
     Path(code): Path<String>,
 ) -> Result<Json<Vec<Food>>, StatusCode> {
+    let base_url = std::env::var("TRACKER_OFF_BASE_URL")
+        .unwrap_or_else(|_| "https://world.openfoodfacts.org/api/v2/product".into());
+    barcode_with_source(state, code, &base_url).await
+}
+
+async fn barcode_with_source(state: AppState, code: String, base_url: &str)
+    -> Result<Json<Vec<Food>>, StatusCode> {
     let candidates = tracker_core::barcode::lookup_candidates(&code);
     if candidates.is_empty() { return Err(StatusCode::BAD_REQUEST); }
-    let found = with_db(state, move |conn| {
+    let local_candidates = candidates.clone();
+    let found = with_db(state.clone(), move |conn| {
         let mut result = Vec::new();
-        for candidate in candidates {
+        for candidate in local_candidates {
             for food in foods::foods_by_barcode(conn, &candidate)? {
                 if !result.iter().any(|existing: &foods::FoodSummary| existing.id == food.id) {
                     result.push(food);
@@ -96,6 +106,21 @@ async fn barcode(
             }
         }
         Ok(result)
+    }).await?;
+    if !found.is_empty() { return Ok(Json(found.into_iter().map(Food::from).collect())); }
+    let scanned: String = code.chars().filter(char::is_ascii_digit).collect();
+    let Some(product) = off::lookup(&scanned, base_url).await
+        .map_err(|_| StatusCode::BAD_GATEWAY)? else { return Ok(Json(vec![])); };
+    if !product.barcodes.iter().any(|gtin| candidates.contains(gtin)) {
+        return Ok(Json(vec![]));
+    }
+    let found = with_db(state, move |conn| {
+        let gtin = &product.barcodes[0];
+        let inserted = foods::insert_food(conn, &product)?;
+        if let Some(id) = inserted {
+            Ok(vec![foods::FoodSummary { id, name: product.name, brand: product.brand,
+                source: product.source.as_str().into() }])
+        } else { foods::foods_by_barcode(conn, gtin) }
     }).await?;
     Ok(Json(found.into_iter().map(Food::from).collect()))
 }
@@ -912,6 +937,29 @@ mod tests {
             .body(Body::empty()).unwrap()).await.unwrap();
         let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(saved["height_cm"], 165.0);
+    }
+
+    #[tokio::test]
+    async fn barcode_miss_is_cached_from_open_food_facts() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        tracker_db::open(&database).unwrap();
+        let state = AppState { database: Arc::new(database), user_id: "test-user".into() };
+        let remote = Router::new().route("/api/v2/product/06407014.json", get(|| async {
+            Json(serde_json::json!({"status":1,"product":{
+                "code":"06407014","product_name":"All-Bran Buds","brands":"Kellogg's",
+                "serving_size":"1 serving (30 g)","serving_quantity":30,
+                "nutriments":{"energy-kcal_100g":250,"sodium_100g":0.2}
+            }}))
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/api/v2/product", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, remote).await.unwrap() });
+        let result = barcode_with_source(state.clone(), "06407014".into(), &base).await.unwrap().0;
+        assert_eq!(result[0].name, "All-Bran Buds");
+        server.abort();
+        let cached = barcode_with_source(state, "06407014".into(), &base).await.unwrap().0;
+        assert_eq!(cached[0].id, result[0].id, "second lookup must not use the network");
     }
 
     #[tokio::test]
