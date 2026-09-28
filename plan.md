@@ -144,10 +144,9 @@ configurable):
 ### 2. Server and schema
 - [x] Migrations: users, preferences, nutrients, foods, portions,
       barcodes, log entries, weigh-ins, recipes, goals, targets.
-- [ ] API: search, barcode lookup, log CRUD, weigh-ins, summary
-      (local search/barcode, log create/list/edit amount/delete,
-      weigh-ins, summaries, profile, preferences and check-ins
-      implemented; live OFF fallback outstanding).
+- [x] API: search, barcode lookup with rate-limited, cached live OFF
+      fallback, log create/list/edit amount/delete, weigh-ins,
+      summaries, profile, preferences and check-ins.
 
 ### 3. Web app MVP
 - [ ] Diary (timestamped entries, daily totals vs. targets).
@@ -208,10 +207,11 @@ To fix before the search API:
 
 1. **Branded foods drown generic ones** for plain queries ("banana"
    returns banana-flavoured products first; "sourdough" returns only
-   brands). **Decided:** search returns two groups like MacroFactor —
+   brands). **Implemented:** search returns two groups like MacroFactor —
    *common* (CNF, Foundation, SR, FNDDS) and *branded* (FDC Branded,
    Open Food Facts) — with the user's recent/frequent and custom foods
-   boosted above both.
+   boosted above both. FDC catalogue provenance is now stored explicitly;
+   reimport an older database to backfill it.
 2. Short names win too easily; the canonical "Egg, chicken, whole,
    fresh or frozen, raw" loses to "Egg Benedict" for "egg". Usage
    history and the common/branded split should fix most of this.
@@ -247,8 +247,12 @@ Conclusions:
 - OFF `nutriments` are **all in grams** (`sodium_100g: 0.633` = 633 mg;
   vitamins likewise) and energy may be only kJ: convert on import.
 - OFF serving sizes are free text ("1 serving (1/3 cup) (30 g)") plus a
-  numeric `serving_quantity`; some products have none.
+  numeric `serving_quantity`; some products have none. Millilitre
+  servings are skipped when density is unknown, rather than treated
+  as grams. Every food can still be logged using a virtual 100 g portion.
 - Requests need a custom `User-Agent`; cache every hit as an `off` food.
+  The API adapter is tested against a local HTTP mock; a live request
+  has not yet been validated in this sandbox.
 
 ### OFF CSV export (local)
 
