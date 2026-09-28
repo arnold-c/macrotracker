@@ -9,7 +9,7 @@ use axum::{
     routing::get,
 };
 use serde::{Deserialize, Serialize};
-use chrono::{Datelike, DateTime, NaiveDate};
+use chrono::{Datelike, DateTime, Duration, NaiveDate, Weekday};
 use tracker_db::{foods, rusqlite::Connection};
 
 #[derive(Clone)]
@@ -368,6 +368,77 @@ struct TargetPayload {
     fibre_g: f64,
 }
 
+impl From<tracker_db::goals::WeeklyTarget> for TargetPayload {
+    fn from(target: tracker_db::goals::WeeklyTarget) -> Self {
+        Self { week_start: target.week_start, calories: target.calories,
+            protein_g: target.protein_g, fat_g: target.fat_g,
+            carbohydrate_g: target.carbohydrate_g, fibre_g: target.fibre_g }
+    }
+}
+
+async fn check_in(State(state): State<AppState>, Path(date): Path<String>)
+    -> Result<Json<TargetPayload>, StatusCode> {
+    let monday = NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    if monday.weekday() != Weekday::Mon { return Err(StatusCode::BAD_REQUEST); }
+    let user_id = state.user_id.clone();
+    let target = with_db(state, move |conn| {
+        use tracker_db::rusqlite::Error;
+        let bad_input = || Error::InvalidParameterName("check-in needs profile and weigh-in".into());
+        let profile = tracker_db::profile::get(conn, &user_id)?.ok_or_else(bad_input)?;
+        let birth = NaiveDate::parse_from_str(&profile.birth_date, "%Y-%m-%d")
+            .map_err(|_| bad_input())?;
+        let age = monday.years_since(birth).ok_or_else(bad_input)?;
+        if age == 0 { return Err(bad_input()); }
+        let weights = tracker_db::weigh_ins::list(conn, &user_id)?;
+        let weights: Vec<_> = weights.into_iter().filter_map(|weight| {
+            let day = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d").ok()?;
+            (day < monday).then_some((day, weight.kg))
+        }).collect();
+        let (last_day, last_kg) = weights.last().ok_or_else(bad_input)?;
+        // A stale weigh-in must not seed a new check-in indefinitely.
+        if monday.signed_duration_since(*last_day).num_days() > 28 { return Err(bad_input()); }
+        let sex = match profile.formula_sex.as_str() {
+            "male" => tracker_core::expenditure::FormulaSex::Male,
+            "female" => tracker_core::expenditure::FormulaSex::Female,
+            _ => return Err(bad_input()),
+        };
+        let formula = tracker_core::expenditure::formula_estimate(*last_kg, profile.height_cm,
+            f64::from(age), sex, profile.activity_factor).ok_or_else(bad_input)?;
+        let measurements: Vec<_> = weights.iter().map(|(date, kg)| tracker_core::trend::WeighIn {
+            day: date.num_days_from_ce(), kg: *kg,
+        }).collect();
+        let trend = tracker_core::trend::trend_weights(&measurements, 0.1).ok_or_else(bad_input)?;
+        let end = monday - Duration::days(1);
+        let start = end - Duration::days(27);
+        let mut days = Vec::new();
+        let mut consecutive = 0;
+        let mut streak_active = true;
+        for point in trend.into_iter().filter(|point| point.day >= start.num_days_from_ce()) {
+            let day = NaiveDate::from_num_days_from_ce_opt(point.day).ok_or_else(bad_input)?;
+            let summary = tracker_db::summary::for_day(conn, &user_id, &day.to_string())?;
+            let intake = if summary.logged {
+                if summary.entry_count == 0 { Some(0.0) }
+                else { summary.nutrients.iter().find(|(key, _)| key == "energy").map(|(_, amount)| *amount) }
+            } else { None };
+            days.push(tracker_core::expenditure::Day { day: point.day, trend_kg: point.kg, intake_kcal: intake });
+        }
+        // Stabilisation requires *measured* weights, not interpolated trend.
+        for offset in 1..=14 {
+            if !streak_active { break; }
+            let day = monday - Duration::days(offset);
+            let measured = weights.iter().any(|(date, _)| *date == day);
+            let logged = days.iter().any(|d| d.day == day.num_days_from_ce() && d.intake_kcal.is_some());
+            if measured && logged { consecutive += 1; } else { streak_active = false; }
+        }
+        let data = tracker_core::expenditure::data_estimate(&days, 28);
+        let estimate = tracker_core::expenditure::blend_estimate(formula, data, consecutive)
+            .ok_or_else(bad_input)?;
+        let trend_kg = days.last().map_or(*last_kg, |day| day.trend_kg);
+        tracker_db::goals::check_in(conn, &user_id, &date, estimate, trend_kg)
+    }).await?;
+    Ok(Json(target.into()))
+}
+
 async fn week_target(State(state): State<AppState>, Path(date): Path<String>)
     -> Result<Json<TargetPayload>, StatusCode> {
     let day = NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
@@ -375,9 +446,7 @@ async fn week_target(State(state): State<AppState>, Path(date): Path<String>)
     let user_id = state.user_id.clone();
     let target = with_db(state, move |conn| tracker_db::goals::for_week(conn, &user_id, &monday)).await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    Ok(Json(TargetPayload { week_start: target.week_start, calories: target.calories,
-        protein_g: target.protein_g, fat_g: target.fat_g,
-        carbohydrate_g: target.carbohydrate_g, fibre_g: target.fibre_g }))
+    Ok(Json(target.into()))
 }
 
 fn app(state: AppState) -> Router {
@@ -395,6 +464,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/profile", get(get_profile).put(put_profile))
         .route("/api/v1/goal", get(get_goal).post(set_goal))
         .route("/api/v1/targets/{date}", get(week_target))
+        .route("/api/v1/check-ins/{date}", axum::routing::post(check_in))
         .with_state(state)
 }
 
@@ -482,6 +552,38 @@ mod tests {
         assert!(valid_local_day("2026-07-01T03:30:00Z", "2026-06-30", "America/Toronto"));
         assert!(!valid_local_day("2026-07-01T03:30:00Z", "2026-07-01", "America/Toronto"));
         assert!(!valid_local_day("2026-01-01T04:30:00Z", "2025-12-31", "bogus"));
+    }
+
+    #[tokio::test]
+    async fn monday_check_in_seeds_targets_from_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let mut conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        tracker_db::profile::save(&conn, "test-user", &tracker_db::profile::Profile {
+            formula_sex: "male".into(), birth_date: "1990-01-01".into(),
+            height_cm: 180.0, activity_factor: 1.2,
+        }).unwrap();
+        tracker_db::goals::set_goal(&mut conn, "test-user", -0.5, 1.5, 0.8).unwrap();
+        tracker_db::weigh_ins::add(&conn, &tracker_db::weigh_ins::NewWeighIn {
+            user_id: "test-user", measured_at: "2026-01-04T12:00:00Z",
+            local_date: "2026-01-04", time_zone: "UTC", kg: 80.0,
+        }).unwrap();
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let response = router.clone().oneshot(Request::builder().method("POST")
+            .uri("/api/v1/check-ins/2026-01-06").body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let response = router.clone().oneshot(Request::builder().method("POST")
+            .uri("/api/v1/check-ins/2026-01-05").body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let target: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(target["calories"], 1550.0);
+        let response = router.oneshot(Request::builder().uri("/api/v1/targets/2026-01-07")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(saved["week_start"], "2026-01-05");
+        assert_eq!(saved["calories"], 1550.0);
     }
 
     #[tokio::test]
