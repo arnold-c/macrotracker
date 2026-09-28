@@ -137,8 +137,9 @@ configurable):
       "Food data spike" below).
 - [x] Barcode lookup for a few Canadian products: USDA branded vs. OFF
       (see "Barcode spike" below).
-- [x] Scanner page works on iPhone via HTTPS (user verified in Brave;
-      Safari specifically remains untested).
+- [ ] Scanner page working on iPhone Safari via `tailscale serve`
+      (user verified the camera scanner in Brave on iPhone; Safari
+      specifically remains untested).
 - [x] Inspect the MacroFactor food-log CSV (see below).
 - [x] Inspect the MacroFactor `.xlsx` (see below).
 - [ ] Label-scan spike with a vision model on 3 Canadian labels.
