@@ -1,6 +1,7 @@
 //! Food and diary API; every SQLite operation runs off the async executor.
 
 mod off;
+mod import;
 
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
@@ -777,6 +778,7 @@ async fn frontend(uri: axum::http::Uri) -> axum::response::Response {
 
 fn app(state: AppState) -> Router {
     let router = Router::new()
+        .merge(import::route())
         .route("/api/v1/nutrients", get(nutrient_definitions))
         .route("/api/v1/foods/search", get(search))
         .route("/api/v1/foods/barcode/{code}", get(barcode))
