@@ -22,8 +22,14 @@ pub fn create(conn: &mut Connection, user_id: &str, food: &CustomFood<'_>) -> Re
         if !amount.is_finite() || *amount < 0.0 { return Err(bad()); }
         Ok((nutrient.key, *amount))
     }).collect::<Result<_>>()?;
-    let barcodes: Vec<_> = food.barcodes.iter().map(|code| barcode::normalize(code).ok_or_else(bad))
-        .collect::<Result<_>>()?;
+    let barcodes: Vec<_> = food.barcodes.iter().map(|code| {
+        let digits: String = code.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+        barcode::normalize(&digits).or_else(|| {
+            // UPC-E does not necessarily satisfy the EAN-8 checksum.
+            (digits.len() == 8 && digits.bytes().all(|c| c.is_ascii_digit()))
+                .then(|| format!("{digits:0>14}"))
+        }).ok_or_else(bad)
+    }).collect::<Result<_>>()?;
     let tx = conn.transaction()?;
     let id = foods::insert_food(&tx, &NewFood {
         source: FoodSource::Custom, source_id: None, name: food.name.trim().into(),
@@ -52,5 +58,9 @@ mod tests {
         let owner: String = conn.query_row("SELECT user_id FROM foods WHERE id = ?1", [&id], |row| row.get(0)).unwrap();
         assert_eq!(owner, "user");
         assert!(create(&mut conn, "user", &CustomFood { nutrients: &[("unknown", 1.0)], ..food }).is_err());
+        let upc_e = create(&mut conn, "user", &CustomFood {
+            barcodes: &["06407014"], ..food
+        }).unwrap();
+        assert_eq!(foods::foods_by_barcode(&conn, "00000006407014").unwrap()[0].id, upc_e);
     }
 }
