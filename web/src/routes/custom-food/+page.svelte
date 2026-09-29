@@ -35,11 +35,65 @@
   let editId = $state('');
   let reviseHistory = $state(true);
   let scanNotice = $state('');
+  let video: HTMLVideoElement;
+  let stream: MediaStream | undefined;
+  let cameraActive = $state(false);
+  let cameraStarting = $state(false);
+  let mounted = false;
+  let cameraRequest = 0;
 
-  async function scanLabel(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
+  function stopCamera() {
+    cameraRequest++;
+    cameraActive = false;
+    cameraStarting = false;
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = undefined;
+    if (video) video.srcObject = null;
+  }
+
+  async function startCamera() {
+    if (cameraActive || cameraStarting) return;
+    error = '';
+    if (!navigator.mediaDevices?.getUserMedia) {
+      error = 'Camera access requires HTTPS (or localhost) and a supported browser.';
+      return;
+    }
+    cameraStarting = true;
+    const request = ++cameraRequest;
+    try {
+      const opened = await navigator.mediaDevices.getUserMedia({ audio: false,
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } } });
+      if (!mounted || request !== cameraRequest) { opened.getTracks().forEach((track) => track.stop()); return; }
+      stream = opened;
+      video.srcObject = opened;
+      await video.play();
+      if (!mounted || request !== cameraRequest) return;
+      cameraActive = true;
+    } catch (cause) {
+      if (request === cameraRequest) {
+        stopCamera();
+        error = cause instanceof Error ? cause.message : 'Could not open camera';
+      }
+    } finally { if (request === cameraRequest) cameraStarting = false; }
+  }
+
+  async function captureLabel() {
+    if (!cameraActive || busy || !video.videoWidth || !video.videoHeight) return;
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.min(video.videoWidth, 1920);
+      canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Could not capture photo');
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+      if (!blob) throw new Error('Could not capture photo');
+      stopCamera();
+      await extractLabel(new File([blob], 'nutrition-label.jpg', { type: 'image/jpeg' }));
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not capture photo'; }
+  }
+
+  async function extractLabel(file: File) {
     busy = true; error = ''; scanNotice = '';
     try {
       const image = await readPhoto(file);
@@ -55,10 +109,18 @@
       values = Object.fromEntries(Object.entries(draft.nutrients).map(([key, value]) => [key, String(value)]));
       scanNotice = 'Draft extracted. Check every field against the photo, add the serving weight if missing, then save.';
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not read label'; }
-    finally { busy = false; input.value = ''; }
+    finally { busy = false; }
+  }
+
+  function scanLabel(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) { stopCamera(); void extractLabel(file); }
+    input.value = '';
   }
 
   onMount(() => {
+    mounted = true;
     const params = new URLSearchParams(window.location.search);
     date = params.get('date') || localDay(new Date());
     barcode = params.get('barcode') || '';
@@ -91,6 +153,7 @@
     }
     api<Definition[]>('/nutrients').then((found) => { definitions = found; })
       .catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load nutrient fields'; });
+    return () => { mounted = false; stopCamera(); };
   });
 
   async function save(event: SubmitEvent) {
@@ -124,9 +187,21 @@
   <AppHeader title={editId ? 'Edit food' : 'Create food'} {date} />
   <p><a href={editId ? '/library' : date ? `/foods?date=${date}` : '/foods'}>Cancel</a></p>
   <p>Copy amounts from the Nutrition Facts label <strong>per serving</strong>. Leave an unknown nutrient blank; enter 0 only when the label says zero.</p>
-  <section class="card"><label>Scan a Nutrition Facts photo (JPEG, PNG or WebP)
-    <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onchange={scanLabel} disabled={busy} />
-  </label><p>The AI drafts the fields below; nothing is saved until you review and submit. Keep the barcode you scanned separately.</p></section>
+  <section class="card">
+    <h2>Scan Nutrition Facts</h2>
+    <p>Take a photo of the label with your camera, or choose an existing JPEG, PNG or WebP photo.</p>
+    <video bind:this={video} playsinline muted aria-label="Nutrition label camera preview" hidden={!cameraActive && !cameraStarting}></video>
+    {#if cameraActive}
+      <button class="action" type="button" onclick={captureLabel} disabled={busy}>Capture label</button>
+      <button class="quiet" type="button" onclick={stopCamera}>Stop camera</button>
+    {:else}
+      <button class="action" type="button" onclick={startCamera} disabled={busy || cameraStarting}>{cameraStarting ? 'Opening camera…' : 'Open camera'}</button>
+    {/if}
+    <label>Or choose a photo
+      <input type="file" accept="image/jpeg,image/png,image/webp" onchange={scanLabel} disabled={busy} />
+    </label>
+    <p>The AI drafts the fields below; nothing is saved until you review and submit. Keep the barcode you scanned separately.</p>
+  </section>
   {#if scanNotice}<p role="status">{scanNotice}</p>{/if}
   <p>If correcting an existing listing, its values and serving are prefilled as a starting point. Check every field against the product label; changing the serving weight does not automatically rescale the amounts you enter below.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
