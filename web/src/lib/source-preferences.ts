@@ -4,14 +4,15 @@ export const sourceLabels: Record<Source, string> = {
   usda: 'USDA', cnf: 'CNF', off: 'Open Food Facts', custom: 'Custom', recipe: 'Recipes', import: 'Imported'
 };
 const key = 'food-source-preferences-v1';
+const isSource = (value: unknown): value is Source =>
+  typeof value === 'string' && (sources as readonly string[]).includes(value);
 export function readSources(): { order: Source[]; enabled: Source[] } {
   if (typeof localStorage === 'undefined') return { order: [...sources], enabled: [...sources] };
   try {
-    const saved = JSON.parse(localStorage.getItem(key) || '{}');
-    const order: Source[] = [...new Set((saved.order || []).filter((s: Source) => sources.includes(s))),
-      ...sources.filter((s) => !saved.order?.includes(s))];
-    const enabled: Source[] = Array.isArray(saved.enabled)
-      ? saved.enabled.filter((s: Source) => sources.includes(s)) : [...sources];
+    const saved: { order?: unknown; enabled?: unknown } = JSON.parse(localStorage.getItem(key) || '{}');
+    const savedOrder: Source[] = Array.isArray(saved.order) ? saved.order.filter(isSource) : [];
+    const order: Source[] = [...new Set(savedOrder), ...sources.filter((s) => !savedOrder.includes(s))];
+    const enabled: Source[] = Array.isArray(saved.enabled) ? saved.enabled.filter(isSource) : [...sources];
     return { order, enabled };
   } catch { return { order: [...sources], enabled: [...sources] }; }
 }

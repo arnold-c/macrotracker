@@ -115,6 +115,7 @@
   }
   function pointerDown(event: PointerEvent) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (!(event.currentTarget instanceof SVGElement)) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, event.clientX);
     beginGesture();
