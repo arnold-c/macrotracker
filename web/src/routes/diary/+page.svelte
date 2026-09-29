@@ -3,12 +3,15 @@
   import { goto } from '$app/navigation';
   import { api, amount, localDay, moveDay, type DiaryEntry, type TodaySummary } from '$lib/api';
   import AppHeader from '$lib/AppHeader.svelte';
+  import { diaryNutrients as keys, diaryTotals } from '$lib/diary-totals';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import { isMassOnly, isVolumeOnly, millilitrePortion, portionChoices } from '$lib/portions';
 
   let date = $state('');
   let entries = $state<DiaryEntry[]>([]);
   let summary = $state<TodaySummary | null>(null);
+  let totalsView = $state<'remaining' | 'consumed'>('remaining');
+  const dailyValues = $derived(summary ? diaryTotals(summary, totalsView) : []);
   let loading = $state(false);
   let error = $state('');
   let request = 0;
@@ -19,7 +22,6 @@
   let selected = $state<string[]>([]);
   let destination = $state('');
   let transferring = $state(false);
-  const keys = ['energy', 'protein', 'carbohydrate', 'fat'] as const;
   const hourOf = (entry: DiaryEntry) => new Intl.DateTimeFormat('en-GB', {
     hour: '2-digit', hourCycle: 'h23', timeZone: entry.time_zone
   }).format(new Date(entry.eaten_at));
@@ -158,14 +160,21 @@
     {#if loading}<p aria-live="polite">Loading…</p>{/if}
     {#if summary}
       <section class="card" aria-label="Daily totals">
-        <div class="calories">
-          <strong>{show(amount(summary.diary.nutrients, 'energy'))}</strong>
-          <span>kcal logged{summary.target ? ` / ${show(summary.target.calories)} target` : ''}</span>
+        <div role="tablist" aria-label="Daily nutrition">
+          <button role="tab" aria-selected={totalsView === 'remaining'} onclick={() => totalsView = 'remaining'}>Remaining</button>
+          <button role="tab" aria-selected={totalsView === 'consumed'} onclick={() => totalsView = 'consumed'}>Consumed</button>
         </div>
-        <div class="macros">
-          <span>Protein <strong>{show(amount(summary.diary.nutrients, 'protein'), ' g')}</strong></span>
-          <span>Carbs <strong>{show(amount(summary.diary.nutrients, 'carbohydrate'), ' g')}</strong></span>
-          <span>Fat <strong>{show(amount(summary.diary.nutrients, 'fat'), ' g')}</strong></span>
+        <div role="tabpanel" aria-label={totalsView === 'remaining' ? 'Remaining nutrition' : 'Consumed nutrition'}>
+          <div class="calories">
+            <strong>{show(dailyValues[0])}</strong>
+            <span>kcal {totalsView}{summary.target ? ` / ${show(summary.target.calories)} target` : ''}</span>
+          </div>
+          <div class="macros">
+            <span>Protein <strong>{show(dailyValues[1], ' g')}</strong></span>
+            <span>Carbs <strong>{show(dailyValues[2], ' g')}</strong></span>
+            <span>Fat <strong>{show(dailyValues[3], ' g')}</strong></span>
+          </div>
+          {#if totalsView === 'remaining' && !summary.target}<small>Start a program to set daily targets.</small>{/if}
         </div>
         {#if summary.diary.entry_count > 0 && date < localDay(new Date())}
           <button class="quiet" onclick={() => setIncomplete(!summary!.diary.incomplete)}>

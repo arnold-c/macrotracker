@@ -423,7 +423,7 @@ week**; support that as well as kg/week.
         - [x] Copy to date and time
         - [x] Create a recipe from items
     - [x] Should display the hour's calories and macros at the top of each hour's entries
-- [ ] In the diary view at the top there should be information displayed about calories/macros remaining for the day
+- [x] In the diary view at the top there should be information displayed about calories/macros remaining for the day
     - Consumed should be the 2nd view in the tabset
 - [ ] Should be able to import recipes and custom foods that have been exported by macrofactor
 - [ ] At the top of the diary, show each day in the week and highlight the current day
