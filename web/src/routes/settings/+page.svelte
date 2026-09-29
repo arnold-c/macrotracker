@@ -388,7 +388,7 @@
       <h2>Import finished</h2>
       <p>{result.entries} food entries, {result.foods} foods, {result.weigh_ins} weigh-ins and {result.targets} historical targets processed. {result.skipped} food rows skipped.</p>
       <p>Profile {result.profile ? 'added' : 'unchanged'} · Goal {result.goal ? 'added' : 'unchanged'} · {result.incomplete_days} incomplete-day flags processed.</p>
-      <p><a href="/">View diary</a> · <a href="/weight">View weight history</a></p>
+      <p><a href="/diary">View diary</a> · <a href="/weight">View weight history</a></p>
     </section>
   {/if}
   <section class="card">

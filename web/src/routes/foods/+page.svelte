@@ -97,7 +97,7 @@
         body: JSON.stringify({ food_id: selected.id, portion_id: portion.id, quantity,
           eaten_at: eaten.toISOString(), local_date: date,
           time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
-      await goto(`/?date=${date}`);
+      await goto(`/diary?date=${date}`);
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not log food'; }
     finally { busy = false; }
   }

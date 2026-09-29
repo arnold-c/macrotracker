@@ -93,7 +93,7 @@
       } catch { error = `Could not log ${row.search}. ${logged} item(s) already logged; retry only the remaining items.`; break; }
     }
     busy = false;
-    if (!error) await goto(`/?date=${date}`);
+    if (!error) await goto(`/diary?date=${date}`);
   }
 </script>
 

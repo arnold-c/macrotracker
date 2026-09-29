@@ -14,8 +14,8 @@
   </a>
   <h1>{title}</h1>
   <nav class="main-nav" aria-label="Main navigation">
-    <a href={dated('/')} aria-current={page.url.pathname === '/' ? 'page' : undefined}>Diary</a>
-    <a href="/progress" aria-current={page.url.pathname.startsWith('/progress') || ['/weight', '/expenditure'].includes(page.url.pathname) ? 'page' : undefined}>Progress</a>
+    <a href={dated('/diary')} aria-current={page.url.pathname === '/diary' ? 'page' : undefined}>Diary</a>
+    <a href="/" aria-current={page.url.pathname === '/' || page.url.pathname.startsWith('/progress') || ['/weight', '/expenditure'].includes(page.url.pathname) ? 'page' : undefined}>Progress</a>
     <a href="/goals" aria-current={page.url.pathname === '/goals' ? 'page' : undefined}>Goals</a>
   </nav>
   <details class="add-menu">

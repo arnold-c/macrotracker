@@ -1,0 +1,76 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import AppHeader from '$lib/AppHeader.svelte';
+  import ProgressTabs from '$lib/ProgressTabs.svelte';
+  import { api, amount, localDay, type TodaySummary } from '$lib/api';
+  import { sparklineSegments } from '$lib/sparkline';
+
+  interface ExpenditurePoint { date: string; kcal: number | null }
+  interface TrendPoint { date: string; kg: number }
+  let summary = $state<TodaySummary | null>(null);
+  let weights = $state<TrendPoint[]>([]);
+  let expenditure = $state<ExpenditurePoint[]>([]);
+  let error = $state('');
+  let loading = $state(true);
+  let latestWeight = $derived(weights.at(-1));
+  let latestExpenditure = $derived(expenditure.findLast((point) => point.kcal !== null));
+  let weightLines = $derived(sparklineSegments(weights.map((point) => point.kg)));
+  let expenditureLines = $derived(sparklineSegments(expenditure.map((point) => point.kcal)));
+
+  onMount(() => {
+    const day = localDay(new Date());
+    Promise.all([
+      api<TodaySummary>(`/summary/today?date=${day}`),
+      api<TrendPoint[]>('/weight-trend'),
+      api<ExpenditurePoint[]>(`/expenditure?date=${day}`)
+    ]).then(([today, weightPoints, expenditurePoints]) => {
+      summary = today;
+      weights = weightPoints.slice(-90);
+      expenditure = expenditurePoints.slice(-90);
+    }).catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load progress'; })
+      .finally(() => { loading = false; });
+  });
+</script>
+
+<svelte:head><title>Progress Reports · Fitness Tracker</title></svelte:head>
+<main>
+  <AppHeader title="Progress Reports" />
+  <ProgressTabs current="overview" />
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if loading}<p aria-live="polite">Loading…</p>{:else if summary}
+    <div class="report-grid">
+      <a class="card report-card" href="/weight" aria-label="View weight report">
+        <h2>Weight trend · last 90 days</h2>
+        {#if latestWeight}
+          <strong>{latestWeight.kg.toFixed(1)} kg</strong>
+          <svg viewBox="0 0 300 90" role="img" aria-label="Weight trend" class="report-chart" preserveAspectRatio="none">
+            {#each weightLines as line}
+              {#if line.includes(' ')}<polyline fill="none" stroke="currentColor" stroke-width="2" points={line} />
+              {:else}<circle cx={Number(line.split(',')[0])} cy={Number(line.split(',')[1])} r="3" fill="currentColor" />{/if}
+            {/each}
+          </svg>
+          <small>{weights[0].date} – {latestWeight.date}</small>
+        {:else}<span>Log a weigh-in to see your trend.</span>{/if}
+      </a>
+      <a class="card report-card" href="/expenditure" aria-label="View expenditure report">
+        <h2>Expenditure · last 90 days</h2>
+        {#if latestExpenditure}<strong>{Math.round(latestExpenditure.kcal!)} kcal/day</strong>
+        {:else}<span>Not enough complete days to estimate expenditure yet.</span>{/if}
+        {#if expenditureLines.length}
+          <svg viewBox="0 0 300 90" role="img" aria-label="Experimental expenditure estimate" class="report-chart" preserveAspectRatio="none">
+            {#each expenditureLines as line}
+              {#if line.includes(' ')}<polyline fill="none" stroke="currentColor" stroke-width="2" points={line} />
+              {:else}<circle cx={Number(line.split(',')[0])} cy={Number(line.split(',')[1])} r="3" fill="currentColor" />{/if}
+            {/each}
+          </svg>
+          <small>{expenditure[0].date} – {expenditure.at(-1)?.date} · experimental data estimate</small>
+        {/if}
+      </a>
+      <a class="card report-card" href={`/diary?date=${summary.date}`}>
+        <h2>Today’s intake</h2>
+        <strong>{summary.diary.entry_count ? `${Math.round(amount(summary.diary.nutrients, 'energy') ?? 0)} kcal` : 'No food logged'}</strong>
+        <small>{summary.diary.entry_count} food entries{summary.target ? ` · ${Math.round(summary.target.calories)} kcal target` : ''}</small>
+      </a>
+    </div>
+  {/if}
+</main>
