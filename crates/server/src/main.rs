@@ -5,6 +5,7 @@ mod ai_key;
 mod ai_vault;
 mod describe;
 mod import;
+mod programs;
 mod label_scan;
 mod off;
 mod recipe_import;
@@ -766,7 +767,7 @@ async fn today_summary(
     let (summary, target, weights, inferred_trend) = with_db(state, move |conn| {
         Ok((
             tracker_db::summary::for_day_at(conn, &user_id, &params.date, &today)?,
-            target_for_day(conn, &user_id, day)?,
+            target_for_day_at(conn, &user_id, day, &today)?,
             tracker_db::weigh_ins::list(conn, &user_id)?,
             expenditure_history_at(conn, &user_id, day, &today)?
                 .last()
@@ -837,13 +838,13 @@ async fn mark_day(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 struct TrendPoint {
     date: String,
     kg: f64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 struct ExpenditurePoint {
     date: String,
     kcal: Option<f64>,
@@ -934,7 +935,7 @@ fn expenditure_history_at(
         tracker_db::reference_expenditure::through(conn, user_id, &end.to_string())?
             .into_iter()
             .collect();
-    let goal = tracker_db::goals::current(conn, user_id)?;
+    let programs = tracker_db::programs::timeline(conn, user_id, &end.to_string())?;
     let weights = tracker_db::weigh_ins::list(conn, user_id)?;
     let mut measured = BTreeMap::<i32, (f64, usize)>::new();
     for weight in weights {
@@ -946,33 +947,14 @@ fn expenditure_history_at(
             }
         }
     }
-    let start = goal
-        .as_ref()
-        .and_then(|g| NaiveDate::parse_from_str(&g.started_on, "%Y-%m-%d").ok());
-    let observations: Vec<_> = measured
-        .iter()
-        .map(|(&day, &(sum, count))| tracker_core::trend::WeighIn {
-            day,
-            kg: sum / count as f64,
-        })
-        .collect();
-    let trend: BTreeMap<_, _> = tracker_core::trend::causal_trend_weights(&observations, 0.1)
-        .ok_or_else(bad_estimate)?
-        .into_iter()
-        .map(|p| (p.day, p.kg))
-        .collect();
-    let first = measured
-        .keys()
-        .next()
-        .copied()
-        .or_else(|| start.map(|d| d.num_days_from_ce()));
+    let start = programs.first().and_then(|p| NaiveDate::parse_from_str(&p.started_on, "%Y-%m-%d").ok());
+    let first = measured.keys().next().copied().into_iter()
+        .chain(start.map(|d| d.num_days_from_ce())).min();
     let mut days = Vec::new();
-    let mut last_trend = None;
     if let Some(first) = first {
         for number in first..=end.num_days_from_ce() {
             let day = NaiveDate::from_num_days_from_ce_opt(number).ok_or_else(bad_estimate)?;
-            last_trend = trend.get(&number).copied().or(last_trend);
-            if Some(day) < start || last_trend.is_none() {
+            if Some(day) < start {
                 continue;
             }
             let summary = tracker_db::summary::for_day_at(conn, user_id, &day.to_string(), today)?;
@@ -996,22 +978,44 @@ fn expenditure_history_at(
             });
         }
     }
-    let initial_kg = days
-        .first()
-        .and_then(|first| measured.range(..=first.day).next_back())
-        .map(|(_, (sum, count))| sum / *count as f64);
-    let estimates = goal
-        .as_ref()
-        .and_then(|g| program_prior(conn, user_id, g, end).ok())
-        .and_then(|prior| {
-            initial_kg.and_then(|kg| tracker_core::expenditure::infer(&days, prior, kg))
-        });
+    let mut estimates = BTreeMap::new();
+    for program in &programs {
+        let from = NaiveDate::parse_from_str(&program.started_on, "%Y-%m-%d").map_err(|_| bad_estimate())?.num_days_from_ce();
+        let through = program.ended_on.as_deref().map(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d"))
+            .transpose().map_err(|_| bad_estimate())?.unwrap_or(end).min(end).num_days_from_ce();
+        let segment: Vec<_> = days.iter().copied().filter(|day| day.day >= from && day.day <= through)
+            .skip_while(|day| measured.range(..=day.day).next_back().is_none()).collect();
+        let Some(first) = segment.first() else { continue; };
+        let initial_kg = measured.range(..=first.day).next_back().map(|(_, (sum,count))| sum / *count as f64);
+        let seed_date = NaiveDate::from_num_days_from_ce_opt(first.day).ok_or_else(bad_estimate)?;
+        let prior = if let Some(goal) = &program.goal {
+            // Freeze legacy formula priors too, so later program/profile edits
+            // cannot change the starting distribution of an earlier interval.
+            let prior = program_prior(conn, user_id, goal, seed_date).ok();
+            if let Some(prior) = prior {
+                conn.execute("UPDATE goals SET prior_mean=?1,prior_sd=?2 WHERE id=?3 AND prior_mean IS NULL", tracker_db::rusqlite::params![prior.mean,prior.sd,goal.id])?;
+            }
+            prior
+        } else {
+            match tracker_db::programs::default_prior(conn, user_id)? {
+                Some(prior) => Some(prior),
+                None => {
+                    let prior = formula_prior_for(conn, user_id, seed_date).ok();
+                    if let Some(prior) = prior { tracker_db::programs::freeze_default_prior(conn, user_id, prior)?; }
+                    prior
+                }
+            }
+        };
+        if let Some(points) = prior.and_then(|prior| initial_kg.and_then(|kg| tracker_core::expenditure::infer(&segment, prior, kg))) {
+            estimates.extend(segment.iter().zip(points).map(|(day,point)| (day.day,point)));
+        }
+    }
     let mut output = BTreeMap::new();
-    for (index, day) in days.iter().enumerate() {
+    for day in &days {
         let date = NaiveDate::from_num_days_from_ce_opt(day.day)
             .expect("valid day")
             .to_string();
-        let estimate = estimates.as_ref().and_then(|points| points.get(index));
+        let estimate = estimates.get(&day.day);
         output.insert(
             date.clone(),
             ExpenditurePoint {
@@ -1301,9 +1305,32 @@ fn target_for_day(
     user_id: &str,
     day: NaiveDate,
 ) -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
+    target_for_day_at(conn, user_id, day, &chrono::Utc::now().date_naive().to_string())
+}
+
+fn target_for_day_at(conn: &Connection, user_id: &str, day: NaiveDate, today: &str)
+    -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
     let monday = program_week_start(conn, user_id, day)?;
+    let program = tracker_db::programs::for_date(conn, user_id, &day.to_string())?;
     if let Some(target) = tracker_db::goals::for_week(conn, user_id, &monday.to_string())? {
-        return Ok(Some(target.into()));
+        let matches_program: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM targets WHERE user_id=?1 AND week_start=?2 AND goal_id=?3 AND deleted_at IS NULL)",
+            tracker_db::rusqlite::params![user_id,monday.to_string(),program.as_ref().and_then(|p| p.goal.as_ref()).map(|g| &g.id)], |row| row.get(0))?;
+        if matches_program { return Ok(Some(target.into())); }
+    }
+    if let Some(program) = &program {
+        let history = expenditure_history_at(conn, user_id, day, today)?;
+        if let Some(point) = history.last() {
+            if let (Some(expenditure),Some(kg)) = (point.kcal,point.trend_kg) {
+                let goal = program.goal.as_ref();
+                let rate = goal.map_or(0.0, |g| g.rate_percent_week.map_or(g.rate_kg_week, |percent| kg * percent / 100.0));
+                if let Some(target) = tracker_core::targets::weekly_targets(expenditure,rate,kg,
+                    tracker_core::targets::MacroStrategy { protein_g_per_kg: goal.map_or(1.5, |g| g.protein_g_kg), fat_g_per_kg: goal.map_or(0.8, |g| g.fat_g_kg), ..Default::default() }) {
+                    return Ok(Some(TargetPayload { week_start: monday.to_string(), calories: target.calories,
+                        protein_g: target.protein_g,fat_g: target.fat_g,carbohydrate_g: target.carbohydrate_g,
+                        fibre_g: Some(target.fibre_g),expenditure_kcal: Some(expenditure),source: "inferred" }));
+                }
+            }
+        }
     }
     Ok(tracker_db::historical_targets::for_date(
         conn,
@@ -1368,7 +1395,7 @@ async fn check_in(
         if monday.signed_duration_since(*last_day).num_days() > 28 {
             return Err(bad_input());
         }
-        let goal = tracker_db::goals::current(conn, &user_id)?.ok_or_else(bad_input)?;
+        let goal = tracker_db::programs::for_date(conn, &user_id, &date)?.and_then(|p| p.goal).ok_or_else(bad_input)?;
         if goal.started_on.as_str() >= monday.to_string().as_str() {
             return Err(bad_input());
         }
@@ -1724,6 +1751,7 @@ async fn frontend(uri: axum::http::Uri) -> axum::response::Response {
 fn app(state: AppState) -> Router {
     let router = Router::new()
         .merge(import::route())
+        .merge(programs::route())
         .merge(label_scan::route())
         .merge(recipe_import::url_route())
         .merge(recipe_import::photo_route())

@@ -179,7 +179,7 @@
             <span>Carbs <strong>{show(dailyValues[2], ' g')}</strong></span>
             <span>Fat <strong>{show(dailyValues[3], ' g')}</strong></span>
           </div>
-          {#if totalsView === 'remaining' && !summary.target}<small>Start a program to set daily targets.</small>{/if}
+          {#if totalsView === 'remaining' && !summary.target}<small>Add a profile and weigh-in to estimate maintenance targets, or start a program with a confirmed prior.</small>{/if}
         </div>
         {#if summary.diary.entry_count > 0 && date < localDay(new Date())}
           <button class="quiet" onclick={() => setIncomplete(!summary!.diary.incomplete)}>

@@ -66,6 +66,7 @@ const fn spec(
 // Parent rows precede their dependents. Only these tables may be restored.
 const SPECS: &[Spec] = &[
     spec("preferences", &["user_id"], &[], false, &[]),
+    spec("default_program_priors", &["user_id"], &[], false, &[]),
     spec("profiles", &["user_id"], &[], false, &[]),
     spec(
         "weigh_ins",
@@ -157,6 +158,7 @@ const SPECS: &[Spec] = &[
 ];
 const USER_TABLES: &[&str] = &[
     "preferences",
+    "default_program_priors",
     "profiles",
     "weigh_ins",
     "logged_days",

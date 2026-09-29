@@ -256,6 +256,20 @@ ALTER TABLE preferences ADD COLUMN week_start TEXT NOT NULL DEFAULT 'monday'
 "#,
     "ALTER TABLE recipes ADD COLUMN export_notes TEXT NOT NULL DEFAULT '';",
     "CREATE INDEX log_entries_food_usage ON log_entries(user_id,food_id,eaten_at DESC) WHERE deleted_at IS NULL;",
+    r#"
+ALTER TABLE goals ADD COLUMN ended_on TEXT;
+-- Old code soft-deleted superseded programs, not their underlying data.
+UPDATE goals SET ended_on = COALESCE(
+  (SELECT date(MIN(next.started_on), '-1 day') FROM goals next
+   WHERE next.user_id=goals.user_id AND next.started_on > goals.started_on),
+  substr(deleted_at,1,10)) WHERE deleted_at IS NOT NULL;
+UPDATE goals SET deleted_at=NULL WHERE ended_on IS NOT NULL;
+CREATE TABLE default_program_priors (
+  user_id TEXT PRIMARY KEY REFERENCES users(id),
+  mean REAL NOT NULL CHECK(mean > 0),
+  sd REAL NOT NULL CHECK(sd > 0)
+);
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.
@@ -268,4 +282,27 @@ pub fn migrate(conn: &mut Connection) -> Result<()> {
         tx.commit()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn migration_recovers_previously_superseded_programs() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in MIGRATIONS.iter().take(MIGRATIONS.len()-1) { conn.execute_batch(sql).unwrap(); }
+        conn.pragma_update(None,"user_version",MIGRATIONS.len()-1).unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user');
+            INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on,prior_mean,prior_sd,deleted_at)
+            VALUES ('old','user',0,1.5,0.8,'2026-01-01',2400,480,'2026-02-01T12:00:00Z'),
+                   ('new','user',0,1.5,0.8,'2026-01-20',2500,500,NULL);").unwrap();
+        migrate(&mut conn).unwrap();
+        let programs = crate::programs::timeline(&conn,"user","2026-02-01").unwrap();
+        assert_eq!(programs.len(),2);
+        assert_eq!(programs[0].ended_on.as_deref(),Some("2026-01-19"));
+        assert_eq!(programs[0].goal.as_ref().unwrap().prior_mean,Some(2400.0));
+        assert_eq!(crate::goals::current(&conn,"user").unwrap().unwrap().id,"new");
+        migrate(&mut conn).unwrap();
+        assert_eq!(crate::programs::timeline(&conn,"user","2026-02-01").unwrap().len(),2);
+    }
 }

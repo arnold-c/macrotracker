@@ -97,15 +97,19 @@ data/                 raw downloads and exports (gitignored)
 ## Expenditure model (first version)
 
 - **Trend weight**: the online filter's latent tissue-weight estimate
-  during the active program, shared by the weight chart, today's summary,
-  expenditure and check-ins. Before a program exists, the weight chart
-  uses a causal measured-day EWMA (alpha 0.1) as a fallback. Future
+  within each program, shared by the weight chart, today's summary,
+  expenditure and check-ins. If inference cannot be seeded, the weight
+  chart uses a causal measured-day EWMA (alpha 0.1) as a fallback. Future
   weigh-ins never rewrite earlier chart points.
 - **Expenditure (experimental)**: normal prior over kcal/day, seeded
   by Mifflin–St Jeor × activity (default standard deviation 20% of the
   mean), editable and frozen when starting a program. A new program
-  discards previous expenditure evidence; check-ins use the posterior
-  mean. A linear-Gaussian Kalman filter tracks tissue mass, short-term
+  starts a fresh filter only from its start date; earlier programs and
+  estimates remain in history. Main reports combine independent program
+  intervals. A default maintenance program covers data before the first
+  explicit program (or through today if none exists). Its formula prior
+  is frozen when profile and weigh-in data first allow inference.
+  Check-ins use the applicable program's posterior mean. A linear-Gaussian Kalman filter tracks tissue mass, short-term
   water fluctuation and daily expenditure. Tissue mass changes by
   `(logged intake − expenditure) / 7700`; water is AR(1); expenditure
   is a random walk. Scale weights observe tissue + water + noise.
@@ -129,8 +133,11 @@ data/                 raw downloads and exports (gitignored)
 
 ## Weekly targets
 
-Every Monday (phone's local date): `calories = expenditure +
-goal_rate × 7700 / 7`. Each week's targets are stored as history.
+On the preferred week-start day (phone's local date):
+`calories = expenditure + goal_rate × 7700 / 7`.
+Each week's check-in targets are stored as history. Without a saved
+check-in for the day's program, its inferred expenditure and goal supply
+diary targets; the default program uses maintenance.
 
 Default macro strategy for fat loss while resistance training (all
 configurable):
@@ -435,8 +442,13 @@ week**; support that as well as kg/week.
         - In the calendar that appears, should colour the dates with a light blue when there are diary entries for that date so it's possible to quickly navigate back to the most recent entry
 - [x] When editing a food in the diary, it should be possible to search for a different food (including using the barcode and label scanner) to replace it with
     - Edit should show buttons to quickly navigate to those options that would then directly replace that particular food item with the selected one
+- [x] Preserve prior program estimates when starting a new program; provide a default maintenance interval and dated program dashboards with weight/expenditure changes and bounded plots.
+- [x] Highlight program start/end spans with coloured bars at the bottom of progress plots.
 - [x] When creating a recipe
     - [x] It should be possible to use the describe ai feature to add multiple items to the recipe quickly
     - [x] Each time an ingredient is added its macros should be displayed in the list by 100g and chosen quantity, just like when adding it to the diary
 - [x] When adding foods to the diary and also to a recipe, the macros should be present when selecting which item is the one to add - use a toggle to see/hide them when in the main list
 - [x] When searching for food items in the various search mechanisms (ai describe, manually, in a recipe etc) it should show when the last time that item was used (if at all)
+- [ ] Need to make it easier to reorder food sources, particularly on a phone where the phone select and drag idn't working (it is on desktop), and unify it between devices
+    - The default order should be "Custom", "recipes", "imported", "USDA", "CNF", "OFF"
+- [ ] The displayed week at the top the diary is overlapping when viewed in the mobile browser - the font should be scaled down so it fits

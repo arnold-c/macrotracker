@@ -4,7 +4,7 @@ use rusqlite::{Connection, Error, OptionalExtension, Result, params};
 use tracker_core::targets::{MacroStrategy, Targets};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Goal {
     pub id: String,
     pub rate_kg_week: f64,
@@ -18,7 +18,7 @@ pub struct Goal {
 
 pub fn current(conn: &Connection, user_id: &str) -> Result<Option<Goal>> {
     conn.query_row("SELECT id, rate_kg_week, protein_g_kg, fat_g_kg, rate_percent_week, started_on, prior_mean, prior_sd FROM goals
-        WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT 1",
+        WHERE user_id = ?1 AND deleted_at IS NULL AND ended_on IS NULL ORDER BY started_on DESC, id DESC LIMIT 1",
         [user_id], |row| Ok(Goal { id: row.get(0)?, rate_kg_week: row.get(1)?,
             protein_g_kg: row.get(2)?, fat_g_kg: row.get(3)?, rate_percent_week: row.get(4)?,
             started_on: row.get(5)?, prior_mean: row.get(6)?, prior_sd: row.get(7)? })).optional()
@@ -114,10 +114,13 @@ fn set_goal_with_rate(
         return Err(Error::InvalidParameterName("goal".into()));
     }
     let tx = conn.transaction()?;
+    if prior.is_some() && current(&tx, user_id)?.is_some_and(|goal| goal.started_on.as_str() >= started_on) {
+        return Err(Error::InvalidParameterName("New program must start after the current program's start date".into()));
+    }
     tx.execute(
-        "UPDATE goals SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-        WHERE user_id = ?1 AND deleted_at IS NULL",
-        [user_id],
+        "UPDATE goals SET ended_on=date(?2,'-1 day'), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        WHERE user_id=?1 AND deleted_at IS NULL AND ended_on IS NULL",
+        params![user_id,started_on],
     )?;
     let id = Uuid::now_v7().to_string();
     tx.execute("INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,rate_percent_week,started_on,prior_mean,prior_sd)
@@ -146,7 +149,7 @@ pub fn check_in(
     expenditure_kcal: f64,
     trend_kg: f64,
 ) -> Result<WeeklyTarget> {
-    let goal = current(conn, user_id)?.ok_or(Error::QueryReturnedNoRows)?;
+    let goal = crate::programs::for_date(conn, user_id, monday)?.and_then(|p| p.goal).ok_or(Error::QueryReturnedNoRows)?;
     let rate_kg_week = goal
         .rate_percent_week
         .map_or(goal.rate_kg_week, |percent| trend_kg * percent / 100.0);

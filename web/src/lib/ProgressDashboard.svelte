@@ -6,6 +6,9 @@
   import { sparklineSegments } from '$lib/sparkline';
   import { deficitPoints, type ExpenditureDay } from '$lib/deficit';
   import { reportColors } from '$lib/report-colors';
+  import ProgramStrip from '$lib/ProgramStrip.svelte';
+  import type { ProgramSpan } from '$lib/programs';
+  let programs = $state<ProgramSpan[]>([]);
 
   interface TrendPoint { date: string; kg: number }
   let summary = $state<TodaySummary | null>(null);
@@ -26,8 +29,10 @@
     Promise.all([
       api<TodaySummary>(`/summary/today?date=${day}&today=${localDay(new Date())}`),
       api<TrendPoint[]>(`/weight-trend?date=${day}`),
-      api<ExpenditureDay[]>(`/expenditure?date=${day}&today=${localDay(new Date())}`)
-    ]).then(([today, weightPoints, expenditurePoints]) => {
+      api<ExpenditureDay[]>(`/expenditure?date=${day}&today=${localDay(new Date())}`),
+      api<ProgramSpan[]>(`/programs?date=${day}`)
+    ]).then(([today, weightPoints, expenditurePoints, spans]) => {
+      programs = spans;
       summary = today;
       weights = weightPoints.slice(-90);
       expenditure = expenditurePoints.slice(-90);
@@ -53,13 +58,14 @@
               {:else}<circle cx={Number(line.split(',')[0])} cy={Number(line.split(',')[1])} r="3" fill="currentColor" />{/if}
             {/each}
           </svg>
+          <ProgramStrip {programs} start={weights[0].date} end={latestWeight.date} />
           <small>{weights[0].date} – {latestWeight.date}</small>
         {:else}<span>Log a weigh-in to see your trend.</span>{/if}
       </a>
       <a class="card report-card" href="/expenditure" aria-label="View expenditure report">
         <h2>Expenditure · last 90 days</h2>
         {#if latestExpenditure}<strong>{Math.round(latestExpenditure.kcal!)} kcal/day</strong>
-        {:else}<span>Start a program to estimate expenditure.</span>{/if}
+        {:else}<span>Add a profile and weigh-in to seed expenditure.</span>{/if}
         {#if expenditureLines.length}
           <svg viewBox="0 0 300 90" role="img" aria-label="Inferred expenditure estimate" class="report-chart" style:color={reportColors.expenditure} preserveAspectRatio="none">
             {#each expenditureLines as line}
@@ -67,13 +73,14 @@
               {:else}<circle cx={Number(line.split(',')[0])} cy={Number(line.split(',')[1])} r="3" fill="currentColor" />{/if}
             {/each}
           </svg>
+          <ProgramStrip {programs} start={expenditure[0].date} end={expenditure.at(-1)!.date} />
           <small>{expenditure[0].date} – {expenditure.at(-1)?.date} · Bayesian estimate</small>
         {/if}
       </a>
       <a class="card report-card" href="/balance" aria-label="View calorie balance report">
         <h2>Calorie balance · last 90 days</h2>
         {#if latestBalance}<strong>{Math.round(latestBalance.value!)} kcal/day</strong>
-        {:else}<span>Log food and start a program to see your balance.</span>{/if}
+        {:else}<span>Log food and weigh-ins to estimate your balance.</span>{/if}
         {#if balanceLines.length}
           <svg viewBox="0 0 300 90" role="img" aria-label="Estimated calorie surplus or deficit" class="report-chart" style:color={reportColors.balance} preserveAspectRatio="none">
             {#each balanceLines as line}
@@ -81,6 +88,7 @@
               {:else}<circle cx={Number(line.split(',')[0])} cy={Number(line.split(',')[1])} r="3" fill="currentColor" />{/if}
             {/each}
           </svg>
+          <ProgramStrip {programs} start={expenditure[0].date} end={expenditure.at(-1)!.date} />
           <small>{expenditure[0].date} – {expenditure.at(-1)?.date} · Intake minus expenditure</small>
         {/if}
       </a>

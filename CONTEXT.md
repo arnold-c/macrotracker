@@ -73,9 +73,9 @@ macro targets weekly.
 
 - **Weigh-in** — a body weight measurement at a timestamp.
 - **Trend weight** — the filter's latent tissue-weight estimate during
-  an active program, excluding short-term water fluctuations. It is the
-  same state used by expenditure and check-ins; before a program exists,
-  a causal EWMA is shown as a fallback.
+  each program, excluding short-term water fluctuations. It is the
+  same state used by expenditure and check-ins. When inference cannot
+  be seeded, a causal measured-day EWMA is shown as a fallback.
 - **Intake** — energy eaten on a logged day.
 - **Expenditure** — latent daily energy burned, estimated jointly with
   tissue and water weight from complete intake and raw weigh-ins. A
@@ -90,9 +90,19 @@ macro targets weekly.
   standard deviation) frozen when a program starts. The default standard
   deviation is 20% of the formula estimate. Later profile edits do not
   change the confirmed prior.
-- **Program** — a goal and a dated, confirmed expenditure prior. Starting
-  a new one resets inference from that date; old check-ins are retained.
-  MacroFactor's exported expenditure is reference data, never evidence.
+- **Program** — a dated interval with a goal and a frozen expenditure
+  prior. Starting a new one ends its predecessor on the previous day
+  and resets inference only from the new start date. Older programs,
+  estimates and check-ins remain visible. Main reports combine program
+  intervals; each program dashboard shows only its own interval.
+  Start dates advance chronologically; a new program cannot replace
+  an existing program's start date. MacroFactor's exported expenditure
+  is reference data, never evidence.
+- **Default program** — maintenance from the first diary or weigh-in
+  date until the day before the first explicit program, or through today
+  if none exists. Its formula prior is frozen once a profile and weigh-in
+  allow inference. It supplies inferred maintenance targets without
+  requiring an explicit goal or check-in. Missing estimates stay unknown.
 - **Sufficient evidence** — 10 days with both complete intake and a
   measured weigh-in within the preceding 14 days. Without sufficient
   evidence the expenditure mean carries forward and uncertainty grows.
@@ -104,8 +114,12 @@ macro targets weekly.
 - **Check-in** — on the preferred first day of the week (Monday by
   default, optionally Sunday), when targets for the coming week are
   recalculated from the current expenditure and goal.
-- **Targets** — daily calorie and macro amounts in effect for one week,
-  produced by a check-in and kept as history.
+- **Targets** — daily calorie and macro amounts. Saved check-in targets
+  apply to their own program and week and are kept as history. Without
+  a saved check-in for the applicable program, targets are derived from
+  that program's expenditure estimate, goal rate and macro strategy.
+  Default-program targets use maintenance; they are not zero when the
+  estimate is missing.
 
 ### Preferences
 

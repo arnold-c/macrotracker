@@ -399,6 +399,7 @@ async fn confirm(
 // excluded; their source catalogues can be reimported independently.
 const USER_TABLES: &[(&str, &str)] = &[
     ("preferences", "user_id"),
+    ("default_program_priors", "user_id"),
     ("profiles", "user_id"),
     ("weigh_ins", "user_id"),
     ("logged_days", "user_id"),
@@ -591,6 +592,7 @@ fn clear_user(conn: &mut Connection, user_id: &str) -> tracker_db::rusqlite::Res
         "DELETE FROM targets WHERE user_id=?1",
         "DELETE FROM historical_targets WHERE user_id=?1",
         "DELETE FROM reference_expenditure WHERE user_id=?1",
+        "DELETE FROM default_program_priors WHERE user_id=?1",
         "DELETE FROM goals WHERE user_id=?1",
         "DELETE FROM logged_days WHERE user_id=?1",
         "DELETE FROM weigh_ins WHERE user_id=?1",

@@ -75,7 +75,7 @@
           rate_percent_week: rateKind === 'percent' ? rate : null,
           protein_g_kg: protein, fat_g_kg: fat,
           started_on: startedOn, prior_mean: priorMean, prior_sd: priorSd }) });
-      hasGoal = true; message = 'New program started; earlier expenditure observations have been discarded. Check in to calculate new targets.';
+      hasGoal = true; message = 'New program started. Inference resets from its start date; earlier programs and estimates remain available in Progress Reports. Diary targets use this program’s estimate until check-in.';
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save goal'; }
   }
 
@@ -106,7 +106,7 @@
   </form>
   <form class="card" onsubmit={saveGoal}>
     <h2>Start a new program</h2>
-    <p>Starting a new program ends the current goal and resets expenditure inference. Earlier observations and estimates will not influence the new program. Historic check-ins remain saved. Use a negative weekly rate for weight loss, 0 for maintenance, or positive for gain.</p>
+    <p>Starting a new program closes the current one on the previous day and resets inference only from the selected start date. Earlier estimates, programs and check-ins remain available in <a href="/programs">program dashboards</a> and the main reports. The start must be after the current program’s start. Use a negative weekly rate for weight loss, 0 for maintenance, or positive for gain.</p>
     <label>Program start date <input type="date" max={localDay(new Date())} required bind:value={startedOn} onchange={suggestPrior} /></label>
     <label>Rate unit <select bind:value={rateKind}>
       <option value="percent">% of body weight per week</option><option value="kg">kg per week</option>
@@ -121,7 +121,7 @@
     <label>Mean (kcal/day) <input type="number" min="1" step="1" required bind:value={priorMean} /></label>
     <label>Standard deviation (kcal/day) <input type="number" min="1" step="1" required bind:value={priorSd} /></label>
     <p>Starting 80% credible interval: {priorInterval}</p>
-    <button class="action" type="submit">Start new program and reset estimate</button>
+    <button class="action" type="submit">Start new program (keep history)</button>
   </form>
   <section class="card">
     <h2>Weekly check-in · {monday}</h2>

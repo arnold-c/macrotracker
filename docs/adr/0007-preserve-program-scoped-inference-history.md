@@ -1,0 +1,48 @@
+# 0007 — Preserve program-scoped inference history
+
+## Status
+
+Accepted.
+
+## Context
+
+Running inference only for the active goal hid all earlier estimates when
+starting a new program. Superseded goals were soft-deleted even though
+users still needed their history. A program reset should isolate future
+inference, not remove prior reports.
+
+## Decision
+
+Programs form chronological, inclusive date intervals. Starting a new
+program closes its predecessor the previous day. Closed programs remain
+live historical records, with their confirmed priors intact. A migration
+recovers goals soft-deleted by the old supersession mechanism.
+
+Run the causal filter independently within each interval, then concatenate
+its outputs for main reports. New program priors and observations cannot
+change earlier interval outputs. An earlier raw measurement may initialise
+the new tissue weight, but expenditure evidence is not carried across the
+boundary. Historical diary/weight corrections can still recalculate the
+interval they belong to; history is not an immutable cache of chart pixels.
+
+An implicit maintenance program covers the initial time series before the
+first explicit program, or through today when none exists. Freeze its
+formula prior once profile and weight data allow estimation; persist that
+prior in backup/restore. Missing mass/profile evidence is not fabricated.
+
+Diary targets use a saved check-in belonging to the applicable program,
+otherwise that program's inferred expenditure, goal rate and macro strategy.
+The implicit program uses maintenance. Imported historical targets remain
+available as a fallback when an inferred target cannot be computed.
+
+Program dashboards use the same report series as main reports, bounded to
+the program's interval. Coloured span bars identify boundaries on all plots.
+
+## Consequences
+
+Starting a program preserves historical dashboards and does not erase
+existing intake, weights or check-ins. Recomputing interval histories costs
+more than filtering only the active program, but avoids a second model or
+stale historical estimate cache. Backdated starts within the active interval
+are allowed only after its start; inserting overlapping or same-start
+programs is rejected instead of silently replacing their history.

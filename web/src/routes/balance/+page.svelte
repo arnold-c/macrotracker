@@ -4,8 +4,8 @@
   import ProgressTabs from '$lib/ProgressTabs.svelte';
   import TimeChart from '$lib/TimeChart.svelte';
   import { api, localDay } from '$lib/api';
-  import { deficitPoints, splitEstimate, type ExpenditureDay } from '$lib/deficit';
-  import { reportColors } from '$lib/report-colors';
+  import { deficitPoints, type ExpenditureDay } from '$lib/deficit';
+  import { balanceSeries } from '$lib/report-series';
 
   let days = $state<ExpenditureDay[]>([]);
   let error = $state('');
@@ -17,12 +17,7 @@
       .finally(() => { loading = false; });
   });
   let balance = $derived(deficitPoints(days));
-  let lines = $derived(splitEstimate(balance));
-  let chartSeries = $derived([
-    { label: 'Estimated surplus (+) / deficit (−)', color: reportColors.balance, points: lines.solid,
-      band: balance.map(p => p.band80), innerBand: balance.map(p => p.band50) },
-    { label: 'Sparse evidence (carried expenditure)', color: reportColors.balance, dashed: true, points: lines.sparse }
-  ]);
+  let chartSeries = $derived(balanceSeries(days));
   let latest = $derived(balance.findLast(p => p.value !== null));
 </script>
 

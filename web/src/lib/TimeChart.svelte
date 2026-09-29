@@ -1,11 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { localDay } from '$lib/api';
+  import { api, localDay } from '$lib/api';
+  import { visiblePrograms, type ProgramSpan } from '$lib/programs';
+  let loadedPrograms = $state<ProgramSpan[]>([]);
+  let programError = $state('');
   import { shiftWindow, wheelZoomScale, zoomWindow } from '$lib/chart-window';
   type Point = { date: string; value: number | null };
   type Band = { date: string; lower: number | null; upper: number | null };
   type Series = { label: string; color: string; points: Point[]; band?: Band[]; innerBand?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean };
-  let { series, unit = '' }: { series: Series[]; unit?: string } = $props();
+  let { series, unit = '', programs, startDate, endDate }: { series: Series[]; unit?: string; programs?: ProgramSpan[]; startDate?: string; endDate?: string } = $props();
   const ranges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
   type Range = (typeof ranges)[number];
   let range = $state<Range | 'Custom'>('3M');
@@ -18,7 +21,6 @@
   let left = $derived(compact ? 48 : 72);
   let right = $derived(compact ? 12 : 24);
   let top = $derived(compact ? 20 : 25);
-  let bottom = $derived(compact ? 38 : 48);
   let fontSize = $derived(compact ? 11 : 14);
   const rangeStorageKey = 'progress-chart-range';
   const endStorageKey = 'progress-chart-end-date';
@@ -35,10 +37,13 @@
     const resize = () => { viewportHeight = window.innerHeight; };
     resize();
     window.addEventListener('resize', resize);
+    if (!programs) void api<ProgramSpan[]>(`/programs?date=${today}`).then((result) => loadedPrograms = result)
+      .catch(() => programError = 'Program spans unavailable');
+    if (endDate) { selectedEnd = endDate; range = 'All time'; }
     try {
-      const savedRange = localStorage.getItem(rangeStorageKey);
+      const savedRange = endDate ? null : localStorage.getItem(rangeStorageKey);
       if (ranges.some(option => option === savedRange)) range = savedRange as Range;
-      const savedEnd = localStorage.getItem(endStorageKey);
+      const savedEnd = endDate ? null : localStorage.getItem(endStorageKey);
       if (savedEnd && validEnd(savedEnd)) selectedEnd = savedEnd;
       if (savedRange === 'Custom') {
         const saved = JSON.parse(localStorage.getItem(customStorageKey) ?? 'null');
@@ -55,16 +60,17 @@
   function saveCustomWindow() {
     if (!customWindow) return;
     try {
+      if (endDate) return;
       localStorage.setItem(rangeStorageKey, 'Custom');
       localStorage.setItem(customStorageKey, JSON.stringify({ start: format(customWindow.start), end: format(customWindow.end) }));
     } catch { /* Chart still works without storage. */ }
   }
   function setEnd(date: string) {
-    selectedEnd = validEnd(date) ? date : today;
+    selectedEnd = validEnd(date) ? (endDate && date > endDate ? endDate : date) : (endDate ?? today);
     offset = 0;
     if (customWindow) customWindow = { start: Math.max(timestamp(earliest), Math.min(customWindow.start, timestamp(selectedEnd) - dayMs)), end: timestamp(selectedEnd) };
     hovered = null;
-    try { localStorage.setItem(endStorageKey, selectedEnd); } catch { /* Chart still works without storage. */ }
+    try { if (!endDate) localStorage.setItem(endStorageKey, selectedEnd); } catch { /* Chart still works without storage. */ }
     saveCustomWindow();
   }
   function setRange(option: Range) {
@@ -72,23 +78,25 @@
     customWindow = null;
     offset = 0;
     hovered = null;
-    try { localStorage.setItem(rangeStorageKey, option); localStorage.removeItem(customStorageKey); } catch { /* Chart still works without storage. */ }
+    try { if (!endDate) { localStorage.setItem(rangeStorageKey, option); localStorage.removeItem(customStorageKey); } } catch { /* Chart still works without storage. */ }
   }
   let hovered = $state<number | null>(null);
   const dayMs = 86400000;
   const days: Record<string, number> = { '1W': 7, '2W': 14, '1M': 30, '3M': 90, '6M': 180, '1Y': 365 };
   let offset = $state(0);
   let available = $derived(series.flatMap(s => s.points.map(p => p.date)).sort());
-  let earliest = $derived(available[0] ?? today);
+  let earliest = $derived(startDate ?? available[0] ?? today);
   let endpoint = $derived(selectedEnd < earliest ? earliest : selectedEnd);
   const timestamp = (date: string) => Date.parse(`${date}T00:00:00Z`);
   const format = (time: number) => new Date(time).toISOString().slice(0, 10);
   let duration = $derived(range === 'Custom' && customWindow ? (customWindow.end - customWindow.start) / dayMs + 1 : range === 'All time' ? Math.max(1, (timestamp(endpoint) - timestamp(earliest)) / dayMs + 1) : (days[range as Exclude<Range, 'All time'>] ?? 90));
   let maxOffset = $derived(Math.max(0, (timestamp(endpoint) - timestamp(earliest)) / dayMs - duration + 1));
   let windowEnd = $derived(customWindow ? customWindow.end : timestamp(endpoint) - Math.min(offset, maxOffset) * dayMs);
-  let windowStart = $derived(customWindow ? customWindow.start : range === 'All time' ? timestamp(earliest) : windowEnd - (duration - 1) * dayMs);
+  let windowStart = $derived(Math.max(startDate ? timestamp(startDate) : -Infinity, customWindow ? customWindow.start : range === 'All time' ? timestamp(earliest) : windowEnd - (duration - 1) * dayMs));
   let end = $derived(format(windowEnd));
   let start = $derived(format(windowStart));
+  const spans = $derived(visiblePrograms(programs ?? loadedPrograms, start, end));
+  let bottom = $derived(spans.length ? (compact ? 66 : 76) : (compact ? 38 : 48));
   let canGoBack = $derived(range !== 'All time' && windowStart > timestamp(earliest));
   let canGoForward = $derived(range !== 'All time' && windowEnd < timestamp(endpoint));
   function navigate(direction: -1 | 1) {
@@ -237,7 +245,7 @@
 </script>
 <div class="time-chart" bind:this={chartElement}>
   <div class="range-controls" aria-label="Chart date range">{#each ranges as option}<button type="button" class:active={range === option} onclick={() => setRange(option)}>{option}</button>{/each}{#if range === 'Custom'}<span class="custom-range">Custom</span>{/if}</div>
-  <div class="range-controls"><label>Start date <input type="date" min={earliest} max={format(windowEnd - dayMs)} disabled={earliest >= end} value={start < earliest ? earliest : start} onchange={(event) => setStart(event.currentTarget.value)} /></label><label>End date <input type="date" min={earliest} max={today} value={end} onchange={(event) => setEnd(event.currentTarget.value)} /></label><button type="button" onclick={() => setEnd(today)}>Today</button></div>
+  <div class="range-controls"><label>Start date <input type="date" min={earliest} max={format(windowEnd - dayMs)} disabled={earliest >= end} value={start < earliest ? earliest : start} onchange={(event) => setStart(event.currentTarget.value)} /></label><label>End date <input type="date" min={earliest} max={endDate ?? today} value={end} onchange={(event) => setEnd(event.currentTarget.value)} /></label><button type="button" onclick={() => setEnd(endDate ?? today)}>{endDate ? 'Program end' : 'Today'}</button></div>
   {#if range !== 'All time'}
     <div class="range-controls" aria-label="Navigate chart timeline">
       <button type="button" disabled={!canGoBack} onclick={() => navigate(1)} aria-label="Earlier dates">← Earlier</button>
@@ -266,11 +274,24 @@
             {#each s.points as p}{#if p.value !== null}<circle cx={x(p.date)} cy={y(p.value)} r={compact ? 2.5 : 4} fill="white" stroke={s.color} stroke-width={compact ? 1.2 : 2} />{/if}{/each}
           {/if}
         {/each}
-        {#each ticks as date}<text x={x(date)} y={height - 8} text-anchor={date === ticks[0] ? 'start' : date === ticks.at(-1) ? 'end' : 'middle'} font-size={fontSize}>{tickLabel(date)}</text>{/each}
+        {#each spans as program}
+          <a href={`/programs/${encodeURIComponent(program.id)}`} aria-label={`${program.label}: ${program.started_on} to ${program.ended_on ?? 'ongoing'}`}>
+            <rect x={x(program.from)} y={height - 22} width={Math.max(3, x(program.until) - x(program.from))} height="10" rx="2" fill={program.color}>
+              <title>{program.label}: {program.started_on} – {program.ended_on ?? `ongoing (${program.report_end})`}</title>
+            </rect>
+            <line x1={x(program.from)} x2={x(program.from)} y1={height - 26} y2={height - 8} stroke={program.color} />
+            <line x1={x(program.until)} x2={x(program.until)} y1={height - 26} y2={height - 8} stroke={program.color} />
+          </a>
+        {/each}
+        {#each ticks as date}<text x={x(date)} y={spans.length ? height - bottom + 22 : height - 8} text-anchor={date === ticks[0] ? 'start' : date === ticks.at(-1) ? 'end' : 'middle'} font-size={fontSize}>{tickLabel(date)}</text>{/each}
         {#if hovered !== null}<line x1={x(dates[hovered])} x2={x(dates[hovered])} y1={top} y2={height - bottom} stroke="#333" stroke-dasharray="4 4" />{/if}
       </svg>
     </div>
     {#if hovered !== null}<p class="chart-hover">{dates[hovered]} · {shown.map(s => { const p = s.points.find(p => p.date === dates[hovered ?? 0]); const b = s.band?.find(p => p.date === dates[hovered ?? 0]); const inner = s.innerBand?.find(p => p.date === dates[hovered ?? 0]); return `${s.label}: ${p?.value == null ? '—' : `${p.value.toFixed(1)} ${unit}${inner?.lower != null && inner.upper != null ? ` (50%: ${inner.lower.toFixed(0)}–${inner.upper.toFixed(0)})` : ''}${b?.lower != null && b.upper != null ? ` (80%: ${b.lower.toFixed(0)}–${b.upper.toFixed(0)})` : ''}`}`; }).join(' · ')}</p>{/if}
+    {#if spans.length}<div class="chart-legend" aria-label="Program spans">
+      {#each spans as program}<a href={`/programs/${encodeURIComponent(program.id)}`} style:color={program.color}>━ {program.label}: {program.started_on} – {program.ended_on ?? 'ongoing'}</a>{/each}
+    </div>{/if}
     <p class="chart-legend">{#each series as s}<span style={`color: ${s.color}`}>● {s.label} </span>{/each}</p>
   {:else}<p>No data in this range.</p>{/if}
+  {#if programError}<small>{programError}</small>{/if}
 </div>

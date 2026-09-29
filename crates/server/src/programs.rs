@@ -1,0 +1,148 @@
+//! Program dashboards use the same causal history as the main progress reports.
+use crate::{AppState, ExpenditurePoint, TrendPoint, expenditure_history_at, with_db};
+use axum::{Json, Router, extract::{Path, Query, State}, http::StatusCode, routing::get};
+use chrono::{Datelike, NaiveDate};
+use serde::{Deserialize, Serialize};
+use tracker_db::{programs::Program, rusqlite::Connection};
+
+#[derive(Deserialize)]
+struct Params { date: String }
+#[derive(Serialize)]
+pub struct ProgramSummary {
+    #[serde(flatten)]
+    pub program: Program,
+    pub report_end: String,
+    pub duration_days: i64,
+    pub starting_weight_kg: Option<f64>,
+    pub ending_weight_kg: Option<f64>,
+    pub weight_change_kg: Option<f64>,
+    pub starting_expenditure: Option<f64>,
+    pub ending_expenditure: Option<f64>,
+    pub expenditure_change: Option<f64>,
+    pub logged_days: usize,
+}
+#[derive(Serialize)]
+struct Report {
+    summary: ProgramSummary,
+    expenditure: Vec<ExpenditurePoint>,
+    trend: Vec<TrendPoint>,
+    weigh_ins: Vec<TrendPoint>,
+}
+fn reports(conn: &Connection, user: &str, end: NaiveDate) -> tracker_db::rusqlite::Result<Vec<Report>> {
+    let programs = tracker_db::programs::timeline(conn,user,&end.to_string())?;
+    let mut history = expenditure_history_at(conn,user,end,&end.to_string())?;
+    let weights = tracker_db::weigh_ins::list(conn,user)?;
+    let measured: Vec<_> = weights.iter().filter_map(|w| {
+        let date = NaiveDate::parse_from_str(&w.local_date,"%Y-%m-%d").ok()?;
+        (date <= end).then_some(tracker_core::trend::WeighIn { day: date.num_days_from_ce(),kg: w.kg })
+    }).collect();
+    let fallback = tracker_core::trend::causal_trend_weights(&measured,0.1).unwrap_or_default();
+    // Fill missing inferred weight points with the same causal fallback as /weight-trend.
+    for point in &mut history {
+        if point.trend_kg.is_none() {
+            point.trend_kg = fallback.iter().find(|p| NaiveDate::from_num_days_from_ce_opt(p.day).is_some_and(|d| d.to_string() == point.date)).map(|p| p.kg);
+        }
+    }
+    let mut result = Vec::new();
+    for program in programs {
+        let start = NaiveDate::parse_from_str(&program.started_on,"%Y-%m-%d").map_err(|_| crate::bad_estimate())?;
+        let through = program.ended_on.as_deref().map(|d| NaiveDate::parse_from_str(d,"%Y-%m-%d")).transpose().map_err(|_| crate::bad_estimate())?.unwrap_or(end).min(end);
+        if through < start { continue; }
+        let report_end = through.to_string();
+        let within = |date: &str| date >= program.started_on.as_str() && date <= report_end.as_str();
+        let expenditure: Vec<_> = history.iter().filter(|p| within(&p.date)).cloned().collect();
+        let trend: Vec<_> = expenditure.iter().filter_map(|p| p.trend_kg.map(|kg| TrendPoint { date: p.date.clone(),kg })).collect();
+        let weigh_ins = weights.iter().filter(|w| within(&w.local_date)).map(|w| TrendPoint { date: w.local_date.clone(),kg: w.kg }).collect();
+        let starting_weight_kg = trend.first().map(|p| p.kg);
+        let ending_weight_kg = trend.last().map(|p| p.kg);
+        let starting_expenditure = expenditure.iter().find_map(|p| p.kcal);
+        let ending_expenditure = expenditure.iter().rev().find_map(|p| p.kcal);
+        let logged_days = expenditure.iter().filter(|p| p.intake_kcal.is_some()).count();
+        result.push(Report { summary: ProgramSummary { program,report_end,duration_days: (through-start).num_days()+1,
+            starting_weight_kg,ending_weight_kg,weight_change_kg: starting_weight_kg.zip(ending_weight_kg).map(|(start,end)| end-start),
+            starting_expenditure,ending_expenditure,expenditure_change: starting_expenditure.zip(ending_expenditure).map(|(start,end)| end-start),logged_days }, expenditure,trend,weigh_ins });
+    }
+    Ok(result)
+}
+async fn list(State(state): State<AppState>, Query(params): Query<Params>) -> Result<Json<Vec<ProgramSummary>>,StatusCode> {
+    let end = NaiveDate::parse_from_str(&params.date,"%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    let user = state.user_id.clone();
+    Ok(Json(with_db(state,move |conn| Ok(reports(conn,&user,end)?.into_iter().map(|r| r.summary).collect())).await?))
+}
+async fn detail(State(state): State<AppState>, Path(id): Path<String>, Query(params): Query<Params>) -> Result<Json<Report>,StatusCode> {
+    let end = NaiveDate::parse_from_str(&params.date,"%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    let user = state.user_id.clone();
+    Ok(Json(with_db(state,move |conn| Ok(reports(conn,&user,end)?.into_iter().find(|r| r.summary.program.id == id))).await?.ok_or(StatusCode::NOT_FOUND)?))
+}
+pub fn route() -> Router<AppState> {
+    Router::new().route("/api/v1/programs",get(list)).route("/api/v1/programs/{id}",get(detail))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn default_program_keeps_intake_before_any_weigh_in() {
+        let mut conn = tracker_db::open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user');
+            INSERT INTO foods(id,source,name) VALUES ('food','custom','Food');
+            INSERT INTO food_nutrients(food_id,nutrient_key,amount_per_100g) VALUES ('food','energy',2000);").unwrap();
+        tracker_db::diary::add_entry(&mut conn,&tracker_db::diary::NewEntry { user_id:"user",food_id:"food",portion_id:"100g",quantity:1.0,eaten_at:"2026-01-01T12:00:00Z",local_date:"2026-01-01",time_zone:"UTC" }).unwrap();
+        let history = expenditure_history_at(&conn,"user",NaiveDate::from_ymd_opt(2026,1,2).unwrap(),"2026-01-03").unwrap();
+        assert_eq!(history[0].intake_kcal,Some(2000.0));
+        assert_eq!(history[0].kcal,None);
+        let dashboards = reports(&conn,"user",NaiveDate::from_ymd_opt(2026,1,2).unwrap()).unwrap();
+        assert_eq!(dashboards[0].summary.program.started_on,"2026-01-01");
+        assert_eq!(dashboards[0].summary.logged_days,1);
+    }
+
+    #[test]
+    fn new_program_keeps_prior_history_and_default_targets() {
+        let mut conn = tracker_db::open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')",[]).unwrap();
+        tracker_db::profile::save(&conn,"user",&tracker_db::profile::Profile { formula_sex:"female".into(),birth_date:"1990-01-01".into(),height_cm:170.0,activity_factor:1.4 }).unwrap();
+        conn.execute("INSERT INTO foods(id,source,name) VALUES ('food','custom','Food')",[]).unwrap();
+        conn.execute("INSERT INTO food_nutrients(food_id,nutrient_key,amount_per_100g) VALUES ('food','energy',2400)",[]).unwrap();
+        for day in 1..=25 {
+            let date = format!("2026-01-{day:02}");
+            conn.execute("INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg) VALUES (?1,'user',?2,?1,'UTC',80)",tracker_db::rusqlite::params![date,format!("{date}T12:00:00Z")]).unwrap();
+            tracker_db::diary::add_entry(&mut conn,&tracker_db::diary::NewEntry { user_id:"user",food_id:"food",portion_id:"100g",quantity:1.0,eaten_at:&format!("{date}T13:00:00Z"),local_date:&date,time_zone:"UTC" }).unwrap();
+        }
+        let end = NaiveDate::from_ymd_opt(2026,1,25).unwrap();
+        let before = expenditure_history_at(&conn,"user",end,"2026-01-26").unwrap();
+        assert!(before[13].updated);
+        let target = crate::target_for_day_at(&conn,"user",end,"2026-01-26").unwrap().unwrap();
+        assert_eq!(target.source,"inferred");
+        assert!((target.calories - before.last().unwrap().kcal.unwrap()).abs() < 1e-8);
+        let first = tracker_db::goals::start_program(&mut conn,"user",Some(-0.25),None,1.5,0.8,"2026-01-16",tracker_core::expenditure::Prior::new(3000.0,600.0).unwrap()).unwrap();
+        let after = expenditure_history_at(&conn,"user",end,"2026-01-26").unwrap();
+        for (old,new) in before.iter().zip(&after).take(15) {
+            assert_eq!(old.date,new.date); assert_eq!(old.kcal,new.kcal); assert_eq!(old.trend_kg,new.trend_kg);
+            assert_eq!(old.lower80,new.lower80); assert_eq!(old.upper80,new.upper80); assert_eq!(old.updated,new.updated);
+        }
+        assert_eq!(after[15].kcal,Some(3000.0));
+        assert!(!after[15].updated);
+        let first_history: Vec<_> = after.iter().filter(|p| p.date.as_str() >= "2026-01-16" && p.date.as_str() < "2026-01-21").map(|p| p.kcal).collect();
+        tracker_db::goals::start_program(&mut conn,"user",Some(0.0),None,1.5,0.8,"2026-01-21",tracker_core::expenditure::Prior::new(2200.0,440.0).unwrap()).unwrap();
+        let final_history = expenditure_history_at(&conn,"user",end,"2026-01-26").unwrap();
+        assert_eq!(first_history,final_history.iter().filter(|p| p.date.as_str() >= "2026-01-16" && p.date.as_str() < "2026-01-21").map(|p| p.kcal).collect::<Vec<_>>());
+        let dashboards = reports(&conn,"user",end).unwrap();
+        assert_eq!(dashboards.len(),3);
+        let old = dashboards.iter().find(|r| r.summary.program.id == first).unwrap();
+        assert_eq!(old.summary.duration_days,5);
+        assert_eq!(old.summary.report_end,"2026-01-20");
+        assert_eq!(old.summary.starting_expenditure,Some(3000.0));
+        assert_eq!(old.expenditure.len(),5);
+        assert!(old.trend.iter().all(|p| p.date.as_str() >= "2026-01-16" && p.date.as_str() <= "2026-01-20"));
+        assert!(reports(&conn,"other",end).unwrap().is_empty());
+        let saved = tracker_db::goals::check_in(&conn,"user","2026-01-19",3000.0,80.0).unwrap();
+        let closed_target = crate::target_for_day_at(&conn,"user",NaiveDate::from_ymd_opt(2026,1,20).unwrap(),"2026-01-26").unwrap().unwrap();
+        assert_eq!(closed_target.source,"weekly");
+        assert_eq!(closed_target.calories,saved.calories);
+        let new_target = crate::target_for_day_at(&conn,"user",NaiveDate::from_ymd_opt(2026,1,21).unwrap(),"2026-01-26").unwrap().unwrap();
+        assert_eq!(new_target.source,"inferred");
+        assert_eq!(new_target.calories,2200.0);
+        let past = crate::target_for_day_at(&conn,"user",NaiveDate::from_ymd_opt(2026,1,15).unwrap(),"2026-01-26").unwrap().unwrap();
+        assert!((past.calories - before[14].kcal.unwrap()).abs() < 1e-8);
+    }
+}
