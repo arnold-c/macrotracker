@@ -111,6 +111,20 @@
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not update amount'; }
   }
 
+  async function removeSelected() {
+    const ids = [...selected];
+    if (!ids.length || !confirm(`Remove ${ids.length} selected food ${ids.length === 1 ? 'entry' : 'entries'}?`)) return;
+    transferring = true; error = '';
+    try {
+      await Promise.all(ids.map((id) => api<void>(`/diary/${id}`, { method: 'DELETE' })));
+      await load(date);
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Could not remove selected entries';
+      await load(date);
+      error = cause instanceof Error ? cause.message : 'Could not remove selected entries';
+    } finally { transferring = false; }
+  }
+
   async function remove(entry: DiaryEntry) {
     if (!confirm(`Remove ${entry.food_name}?`)) return;
     try { await api<void>(`/diary/${entry.id}`, { method: 'DELETE' }); await load(date); }
@@ -171,9 +185,12 @@
           <div class="card" aria-label="Selected food actions">
             <p>{selected.length} selected</p>
             <label>Destination date and time <input type="datetime-local" bind:value={destination} /></label>
-            <button class="quiet" disabled={transferring || !destination} onclick={() => transfer(false)}>Reassign</button>
-            <button class="quiet" disabled={transferring || !destination} onclick={() => transfer(true)}>Copy</button>
-            <button class="quiet" disabled={transferring} onclick={createRecipe}>Create recipe from items</button>
+            <div class="selected-actions">
+              <button disabled={transferring || !destination} onclick={() => transfer(false)}>Reassign</button>
+              <button disabled={transferring || !destination} onclick={() => transfer(true)}>Copy</button>
+              <button disabled={transferring} onclick={createRecipe}>Create recipe from items</button>
+              <button disabled={transferring} onclick={removeSelected}>Remove</button>
+            </div>
           </div>
         {/if}
       {/if}

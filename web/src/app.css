@@ -48,6 +48,9 @@ ul { list-style: none; padding: 0; }
 .hour-block ul { margin-top: 0; }
 .hour-block label { cursor: pointer; }
 .edit-form { width: 100%; border-top: 1px solid #dce5d9; padding-top: 1rem; }
+.selected-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+.selected-actions button { border: 1px solid #a4bda8; border-radius: 999px; padding: .5rem .85rem; background: white; color: #285e39; }
+.selected-actions button:hover:not(:disabled), .selected-actions button:focus-visible { background: #edf4eb; }
 .quiet { background: none; color: #285e39; border: 0; padding: .3rem 0; }
 .error { color: #9d2630; }
 input[type=search], input[type=number], input[type=time], select { display: block; width: 100%; padding: .7rem; border: 1px solid #b7c9b7; border-radius: .5rem; margin: .4rem 0 1rem; background: white; }
