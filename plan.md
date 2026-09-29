@@ -416,4 +416,4 @@ week**; support that as well as kg/week.
 - [x] The "create a custom food" should be possible to access via the + icon
     - [x] If a barcode is scanned and not recognized then it should switch to the page to create a custom food
 - [x] It should be possible to use the camera app directly for the nutrition label, rather than importing a picture, like the barcode scanner
-- [ ] When a weight is edited, it should occur in-place, rather than in a section at the top of the page
+- [x] When a weight is edited, it should occur in-place, rather than in a section at the top of the page

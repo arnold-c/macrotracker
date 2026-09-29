@@ -36,11 +36,12 @@
   });
 
   async function changeUnit(newUnit: Unit) {
+    const previousUnit = unit;
     try {
       await api<void>('/preferences', { method: 'PUT', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ weight_unit: newUnit }) });
+      if (editing && value !== undefined) value = inUnit(previousUnit === 'lb' ? value / poundsPerKg : value, newUnit);
       unit = newUnit;
-      if (editing) value = inUnit(weighIns.find(w => w.id === editing)!.kg, newUnit);
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save preference'; }
   }
 
@@ -52,7 +53,7 @@
     value = inUnit(measurement.kg, unit);
   }
 
-  async function save(event: SubmitEvent) {
+  async function save(event: SubmitEvent, id: string) {
     event.preventDefault();
     if (!day || value === undefined || !Number.isFinite(value) || value <= 0) return;
     const [year, month, date] = day.split('-').map(Number);
@@ -62,7 +63,7 @@
     busy = true;
     error = '';
     try {
-      await api(`/weigh-ins/${editing}`, { method: 'PUT', headers: { 'content-type': 'application/json' },
+      await api(`/weigh-ins/${id}`, { method: 'PUT', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ measured_at: measured.toISOString(), local_date: day,
           time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           kg: unit === 'lb' ? value / poundsPerKg : value }) });
@@ -94,17 +95,7 @@
 <main>
   <AppHeader title="Weight" />
   <ProgressTabs current="weight" />
-  {#if error}<p role="alert" class="error">{error}</p>{/if}
-  {#if editing}<form class="card" onsubmit={save}>
-    <label>Unit <select value={unit} onchange={(event) => changeUnit(event.currentTarget.value as Unit)}>
-      <option value="kg">kg</option><option value="lb">lb</option>
-    </select></label>
-    <label>Weight ({unit}) <input type="number" step="0.01" min="1" required bind:value={value} /></label>
-    <label>Date <input type="date" required bind:value={day} /></label>
-    <label>Time <input type="time" required bind:value={time} /></label>
-    <button class="action" disabled={busy} type="submit">Save changes</button>
-    <button type="button" onclick={() => editing = null}>Cancel</button>
-  </form>{/if}
+  {#if error && !editing}<p role="alert" class="error">{error}</p>{/if}
   <section aria-label="Weight trend">
     <h2>Weight over time</h2>
     <p>The trend is dotted when more than four of the previous 14 days have no weigh-in. It is still estimated from the available data.</p>
@@ -116,8 +107,22 @@
     <h2>Weigh-ins</h2>
     <ul>{#each weighIns.slice(-30).reverse() as measurement (measurement.id)}
       <li class="card entry"><span>{measurement.local_date} · {inUnit(measurement.kg, unit).toFixed(1)} {unit}</span>
-        <button class="quiet" aria-label={`Edit weigh-in from ${measurement.local_date}`} onclick={() => editWeight(measurement)}>Edit</button>
-        <button class="quiet" aria-label={`Delete weigh-in from ${measurement.local_date}`} onclick={() => remove(measurement.id)}>Delete</button></li>
+        {#if editing === measurement.id}
+          <form class="edit-form" onsubmit={(event) => save(event, measurement.id)}>
+            {#if error}<p role="alert" class="error">{error}</p>{/if}
+            <label>Unit <select value={unit} onchange={(event) => changeUnit(event.currentTarget.value as Unit)}>
+              <option value="kg">kg</option><option value="lb">lb</option>
+            </select></label>
+            <label>Weight ({unit}) <input type="number" step="0.01" min="1" required bind:value={value} /></label>
+            <label>Date <input type="date" required bind:value={day} /></label>
+            <label>Time <input type="time" required bind:value={time} /></label>
+            <button class="action" disabled={busy} type="submit">Save changes</button>
+            <button type="button" disabled={busy} onclick={() => { editing = null; error = ''; }}>Cancel</button>
+          </form>
+        {:else}
+          <button class="quiet" aria-label={`Edit weigh-in from ${measurement.local_date}`} disabled={busy} onclick={() => { error = ''; editWeight(measurement); }}>Edit</button>
+          <button class="quiet" aria-label={`Delete weigh-in from ${measurement.local_date}`} disabled={busy} onclick={() => remove(measurement.id)}>Delete</button>
+        {/if}</li>
     {/each}</ul>
   </section>
 </main>
