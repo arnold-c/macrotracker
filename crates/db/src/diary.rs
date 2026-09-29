@@ -182,6 +182,24 @@ pub fn update_amount(
     Ok(true)
 }
 
+/// Replace food and nutrients in place, preserving timestamp and local day.
+pub fn replace_food(conn: &mut Connection, user_id: &str, id: &str, food_id: &str, portion_id: &str, quantity: f64) -> Result<bool> {
+    if !quantity.is_finite() || quantity <= 0.0 { return Err(Error::InvalidParameterName("quantity".into())); }
+    let tx = conn.transaction()?;
+    let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM log_entries WHERE id=?1 AND user_id=?2 AND deleted_at IS NULL)", params![id,user_id], |row| row.get(0))?;
+    if !exists { return Ok(false); }
+    let available: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2))", params![food_id,user_id], |row| row.get(0))?;
+    if !available { return Err(Error::InvalidParameterName("food".into())); }
+    let grams = tracker_core::portions::portion_grams(foods::grams_per_portion(&tx, food_id, portion_id)?, quantity)
+        .filter(|g| *g > 0.0).ok_or_else(|| Error::InvalidParameterName("quantity".into()))?;
+    tx.execute("UPDATE log_entries SET food_id=?1,portion_id=?2,quantity=?3,grams=?4,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?5",
+        params![food_id,(![GRAMS_100_ID,GRAMS_1_ID,OUNCES_1_ID].contains(&portion_id)).then_some(portion_id),quantity,grams,id])?;
+    tx.execute("DELETE FROM log_nutrients WHERE entry_id=?1", [id])?;
+    tx.execute("INSERT INTO log_nutrients(entry_id,nutrient_key,amount) SELECT ?1,nutrient_key,amount_per_100g*?2/100.0 FROM food_nutrients WHERE food_id=?3", params![id,grams,food_id])?;
+    tx.commit()?;
+    Ok(true)
+}
+
 /// Move or duplicate a selection atomically, preserving the recorded nutrient
 /// snapshots even if the underlying foods have changed since logging.
 /// Returns false if any selected entry is missing or belongs to another user.
@@ -254,6 +272,31 @@ mod tests {
         open_in_memory,
     };
     use tracker_core::food::FoodSource;
+
+    #[test]
+    fn replacement_preserves_identity_and_time_and_refreshes_nutrients() {
+        let mut conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('a'),('b')", []).unwrap();
+        let make_food = |name: &str, nutrients| foods::insert_food(&conn, &NewFood {
+            source: FoodSource::Custom, source_id: None, name: name.into(), brand: None,
+            aliases: None, nutrients, portions: vec![], barcodes: vec![] }).unwrap().unwrap();
+        let old = make_food("Old", vec![("energy", 100.0), ("fat", 5.0)]);
+        let new = make_food("New", vec![("energy", 200.0), ("protein", 20.0)]);
+        let id = add_entry(&mut conn, &NewEntry { user_id: "a", food_id: &old, portion_id: GRAMS_1_ID,
+            quantity: 50.0, eaten_at: "2026-01-01T04:30:00Z", local_date: "2025-12-31", time_zone: "America/Toronto" }).unwrap();
+        assert!(!replace_food(&mut conn, "b", &id, &new, GRAMS_1_ID, 25.0).unwrap());
+        assert!(replace_food(&mut conn, "a", &id, &new, "missing", 25.0).is_err());
+        assert_eq!(entries_for_day(&conn, "a", "2025-12-31").unwrap()[0].food_id, old);
+        assert!(replace_food(&mut conn, "a", &id, &new, GRAMS_1_ID, 25.0).unwrap());
+        let entry = entries_for_day(&conn, "a", "2025-12-31").unwrap().remove(0);
+        assert_eq!(entry.id, id);
+        assert_eq!(entry.food_name, "New");
+        assert_eq!(entry.eaten_at, "2026-01-01T04:30:00Z");
+        assert_eq!(entry.time_zone, "America/Toronto");
+        assert_eq!(entry.grams, 25.0);
+        assert_eq!(entry.nutrients.iter().find(|n| n.key == "energy").unwrap().amount, 50.0);
+        assert!(!entry.nutrients.iter().any(|n| n.key == "fat"));
+    }
 
     #[test]
     fn transfer_is_atomic_and_copies_historical_nutrients() {

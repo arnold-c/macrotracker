@@ -433,7 +433,7 @@ week**; support that as well as kg/week.
         - This will affect the check-in date for the program
     - [x] Should also be a date picker to switch to a different day not shown in the week (use a calendar icon)
         - In the calendar that appears, should colour the dates with a light blue when there are diary entries for that date so it's possible to quickly navigate back to the most recent entry
-- [ ] When editing a food in the diary, it should be possible to search for a different food (including using the barcode and label scanner) to replace it with
+- [x] When editing a food in the diary, it should be possible to search for a different food (including using the barcode and label scanner) to replace it with
     - Edit should show buttons to quickly navigate to those options that would then directly replace that particular food item with the selected one
 - [ ] When creating a recipe
     - [x] It should be possible to use the describe ai feature to add multiple items to the recipe quickly

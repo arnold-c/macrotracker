@@ -9,6 +9,8 @@
   import FoodSearch from '$lib/FoodSearch.svelte';
   import type { Food, Results } from '$lib/food-search';
   import { initialPortion } from '$lib/portions';
+  import { withReplacement } from '$lib/food-replacement';
+  let replaceId = $state('');
 
   interface Portion { id: string; name: string; grams: number; is_label_serving: boolean }
   interface Detail {
@@ -32,6 +34,7 @@
   onMount(() => {
     const params = new URLSearchParams(window.location.search);
     date = params.get('date') || localDay(new Date());
+    replaceId = params.get('replace') || '';
     const barcode = params.get('barcode');
     const saved = params.get('selected');
     if (saved) void choose({ id: saved, name: params.get('name') || 'Custom food', brand: null, source: 'custom' });
@@ -47,7 +50,7 @@
       const matches = await api<Food[]>(`/foods/barcode/${encodeURIComponent(code)}`);
       const preferred = preferredBarcodeMatch(matches);
       if (preferred) await choose(preferred);
-      else if (!matches.length) await goto(`/custom-food?date=${encodeURIComponent(date)}&barcode=${encodeURIComponent(code)}`);
+      else if (!matches.length) await goto(withReplacement(`/custom-food?date=${encodeURIComponent(date)}&barcode=${encodeURIComponent(code)}`, replaceId));
       else results = { custom: matches, common: [], branded: [] };
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Barcode lookup failed'; }
   }
@@ -94,7 +97,7 @@
     busy = true;
     error = '';
     try {
-      await api('/diary', { method: 'POST', headers: { 'content-type': 'application/json' },
+      await api(replaceId ? `/diary/${encodeURIComponent(replaceId)}` : '/diary', { method: replaceId ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ food_id: selected.id, portion_id: portion.id, quantity,
           eaten_at: eaten.toISOString(), local_date: date,
           time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
@@ -106,20 +109,25 @@
 
 <svelte:head><title>Add food · Fitness Tracker</title></svelte:head>
 <main>
-  <AppHeader title="Add food" {date} />
+  <AppHeader title={replaceId ? 'Replace diary food' : 'Add food'} {date} />
+  {#if replaceId}<p>The selected food will replace the existing entry in place, preserving its date and time.</p>
+    <a href={`/diary?date=${date}`}>Cancel replacement</a>
+    <a href={withReplacement(`/scan?date=${date}`, replaceId)}>Barcode scan</a>
+    <a href={withReplacement(`/custom-food?date=${date}`, replaceId)}>Label scan</a>
+  {/if}
   <FoodSearch bind:query bind:results onSelect={choose} onInput={searchInput} showResults={!selected} barcode={!!scannedBarcode} />
   {#if error}<p class="error" role="alert">{error}</p>
-    {#if scannedBarcode && !selected}<p><a href={`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`}>Create food or scan its label</a></p>{/if}
+    {#if scannedBarcode && !selected}<p><a href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`, replaceId)}>Create food or scan its label</a></p>{/if}
   {/if}
   {#if scannedBarcode && results && !selected && !results.custom.length && !results.common.length && !results.branded.length}
-    <a class="action" href={`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`}>Create food or scan its label for this barcode</a>
+    <a class="action" href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`, replaceId)}>Create food or scan its label for this barcode</a>
   {/if}
-  {#if !selected}<p><a href={date ? `/custom-food?date=${date}` : '/custom-food'}>Create a custom food</a></p>{/if}
+  {#if !selected}<p><a href={withReplacement(date ? `/custom-food?date=${date}` : '/custom-food', replaceId)}>Create a custom food</a></p>{/if}
   {#if selected}
     <button class="quiet" onclick={() => { selected = null; detail = null; }}>← Results</button>
     <h2>{selected.name}</h2>
     {#if scannedBarcode}
-      <p>Not the right nutrition or serving size? <a href={`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}&from=${encodeURIComponent(selected.id)}&name=${encodeURIComponent(selected.name)}&brand=${encodeURIComponent(selected.brand || '')}`}>Create a corrected food for this barcode</a>. It will be offered first next time you scan.</p>
+      <p>Not the right nutrition or serving size? <a href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}&from=${encodeURIComponent(selected.id)}&name=${encodeURIComponent(selected.name)}&brand=${encodeURIComponent(selected.brand || '')}`, replaceId)}>Create a corrected food for this barcode</a>. It will be offered first next time you scan.</p>
     {/if}
     {#if detail}
       <form class="card" onsubmit={log}>
@@ -137,8 +145,8 @@
             <li>{nutrient.key}: {display(nutrient.amount_per_100g)} per 100 g · {display(forPortion(detail.nutrients, nutrient.key, mass))} for {display(mass)} g</li>
           {/each}
         </ul></details>
-        <label>Time <input type="time" required bind:value={time} /></label>
-        <button class="action" type="submit" disabled={busy || !portion}>Log food</button>
+        {#if !replaceId}<label>Time <input type="time" required bind:value={time} /></label>{/if}
+        <button class="action" type="submit" disabled={busy || !portion}>{replaceId ? 'Replace food' : 'Log food'}</button>
       </form>
     {:else}<p>Loading food…</p>{/if}
   {/if}

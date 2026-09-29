@@ -235,6 +235,11 @@
             </div>
             {#if editing === entry.id && editPortions.length}
               <form class="edit-form" onsubmit={(event) => saveAmount(event, entry)}>
+                <div class="selected-actions">
+                  <a class="action" href={`/foods?date=${date}&replace=${encodeURIComponent(entry.id)}`}>Replace: search</a>
+                  <a class="action" href={`/scan?date=${date}&replace=${encodeURIComponent(entry.id)}`}>Replace: barcode</a>
+                  <a class="action" href={`/custom-food?date=${date}&replace=${encodeURIComponent(entry.id)}`}>Replace: label scan</a>
+                </div>
                 <PortionPicker portions={editPortions} bind:portionId={editPortion} bind:quantity={editQuantity} />
                 <button class="action" type="submit">Save amount</button>
                 <button class="quiet" type="button" onclick={() => editing = ''}>Cancel</button>

@@ -2,6 +2,8 @@
   import AppHeader from '$lib/AppHeader.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import { withReplacement } from '$lib/food-replacement';
+  let replaceId = $state('');
   import { api, localDay } from '$lib/api';
   import { labelToPer100 } from '$lib/label';
   import { buildPortions, parseServingName, type MeasureInput } from '$lib/custom-portions';
@@ -125,6 +127,7 @@
     mounted = true;
     const params = new URLSearchParams(window.location.search);
     date = params.get('date') || localDay(new Date());
+    replaceId = params.get('replace') || '';
     barcode = params.get('barcode') || '';
     name = params.get('name') || '';
     brand = params.get('brand') || '';
@@ -177,7 +180,7 @@
         const created = await api<{ id: string }>('/custom-foods', {
           method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(food)
         });
-        await goto(`/foods?date=${date}&selected=${encodeURIComponent(created.id)}&name=${encodeURIComponent(name.trim())}`);
+        await goto(withReplacement(`/foods?date=${date}&selected=${encodeURIComponent(created.id)}&name=${encodeURIComponent(name.trim())}`, replaceId));
       }
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save food'; }
     finally { busy = false; }
@@ -187,7 +190,7 @@
 <svelte:head><title>{editId ? 'Edit' : 'Create'} food · Fitness Tracker</title></svelte:head>
 <main>
   <AppHeader title={editId ? 'Edit food' : 'Create food'} {date} />
-  <p><a href={editId ? '/library' : date ? `/foods?date=${date}` : '/foods'}>Cancel</a></p>
+  <p><a href={withReplacement(editId ? '/library' : date ? `/foods?date=${date}` : '/foods', replaceId)}>Cancel</a></p>
   <p>Copy amounts from the Nutrition Facts label <strong>per serving</strong>. Leave an unknown nutrient blank; enter 0 only when the label says zero.</p>
   <section class="card">
     <h2>Scan Nutrition Facts</h2>

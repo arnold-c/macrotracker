@@ -514,6 +514,7 @@ async fn diary_dates(State(state): State<AppState>) -> Result<Json<Vec<String>>,
 struct DiaryAmount {
     portion_id: String,
     quantity: f64,
+    food_id: Option<String>,
 }
 
 async fn update_diary_amount(
@@ -523,7 +524,11 @@ async fn update_diary_amount(
 ) -> Result<StatusCode, StatusCode> {
     let user_id = state.user_id.clone();
     if with_db(state, move |conn| {
-        tracker_db::diary::update_amount(conn, &user_id, &id, &amount.portion_id, amount.quantity)
+        if let Some(food_id) = amount.food_id {
+            tracker_db::diary::replace_food(conn, &user_id, &id, &food_id, &amount.portion_id, amount.quantity)
+        } else {
+            tracker_db::diary::update_amount(conn, &user_id, &id, &amount.portion_id, amount.quantity)
+        }
     })
     .await?
     {

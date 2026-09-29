@@ -5,6 +5,8 @@
   import { readBarcodes, prepareZXingModule } from 'zxing-wasm/reader';
   import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
   import { localDay } from '$lib/api';
+  import { withReplacement } from '$lib/food-replacement';
+  let replaceId = $state('');
 
   // Self-host the decoder: no CDN request or internet connection while scanning.
   let date = $state('');
@@ -19,7 +21,9 @@
   onMount(() => {
     mounted = true;
     prepareZXingModule({ overrides: { locateFile: () => wasmUrl } });
-    date = new URLSearchParams(window.location.search).get('date') || localDay(new Date());
+    const params = new URLSearchParams(window.location.search);
+    date = params.get('date') || localDay(new Date());
+    replaceId = params.get('replace') || '';
     canvas = document.createElement('canvas');
     return () => { mounted = false; stop(); };
   });
@@ -69,7 +73,7 @@
           const code = matches.find((match) => /^\d{8,14}$/.test(match.text))?.text;
           if (code && active) {
             stop();
-            await goto(`/foods?date=${date}&barcode=${encodeURIComponent(code)}`);
+            await goto(withReplacement(`/foods?date=${date}&barcode=${encodeURIComponent(code)}`, replaceId));
             return;
           }
         }
@@ -86,7 +90,7 @@
 <svelte:head><title>Scan barcode · Fitness Tracker</title></svelte:head>
 <main>
   <AppHeader title="Scan barcode" {date} />
-  <p><a href={date ? `/foods?date=${date}` : '/foods'}>Search foods instead</a></p>
+  <p><a href={withReplacement(date ? `/foods?date=${date}` : '/foods', replaceId)}>Search foods instead</a></p>
   <p>Point the camera at a food's barcode. Scanning works on HTTPS or localhost.</p>
   {#if error}<p role="alert" class="error">{error}</p>{/if}
   <video bind:this={video} playsinline muted aria-label="Barcode camera preview"></video>
