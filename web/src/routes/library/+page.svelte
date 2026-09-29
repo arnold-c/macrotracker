@@ -23,7 +23,7 @@
       <a href={`/custom-food?edit=${encodeURIComponent(food.id)}&name=${encodeURIComponent(food.name)}&brand=${encodeURIComponent(food.brand || '')}`}>Edit</a>
     </li>{/each}</ul>
   </section>
-  <section><h2>Recipes</h2>
+  <section><h2>Recipes</h2><p><a href="/recipe">Create recipe</a></p>
     {#if !recipes.length}<p>No recipes yet.</p>{/if}
     <ul>{#each recipes as recipe (recipe.id)}<li class="card"><strong>{recipe.name}</strong>
       <a href={`/recipe?edit=${encodeURIComponent(recipe.id)}`}>Edit</a>

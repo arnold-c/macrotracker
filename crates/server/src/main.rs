@@ -1233,6 +1233,27 @@ struct NewRecipe {
     ingredients: Vec<RecipeItem>,
 }
 
+async fn get_recipe(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<tracker_db::recipes::RecipeDetail>, StatusCode> {
+    let user_id = state.user_id.clone();
+    with_db(state, move |conn| tracker_db::recipes::get(conn, &user_id, &id)).await?
+        .map(Json).ok_or(StatusCode::NOT_FOUND)
+}
+
+#[derive(Deserialize)]
+struct EditRecipe {
+    #[serde(flatten)] recipe: NewRecipe,
+    revise_history: bool,
+}
+
+async fn edit_recipe(State(state): State<AppState>, Path(id): Path<String>, Json(payload): Json<EditRecipe>) -> Result<StatusCode, StatusCode> {
+    let user_id = state.user_id.clone();
+    let found = with_db(state, move |conn| {
+        let items: Vec<_> = payload.recipe.ingredients.iter().map(|item| tracker_db::recipes::RecipeIngredient { food_id: &item.food_id, portion_id: &item.portion_id, quantity: item.quantity }).collect();
+        tracker_db::recipes::update(conn, &user_id, &id, &payload.recipe.name, payload.recipe.cooked_grams, payload.recipe.servings, &items, payload.revise_history)
+    }).await?;
+    if found { Ok(StatusCode::NO_CONTENT) } else { Err(StatusCode::NOT_FOUND) }
+}
+
 async fn list_recipes(State(state): State<AppState>) -> Result<Json<Vec<Food>>, StatusCode> {
     let user_id = state.user_id.clone();
     let recipes = with_db(state, move |conn| tracker_db::recipes::list(conn, &user_id)).await?;
@@ -1440,6 +1461,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/goal", get(get_goal).post(set_goal))
         .route("/api/v1/goal-prior", get(preview_prior))
         .route("/api/v1/recipes", get(list_recipes).post(create_recipe))
+        .route("/api/v1/recipes/{id}", get(get_recipe).put(edit_recipe))
         .route(
             "/api/v1/custom-foods",
             get(list_custom_foods).post(create_custom_food),

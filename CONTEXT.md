@@ -50,7 +50,9 @@ macro targets weekly.
 
 - **Log entry** — a food eaten at a timestamp: food + portion + quantity.
   It keeps a snapshot of the nutrients at logging time, so editing the
-  food later does not rewrite history.
+  food later does not rewrite history unless the user explicitly opts to
+  recalculate prior entries when editing a library item. Custom-food edits
+  default to recalculating; recipe edits default to preserving snapshots.
 - **Day** — a calendar day as seen by the phone. Each log entry and
   weigh-in records the phone's time zone when it was made and belongs
   to the phone's local date at that moment (midnight boundary).
