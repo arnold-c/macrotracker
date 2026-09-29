@@ -16,6 +16,42 @@ pub struct Decision {
     food_id: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Recommended,
+    Abstained,
+    Disabled,
+    NoCandidates,
+    Unavailable,
+    Failed,
+}
+
+#[derive(Clone, Serialize)]
+pub struct Recommendation {
+    pub food_id: Option<String>,
+    pub status: Status,
+    pub trace: Option<ai::RequestTrace>,
+}
+
+impl Recommendation {
+    pub fn skipped(status: Status) -> Self {
+        Self { food_id: None, status, trace: None }
+    }
+
+    fn from_result(result: ai::TracedResult<Decision>) -> Self {
+        let (food_id, status) = match result.result {
+            Ok(decision) => {
+                let status = if decision.food_id.is_some() { Status::Recommended } else { Status::Abstained };
+                (decision.food_id, status)
+            }
+            Err(StatusCode::SERVICE_UNAVAILABLE) => (None, Status::Unavailable),
+            Err(_) => (None, Status::Failed),
+        };
+        Self { food_id, status, trace: Some(result.trace) }
+    }
+}
+
 fn valid(decision: &Decision, foods: &[Food]) -> bool {
     decision.food_id.as_ref().is_none_or(|id| foods.iter().any(|food| food.id == *id))
 }
@@ -24,10 +60,9 @@ pub async fn recommend(
     state: AppState,
     query: &str,
     candidates: &[Food],
-) -> Result<Option<String>, StatusCode> {
-    if candidates.is_empty() || !ai_key::configured("food_classifier") {
-        return Ok(None);
-    }
+) -> Result<Recommendation, StatusCode> {
+    if candidates.is_empty() { return Ok(Recommendation::skipped(Status::NoCandidates)); }
+    if !ai_key::configured("food_classifier") { return Ok(Recommendation::skipped(Status::Disabled)); }
     let ids: Vec<String> = candidates.iter().map(|food| food.id.clone()).collect();
     let user_id = state.user_id.clone();
     let details = with_db(state, move |conn| {
@@ -47,17 +82,17 @@ pub async fn recommend(
     let text = serde_json::json!({
         "query": query, "candidates": candidates, "details": details
     }).to_string();
-    let decision: Decision = ai::request(
+    let result = ai::request_traced(
         "food_classifier", PROMPT, &text, None,
         |decision| valid(decision, candidates),
-    ).await?;
-    Ok(decision.food_id)
+    ).await;
+    Ok(Recommendation::from_result(result))
 }
 
 pub async fn classify(
     State(state): State<AppState>,
     Json(request): Json<Request>,
-) -> Result<Json<Decision>, StatusCode> {
+) -> Result<Json<Recommendation>, StatusCode> {
     if request.query.trim().is_empty()
         || request.query.len() > 2000
         || request.ids.is_empty()
@@ -66,9 +101,6 @@ pub async fn classify(
         || request.ids.iter().collect::<std::collections::HashSet<_>>().len() != request.ids.len()
     {
         return Err(StatusCode::BAD_REQUEST);
-    }
-    if !ai_key::configured("food_classifier") {
-        return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
     let user_id = state.user_id.clone();
     let foods = with_db(state.clone(), move |conn| {
@@ -83,14 +115,27 @@ pub async fn classify(
             )
         }).collect::<tracker_db::rusqlite::Result<Vec<_>>>()
     }).await?;
-    Ok(Json(Decision {
-        food_id: recommend(state, &request.query, &foods).await?,
-    }))
+    Ok(Json(recommend(state, &request.query, &foods).await?))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reports_success_abstention_and_missing_credentials_without_claiming_success() {
+        let report = |result| Recommendation::from_result(ai::TracedResult {
+            result, trace: ai::RequestTrace { task: "food_classifier".into(), attempts: vec![] },
+        });
+        assert_eq!(report(Ok(Decision { food_id: Some("egg".into()) })).status, Status::Recommended);
+        assert_eq!(report(Ok(Decision { food_id: None })).status, Status::Abstained);
+        assert_eq!(report(Err(StatusCode::SERVICE_UNAVAILABLE)).status, Status::Unavailable);
+        let failed = report(Err(StatusCode::BAD_GATEWAY));
+        assert_eq!(failed.status, Status::Failed);
+        assert!(failed.food_id.is_none());
+        assert!(failed.trace.is_some());
+        assert!(Recommendation::skipped(Status::Disabled).trace.is_none());
+    }
 
     #[test]
     fn only_candidate_ids_or_abstention_are_valid() {

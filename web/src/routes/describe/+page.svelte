@@ -7,11 +7,13 @@
   import FoodSearch from '$lib/FoodSearch.svelte';
   import LastUsed from '$lib/LastUsed.svelte';
   import AiWorking from '$lib/AiWorking.svelte';
+  import AiTrace from '$lib/AiTrace.svelte';
+  import { classifierLabel, type ClassifierReport, type AiTrace as RequestTrace } from '$lib/ai-diagnostics';
   import type { Food, Results } from '$lib/food-search';
   import { forPortion, type NutrientPer100g } from '$lib/nutrition';
 
   interface Portion { id: string; name: string; grams: number; is_label_serving: boolean }
-  interface Proposal { search: string; amount: number; unit: string; matches: Food[] }
+  interface Proposal { search: string; amount: number; unit: string; matches: Food[]; classifier?: ClassifierReport; parsing?: RequestTrace }
   interface Row extends Proposal {
     id: string; foodId: string; selectedFood: Food | null; portions: Portion[];
     nutrients: NutrientPer100g[]; portionId: string; quantity: number; include: boolean;
@@ -130,13 +132,16 @@
     </label>
     <button class="action" disabled={busy} type="submit">{proposing ? 'Working…' : 'Find foods'}</button>
   </form>
-  {#if proposing}<AiWorking label="AI is describing your food…" />{/if}
+  {#if proposing}<AiWorking label="Parsing your description and checking food matches…" /><p><small>Food decisions run up to three at a time. Each request can take up to 45 seconds; a fallback may add another attempt.</small></p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if rows.length}
     <h2>Review each item</h2>
+    {#if rows[0].parsing}<AiTrace trace={rows[0].parsing} label="Text parsing" />{/if}
     {#each rows as row (row.id)}
       <section class="card">
         <label><input type="checkbox" bind:checked={row.include} /> {row.amount} {row.unit} {row.search}</label>
+        <p class:error={row.classifier?.status === 'failed' || row.classifier?.status === 'unavailable'}>{classifierLabel(row.classifier, row.foodId)}</p>
+        {#if row.classifier?.trace}<AiTrace trace={row.classifier.trace} label="Food decision" />{/if}
         {#if row.include}
           {#if row.selectedFood}
             <p>Matched: <strong>{row.selectedFood.name}</strong> <small>{row.selectedFood.brand || row.selectedFood.source}</small></p>

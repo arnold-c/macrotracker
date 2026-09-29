@@ -214,7 +214,13 @@ configurable):
       is opt-in for any supported provider: manual search requests a
       recommendation explicitly; describe parses the text, searches each item
       in the catalogue, and asks the classifier to choose from that item's
-      options without replacing stated amounts. Classifier failure leaves catalogue matches usable. Key metadata
+      options without replacing stated amounts. Up to three decisions run
+      concurrently while preserving item order. Review shows actual provider/
+      model attempts, fallback and failure/skip reasons, distinguishing ordinary
+      database ranking from classifier choices. Optional bounded, redacted
+      request/response payload logs support debugging. Classifier failure leaves
+      catalogue matches usable. Activity-only credential timestamps are batched
+      in the background instead of encrypting the vault for every item. Key metadata
       includes creation and last-use timestamps. When
       `TRACKER_AI_VAULT_KEY` is configured, encrypted credentials and
       selection survive restarts in an age-encrypted file under

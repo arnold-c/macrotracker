@@ -32,8 +32,11 @@ Describe first uses its text-parsing model to split the description into
 food items and amounts. Each item is then searched in the food database;
 the independent decision classifier receives that item's catalogue options,
 chooses the best option, and places it first in the review proposals.
-Empty candidate lists skip classification rather than inventing a food. The classifier receives candidate
-names, sources, brands, portions, nutrition and the user's last diary use;
+Empty candidate lists skip classification rather than inventing a food.
+Up to three item decisions run concurrently, keeping input order and
+limiting provider load rather than summing every item's latency.
+The classifier receives candidate names, sources, brands, portions,
+nutrition and the user's last diary use;
 it may abstain and cannot invent food IDs or write diary entries. If
 classification fails, ordinary search and describe candidates remain
 usable. Described quantities take precedence over diary amount memory.
@@ -51,6 +54,53 @@ without routing preserve their existing active selection. Older task
 assignments that referenced a token ID migrate to that token's provider
 while preserving the model; subsequent saves omit token IDs. Legacy
 references to missing tokens stop startup rather than guessing a provider.
+
+## Diagnosing AI requests
+
+Describe review shows text-parsing attempts and a separate decision report
+for every food. Reports distinguish a classifier-selected match from ordinary
+catalogue ranking, abstention, disabled classification, missing credentials
+and failed requests. Each actual attempt includes provider, requested model,
+provider-reported model/request ID when available, redacted credential ID,
+HTTP status, elapsed time, fallback use and whether a custom endpoint was
+used. Metadata-only start/end records also go to server stderr for all tasks.
+No prompts, responses or secret values are included in those metadata records.
+A credential's last-used timestamp records an attempt, not success.
+
+To temporarily inspect **request and response payloads for every AI task**,
+add this non-secret setting to the server's launch environment (for the
+Proton Pass launch, add it to `.env/server.env`):
+
+```dotenv
+TRACKER_AI_DEBUG_LOG=.env/ai-debug.jsonl
+```
+
+Restart the server normally (`cargo run-web` for the local launch), then
+reproduce the problem. In memory-only mode, reassign any task models that
+were forgotten on restart before testing. The log is JSON Lines, with
+paired `request` and `response` / `network_failure` events keyed by `call_id`.
+It includes the sent model messages and catalogue options, raw provider
+responses including HTTP errors and rejected/malformed output, status and
+timing. The on-page **Detailed log call ID** links an attempt to these records.
+Skipped calls (disabled classifier or missing credentials) have no payload
+log because no request was sent; their metadata report explains why.
+
+**Food descriptions and history are sensitive.** The log excludes auth
+headers, redacts the request credential's value in bodies, and omits image
+base64 data (recording its size instead). Each body is capped at 256 KiB and
+marked `truncated` if necessary. On Unix the log is mode 0600. Logging stops
+one hour after the first real request or once the file reaches 10 MiB,
+whichever comes first. It is never included in database backups; `.env/`
+is ignored by version control. Remove the setting and restart to stop
+immediately, and delete the file when the investigation is finished. A
+full log must be removed or rotated manually before another logging run.
+No detailed payload logging is enabled by default.
+
+Last-use timestamps update immediately in memory. In vault mode, activity-only
+saves are coalesced for 60 seconds and run on a blocking worker, avoiding an
+age password-KDF encryption for every item. Configuration changes still save
+immediately. A crash before an activity flush may lose the latest timestamp,
+not a credential or model change.
 
 To supply **one provider token** on every restart without writing its
 value to disk, use Proton Pass CLI's `run` command. Create

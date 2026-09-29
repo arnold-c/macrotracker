@@ -4,6 +4,8 @@
   import { api } from './api';
   import type { Food, Results } from './food-search';
   import LastUsed from './LastUsed.svelte';
+  import AiTrace from './AiTrace.svelte';
+  import { classifierLabel, type ClassifierReport } from './ai-diagnostics';
 
   let { query = $bindable(''), results = $bindable<Results | null>(null),
     onSelect, onInput = () => {}, showResults = true, barcode = false, label = 'Search foods' }: {
@@ -22,6 +24,7 @@
   let classifying = $state(false);
   let recommendation = $state<string | null>(null);
   let classifierMessage = $state('');
+  let classifierReport = $state<ClassifierReport | null>(null);
   let nutrition = $state<Record<string, { key: string; amount_per_100g: number }[]>>({});
   const macroKeys = [
     { key: 'energy', label: 'Calories', unit: 'kcal' },
@@ -73,15 +76,16 @@
     const current = request;
     const ids = [...results.custom, ...results.common, ...results.branded]
       .filter((food) => enabled.includes(food.source as Source)).map((food) => food.id);
-    classifying = true; classifierMessage = ''; recommendation = null;
+    classifying = true; classifierMessage = ''; recommendation = null; classifierReport = null;
     try {
-      const decision = await api<{ food_id: string | null }>('/foods/classify', {
+      const decision = await api<ClassifierReport>('/foods/classify', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ query: query.trim(), ids })
       });
       if (current === request) {
         recommendation = decision.food_id;
-        classifierMessage = decision.food_id ? '' : 'No confident AI match. Choose from the results below.';
+        classifierReport = decision;
+        classifierMessage = classifierLabel(decision);
       }
     } catch {
       if (current === request) classifierMessage = 'AI recommendation unavailable. You can still choose any result.';
@@ -90,7 +94,7 @@
 
   function search() {
     clearTimeout(timer);
-    recommendation = null; classifierMessage = '';
+    recommendation = null; classifierMessage = ''; classifierReport = null;
     const current = ++request;
     results = null;
     error = '';
@@ -126,6 +130,7 @@
     <small>Uses your food-classifier model. Nothing is added automatically.</small>
   {/if}
   {#if classifierMessage}<p role="status">{classifierMessage}</p>{/if}
+  {#if classifierReport?.trace}<AiTrace trace={classifierReport.trace} label="Food decision" />{/if}
   {#each barcode ? ['barcode'] : [...(recommendation ? ['recommended'] : []), 'favorites', ...order] as group}
     {@const foods = barcode ? [...results.custom, ...results.common, ...results.branded] :
       [...results.custom, ...results.common, ...results.branded].filter((food) =>

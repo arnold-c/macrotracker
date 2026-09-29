@@ -7,6 +7,7 @@ use tracker_db::foods;
 use crate::{
     AppState, Food,
     ai,
+    food_classifier::{Recommendation, Status as ClassifierStatus},
     with_db,
 };
 
@@ -33,6 +34,8 @@ pub struct Proposal {
     amount: f64,
     unit: String,
     matches: Vec<Food>,
+    classifier: Recommendation,
+    parsing: Option<ai::RequestTrace>,
 }
 
 const INSTRUCTIONS: &str = "Split the described food into separate ingredients eaten. Return JSON with items, each having search (specific food name for catalogue search), amount (positive number), and unit (g, oz, or a household portion such as medium, slice, serving, tbsp). Do not invent foods not mentioned. If amount is unspecified, use 1 serving. Never include explanations.";
@@ -53,16 +56,17 @@ pub async fn describe(
     if text.is_empty() || text.len() > 2000 {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let result: ModelResult = ai::request("describe", INSTRUCTIONS, text, None, |result: &ModelResult| {
+    let parsed = ai::request_traced("describe", INSTRUCTIONS, text, None, |result: &ModelResult| {
         !result.items.is_empty() && result.items.len() <= 20 && result.items.iter().all(|item| {
             !item.search.trim().is_empty() && item.search.len() <= 120
                 && item.amount.is_finite() && item.amount > 0.0 && item.amount <= 10000.0
                 && !item.unit.trim().is_empty() && item.unit.len() <= 40
         })
-    }).await?;
-    let proposals = match_items(state, result, |state, query, candidates| async move {
+    }).await;
+    let mut proposals = match_items(state, parsed.result?, |state, query, candidates| async move {
         crate::food_classifier::recommend(state, &query, &candidates).await
     }).await?;
+    for proposal in &mut proposals { proposal.parsing = Some(parsed.trace.clone()); }
     Ok(Json(proposals))
 }
 
@@ -74,7 +78,7 @@ async fn match_items<Fut>(
     mut recommend: impl FnMut(AppState, String, Vec<Food>) -> Fut,
 ) -> Result<Vec<Proposal>, StatusCode>
 where
-    Fut: std::future::Future<Output = Result<Option<String>, StatusCode>>,
+    Fut: std::future::Future<Output = Result<Recommendation, StatusCode>> + Send + 'static,
 {
     let user_id = state.user_id.clone();
     let mut proposals: Vec<Proposal> = with_db(state.clone(), move |conn| {
@@ -95,19 +99,40 @@ where
                     amount: item.amount,
                     unit: item.unit,
                     matches,
+                    classifier: Recommendation::skipped(ClassifierStatus::NoCandidates),
+                    parsing: None,
                 })
             })
             .collect()
     })
     .await?;
-    for proposal in &mut proposals {
+    // Keep independent item decisions, but do not add all their latencies.
+    // Limit in-flight decisions to avoid flooding a provider with 20 requests.
+    let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(3));
+    let mut decisions = tokio::task::JoinSet::new();
+    for (index, proposal) in proposals.iter().enumerate() {
         if proposal.matches.is_empty() { continue; }
-        if let Ok(Some(id)) = recommend(state.clone(), proposal.search.clone(), proposal.matches.clone()).await {
-            if let Some(index) = proposal.matches.iter().position(|food| food.id == id) {
+        let future = recommend(state.clone(), proposal.search.clone(), proposal.matches.clone());
+        let semaphore = semaphore.clone();
+        decisions.spawn(async move {
+            let _permit = semaphore.acquire_owned().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            Ok::<_, StatusCode>((index, future.await))
+        });
+    }
+    while let Some(decision) = decisions.join_next().await {
+        let (index, result) = decision.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)??;
+        let proposal = &mut proposals[index];
+        let mut recommendation = result.unwrap_or_else(|_| Recommendation::skipped(ClassifierStatus::Failed));
+        if let Some(id) = &recommendation.food_id {
+            if let Some(index) = proposal.matches.iter().position(|food| food.id == *id) {
                 let food = proposal.matches.remove(index);
                 proposal.matches.insert(0, food);
+            } else {
+                recommendation.food_id = None;
+                recommendation.status = ClassifierStatus::Failed;
             }
         }
+        proposal.classifier = recommendation;
     }
     Ok(proposals)
 }
@@ -149,7 +174,7 @@ mod tests {
             assert!(candidates.iter().all(|food| food.name.to_lowercase().contains(&query)));
             assert!(candidates.iter().any(|food| food.id == chosen));
             calls.lock().unwrap().push(query);
-            async move { Ok(Some(chosen)) }
+            async move { Ok(Recommendation { food_id: Some(chosen), status: ClassifierStatus::Recommended, trace: None }) }
         }).await.unwrap();
         assert_eq!(*seen.lock().unwrap(), ["egg", "banana"]);
         assert_eq!(proposals[0].matches[0].id, egg_boiled);
@@ -157,7 +182,10 @@ mod tests {
         assert_eq!((proposals[0].amount, proposals[0].unit.as_str()), (2.0, "large"));
         assert_eq!((proposals[1].amount, proposals[1].unit.as_str()), (175.0, "g"));
         assert!(proposals[2].matches.is_empty());
-        for decision in [Err(StatusCode::BAD_GATEWAY), Ok(None), Ok(Some("invented-id".into()))] {
+        assert_eq!(proposals[0].classifier.status, ClassifierStatus::Recommended);
+        assert_eq!(proposals[2].classifier.status, ClassifierStatus::NoCandidates);
+        for decision in [Err(StatusCode::BAD_GATEWAY), Ok(Recommendation::skipped(ClassifierStatus::Abstained)),
+            Ok(Recommendation { food_id: Some("invented-id".into()), status: ClassifierStatus::Recommended, trace: None })] {
             let proposals = match_items(state.clone(), parsed(), move |_, _, _| {
                 let decision = decision.clone();
                 async move { decision }
@@ -166,6 +194,40 @@ mod tests {
             assert_eq!(proposals[1].matches[0].id, banana_raw);
         }
         assert_eq!(conn.query_row("SELECT count(*) FROM log_entries", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn item_decisions_overlap_but_are_bounded_and_keep_original_order() {
+        use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user'); INSERT INTO foods(id,source,name) VALUES ('egg','cnf','Egg');").unwrap();
+        let state = AppState { database: Arc::new(database), user_id: "user".into() };
+        let current = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let tracked = current.clone();
+        let high = peak.clone();
+        let mut next = 0;
+        let proposals = match_items(state, ModelResult { items: (1..=7).map(|number| ModelItem {
+            search: "egg".into(), amount: number as f64, unit: "large".into(),
+        }).collect() }, move |_, _, _| {
+            let current = tracked.clone();
+            let peak = high.clone();
+            next += 1;
+            let delay = if next % 3 == 1 { 30 } else { 5 };
+            async move {
+                let active = current.fetch_add(1, Ordering::SeqCst) + 1;
+                peak.fetch_max(active, Ordering::SeqCst);
+                tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+                current.fetch_sub(1, Ordering::SeqCst);
+                Ok(Recommendation { food_id: Some("egg".into()), status: ClassifierStatus::Recommended, trace: None })
+            }
+        }).await.unwrap();
+        assert_eq!(peak.load(Ordering::SeqCst), 3);
+        assert_eq!(current.load(Ordering::SeqCst), 0);
+        assert_eq!(proposals.iter().map(|proposal| proposal.amount).collect::<Vec<_>>(), [1., 2., 3., 4., 5., 6., 7.]);
+        assert!(proposals.iter().all(|proposal| proposal.classifier.status == ClassifierStatus::Recommended));
     }
 
     #[tokio::test]

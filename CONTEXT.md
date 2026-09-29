@@ -90,6 +90,14 @@ macro targets weekly.
   once when a task's primary model is unavailable or produces an invalid
   proposal. Its credential is also resolved at request time. This is
   separate from non-AI catalogue search ranking.
+- **AI attempt report** — redacted evidence of which provider/model was
+  actually requested, whether it responded successfully, reported model and
+  request ID, timing, fallback use and errors. Distinct from a saved model
+  choice or credential last-used timestamp. A describe item explicitly says
+  when it is using ordinary database ranking instead of a classifier choice.
+- **Temporary AI payload log** — an opt-in, time- and size-limited server log
+  of request/response bodies for diagnosis. Contains sensitive food text;
+  authentication values and image data are redacted. Excluded from backups.
 
 ### Body and energy
 

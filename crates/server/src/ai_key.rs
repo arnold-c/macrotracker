@@ -10,6 +10,7 @@ use std::{
 
 static STORE: OnceLock<Mutex<Store>> = OnceLock::new();
 static VAULT: OnceLock<Vault> = OnceLock::new();
+static ACTIVITY_FLUSH_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn store() -> &'static Mutex<Store> {
     STORE.get_or_init(|| Mutex::new(Store::default()))
 }
@@ -66,7 +67,7 @@ pub struct Routing {
 
 /// Model configuration is independent of credentials and can be saved before
 /// adding any tokens. A usable credential is resolved only at request time.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelSelection {
     pub provider: Provider,
@@ -372,37 +373,70 @@ pub fn configured(task: &str) -> bool {
     store().lock().is_ok_and(|s| s.routing.tasks.contains_key(task))
 }
 
-/// Snapshot both attempts before doing network I/O; never hold the store lock
-/// across a request. An expired primary can still use a valid fallback.
-pub fn attempts(task: &str) -> Vec<Active> {
-    let Ok(s) = store().lock() else { return vec![]; };
-    attempts_from(&s, task)
+pub struct PlannedAttempt {
+    pub selection: ModelSelection,
+    pub credential: Option<Active>,
+    pub fallback: bool,
 }
 
-fn attempts_from(s: &Store, task: &str) -> Vec<Active> {
+/// Keep missing credentials in the plan so diagnostics distinguish a skipped
+/// primary from a failed request or a successfully used fallback.
+pub fn plan(task: &str) -> Vec<PlannedAttempt> {
+    let Ok(s) = store().lock() else { return vec![]; };
+    plan_from(&s, task)
+}
+
+fn plan_from(s: &Store, task: &str) -> Vec<PlannedAttempt> {
     let default = default_selection(s);
     let primary = s.routing.tasks.get(task).or(default.as_ref());
-    let mut attempts: Vec<Active> = primary.and_then(|selection| resolve(s, selection)).into_iter().collect();
-    if let Some(fallback) = s.routing.fallback.as_ref().and_then(|selection| resolve(s, selection)) {
-        if !attempts.iter().any(|active| active.id == fallback.id && active.model == fallback.model) {
-            attempts.push(fallback);
+    let mut plan: Vec<_> = primary.into_iter().map(|selection| PlannedAttempt {
+        selection: selection.clone(), credential: resolve(s, selection), fallback: false,
+    }).collect();
+    if let Some(fallback) = &s.routing.fallback {
+        if !plan.iter().any(|attempt| attempt.selection == *fallback) {
+            plan.push(PlannedAttempt {
+                selection: fallback.clone(), credential: resolve(s, fallback), fallback: true,
+            });
         }
     }
-    attempts
+    plan
+}
+
+#[cfg(test)]
+pub fn attempts(task: &str) -> Vec<Active> {
+    plan(task).into_iter().filter_map(|attempt| attempt.credential).collect()
+}
+
+#[cfg(test)]
+fn attempts_from(s: &Store, task: &str) -> Vec<Active> {
+    plan_from(s, task).into_iter().filter_map(|attempt| attempt.credential).collect()
 }
 
 pub fn used(id: &str) {
-    if let Ok(mut s) = store().lock() {
-        let mut next = s.clone();
-        if let Some(key) = next.keys.iter_mut().find(|c| c.meta.id == id) {
+    let changed = if let Ok(mut s) = store().lock() {
+        if let Some(key) = s.keys.iter_mut().find(|key| key.meta.id == id) {
             key.meta.last_used = Some(Utc::now().to_rfc3339());
-            if save(&next).is_ok() {
-                *s = next;
-            } else {
-                eprintln!("Could not update AI credential last-used time");
-            }
+            true
+        } else { false }
+    } else { false };
+    if !changed || VAULT.get().is_none() { return; }
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else { return; };
+    use std::sync::atomic::Ordering;
+    if ACTIVITY_FLUSH_PENDING.swap(true, Ordering::AcqRel) { return; }
+    // Age's password KDF is expensive. Never run it for every food decision
+    // on the async executor. Read current state at flush time, under the same
+    // lock as configuration saves, so a stale snapshot cannot resurrect keys.
+    runtime.spawn(async {
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        let flushed = tokio::task::spawn_blocking(|| {
+            let s = store().lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            save(&s)
+        }).await;
+        if !matches!(flushed, Ok(Ok(()))) {
+            eprintln!("Could not persist AI credential last-used timestamps");
         }
-    }
+        ACTIVITY_FLUSH_PENDING.store(false, Ordering::Release);
+    });
 }
 
 #[cfg(test)]
@@ -443,7 +477,7 @@ mod tests {
             Err(StatusCode::BAD_REQUEST)
         ));
         assert_eq!(current().unwrap().model, "gpt-4o");
-        set_routing(Json(Routing {
+        let _ = set_routing(Json(Routing {
             tasks: [("label_scan".into(), ModelSelection { provider: Provider::Openai, model: "vision-model".into() })].into(),
             fallback: Some(ModelSelection { provider: Provider::Openai, model: "backup-model".into() }),
         })).await.unwrap();
@@ -466,7 +500,7 @@ mod tests {
         assert_eq!(routing.tasks["label_scan"].model, "vision-model");
         assert_eq!(routing.fallback.unwrap().model, "backup-model");
         assert_ne!(attempts("label_scan")[0].id, id);
-        set_routing(Json(Routing::default())).await.unwrap();
+        let _ = set_routing(Json(Routing::default())).await.unwrap();
     }
 
     #[test]
@@ -507,6 +541,11 @@ mod tests {
             assert!(validate_routing(&routing).is_ok());
             let mut s = Store { routing, ..Store::default() };
             assert!(attempts_from(&s, "food_classifier").is_empty());
+            let plan = plan_from(&s, "food_classifier");
+            assert_eq!(plan.len(), 2);
+            assert!(plan.iter().all(|attempt| attempt.credential.is_none()));
+            assert!(!plan[0].fallback);
+            assert!(plan[1].fallback);
             s.keys = env_credential(match provider {
                 Provider::Openai => "openai", Provider::Anthropic => "anthropic",
                 Provider::Gemini => "gemini", Provider::Openrouter => "openrouter",

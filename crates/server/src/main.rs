@@ -1,6 +1,7 @@
 //! Food and diary API; every SQLite operation runs off the async executor.
 
 mod ai;
+mod ai_debug;
 mod ai_key;
 mod ai_vault;
 mod describe;
