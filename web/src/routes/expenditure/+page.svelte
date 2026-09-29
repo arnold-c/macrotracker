@@ -16,9 +16,17 @@
       .finally(() => { loading = false; });
   });
 
+  let carried = $derived.by(() => {
+    let last: number | null = null;
+    return points.map((p, i) => {
+      if (p.kcal !== null) { last = p.kcal; return { date: p.date, value: points[i + 1]?.kcal === null ? last : null }; }
+      return { date: p.date, value: last };
+    });
+  });
   let chartSeries = $derived([
-    { label: 'Logged calories', color: '#c16e33', points: points.map(p => ({ date: p.date, value: p.intake_kcal })) },
-    { label: 'Data estimate', color: '#2c633a', points: points.map(p => ({ date: p.date, value: p.kcal })) }
+    { label: 'Logged calories', color: '#7951a8', intake: true, points: points.map(p => ({ date: p.date, value: p.intake_kcal })) },
+    { label: 'Data estimate', color: '#db742b', points: points.map(p => ({ date: p.date, value: p.kcal })) },
+    { label: 'Carried estimate', color: '#db742b', dashed: true, points: carried }
   ]);
   let latest = $derived(points.findLast((point) => point.kcal !== null));
 </script>

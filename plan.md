@@ -390,3 +390,10 @@ week**; support that as well as kg/week.
     - [X] It should bring up options to "add food items to diary", "barcode scan", "add food items via describe", "create recipe" (first three work; recipe creation is disabled until implemented)
 - [x] The "Weight" and "Expenditure" tabs should be shown as tabsets under a "Progress Reports" page
     - [x] This "Progress Reports" page should be a landing page dashboard
+- [ ] Should be able to edit previous weigh-ins
+- [ ] Adding a weight should be done through the + icon, not on the weigh-in progress page
+- [x] The line width of the logged calories should be thinner when at the longer time scales (3M + ) and the line should generally be more transparent
+- [x] The logged calories should be a purple colour
+- [x] The line colour of the estimated expenditure should be orange, not green, to differentiate it from the weight trend
+- [x] The estimated calories should be the last estimate when there is an absence of data - turn the line dotted in the figure to demonstrate this
+- [x] In the figures, use banded vertical sections to show the months and change the x axis ticks to use "1st Aug" formatting

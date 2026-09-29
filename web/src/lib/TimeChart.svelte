@@ -1,7 +1,7 @@
 <script lang="ts">
   import { localDay } from '$lib/api';
   type Point = { date: string; value: number | null };
-  type Series = { label: string; color: string; points: Point[]; background?: boolean };
+  type Series = { label: string; color: string; points: Point[]; background?: boolean; dashed?: boolean; intake?: boolean };
   let { series, unit = '' }: { series: Series[]; unit?: string } = $props();
   const ranges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
   let range = $state<(typeof ranges)[number]>('3M');
@@ -65,6 +65,16 @@
     hovered = dates.reduce((best, date, index) => Math.abs(x(date) - position) < Math.abs(x(dates[best]) - position) ? index : best, 0);
   }
   let ticks = $derived(Array.from({ length: 4 }, (_, i) => format(windowStart + (windowEnd - windowStart) * i / 3)));
+  const tickLabel = (date: string) => {
+    const day = Number(date.slice(8));
+    const suffix = day % 100 >= 11 && day % 100 <= 13 ? 'th' : day % 10 === 1 ? 'st' : day % 10 === 2 ? 'nd' : day % 10 === 3 ? 'rd' : 'th';
+    return `${day}${suffix} ${new Date(timestamp(date)).toLocaleString('en', { month: 'short', timeZone: 'UTC' })}`;
+  };
+  let months = $derived(Array.from({ length: (Number(end.slice(0, 4)) - Number(start.slice(0, 4))) * 12 + Number(end.slice(5, 7)) - Number(start.slice(5, 7)) + 1 }, (_, i) => {
+    const first = new Date(Date.UTC(Number(start.slice(0, 4)), Number(start.slice(5, 7)) - 1 + i, 1)).getTime();
+    const next = new Date(Date.UTC(Number(start.slice(0, 4)), Number(start.slice(5, 7)) + i, 1)).getTime();
+    return { from: Math.max(first, windowStart), until: Math.min(next, windowEnd), alternate: i % 2 === 0 };
+  }));
   let years = $derived(Array.from({ length: Number(end.slice(0, 4)) - Number(start.slice(0, 4)) + 1 }, (_, i) => {
     const year = Number(start.slice(0, 4)) + i;
     const from = Math.max(windowStart, timestamp(`${year}-01-01`));
@@ -84,6 +94,9 @@
   {#if dates.length}
     <div class="chart-scroll">
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Time series chart; drag horizontally to browse dates" class:dragging={drag !== null} onpointerdown={(event) => { if (range === 'All time') return; event.preventDefault(); drag = { x: event.clientX, offset }; event.currentTarget.setPointerCapture(event.pointerId); }} onpointermove={dragMove} onpointerup={() => drag = null} onpointercancel={() => drag = null} onmousemove={move} onmouseleave={() => hovered = null}>
+        {#each months as month}
+          {#if month.alternate}<rect x={left + (month.from - windowStart) / dayMs / span * (width - left - right)} y={top} width={(month.until - month.from) / dayMs / span * (width - left - right)} height={height - top - bottom} fill="#f2f5f0" />{/if}
+        {/each}
         {#each years as year}
           {#if year.from > windowStart}<line x1={left + (year.from - windowStart) / dayMs / span * (width - left - right)} x2={left + (year.from - windowStart) / dayMs / span * (width - left - right)} y1={top} y2={height - bottom} stroke="#aebca9" stroke-dasharray="3 5" />{/if}
           <text x={left + ((year.from + year.until) / 2 - windowStart) / dayMs / span * (width - left - right)} y={top + 22} text-anchor="middle" font-size="16" font-weight="bold">{year.year}</text>
@@ -93,12 +106,12 @@
           <text x={left - 5} y={top + step * (height - top - bottom) / 4 + 4} text-anchor="end" font-size="16">{Math.round(max - step * (max - min) / 4)}</text>
         {/each}
         {#each shown as s}
-          {#each segments(s.points) as segment}<polyline points={segment} fill="none" stroke={s.color} stroke-opacity={s.background ? 0.35 : 1} stroke-width={s.background ? 5 : 9} />{/each}
-          {#if !s.background && (range === '1W' || range === '2W' || range === '1M')}
+          {#each segments(s.points) as segment}<polyline points={segment} fill="none" stroke={s.color} stroke-opacity={s.intake ? 0.5 : s.background ? 0.35 : 1} stroke-width={s.intake && (range === '3M' || range === '6M' || range === '1Y' || range === 'All time') ? 3 : s.background ? 5 : 9} stroke-dasharray={s.dashed ? '12 9' : undefined} />{/each}
+          {#if !s.background && !s.dashed && (range === '1W' || range === '2W' || range === '1M')}
             {#each s.points as p}{#if p.value !== null}<circle cx={x(p.date)} cy={y(p.value)} r="7" fill="white" stroke={s.color} stroke-width="3" />{/if}{/each}
           {/if}
         {/each}
-        {#each ticks as date}<text x={x(date)} y={height - 8} text-anchor={date === ticks[0] ? 'start' : date === ticks.at(-1) ? 'end' : 'middle'} font-size="16">{date.slice(5)}</text>{/each}
+        {#each ticks as date}<text x={x(date)} y={height - 8} text-anchor={date === ticks[0] ? 'start' : date === ticks.at(-1) ? 'end' : 'middle'} font-size="16">{tickLabel(date)}</text>{/each}
         {#if hovered !== null}<line x1={x(dates[hovered])} x2={x(dates[hovered])} y1={top} y2={height - bottom} stroke="#333" stroke-dasharray="4 4" />{/if}
       </svg>
     </div>
