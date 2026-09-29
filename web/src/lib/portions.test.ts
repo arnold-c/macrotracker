@@ -15,6 +15,10 @@ describe('portion choices', () => {
     expect(initialPortion(portions, 'egg')).toEqual({ id: 'egg', quantity: 1 });
     expect(initialPortion(portions, '100g')).toEqual({ id: '1g', quantity: 100 });
     expect(initialPortion(portions, '1oz')).toEqual({ id: '1oz', quantity: 1 });
+    expect(initialPortion(portions, 'egg', 2)).toEqual({ id: 'egg', quantity: 2 });
+    expect(initialPortion(portions, '1g', 175)).toEqual({ id: '1g', quantity: 175 });
+    expect(initialPortion(portions, '1oz', 2.5)).toEqual({ id: '1oz', quantity: 2.5 });
+    expect(initialPortion(portions, '100g', 1.75)).toEqual({ id: '1g', quantity: 175 });
   });
   it('collapses a measured liquid serving into mL while preserving household measures', () => {
     const liquid = [

@@ -28,7 +28,11 @@ macro targets weekly.
   Grams, ounces and millilitres are portions too.
 - **Default portion** — the portion pre-selected when logging a food.
   Chosen as: last portion used → label serving → most typical named
-  portion → 100 g. Never raw grams if something better exists.
+  portion → direct grams (100 g initially). Manual diary logging restores
+  the quantity as well as the measure from the latest diary entry. If
+  that portion is no longer available, the normal default hierarchy is
+  used instead. Legacy bare-mass portions convert to direct grams, keeping
+  the total amount.
 - **Barcode** — a GTIN (UPC-A, EAN-13, …) attached to a food. Stored in
   one normalised form so the same product always matches. A food may
   have several barcodes.
@@ -63,11 +67,23 @@ macro targets weekly.
 - **Last used** — the latest non-deleted diary entry for a food and the
   current user, ordered by eaten timestamp rather than insertion time.
   Displayed in that entry's recorded local date and time zone. Recipe
-  membership alone does not count as having eaten a food.
+  membership alone does not count as having eaten a food. Search shows the
+  last quantity and measure in parentheses beside the recorded time.
 - **AI describe** — describing food in words ("two eggs, a slice of
   sourdough with butter, a medium banana") by text or voice. The AI
   proposes matched foods, portions and quantities; the user confirms
   before anything is logged. Works for the diary and for recipes.
+- **Food classifier** — an optional OpenRouter-backed decision model that
+  recommends an existing catalogue candidate for a manual search or a
+  described ingredient. It may abstain; all proposals remain reviewable.
+  Described amounts are not replaced by a food's remembered diary amount.
+- **AI task model** — a credential and model assigned to a particular
+  feature (label parsing, classification, describe or recipe import).
+  Unassigned features use the active AI configuration; classification
+  stays disabled until explicitly assigned.
+- **Fallback AI model** — an optional shared credential and model retried
+  once when a task's primary model is unavailable or produces an invalid
+  proposal. This is separate from non-AI catalogue search ranking.
 
 ### Body and energy
 

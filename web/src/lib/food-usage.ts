@@ -1,5 +1,8 @@
 import { api } from './api';
-export interface FoodUsage { eaten_at: string; local_date: string; time_zone: string }
+export interface FoodUsage {
+  eaten_at: string; local_date: string; time_zone: string;
+  portion_id: string; portion_name: string; quantity: number; grams: number;
+}
 type Waiter = { resolve: (usage: FoodUsage | null) => void; reject: (error: unknown) => void };
 let pending = new Map<string, Waiter[]>();
 
@@ -28,5 +31,11 @@ async function flush() {
 export function usageLabel(usage: FoodUsage | null): string {
   if (!usage) return 'Never logged';
   const time = new Date(usage.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: usage.time_zone });
-  return `Last used: ${usage.local_date} at ${time}`;
+  const quantity = Number(usage.quantity.toFixed(3));
+  const amount = usage.portion_id === '1g' ? `${quantity} g`
+    : usage.portion_id === '1oz' ? `${quantity} oz`
+    : usage.portion_id === '100g' ? `${Number(usage.grams.toFixed(3))} g`
+    : /^1(?:\.0+)?\s*ml$/i.test(usage.portion_name.trim()) ? `${quantity} mL`
+    : `${quantity} × ${usage.portion_name}`;
+  return `Last used: ${usage.local_date} at ${time} (${amount})`;
 }

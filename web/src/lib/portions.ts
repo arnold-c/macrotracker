@@ -25,14 +25,14 @@ export function portionChoices(portions: Portion[]): Portion[] {
     ...[GRAMS_ID, OUNCES_ID].flatMap((id) => portions.filter((p) => p.id === id))];
 }
 
-export function initialPortion(portions: Portion[], defaultId: string): { id: string; quantity: number } {
+export function initialPortion(portions: Portion[], defaultId: string, defaultQuantity = defaultId === GRAMS_ID ? 100 : 1): { id: string; quantity: number } {
   const selected = portions.find((p) => p.id === defaultId);
   if (selected && !portionChoices(portions).some((p) => p.id === defaultId)) {
     const ml = isVolumeOnly(selected.name) ? millilitrePortion(portions) : undefined;
-    return ml ? { id: ml.id, quantity: selected.grams / ml.grams }
-      : { id: GRAMS_ID, quantity: selected.grams };
+    return ml ? { id: ml.id, quantity: defaultQuantity * selected.grams / ml.grams }
+      : { id: GRAMS_ID, quantity: defaultQuantity * selected.grams };
   }
-  return { id: defaultId, quantity: defaultId === GRAMS_ID ? 100 : 1 };
+  return { id: defaultId, quantity: defaultQuantity };
 
 }
 

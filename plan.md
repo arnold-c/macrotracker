@@ -90,7 +90,7 @@ data/                 raw downloads and exports (gitignored)
 - Search ranking: recent/frequent → custom → CNF → USDA generic →
   branded.
 - Default portion: last used → label serving → typical named portion →
-  direct grams. Countable servings are pills; bare masses collapse into
+  direct grams. Manual diary additions also restore the last quantity. Countable servings are pills; bare masses collapse into
   `g` and `oz` pills with direct amount inputs. Measured liquid foods
   can also offer a direct `mL` pill. Existing 100 g logs remain editable.
 
@@ -205,7 +205,13 @@ configurable):
       using the same grouped food search as manual logging, and its selected
       serving's calories and macros can be expanded for review. Settings
       accepts multiple keys per provider (OpenAI, OpenRouter, Anthropic, Google Gemini) with an
-      optional expiry, active credential and editable model. Key metadata
+      optional expiry, active credential and editable model. Task-specific
+      credential/model assignments cover label parsing, food classification,
+      describe and URL/photo recipe imports, with an optional shared fallback
+      tried once on provider or proposal failures. Food classification is
+      opt-in via OpenRouter: manual search requests a recommendation explicitly;
+      describe promotes the recommended candidate without replacing stated
+      amounts. Classifier failure leaves catalogue matches usable. Key metadata
       includes creation and last-use timestamps. When
       `TRACKER_AI_VAULT_KEY` is configured, encrypted credentials and
       selection survive restarts in an age-encrypted file under
@@ -455,3 +461,8 @@ week**; support that as well as kg/week.
 - [x] Make food sources easy to reorder on phones and desktop using the same up/down buttons; preserve saved preferences.
     - The default order should be "Custom", "recipes", "imported", "USDA", "CNF", "OFF"
 - [x] Scale down the diary week fonts on mobile and allow all seven day columns to shrink without overlapping.
+- [x] Show the latest diary quantity/measure beside last-used timestamps and
+      restore both when selecting a food for manual diary addition.
+- [x] Assign AI models by task and configure a shared fallback; optionally
+      recommend catalogue food matches using an OpenRouter decision classifier.
+      The requested “JEV” model's exact provider ID still needs confirmation.

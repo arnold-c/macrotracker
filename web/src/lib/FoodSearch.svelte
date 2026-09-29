@@ -18,6 +18,10 @@
   let enabled = $state<Source[]>([...sources]);
   let favorites = $state<string[]>([]);
   let showMacros = $state(false);
+  let classifierEnabled = $state(false);
+  let classifying = $state(false);
+  let recommendation = $state<string | null>(null);
+  let classifierMessage = $state('');
   let nutrition = $state<Record<string, { key: string; amount_per_100g: number }[]>>({});
   const macroKeys = [
     { key: 'energy', label: 'Calories', unit: 'kcal' },
@@ -42,6 +46,8 @@
   });
   onMount(() => {
     const preference = readSources(); order = preference.order; enabled = preference.enabled;
+    api<{ routing: { tasks: Record<string, unknown> } }>('/ai/keys')
+      .then((status) => classifierEnabled = !!status.routing.tasks.food_classifier).catch(() => {});
     api<string[]>('/favorites').then((ids) => favorites = ids).catch(() => { error = 'Could not load favourites'; });
   });
   async function toggleFavorite(food: Food) {
@@ -62,8 +68,29 @@
   }
   onDestroy(() => { clearTimeout(timer); request++; });
 
+  async function classify() {
+    if (!results || classifying) return;
+    const current = request;
+    const ids = [...results.custom, ...results.common, ...results.branded]
+      .filter((food) => enabled.includes(food.source as Source)).map((food) => food.id);
+    classifying = true; classifierMessage = ''; recommendation = null;
+    try {
+      const decision = await api<{ food_id: string | null }>('/foods/classify', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ query: query.trim(), ids })
+      });
+      if (current === request) {
+        recommendation = decision.food_id;
+        classifierMessage = decision.food_id ? '' : 'No confident AI match. Choose from the results below.';
+      }
+    } catch {
+      if (current === request) classifierMessage = 'AI recommendation unavailable. You can still choose any result.';
+    } finally { classifying = false; }
+  }
+
   function search() {
     clearTimeout(timer);
+    recommendation = null; classifierMessage = '';
     const current = ++request;
     results = null;
     error = '';
@@ -94,13 +121,19 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if showResults && results}
   <label><input type="checkbox" bind:checked={showMacros} /> Show macros per 100 g</label>
-  {#each barcode ? ['barcode'] : ['favorites', ...order] as group}
+  {#if classifierEnabled && !barcode && [...results.custom, ...results.common, ...results.branded].length}
+    <button type="button" disabled={classifying} onclick={classify}>{classifying ? 'Finding best match…' : 'Suggest best match with AI'}</button>
+    <small>Uses your food-classifier model. Nothing is added automatically.</small>
+  {/if}
+  {#if classifierMessage}<p role="status">{classifierMessage}</p>{/if}
+  {#each barcode ? ['barcode'] : [...(recommendation ? ['recommended'] : []), 'favorites', ...order] as group}
     {@const foods = barcode ? [...results.custom, ...results.common, ...results.branded] :
       [...results.custom, ...results.common, ...results.branded].filter((food) =>
-        group === 'favorites' ? favorites.includes(food.id) && enabled.includes(food.source as Source) :
-        food.source === group && enabled.includes(group as Source) && !favorites.includes(food.id))}
+        group === 'recommended' ? food.id === recommendation && enabled.includes(food.source as Source) :
+        group === 'favorites' ? food.id !== recommendation && favorites.includes(food.id) && enabled.includes(food.source as Source) :
+        food.id !== recommendation && food.source === group && enabled.includes(group as Source) && !favorites.includes(food.id))}
     {#if foods.length}
-      <section><h2>{barcode ? 'Barcode matches' : group === 'favorites' ? 'Favourites' : sourceLabels[group as Source]}</h2>
+      <section><h2>{barcode ? 'Barcode matches' : group === 'recommended' ? 'AI recommended' : group === 'favorites' ? 'Favourites' : sourceLabels[group as Source]}</h2>
         <ul>{#each foods as food (food.id)}
           <li class="card food-search-row"><button type="button" class="food-result" onclick={() => onSelect(food)}>
             <strong>{food.name}</strong><small>{food.brand || food.source}</small>

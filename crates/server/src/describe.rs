@@ -6,7 +6,7 @@ use tracker_db::foods;
 
 use crate::{
     AppState, Food,
-    ai_key::{self, Active, Provider},
+    ai,
     with_db,
 };
 
@@ -37,57 +37,12 @@ pub struct Proposal {
 
 const INSTRUCTIONS: &str = "Split the described food into separate ingredients eaten. Return JSON with items, each having search (specific food name for catalogue search), amount (positive number), and unit (g, oz, or a household portion such as medium, slice, serving, tbsp). Do not invent foods not mentioned. If amount is unspecified, use 1 serving. Never include explanations.";
 
-fn endpoint(active: &Active) -> String {
-    if let Ok(url) = std::env::var("TRACKER_AI_URL") {
-        return url;
-    }
-    match active.provider {
-        Provider::Openai => "https://api.openai.com/v1/chat/completions".into(),
-        Provider::Openrouter => "https://openrouter.ai/api/v1/chat/completions".into(),
-        Provider::Anthropic => "https://api.anthropic.com/v1/messages".into(),
-        Provider::Gemini => format!(
-            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
-            active.model
-        ),
-    }
-}
+#[cfg(test)]
+use crate::ai_key::{Active, Provider};
 
+#[cfg(test)]
 async fn parse(text: &str, active: &Active, url: &str) -> Result<ModelResult, StatusCode> {
-    let client = reqwest::Client::new();
-    let request = client.post(url);
-    let request = match active.provider {
-        Provider::Openai | Provider::Openrouter => request.bearer_auth(&active.secret).json(&serde_json::json!({
-            "model": active.model,
-            "messages": [{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": text}],
-            "response_format": {"type": "json_object"}
-        })),
-        Provider::Anthropic => request.header("x-api-key", &active.secret)
-            .header("anthropic-version", "2023-06-01")
-            .json(&serde_json::json!({"model": active.model, "max_tokens": 1024,
-                "system": INSTRUCTIONS, "messages": [{"role": "user", "content": text}]})),
-        Provider::Gemini => request.header("x-goog-api-key", &active.secret).json(&serde_json::json!({
-            "systemInstruction": {"parts": [{"text": INSTRUCTIONS}]},
-            "contents": [{"role": "user", "parts": [{"text": text}]}],
-            "generationConfig": {"responseMimeType": "application/json"}
-        })),
-    };
-    let response = request
-        .timeout(std::time::Duration::from_secs(30))
-        .send()
-        .await
-        .map_err(|_| StatusCode::BAD_GATEWAY)?;
-    if !response.status().is_success() {
-        return Err(StatusCode::BAD_GATEWAY);
-    }
-    let body: serde_json::Value = response.json().await.map_err(|_| StatusCode::BAD_GATEWAY)?;
-    let content = match active.provider {
-        Provider::Openai | Provider::Openrouter => body.pointer("/choices/0/message/content"),
-        Provider::Anthropic => body.pointer("/content/0/text"),
-        Provider::Gemini => body.pointer("/candidates/0/content/parts/0/text"),
-    }
-    .and_then(|v| v.as_str())
-    .ok_or(StatusCode::BAD_GATEWAY)?;
-    serde_json::from_str(content).map_err(|_| StatusCode::BAD_GATEWAY)
+    ai::complete(INSTRUCTIONS, text, None, active, url).await
 }
 
 pub async fn describe(
@@ -98,25 +53,15 @@ pub async fn describe(
     if text.is_empty() || text.len() > 2000 {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let active = ai_key::current().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    let result = parse(text, &active, &endpoint(&active)).await?;
-    ai_key::used(&active.id);
-    if result.items.is_empty()
-        || result.items.len() > 20
-        || result.items.iter().any(|item| {
-            item.search.trim().is_empty()
-                || item.search.len() > 120
-                || !item.amount.is_finite()
-                || item.amount <= 0.0
-                || item.amount > 10000.0
-                || item.unit.trim().is_empty()
-                || item.unit.len() > 40
+    let result: ModelResult = ai::request("describe", INSTRUCTIONS, text, None, |result: &ModelResult| {
+        !result.items.is_empty() && result.items.len() <= 20 && result.items.iter().all(|item| {
+            !item.search.trim().is_empty() && item.search.len() <= 120
+                && item.amount.is_finite() && item.amount > 0.0 && item.amount <= 10000.0
+                && !item.unit.trim().is_empty() && item.unit.len() <= 40
         })
-    {
-        return Err(StatusCode::BAD_GATEWAY);
-    }
+    }).await?;
     let user_id = state.user_id.clone();
-    let proposals = with_db(state, move |conn| {
+    let mut proposals: Vec<Proposal> = with_db(state.clone(), move |conn| {
         result
             .items
             .into_iter()
@@ -139,6 +84,14 @@ pub async fn describe(
             .collect()
     })
     .await?;
+    for proposal in &mut proposals {
+        if let Ok(Some(id)) = crate::food_classifier::recommend(state.clone(), &proposal.search, &proposal.matches).await {
+            if let Some(index) = proposal.matches.iter().position(|food| food.id == id) {
+                let food = proposal.matches.remove(index);
+                proposal.matches.insert(0, food);
+            }
+        }
+    }
     Ok(Json(proposals))
 }
 

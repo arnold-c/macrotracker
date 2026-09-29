@@ -17,6 +17,7 @@
   interface Detail {
     portions: Portion[];
     default_portion_id: string;
+    default_quantity: number;
     nutrients: { key: string; amount_per_100g: number }[];
   }
 
@@ -70,7 +71,7 @@
       const found = await api<Detail>(`/foods/${food.id}`);
       if (selected?.id === food.id) {
         detail = found;
-        const initial = initialPortion(found.portions, found.default_portion_id);
+        const initial = initialPortion(found.portions, found.default_portion_id, found.default_quantity);
         portionId = initial.id;
         quantity = initial.quantity;
       }

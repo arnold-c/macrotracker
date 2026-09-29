@@ -1,5 +1,5 @@
 //! Extract a Nutrition Facts draft; only the existing reviewed custom-food API saves it.
-use crate::{AppState, ai, ai_key};
+use crate::{AppState, ai};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, State},
@@ -54,22 +54,18 @@ pub async fn scan(
     Json(request): Json<Request>,
 ) -> Result<Json<Draft>, StatusCode> {
     ai::image_parts(&request.image)?;
-    let active = ai_key::current().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     let keys = tracker_core::nutrients::NUTRIENTS
         .iter()
         .map(|n| format!("{} ({} {})", n.key, n.name, n.unit.symbol()))
         .collect::<Vec<_>>()
         .join(", ");
-    let draft: Draft = ai::complete(
-        PROMPT,
+    let draft: Draft = ai::request(
+        "label_scan", PROMPT,
         &format!("Allowed nutrient keys and units: {keys}"),
         Some(&request.image),
-        &active,
-        &ai::endpoint(&active),
+        |draft| validate(draft).is_ok(),
     )
     .await?;
-    validate(&draft)?;
-    ai_key::used(&active.id);
     Ok(Json(draft))
 }
 

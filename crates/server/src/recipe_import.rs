@@ -1,6 +1,6 @@
 //! Import proposals only: catalogue matching is read-only and the user enters
 //! cooked yield and reviews every ingredient before creating a recipe.
-use crate::{AppState, Food, ai, ai_key, with_db};
+use crate::{AppState, Food, ai, with_db};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, State},
@@ -288,22 +288,17 @@ pub async fn from_url(
             return match_recipe(state, recipe).await;
         }
     }
-    let active = ai_key::current().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     let stripped = Regex::new(r"(?is)<(?:script|style)\b[^>]*>.*?</(?:script|style)\s*>|<[^>]+>")
         .unwrap()
         .replace_all(&html, " ");
     let plain = stripped.split_whitespace().collect::<Vec<_>>().join(" ");
-    let recipe = ai::complete(
-        PROMPT,
+    let recipe = ai::request(
+        "recipe_url", PROMPT,
         &plain.chars().take(30000).collect::<String>(),
         None,
-        &active,
-        &ai::endpoint(&active),
-    )
-    .await?;
-    let proposal = match_recipe(state, recipe).await?;
-    ai_key::used(&active.id);
-    Ok(proposal)
+        |recipe| validate(recipe).is_ok(),
+    ).await?;
+    match_recipe(state, recipe).await
 }
 
 pub fn url_route() -> Router<AppState> {
@@ -320,18 +315,13 @@ pub async fn from_photo(
     Json(request): Json<PhotoRequest>,
 ) -> Result<Json<Proposal>, StatusCode> {
     ai::image_parts(&request.image)?;
-    let active = ai_key::current().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    let recipe = ai::complete(
-        PROMPT,
+    let recipe = ai::request(
+        "recipe_photo", PROMPT,
         "Read this single cookbook recipe page.",
         Some(&request.image),
-        &active,
-        &ai::endpoint(&active),
-    )
-    .await?;
-    let proposal = match_recipe(state, recipe).await?;
-    ai_key::used(&active.id);
-    Ok(proposal)
+        |recipe| validate(recipe).is_ok(),
+    ).await?;
+    match_recipe(state, recipe).await
 }
 
 pub fn photo_route() -> Router<AppState> {

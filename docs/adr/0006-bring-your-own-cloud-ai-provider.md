@@ -12,8 +12,35 @@ proposals the user confirms. Local models were considered and deferred.
 
 The initial text-describe implementation supports these four providers
 with server-side catalogue matching after the model splits the text.
-Settings accepts multiple credentials per provider and selects one
-credential and model. Only redacted metadata is returned to the browser.
+Settings accepts multiple credentials per provider. The active credential
+and model remain the default; optional task assignments select a separate
+credential and model for nutrition-label parsing, food classification,
+text describe, recipe web pages and cookbook photos. Routing uses stable
+task names (`label_scan`, `food_classifier`, `describe`, `recipe_url`,
+`recipe_photo`), so new features can reuse the same request pipeline.
+Only redacted metadata and model selections are returned to the browser.
+
+Food classification is opt-in and its primary model uses an OpenRouter
+credential and an exact user-supplied model ID. Manual search offers an
+explicit “Suggest best match with AI” action, rather than paid calls on
+every keystroke. It recommends one of the visible, enabled-source foods.
+Describe runs classification on each ingredient's catalogue candidates
+and places the recommended match first. The classifier receives candidate
+names, sources, brands, portions, nutrition and the user's last diary use;
+it may abstain and cannot invent food IDs or write diary entries. If
+classification fails, ordinary search and describe candidates remain
+usable. Described quantities take precedence over diary amount memory.
+
+An optional shared fallback credential/model is tried once after a
+provider failure, malformed JSON or a domain-invalid proposal. Expired
+primary credentials can also use the fallback. Successful primary calls
+and invalid client input do not trigger another call. The fallback can
+use a different provider; users must choose an image-capable model if it
+is to cover label and cookbook photos. Both attempts can incur charges.
+Task assignments and fallback are saved with credentials in the encrypted
+vault when configured, otherwise held in memory. Older vaults without
+routing preserve their existing active selection. Removing a credential
+also removes assignments to it.
 
 To supply **one provider token** on every restart without writing its
 value to disk, use Proton Pass CLI's `run` command. Create
@@ -61,5 +88,5 @@ it. Do not change or lose the master key during migration.
 Neither encrypted files nor process environment variables isolate
 secrets from an agent with the same OS user or access to the running
 server; that requires a separate process/user boundary. Model-driven
-tool calls, image input and schema-enforced provider responses remain
-future work.
+tool calls and schema-enforced provider responses remain future work;
+image input and server-side proposal validation are implemented.

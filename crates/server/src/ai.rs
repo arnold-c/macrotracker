@@ -4,6 +4,32 @@ use serde::de::DeserializeOwned;
 
 use crate::ai_key::{Active, Provider};
 
+/// Retry once with the explicit fallback on provider/JSON failures or invalid
+/// proposals. Client input errors never trigger another paid request.
+pub async fn request<T: DeserializeOwned>(
+    task: &str, prompt: &str, text: &str, image: Option<&str>,
+    validate: impl Fn(&T) -> bool,
+) -> Result<T, StatusCode> {
+    request_with(crate::ai_key::attempts(task), prompt, text, image, validate, endpoint).await
+}
+
+async fn request_with<T: DeserializeOwned>(
+    attempts: Vec<Active>, prompt: &str, text: &str, image: Option<&str>,
+    validate: impl Fn(&T) -> bool, endpoint: impl Fn(&Active) -> String,
+) -> Result<T, StatusCode> {
+    if let Some(image) = image { image_parts(image)?; }
+    if attempts.is_empty() { return Err(StatusCode::SERVICE_UNAVAILABLE); }
+    for active in attempts {
+        crate::ai_key::used(&active.id);
+        match complete(prompt, text, image, &active, &endpoint(&active)).await {
+            Ok(value) if validate(&value) => return Ok(value),
+            Err(StatusCode::BAD_REQUEST) => return Err(StatusCode::BAD_REQUEST),
+            _ => {},
+        }
+    }
+    Err(StatusCode::BAD_GATEWAY)
+}
+
 pub fn endpoint(active: &Active) -> String {
     if let Ok(url) = std::env::var("TRACKER_AI_URL") {
         return url;
@@ -171,6 +197,48 @@ mod tests {
             .unwrap();
             assert_eq!(result["ok"], true);
         }
+    }
+
+    #[tokio::test]
+    async fn fallback_handles_provider_json_and_proposal_failures_once() {
+        use axum::{Json, Router, routing::post};
+        use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+        let calls = Arc::new(AtomicUsize::new(0));
+        let seen = calls.clone();
+        let app = Router::new().route("/", post(move |Json(body): Json<serde_json::Value>| {
+            let seen = seen.clone();
+            async move {
+                seen.fetch_add(1, Ordering::SeqCst);
+                let model = body["model"].as_str().unwrap();
+                if model == "http_failure" { return Err(StatusCode::TOO_MANY_REQUESTS); }
+                let content = match model {
+                    "invalid_json" => "not json",
+                    "invalid_proposal" => "{\"ok\":false}",
+                    _ => "{\"ok\":true}",
+                };
+                Ok(Json(serde_json::json!({"choices":[{"message":{"content":content}}]})))
+            }
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
+        let active = |model: &str| Active { id:"mock".into(), provider:Provider::Openrouter, secret:"test".into(), model:model.into() };
+        for model in ["http_failure", "invalid_json", "invalid_proposal"] {
+            calls.store(0, Ordering::SeqCst);
+            let result: serde_json::Value = request_with(vec![active(model),active("backup")], "prompt", "text", None,
+                |value: &serde_json::Value| value["ok"] == true, |_| url.clone()).await.unwrap();
+            assert_eq!(result["ok"], true);
+            assert_eq!(calls.load(Ordering::SeqCst), 2);
+        }
+        calls.store(0, Ordering::SeqCst);
+        let result: Result<serde_json::Value, _> = request_with(vec![active("primary"), active("backup")], "prompt", "text", Some("invalid"), |_| true, |_| url.clone()).await;
+        assert_eq!(result.unwrap_err(), StatusCode::BAD_REQUEST);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        let _: serde_json::Value = request_with(vec![active("primary"), active("backup")], "prompt", "text", None, |_| true, |_| url.clone()).await.unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        let result: Result<serde_json::Value, _> = request_with(vec![active("http_failure"), active("invalid_json")], "prompt", "text", None, |_| true, |_| url.clone()).await;
+        assert_eq!(result.unwrap_err(), StatusCode::BAD_GATEWAY);
+        server.abort();
     }
 
     #[test]

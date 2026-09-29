@@ -473,16 +473,7 @@ pub fn default_portion(conn: &Connection, user_id: &str, food_id: &str) -> Resul
         grams: 100.0,
         is_label_serving: false,
     });
-    // Virtual portions are stored as NULL; mass/quantity identifies them.
-    let last: Option<Option<String>> = conn.query_row(
-        "SELECT CASE WHEN e.portion_id IS NULL AND abs(e.grams - e.quantity) < 0.00000001
-                     THEN ?3
-                     WHEN e.portion_id IS NULL AND abs(e.grams - e.quantity * 28.349523125) < 0.00000001
-                     THEN ?4 ELSE e.portion_id END FROM log_entries e
-         WHERE e.user_id = ?1 AND e.food_id = ?2 AND e.deleted_at IS NULL
-         ORDER BY e.eaten_at DESC, e.id DESC LIMIT 1",
-        params![user_id, food_id, GRAMS_1_ID, OUNCES_1_ID], |row| row.get(0)).optional()?;
-    let last_id = last.map(|id| id.unwrap_or_else(|| GRAMS_100_ID.into()));
+    let last_id = crate::diary::last_used(conn, user_id, food_id)?.map(|usage| usage.portion_id);
     if let Some(portion) = available.iter().find(|p| Some(&p.id) == last_id.as_ref()) {
         return Ok(Some(portion.clone()));
     }

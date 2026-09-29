@@ -5,6 +5,8 @@
   import { onMount } from 'svelte';
   import { api } from '$lib/api';
   import UserSettings from '$lib/UserSettings.svelte';
+  import AiRouting from '$lib/AiRouting.svelte';
+  import type { AiRoutingConfig } from '$lib/ai-routing';
 
   interface FoodRow {
     date: string; time: string; name: string; serving: string;
@@ -31,7 +33,7 @@
   }
   type Provider = 'openai' | 'openrouter' | 'anthropic' | 'gemini';
   interface AiKey { id: string; provider: Provider; created_at: string; last_used: string | null; expires_on: string | null }
-  interface AiStatus { keys: AiKey[]; active_id: string | null; model: string; persistent: boolean }
+  interface AiStatus { keys: AiKey[]; active_id: string | null; model: string; persistent: boolean; routing: AiRoutingConfig }
   const defaultModels: Record<Provider, string> = {
     openai: 'gpt-4o-mini', openrouter: 'deepseek/deepseek-v4.1-flash',
     anthropic: 'claude-3-5-haiku-latest', gemini: 'gemini-2.0-flash'
@@ -39,7 +41,7 @@
   let aiKey = $state('');
   let aiProvider = $state<Provider>('openai');
   let aiExpiry = $state('');
-  let aiStatus = $state<AiStatus>({ keys: [], active_id: null, model: 'gpt-4o-mini', persistent: false });
+  let aiStatus = $state<AiStatus>({ keys: [], active_id: null, model: 'gpt-4o-mini', persistent: false, routing: { tasks: {}, fallback: null } });
   let selectedKey = $state('');
   let selectedProvider = $state<Provider>('openai');
   let selectedModel = $state('gpt-4o-mini');
@@ -229,7 +231,7 @@
   {#if section === 'user'}<UserSettings />{/if}
   {#if section === 'ai'}
   <section class="card" aria-label="AI credentials">
-    <h2>AI describe credentials</h2>
+    <h2>AI credentials and task models</h2>
     <p>{aiStatus.persistent ? 'Credentials and selection are saved in an encrypted vault and survive restarts.' : 'Website-added credentials are held in memory only and forgotten on restart. Tokens injected at startup by Proton Pass CLI are reloaded on each restart. Configure a server-side vault key to persist website-added credentials.'} Keys are never included in backups or returned by the server. Anyone with access to this server can manage them.</p>
     {#if aiError}<p class="error" role="alert">{aiError}</p>{/if}
     {#if aiMessage}<p role="status">{aiMessage}</p>{/if}
@@ -258,6 +260,8 @@
     <button class="action" disabled={aiBusy || !selectedKey || !selectedModel.trim()} onclick={saveSelection}>Activate provider, token and model</button>
     <p>OpenRouter model IDs (for example <code>google/gemini-3.1-flash-lite</code>) need an OpenRouter token, not an OpenAI token.</p>
     <h3>Saved credentials</h3>
+    <AiRouting routing={aiStatus.routing} keys={aiStatus.keys} onSaved={loadAiStatus} />
+
     {#if aiStatus.keys.length}
       <div class="table-scroll"><table>
         <thead><tr><th>Provider</th><th>Created</th><th>Last used</th><th>Expires</th><th></th></tr></thead>

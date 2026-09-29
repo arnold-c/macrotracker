@@ -4,6 +4,7 @@ mod ai;
 mod ai_key;
 mod ai_vault;
 mod describe;
+mod food_classifier;
 mod import;
 mod programs;
 mod label_scan;
@@ -309,6 +310,7 @@ struct FoodDetail {
     barcodes: Vec<String>,
     portions: Vec<Portion>,
     default_portion_id: String,
+    default_quantity: f64,
     nutrients: Vec<NutrientAmount>,
 }
 
@@ -362,6 +364,9 @@ async fn food_detail(
             .collect();
         let default_portion_id = foods::default_portion(conn, &user_id, &id)?
             .map_or_else(|| foods::GRAMS_1_ID.into(), |p| p.id);
+        let default_quantity = tracker_db::diary::last_used(conn, &user_id, &id)?
+            .filter(|usage| usage.portion_id == default_portion_id)
+            .map_or(if default_portion_id == foods::GRAMS_1_ID { 100.0 } else { 1.0 }, |usage| usage.quantity);
         let barcodes = conn.prepare("SELECT gtin FROM barcodes WHERE food_id=?1")?
             .query_map([&id], |row| row.get(0))?.collect::<tracker_db::rusqlite::Result<Vec<String>>>()?;
         Ok(Some(FoodDetail {
@@ -370,6 +375,7 @@ async fn food_detail(
             barcodes,
             portions,
             default_portion_id,
+            default_quantity,
             nutrients,
         }))
     })
@@ -1764,6 +1770,8 @@ fn app(state: AppState) -> Router {
             axum::routing::delete(ai_key::remove),
         )
         .route("/api/v1/ai/selection", axum::routing::put(ai_key::select))
+        .route("/api/v1/ai/routing", axum::routing::put(ai_key::set_routing))
+        .route("/api/v1/foods/classify", axum::routing::post(food_classifier::classify))
         .route("/api/v1/foods/search", get(search))
         .route("/api/v1/favorites", get(list_favorites))
         .route(
@@ -2150,6 +2158,7 @@ mod tests {
         let detail: serde_json::Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(detail["default_portion_id"], "1g");
+        assert_eq!(detail["default_quantity"], 100.0);
         assert_eq!(detail["portions"][0]["name"], "1 g");
         assert_eq!(detail["portions"][1]["name"], "1 oz");
         assert_eq!(detail["portions"][2]["name"], "100 g");
@@ -2352,6 +2361,16 @@ mod tests {
         let listed: serde_json::Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(listed[0]["grams"], 177.0);
+        let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/foods/{id}"))
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let detail: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(detail["default_portion_id"], portion_id);
+        assert_eq!(detail["default_quantity"], 1.5);
+        let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/foods/usage?ids={id}"))
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let usage: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(usage[&id]["portion_name"], "1 medium");
+        assert_eq!(usage[&id]["quantity"], 1.5);
         let amount = serde_json::json!({"portion_id": portion_id, "quantity": 2.0});
         let response = router
             .clone()
