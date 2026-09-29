@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import { sources, sourceLabels, readSources, saveSources, type Source } from './source-preferences';
   import { api } from './api';
   import type { Food, Results } from './food-search';
 
@@ -12,6 +13,22 @@
   let error = $state('');
   let timer: ReturnType<typeof setTimeout>;
   let request = 0;
+  let order = $state<Source[]>([...sources]);
+  let enabled = $state<Source[]>([...sources]);
+  let dragging = $state<Source | null>(null);
+  onMount(() => { const preference = readSources(); order = preference.order; enabled = preference.enabled; });
+  function toggle(source: Source) {
+    enabled = enabled.includes(source) ? enabled.filter((s) => s !== source) : [...enabled, source];
+    saveSources(order, enabled); search();
+  }
+  function drop(target: Source) {
+    if (dragging && dragging !== target) {
+      const next = order.filter((source) => source !== dragging);
+      next.splice(next.indexOf(target), 0, dragging);
+      order = next; saveSources(order, enabled);
+    }
+    dragging = null;
+  }
   onDestroy(() => { clearTimeout(timer); request++; });
 
   function search() {
@@ -20,10 +37,10 @@
     results = null;
     error = '';
     onInput();
-    if (!query.trim()) return;
+    if (!query.trim() || (!barcode && !enabled.length)) return;
     timer = setTimeout(async () => {
       try {
-        const found = await api<Results>(`/foods/search?q=${encodeURIComponent(query.trim())}`);
+        const found = await api<Results>(`/foods/search?q=${encodeURIComponent(query.trim())}&sources=${encodeURIComponent(enabled.join(','))}`);
         if (current === request) results = found;
       } catch { if (current === request) error = 'Search failed'; }
     }, 250);
@@ -31,12 +48,24 @@
 </script>
 
 <label>{label} <input type="search" placeholder="Banana, eggs, protein bar…" bind:value={query} oninput={search} /></label>
+{#if !barcode}
+  <details><summary>Food sources</summary>
+    <p>Choose sources and drag to change their display priority. Saved on this device.</p>
+    <ul>{#each order as source (source)}
+      <li draggable="true" ondragstart={() => dragging = source} ondragover={(event) => event.preventDefault()} ondrop={() => drop(source)} ondragend={() => dragging = null}>
+        <span aria-label={`Drag ${sourceLabels[source]} to reorder`} title="Drag to reorder">☰</span>
+        <label><input type="checkbox" checked={enabled.includes(source)} onchange={() => toggle(source)} /> {sourceLabels[source]}</label>
+      </li>
+    {/each}</ul>
+  </details>
+{/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if showResults && results}
-  {#each ['custom', 'common', 'branded'] as group}
-    {@const foods = results[group as keyof Results]}
+  {#each barcode ? ['barcode'] : order as group}
+    {@const foods = barcode ? [...results.custom, ...results.common, ...results.branded] :
+      [...results.custom, ...results.common, ...results.branded].filter((food) => food.source === group && enabled.includes(group as Source))}
     {#if foods.length}
-      <section><h2>{group === 'custom' ? (barcode ? 'Barcode matches' : 'Yours') : group === 'common' ? 'Common foods' : 'Branded foods'}</h2>
+      <section><h2>{barcode ? 'Barcode matches' : sourceLabels[group as Source]}</h2>
         <ul>{#each foods as food (food.id)}
           <li><button type="button" class="food-result card" onclick={() => onSelect(food)}>
             <strong>{food.name}</strong><small>{food.brand || food.source}</small>
@@ -45,7 +74,7 @@
       </section>
     {/if}
   {/each}
-  {#if !results.custom.length && !results.common.length && !results.branded.length}
+  {#if !results.custom.length && !results.common.length && !results.branded.length || (!barcode && !enabled.length)}
     <p>{barcode ? 'No barcode match. Try a name search or create a custom food.' : 'No matches. Try a different name.'}</p>
   {/if}
 {/if}

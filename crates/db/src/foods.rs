@@ -278,9 +278,15 @@ pub fn search_groups(
     input: &str,
     limit_per_group: usize,
 ) -> Result<SearchGroups> {
+    search_groups_filtered(conn, user_id, input, limit_per_group, &[])
+}
+
+/// Filter before applying each group's result limit.
+pub fn search_groups_filtered(conn: &Connection, user_id: &str, input: &str, limit_per_group: usize, sources: &[&str]) -> Result<SearchGroups> {
     let Some(query) = fts_query(input) else {
         return Ok(SearchGroups::default());
     };
+    let filter = sources.join(",");
     let first = input
         .split(|c: char| !c.is_alphanumeric())
         .find(|word| !word.is_empty())
@@ -294,6 +300,7 @@ pub fn search_groups(
                     FROM log_entries WHERE user_id = ?5 AND deleted_at IS NULL
                     GROUP BY food_id) history ON history.food_id = f.id
          WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL
+           AND (?6 = '' OR instr(',' || ?6 || ',', ',' || f.source || ',') > 0)
            AND (CASE WHEN f.source IN ('custom', 'recipe', 'import') THEN 0
                      WHEN f.source = 'off' OR (f.source = 'usda' AND
                        (f.catalogue = 'branded' OR (f.catalogue IS NULL AND
@@ -314,7 +321,7 @@ pub fn search_groups(
         (2, &mut groups.branded),
     ] {
         let rows = stmt.query_map(
-            params![query, category, first, limit_per_group, user_id],
+            params![query, category, first, limit_per_group, user_id, filter],
             |row| {
                 Ok(FoodSummary {
                     id: row.get(0)?,
@@ -665,6 +672,19 @@ mod tests {
         assert_eq!(found.common[0].name, "Banana, raw");
         assert_eq!(found.branded.len(), 2);
         assert!(found.custom.is_empty());
+    }
+
+    #[test]
+    fn source_filter_applies_before_group_limit() {
+        let conn = open_in_memory().unwrap();
+        for i in 0..3 {
+            insert_food(&conn, &NewFood { name: format!("Banana {i}"), source_id: Some(format!("usda-{i}")), ..banana() }).unwrap();
+        }
+        insert_food(&conn, &NewFood { source: FoodSource::Cnf,
+            source_id: Some("cnf-1".into()), name: "Banana CNF".into(), ..banana() }).unwrap();
+        let found = search_groups_filtered(&conn, "user", "banana", 1, &["cnf"]).unwrap();
+        assert_eq!(found.common.len(), 1);
+        assert_eq!(found.common[0].source, "cnf");
     }
 
     #[test]

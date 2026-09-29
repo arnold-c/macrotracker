@@ -92,6 +92,7 @@ struct SearchResponse {
 struct SearchParams {
     q: String,
     limit: Option<usize>,
+    sources: Option<String>,
 }
 
 // Open one connection per blocking request; SQLite WAL allows concurrent
@@ -123,9 +124,21 @@ async fn search(
     Query(params): Query<SearchParams>,
 ) -> Result<Json<SearchResponse>, StatusCode> {
     let limit = params.limit.unwrap_or(20).clamp(1, 50);
+    let sources = params.sources.unwrap_or_else(|| "usda,cnf,off,custom,recipe,import".into());
+    let selected: Vec<_> = sources.split(',').filter(|s| !s.is_empty()).collect();
+    if selected.iter().any(|source| !["custom", "recipe", "import", "usda", "cnf", "off"].contains(source)) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let user_id = state.user_id.clone();
     let found = with_db(state, move |conn| {
-        foods::search_groups(conn, &user_id, &params.q, limit)
+        let mut groups = foods::SearchGroups::default();
+        for source in sources.split(',').filter(|s| !s.is_empty()) {
+            let found = foods::search_groups_filtered(conn, &user_id, &params.q, limit, &[source])?;
+            groups.custom.extend(found.custom);
+            groups.common.extend(found.common);
+            groups.branded.extend(found.branded);
+        }
+        Ok(groups)
     })
     .await?;
     Ok(Json(SearchResponse {
