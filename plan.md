@@ -446,6 +446,7 @@ week**; support that as well as kg/week.
 - [x] Highlight program start/end spans with coloured bars at the bottom of progress plots.
 - [x] Move user profile and first-day-of-week preferences to Settings → User, the first/default settings tab.
 - [x] Move program history from Progress Reports to the renamed Goals & Programs page.
+- [x] Delete mistaken explicit programs with confirmation, preserving diary/weights and repairing the timeline; retire their check-ins and keep later program starts unchanged.
 - [x] When creating a recipe
     - [x] It should be possible to use the describe ai feature to add multiple items to the recipe quickly
     - [x] Each time an ingredient is added its macros should be displayed in the list by 100g and chosen quantity, just like when adding it to the diary

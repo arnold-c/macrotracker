@@ -40,6 +40,40 @@ pub fn for_date(conn: &Connection, user_id: &str, date: &str) -> Result<Option<P
     Ok(timeline(conn, user_id, date)?.into_iter().rev().find(|p| p.started_on.as_str() <= date && p.ended_on.as_deref().is_none_or(|end| date <= end)))
 }
 
+/// Undo a mistaken program, preserving diary/weight data and closing gaps.
+/// The predecessor (or implicit default) absorbs its interval. Later starts
+/// and frozen priors remain unchanged; the deleted program's targets are retired.
+pub fn delete(conn: &mut Connection, user_id: &str, id: &str) -> Result<bool> {
+    let tx = conn.transaction()?;
+    let changed = tx.execute(
+        "UPDATE goals SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         WHERE id=?1 AND user_id=?2 AND deleted_at IS NULL",
+        params![id,user_id],
+    )?;
+    if changed == 0 { return Ok(false); }
+    tx.execute(
+        "UPDATE targets SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         WHERE goal_id=?1 AND user_id=?2 AND deleted_at IS NULL",
+        params![id,user_id],
+    )?;
+    let surviving = tx.prepare(
+        "SELECT id,started_on FROM goals WHERE user_id=?1 AND deleted_at IS NULL ORDER BY started_on,id",
+    )?.query_map([user_id], |row| Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?)))?
+        .collect::<Result<Vec<_>>>()?;
+    for (index,(id,_)) in surviving.iter().enumerate() {
+        let next_start = surviving.get(index+1).map(|(_,start)| start.as_str());
+        tx.execute(
+            "UPDATE goals SET ended_on=date(?1,'-1 day'),
+             updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?2 AND user_id=?3",
+            params![next_start,id,user_id],
+        )?;
+    }
+    tx.commit()?;
+    Ok(true)
+}
+
 pub fn default_prior(conn: &Connection, user_id: &str) -> Result<Option<tracker_core::expenditure::Prior>> {
     conn.query_row("SELECT mean,sd FROM default_program_priors WHERE user_id=?1", [user_id], |row| {
         Ok(tracker_core::expenditure::Prior { mean: row.get(0)?, sd: row.get(1)? })
@@ -79,6 +113,60 @@ mod tests {
         assert!(crate::goals::start_program(&mut conn,"user",Some(0.0),None,1.5,0.8,"2026-01-19",prior).is_err());
         assert_eq!(crate::goals::current(&conn,"user").unwrap().unwrap().id,second);
     }
+    #[test]
+    fn deleting_first_middle_or_last_program_repairs_intervals_without_deleting_logs() {
+        for deleted_index in 0..3 {
+            let mut conn = crate::open_in_memory().unwrap();
+            conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other');
+                INSERT INTO foods(id,source,name) VALUES ('food','custom','Food');
+                INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
+                VALUES ('entry','user','food',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC');
+                INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)
+                VALUES ('weight','user','2026-01-01T12:00:00Z','2026-01-01','UTC',80);").unwrap();
+            let prior = tracker_core::expenditure::Prior::new(2400.0,480.0).unwrap();
+            let mut ids = Vec::new();
+            for start in ["2026-01-10","2026-01-20","2026-01-30"] {
+                ids.push(crate::goals::start_program(&mut conn,"user",Some(0.0),None,1.5,0.8,start,prior).unwrap());
+                crate::goals::check_in(&conn,"user",start,2400.0,80.0).unwrap();
+            }
+            if deleted_index == 0 {
+                conn.execute_batch("CREATE TEMP TRIGGER fail_repair BEFORE UPDATE ON goals
+                    WHEN NEW.deleted_at IS NULL BEGIN SELECT RAISE(ABORT,'repair failed'); END;").unwrap();
+                assert!(delete(&mut conn,"user",&ids[deleted_index]).is_err());
+                assert_eq!(timeline(&conn,"user","2026-02-01").unwrap().len(),4);
+                let live_targets: usize = conn.query_row("SELECT count(*) FROM targets WHERE deleted_at IS NULL",[],|r| r.get(0)).unwrap();
+                assert_eq!(live_targets,3);
+                conn.execute_batch("DROP TRIGGER fail_repair;").unwrap();
+            }
+            assert!(!delete(&mut conn,"other",&ids[deleted_index]).unwrap());
+            assert!(!delete(&mut conn,"user","default").unwrap());
+            assert!(delete(&mut conn,"user",&ids[deleted_index]).unwrap());
+            assert!(!delete(&mut conn,"user",&ids[deleted_index]).unwrap());
+            let remaining = timeline(&conn,"user","2026-02-01").unwrap();
+            assert_eq!(remaining.len(),3);
+            assert_eq!(remaining[0].id,"default");
+            match deleted_index {
+                0 => assert_eq!(remaining[0].ended_on.as_deref(),Some("2026-01-19")),
+                1 => assert_eq!(remaining[1].ended_on.as_deref(),Some("2026-01-29")),
+                _ => assert_eq!(crate::goals::current(&conn,"user").unwrap().unwrap().id,ids[1]),
+            }
+            assert!(remaining.last().unwrap().ended_on.is_none());
+            assert!(remaining.iter().filter_map(|p| p.goal.as_ref()).all(|g| g.prior_mean == Some(2400.0)));
+            let target_count: usize = conn.query_row("SELECT count(*) FROM targets WHERE user_id='user' AND deleted_at IS NULL",[],|r| r.get(0)).unwrap();
+            assert_eq!(target_count,2);
+            assert_eq!(crate::diary::entries_for_day(&conn,"user","2026-01-01").unwrap().len(),1);
+            assert_eq!(crate::weigh_ins::list(&conn,"user").unwrap().len(),1);
+            for id in ids.iter().filter(|id| **id != ids[deleted_index]) {
+                assert!(delete(&mut conn,"user",id).unwrap());
+            }
+            let restored = timeline(&conn,"user","2026-02-01").unwrap();
+            assert_eq!(restored.len(),1);
+            assert_eq!(restored[0].id,"default");
+            assert!(restored[0].ended_on.is_none());
+            assert!(crate::goals::current(&conn,"user").unwrap().is_none());
+        }
+    }
+
     #[test]
     fn default_prior_is_frozen() {
         let conn = crate::open_in_memory().unwrap();

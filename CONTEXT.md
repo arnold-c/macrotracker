@@ -96,7 +96,12 @@ macro targets weekly.
   estimates and check-ins remain visible. Main reports combine program
   intervals; each program dashboard shows only its own interval.
   Start dates advance chronologically; a new program cannot replace
-  an existing program's start date. MacroFactor's exported expenditure
+  an existing program's start date. Deleting a mistaken explicit program
+  retires its check-ins but keeps all diary and weight data. Its
+  predecessor (or default program) absorbs its interval and inference
+  is recalculated there; later program starts and priors are unchanged.
+  The implicit default program cannot be deleted.
+  MacroFactor's exported expenditure
   is reference data, never evidence.
 - **Default program** — maintenance from the first diary or weigh-in
   date until the day before the first explicit program, or through today

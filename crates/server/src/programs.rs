@@ -74,13 +74,43 @@ async fn detail(State(state): State<AppState>, Path(id): Path<String>, Query(par
     let user = state.user_id.clone();
     Ok(Json(with_db(state,move |conn| Ok(reports(conn,&user,end)?.into_iter().find(|r| r.summary.program.id == id))).await?.ok_or(StatusCode::NOT_FOUND)?))
 }
+async fn delete(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode,StatusCode> {
+    if id == "default" { return Err(StatusCode::BAD_REQUEST); }
+    let user = state.user_id.clone();
+    if with_db(state,move |conn| tracker_db::programs::delete(conn,&user,&id)).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else { Err(StatusCode::NOT_FOUND) }
+}
+
 pub fn route() -> Router<AppState> {
-    Router::new().route("/api/v1/programs",get(list)).route("/api/v1/programs/{id}",get(detail))
+    Router::new().route("/api/v1/programs",get(list)).route("/api/v1/programs/{id}",get(detail).delete(delete))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn delete_endpoint_checks_ownership_and_retires_the_dashboard() {
+        use axum::{body::Body,http::Request};
+        use tower::ServiceExt;
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("programs.sqlite");
+        let mut conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('owner'),('other')",[]).unwrap();
+        let id = tracker_db::goals::start_program(&mut conn,"owner",Some(0.0),None,1.5,0.8,"2026-01-01",tracker_core::expenditure::Prior::new(2400.0,480.0).unwrap()).unwrap();
+        let owner = crate::app(AppState { database:database.clone().into(),user_id:"owner".into() });
+        let other = crate::app(AppState { database:database.into(),user_id:"other".into() });
+        let request = |path: String| Request::builder().method("DELETE").uri(path).body(Body::empty()).unwrap();
+        assert_eq!(other.oneshot(request(format!("/api/v1/programs/{id}"))).await.unwrap().status(),StatusCode::NOT_FOUND);
+        assert_eq!(owner.clone().oneshot(request("/api/v1/programs/default".into())).await.unwrap().status(),StatusCode::BAD_REQUEST);
+        assert!(tracker_db::goals::current(&conn,"owner").unwrap().is_some());
+        assert_eq!(owner.clone().oneshot(request(format!("/api/v1/programs/{id}"))).await.unwrap().status(),StatusCode::NO_CONTENT);
+        assert_eq!(owner.clone().oneshot(request(format!("/api/v1/programs/{id}"))).await.unwrap().status(),StatusCode::NOT_FOUND);
+        let response = owner.oneshot(Request::builder().uri(format!("/api/v1/programs/{id}?date=2026-01-02")).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(),StatusCode::NOT_FOUND);
+        assert!(tracker_db::goals::current(&conn,"owner").unwrap().is_none());
+    }
+
     #[test]
     fn default_program_keeps_intake_before_any_weigh_in() {
         let mut conn = tracker_db::open_in_memory().unwrap();
@@ -144,5 +174,21 @@ mod tests {
         assert_eq!(new_target.calories,2200.0);
         let past = crate::target_for_day_at(&conn,"user",NaiveDate::from_ymd_opt(2026,1,15).unwrap(),"2026-01-26").unwrap().unwrap();
         assert!((past.calories - before[14].kcal.unwrap()).abs() < 1e-8);
+        // Undoing a mistaken boundary restores the predecessor's inference,
+        // without changing the later program or retaining deleted check-ins.
+        assert!(tracker_db::programs::delete(&mut conn,"user",&first).unwrap());
+        let repaired = expenditure_history_at(&conn,"user",end,"2026-01-26").unwrap();
+        for (expected,actual) in before.iter().zip(&repaired).take(20) {
+            assert_eq!(expected.kcal,actual.kcal);
+            assert_eq!(expected.trend_kg,actual.trend_kg);
+        }
+        assert_eq!(repaired[20].kcal,Some(2200.0));
+        let repaired_target = crate::target_for_day_at(&conn,"user",NaiveDate::from_ymd_opt(2026,1,20).unwrap(),"2026-01-26").unwrap().unwrap();
+        assert_eq!(repaired_target.source,"inferred");
+        assert_eq!(repaired_target.calories,before[19].kcal.unwrap());
+        let last = tracker_db::goals::current(&conn,"user").unwrap().unwrap().id;
+        assert!(tracker_db::programs::delete(&mut conn,"user",&last).unwrap());
+        let restored = expenditure_history_at(&conn,"user",end,"2026-01-26").unwrap();
+        assert_eq!(before.iter().map(|p| p.kcal).collect::<Vec<_>>(),restored.iter().map(|p| p.kcal).collect::<Vec<_>>());
     }
 }

@@ -44,20 +44,29 @@
     void api<{ week_start: WeekStart }>('/preferences')
       .then((saved) => monday = weekOf(localDay(today), saved.week_start)[0])
       .catch(() => error = 'Could not load check-in day');
-    Promise.all([apiOptional<Profile>('/profile'), apiOptional<Goal>('/goal'), apiOptional<Target>(`/targets/${localDay(today)}`)])
+    void loadGoalState().then(() => suggestPrior());
+  });
+
+  async function loadGoalState() {
+    return Promise.all([apiOptional<Profile>('/profile'), apiOptional<Goal>('/goal'), apiOptional<Target>(`/targets/${localDay(new Date())}`)])
       .then(([savedProfile, savedGoal, savedTarget]) => {
         hasProfile = savedProfile !== null;
+        hasGoal = savedGoal !== null;
         if (savedGoal) {
           rateKind = savedGoal.rate_percent_week === null ? 'kg' : 'percent';
           rate = savedGoal.rate_percent_week ?? savedGoal.rate_kg_week ?? 0;
           protein = savedGoal.protein_g_kg;
           fat = savedGoal.fat_g_kg;
-          hasGoal = true;
         }
         target = savedTarget;
-        void suggestPrior();
-      }).catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load settings'; });
-  });
+      }).catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load goals and targets'; });
+  }
+
+  async function programDeleted() {
+    error = '';
+    message = 'Program deleted. Food and weight logs are unchanged; the preceding or default program now covers its interval.';
+    await loadGoalState();
+  }
 
   async function saveGoal(event: SubmitEvent) {
     event.preventDefault(); error = ''; message = '';
@@ -68,6 +77,7 @@
           protein_g_kg: protein, fat_g_kg: fat,
           started_on: startedOn, prior_mean: priorMean, prior_sd: priorSd }) });
       programsVersion++;
+      await loadGoalState();
       hasGoal = true; message = 'New program started. Inference resets from its start date; earlier programs and estimates remain available in Progress Reports. Diary targets use this program’s estimate until check-in.';
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save goal'; }
   }
@@ -115,5 +125,5 @@
       <p>Protein {Math.round(target.protein_g)} g · Carbs {Math.round(target.carbohydrate_g)} g · Fat {Math.round(target.fat_g)} g</p>
     {/if}
   </section>
-  <div id="programs"><ProgramList refresh={programsVersion} /></div>
+  <div id="programs"><ProgramList refresh={programsVersion} onChanged={programDeleted} /></div>
 </main>

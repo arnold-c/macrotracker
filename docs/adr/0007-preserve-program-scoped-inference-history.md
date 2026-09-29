@@ -35,6 +35,13 @@ otherwise that program's inferred expenditure, goal rate and macro strategy.
 The implicit program uses maintenance. Imported historical targets remain
 available as a fallback when an inferred target cannot be computed.
 
+An explicit program can be deleted to undo a mistaken creation. Retire
+its check-ins and repair surviving intervals in one transaction. Its
+predecessor (or the default program) covers the removed interval; later
+program start dates and priors stay unchanged. Recompute the expanded
+interval from retained diary and weigh-in data. The implicit default
+program is derived coverage, not a deletable record.
+
 Program dashboards use the same report series as main reports, bounded to
 the program's interval. Coloured span bars identify boundaries on all plots.
 

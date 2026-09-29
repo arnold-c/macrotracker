@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
+  import DeleteProgram from '$lib/DeleteProgram.svelte';
   import { page } from '$app/state';
   import AppHeader from '$lib/AppHeader.svelte';
   import TimeChart from '$lib/TimeChart.svelte';
@@ -38,6 +40,7 @@
   {#if error}<p role="alert" class="error">{error}</p>{:else if !report}<p>Loading program…</p>{:else}
     {@const summary = report.summary}
     <h2>{programLabel(summary)}</h2>
+    <DeleteProgram id={summary.id} label={programLabel(summary)} onDeleted={() => goto('/goals#programs')} />
     <p>{summary.started_on} – {summary.ended_on ?? `ongoing (${summary.report_end})`} · {summary.duration_days} days · {summary.logged_days} complete intake days</p>
     <section class="card" aria-label="Program summary">
       <p>Starting trend weight: <strong>{show(summary.starting_weight_kg === null ? null : weight(summary.starting_weight_kg),unit)}</strong></p>

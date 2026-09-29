@@ -10,7 +10,7 @@ header { margin-bottom: 1rem; }
 .app-header { flex-wrap: wrap; gap: .75rem; }
 .app-header h1 { flex: 1; }
 .icon-link { display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; min-height: 2.75rem; border-radius: .6rem; }
-.main-nav { order: 1; width: 100%; justify-content: flex-start; gap: 1.25rem; margin: 0; }
+.main-nav { order: 1; width: 100%; justify-content: flex-start; flex-wrap: wrap; gap: 1.25rem; margin: 0; }
 .main-nav a, .report-tabs a { text-decoration: none; padding: .45rem .1rem; border-bottom: 2px solid transparent; }
 .main-nav a[aria-current=page], .report-tabs a[aria-current=page] { border-color: #2c633a; font-weight: 700; }
 .add-menu { position: relative; }
