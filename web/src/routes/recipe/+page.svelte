@@ -11,7 +11,7 @@
   import { initialPortion, type Portion } from '$lib/portions';
 
   type Ingredient = { food_id: string; name: string; brand?: string | null; grams: number; text?: string;
-    portionId: string; quantity: number; portions: Portion[];
+    portionId: string; quantity: number; portions: Portion[]; showNutrition: boolean;
     matches: Food[]; lookup: string; results: Results | null };
   type Proposal = { name: string; servings: number; ingredients: { text: string; search: string;
     grams: number; matches: Food[] }[] };
@@ -28,7 +28,6 @@
   let error = $state('');
   let url = $state('');
   let importNotice = $state('');
-  let showIngredientNutrition = $state(true);
   let nutrition = $state<Record<string, NutrientPer100g[]>>({});
   const pendingNutrition = new Set<string>();
   const macros = [
@@ -55,8 +54,8 @@
     if (!yieldEdited) cookedGrams = ingredients.reduce((total, item) => total + (ingredientGrams(item) || 0), 0);
   });
   $effect(() => {
-    if (showIngredientNutrition) {
-      for (const ingredient of ingredients) if (ingredient.food_id) void loadNutrition(ingredient.food_id);
+    for (const ingredient of ingredients) {
+      if (ingredient.showNutrition && ingredient.food_id) void loadNutrition(ingredient.food_id);
     }
   });
 
@@ -96,7 +95,8 @@
         servings = draft.servings || 1;
         ingredients = [...(draft.ingredients || []), ...JSON.parse(described)].map((item: Ingredient) =>
           ({ ...item, portions: item.portions || [], portionId: item.portionId || '1g',
-            quantity: item.quantity ?? item.grams, matches: [], lookup: '', results: null }));
+            quantity: item.quantity ?? item.grams, showNutrition: item.showNutrition ?? true,
+            matches: [], lookup: '', results: null }));
         for (const item of ingredients) if (!item.portions.length) void loadPortions(item);
         if (draft.yieldEdited) { yieldEdited = true; cookedGrams = draft.cookedGrams; }
       } catch { error = 'Could not read described ingredients'; }
@@ -109,7 +109,7 @@
         try {
           const items = JSON.parse(draft) as { food_id: string; name: string; grams: number }[];
           ingredients = items.map((item) => ({ ...item, portionId: '1g', quantity: item.grams,
-            portions: [], matches: [], lookup: '', results: null }));
+            portions: [], showNutrition: true, matches: [], lookup: '', results: null }));
           for (const item of ingredients) void loadPortions(item);
           importNotice = 'Review ingredient weights and adjust the cooked yield if needed.';
         } catch { error = 'Could not read the selected diary items'; }
@@ -121,7 +121,8 @@
       yieldEdited = true;
       name = detail.name; cookedGrams = detail.cooked_grams;
       servings = detail.servings; ingredients = detail.ingredients.map((item) =>
-        ({ ...item, portionId: '1g', quantity: item.grams, portions: [], matches: [], lookup: '', results: null }));
+        ({ ...item, portionId: '1g', quantity: item.grams, portions: [], showNutrition: true,
+          matches: [], lookup: '', results: null }));
       for (const item of ingredients) void loadPortions(item);
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not load recipe'; }
   });
@@ -132,7 +133,7 @@
     ingredients = proposal.ingredients.map((item) => ({
       food_id: item.matches[0]?.id || '', name: item.matches[0]?.name || '',
       brand: item.matches[0]?.brand, grams: item.grams,
-      portionId: '1g', quantity: item.grams, portions: [],
+      portionId: '1g', quantity: item.grams, portions: [], showNutrition: true,
       text: item.text, matches: item.matches, lookup: item.search, results: null
     }));
     for (const item of ingredients) void loadPortions(item);
@@ -176,7 +177,8 @@
 
   function add(food: Food) {
     const item: Ingredient = { food_id: food.id, name: food.name, brand: food.brand, grams: 100,
-      portionId: '1g', quantity: 100, portions: [], matches: [], lookup: '', results: null };
+      portionId: '1g', quantity: 100, portions: [], showNutrition: true,
+      matches: [], lookup: '', results: null };
     ingredients = [...ingredients, item];
     void loadPortions(ingredients[ingredients.length - 1], true);
     query = ''; results = null;
@@ -221,13 +223,15 @@
       <label>Number of servings <input required type="number" min="0.01" step="any" bind:value={servings} /></label>
     </section>
     <section class="card"><h2>Ingredients</h2>
-      <label><input type="checkbox" bind:checked={showIngredientNutrition} /> Show ingredient nutrition</label>
+      <label><input type="checkbox" checked={ingredients.every((item) => item.showNutrition)}
+        onchange={(event) => ingredients = ingredients.map((item) => ({ ...item, showNutrition: event.currentTarget.checked }))} /> Show all ingredient nutrition</label>
       {#each ingredients as ingredient, index (index)}
         <div class="measure-row ingredient-card"><div>
           {#if ingredient.text}<p>From recipe: {ingredient.text}</p>{/if}
           <strong>{ingredient.name || 'No catalogue match — search below'}</strong>
           {#if ingredient.brand}<span class="ingredient-brand">{ingredient.brand}</span>{/if}
-          {#if showIngredientNutrition && ingredient.food_id}
+          <label><input type="checkbox" bind:checked={ingredient.showNutrition} /> Show nutrition for {ingredient.name || 'this ingredient'}</label>
+          {#if ingredient.showNutrition && ingredient.food_id}
             {#if nutrition[ingredient.food_id]}
               <table class="nutrition"><thead><tr><th>Nutrient</th><th>Per 100 g</th><th>For {display(ingredientGrams(ingredient))} g</th></tr></thead>
                 <tbody>{#each macros as macro}
