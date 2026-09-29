@@ -22,7 +22,7 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Weekday};
 use serde::{Deserialize, Serialize};
-use tracker_db::{foods, rusqlite::Connection};
+use tracker_db::{foods, rusqlite::{Connection, OptionalExtension}};
 
 #[derive(Clone)]
 struct AppState {
@@ -278,6 +278,8 @@ struct NutrientAmount {
 
 #[derive(Serialize)]
 struct FoodDetail {
+    name: String,
+    brand: Option<String>,
     barcodes: Vec<String>,
     portions: Vec<Portion>,
     default_portion_id: String,
@@ -290,14 +292,12 @@ async fn food_detail(
 ) -> Result<Json<FoodDetail>, StatusCode> {
     let user_id = state.user_id.clone();
     let detail = with_db(state, move |conn| {
-        let exists: bool = conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM foods WHERE id = ?1 AND deleted_at IS NULL)",
-            [&id],
-            |row| row.get(0),
-        )?;
-        if !exists {
-            return Ok(None);
-        }
+        let food: Option<(String, Option<String>)> = conn.query_row(
+            "SELECT name,brand FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2)",
+            tracker_db::rusqlite::params![id, user_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).optional()?;
+        let Some((name, brand)) = food else { return Ok(None); }; 
         let mut portions: Vec<_> = foods::portions(conn, &id)?
             .into_iter()
             .map(|p| Portion {
@@ -339,6 +339,8 @@ async fn food_detail(
         let barcodes = conn.prepare("SELECT gtin FROM barcodes WHERE food_id=?1")?
             .query_map([&id], |row| row.get(0))?.collect::<tracker_db::rusqlite::Result<Vec<String>>>()?;
         Ok(Some(FoodDetail {
+            name,
+            brand,
             barcodes,
             portions,
             default_portion_id,
@@ -672,7 +674,7 @@ async fn today_summary(
             tracker_db::summary::for_day_at(conn, &user_id, &params.date, &today)?,
             target_for_day(conn, &user_id, day)?,
             tracker_db::weigh_ins::list(conn, &user_id)?,
-            expenditure_history(conn, &user_id, day)?.last().and_then(|p| p.trend_kg),
+            expenditure_history_at(conn, &user_id, day, &today)?.last().and_then(|p| p.trend_kg),
         ))
     })
     .await?;
@@ -807,11 +809,11 @@ fn program_prior(
     }
 }
 
-fn expenditure_history(
-    conn: &Connection,
-    user_id: &str,
-    end: NaiveDate,
-) -> tracker_db::rusqlite::Result<Vec<ExpenditurePoint>> {
+fn expenditure_history(conn: &Connection, user_id: &str, end: NaiveDate) -> tracker_db::rusqlite::Result<Vec<ExpenditurePoint>> {
+    expenditure_history_at(conn, user_id, end, &chrono::Utc::now().date_naive().to_string())
+}
+
+fn expenditure_history_at(conn: &Connection, user_id: &str, end: NaiveDate, today: &str) -> tracker_db::rusqlite::Result<Vec<ExpenditurePoint>> {
     use std::collections::BTreeMap;
     let reference: BTreeMap<_, _> =
         tracker_db::reference_expenditure::through(conn, user_id, &end.to_string())?
@@ -847,7 +849,7 @@ fn expenditure_history(
             if Some(day) < start || last_trend.is_none() {
                 continue;
             }
-            let summary = tracker_db::summary::for_day(conn, user_id, &day.to_string())?;
+            let summary = tracker_db::summary::for_day_at(conn, user_id, &day.to_string(), today)?;
             let intake = if !summary.logged {
                 None
             } else if summary.entry_count == 0 {
@@ -918,8 +920,10 @@ async fn expenditure_series(
     let day =
         NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     let user_id = state.user_id.clone();
+    let today = params.today.unwrap_or_else(|| chrono::Utc::now().date_naive().to_string());
+    NaiveDate::parse_from_str(&today, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     Ok(Json(
-        with_db(state, move |conn| expenditure_history(conn, &user_id, day)).await?,
+        with_db(state, move |conn| expenditure_history_at(conn, &user_id, day, &today)).await?,
     ))
 }
 
@@ -2746,7 +2750,7 @@ mod tests {
             .unwrap();
         let body: serde_json::Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
-        assert_eq!(body["logged"], true);
+        assert_eq!(body["logged"], false);
         assert_eq!(body["entry_count"], 0);
     }
 

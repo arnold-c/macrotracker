@@ -24,9 +24,9 @@
   onMount(() => {
     const day = localDay(new Date());
     Promise.all([
-      api<TodaySummary>(`/summary/today?date=${day}`),
+      api<TodaySummary>(`/summary/today?date=${day}&today=${localDay(new Date())}`),
       api<TrendPoint[]>(`/weight-trend?date=${day}`),
-      api<ExpenditureDay[]>(`/expenditure?date=${day}`)
+      api<ExpenditureDay[]>(`/expenditure?date=${day}&today=${localDay(new Date())}`)
     ]).then(([today, weightPoints, expenditurePoints]) => {
       summary = today;
       weights = weightPoints.slice(-90);

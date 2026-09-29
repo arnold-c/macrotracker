@@ -201,6 +201,19 @@ fn insert_barcodes(conn: &Connection, food_id: &str, barcodes: &[String]) -> Res
     Ok(())
 }
 
+/// Match archived servings by name, including revisions previously left
+/// unchanged. Direct gram/ounce logs retain their mass.
+pub fn remap_logged_portions(conn: &Connection, user_id: &str, food_id: &str) -> Result<()> {
+    for after in portions(conn, food_id)? {
+        conn.execute("UPDATE log_entries SET portion_id=?1, grams=quantity * ?2,
+            updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            WHERE user_id=?3 AND food_id=?4 AND deleted_at IS NULL
+            AND portion_id IN (SELECT id FROM portions WHERE food_id=?4 AND name=?5 AND deleted_at IS NOT NULL)",
+            params![after.id, after.grams, user_id, food_id, after.name])?;
+    }
+    Ok(())
+}
+
 /// Recalculate opted-in snapshots from the current food definition.
 /// Logged mass stays fixed; changing the recipe or label changes nutrient
 /// values, not how much food the user recorded eating.

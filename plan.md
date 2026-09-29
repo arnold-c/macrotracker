@@ -374,7 +374,7 @@ week**; support that as well as kg/week.
         - Editing a custom food should edit prior entries of that food (with a warning, unless you select "don't edit prior entries")
             - This updates all prior expenditure calculations
     - [x] Recipes
-        - Editing a custom food should NOT edit prior entries of that food (with a warning, unless you select "edit prior entries")
+        - Editing a recipe should NOT edit prior entries of that food (with a warning, unless you select "edit prior entries")
             - This updates all prior expenditure calculations
             - The default is different to custom foods as it's more likely that a custom food was incorrectly input, but a recipe is updated moving forwards
 - [x] Should be able to filter food sources when searching

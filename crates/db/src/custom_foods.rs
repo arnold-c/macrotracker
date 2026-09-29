@@ -99,7 +99,10 @@ pub fn update(conn: &mut Connection, user_id: &str, id: &str, food: &CustomFood<
     for (key, amount) in food.nutrients { foods::set_nutrient(&tx, id, key, *amount)?; }
     tx.execute("DELETE FROM barcodes WHERE food_id=?1", [id])?;
     foods::add_barcodes(&tx, id, &codes)?;
-    if revise_history { foods::refresh_history(&tx, user_id, id)?; }
+    if revise_history {
+        foods::remap_logged_portions(&tx, user_id, id)?;
+        foods::refresh_history(&tx, user_id, id)?;
+    }
     tx.commit()?;
     Ok(true)
 }
@@ -126,8 +129,10 @@ mod tests {
         update(&mut conn, "user", &id, &edited, false).unwrap();
         let energy = |conn: &Connection| -> f64 { conn.query_row("SELECT amount FROM log_nutrients WHERE entry_id=?1 AND nutrient_key='energy'", [&entry], |row| row.get(0)).unwrap() };
         assert_eq!(energy(&conn), 80.0);
+        let heavier = [NewPortion { name: "1 bar".into(), grams: 50.0, is_label_serving: true }];
+        let edited = CustomFood { portions: &heavier, ..edited };
         update(&mut conn, "user", &id, &edited, true).unwrap();
-        assert_eq!(energy(&conn), 120.0);
+        assert_eq!(energy(&conn), 150.0);
         assert_eq!(foods::portions(&conn, &id).unwrap().len(), 1);
     }
 

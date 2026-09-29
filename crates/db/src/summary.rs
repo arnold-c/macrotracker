@@ -13,8 +13,8 @@ pub struct DailySummary {
     pub nutrients: Vec<(String, f64)>,
 }
 
-/// Override inferred completeness for a day (e.g. partial MacroFactor
-/// imports). A complete day may contain no entries and represents zero intake.
+/// Store an explicit incomplete flag (also accepts legacy complete markers).
+/// Empty days and today never contribute intake, regardless of the flag.
 pub fn set_complete(conn: &Connection, user_id: &str, date: &str, complete: bool) -> Result<()> {
     conn.execute(
         "INSERT INTO logged_days (user_id, local_date, complete) VALUES (?1, ?2, ?3)
@@ -63,7 +63,7 @@ pub fn for_day_at(conn: &Connection, user_id: &str, date: &str, today: &str) -> 
         .collect::<Result<Vec<_>>>()?;
     Ok(DailySummary {
         entry_count,
-        logged: flag.unwrap_or(date < today && entry_count > 0),
+        logged: date < today && entry_count > 0 && flag != Some(false),
         incomplete: flag == Some(false),
         nutrients,
     })
@@ -91,7 +91,7 @@ mod tests {
             }
         );
         set_complete(&conn, "user", "2026-01-01", true).unwrap();
-        assert!(for_day(&conn, "user", "2026-01-01").unwrap().logged);
+        assert!(!for_day(&conn, "user", "2026-01-01").unwrap().logged);
         set_complete(&conn, "user", "2026-01-01", false).unwrap();
         assert!(!for_day(&conn, "user", "2026-01-01").unwrap().logged);
     }
@@ -120,6 +120,8 @@ mod tests {
             for_day(&conn, "user", "2026-01-01").unwrap().nutrients,
             vec![("energy".into(), 300.0)]
         );
+        assert!(for_day_at(&conn, "user", "2026-01-01", "2026-01-02").unwrap().logged);
+        assert!(!for_day_at(&conn, "user", "2026-01-01", "2026-01-01").unwrap().logged);
         set_complete(&conn, "user", "2026-01-01", false).unwrap();
         assert!(!for_day(&conn, "user", "2026-01-01").unwrap().logged);
         conn.execute(

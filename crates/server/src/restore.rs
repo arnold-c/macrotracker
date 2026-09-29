@@ -596,9 +596,20 @@ fn add_conflict(report: &mut Report, conflict: Conflict) {
     }
 }
 
+/// Backups written before favourites existed contain all other tables.
+fn with_legacy_favorites(backup: &Value) -> Value {
+    let mut normalized = backup.clone();
+    if let Some(tables) = normalized.get_mut("tables").and_then(Value::as_object_mut)
+        && tables.len() + 1 == SPECS.len() && !tables.contains_key("favorite_foods") {
+        tables.insert("favorite_foods".into(), Value::Array(vec![]));
+    }
+    normalized
+}
+
 /// Compare a backup with the database without writing anything.
 fn preview(conn: &mut Connection, user_id: &str, backup: &Value) -> Result<Report, String> {
-    validate(conn, backup, user_id)?;
+    let backup = with_legacy_favorites(backup);
+    validate(conn, &backup, user_id)?;
     let tables = backup["tables"].as_object().ok_or("Missing tables")?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     process(&tx, user_id, tables, &Resolutions::default(), false)
@@ -611,7 +622,8 @@ fn restore(
     backup: &Value,
     resolutions: &Resolutions,
 ) -> Result<Report, String> {
-    validate(conn, backup, user_id)?;
+    let backup = with_legacy_favorites(backup);
+    validate(conn, &backup, user_id)?;
     let tables = backup["tables"].as_object().ok_or("Missing tables")?;
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)

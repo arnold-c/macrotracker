@@ -107,7 +107,10 @@ pub fn update(conn: &mut Connection, user_id: &str, food_id: &str, name: &str, c
     foods::add_portions(&tx, food_id, &[NewPortion { name: "1 serving".into(), grams: serving_grams, is_label_serving: false }])?;
     tx.execute("DELETE FROM food_nutrients WHERE food_id=?1", [food_id])?;
     for (key, amount) in nutrients { foods::set_nutrient(&tx, food_id, key, amount)?; }
-    if revise_history { foods::refresh_history(&tx, user_id, food_id)?; }
+    if revise_history {
+        foods::remap_logged_portions(&tx, user_id, food_id)?;
+        foods::refresh_history(&tx, user_id, food_id)?;
+    }
     tx.commit()?;
     Ok(true)
 }

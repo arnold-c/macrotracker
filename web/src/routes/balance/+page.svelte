@@ -11,7 +11,7 @@
   let error = $state('');
   let loading = $state(true);
   onMount(() => {
-    api<ExpenditureDay[]>(`/expenditure?date=${localDay(new Date())}`)
+    api<ExpenditureDay[]>(`/expenditure?date=${localDay(new Date())}&today=${localDay(new Date())}`)
       .then(result => { days = result; })
       .catch(cause => { error = cause instanceof Error ? cause.message : 'Could not load calorie balance'; })
       .finally(() => { loading = false; });

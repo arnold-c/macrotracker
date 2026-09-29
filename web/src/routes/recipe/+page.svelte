@@ -70,7 +70,7 @@
       {/each}
       <FoodSearch bind:query bind:results onSelect={add} />
     </section>
-    {#if id}<section class="card"><p><strong>History warning:</strong> editing a recipe normally affects only future logs. Recalculating past entries also updates historical expenditure estimates. Logged grams do not change.</p>
+    {#if id}<section class="card"><p><strong>History warning:</strong> editing a recipe normally affects only future logs. Recalculating past entries also updates historical expenditure estimates. Prior servings use the revised yield; direct gram logs stay unchanged.</p>
       <label><input type="checkbox" bind:checked={reviseHistory} /> Edit prior entries</label>
     </section>{/if}
     <button class="action" type="submit" disabled={busy || !ingredients.length}>Save recipe</button>

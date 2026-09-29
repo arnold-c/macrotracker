@@ -47,6 +47,9 @@ ul { list-style: none; padding: 0; }
 .error { color: #9d2630; }
 input[type=search], input[type=number], input[type=time], select { display: block; width: 100%; padding: .7rem; border: 1px solid #b7c9b7; border-radius: .5rem; margin: .4rem 0 1rem; background: white; }
 .food-result { display: grid; gap: .3rem; width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.food-search-row { display: flex; align-items: center; gap: .5rem; }
+.food-search-row .food-result { flex: 1; min-width: 0; }
+.food-search-row .quiet { flex: none; font-size: 1.4rem; }
 form .action { border: 0; width: 100%; }
 button:disabled { opacity: .5; cursor: default; }
 .links { display: flex; gap: 1rem; align-items: center; }

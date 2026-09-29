@@ -81,7 +81,7 @@
     {#if foods.length}
       <section><h2>{barcode ? 'Barcode matches' : group === 'favorites' ? 'Favourites' : sourceLabels[group as Source]}</h2>
         <ul>{#each foods as food (food.id)}
-          <li class="card"><button type="button" class="food-result" onclick={() => onSelect(food)}>
+          <li class="card food-search-row"><button type="button" class="food-result" onclick={() => onSelect(food)}>
             <strong>{food.name}</strong><small>{food.brand || food.source}</small>
           </button>
           <button type="button" class="quiet" aria-label={`${favorites.includes(food.id) ? 'Remove' : 'Add'} ${food.name} ${favorites.includes(food.id) ? 'from' : 'to'} favourites`}

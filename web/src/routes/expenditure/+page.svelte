@@ -11,7 +11,7 @@
   let error = $state('');
   let loading = $state(true);
   onMount(() => {
-    api<Point[]>(`/expenditure?date=${localDay(new Date())}`)
+    api<Point[]>(`/expenditure?date=${localDay(new Date())}&today=${localDay(new Date())}`)
       .then((result) => { points = result; })
       .catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load expenditure'; })
       .finally(() => { loading = false; });

@@ -43,15 +43,24 @@
     editId = params.get('edit') || '';
     const from = editId || params.get('from');
     if (from) {
-      api<{ barcodes: string[]; portions: { name: string; grams: number; is_label_serving: boolean }[];
+      api<{ name: string; brand: string | null; barcodes: string[]; portions: { name: string; grams: number; is_label_serving: boolean }[];
         nutrients: { key: string; amount_per_100g: number }[] }>(`/foods/${encodeURIComponent(from)}`)
         .then((food) => {
           const labelPortion = food.portions.find((p) => p.is_label_serving && !isMassOnly(p.name))
             || food.portions.find((p) => !['1 g', '1 oz', '100 g'].includes(p.name) && !isMassOnly(p.name));
           const mass = labelPortion?.grams ?? 100;
           serving = parseServingName(labelPortion?.name ?? '1 serving');
-          equivalents = [{ quantity: mass, label: 'g' }];
-          if (editId) barcode = food.barcodes[0] || '';
+          const measuredMass = ['g', 'oz'].includes(serving.label.toLowerCase());
+          const real = food.portions.filter((p) => !['1 g', '1 oz', '100 g'].includes(p.name));
+          const volume = real.find((p) => /^1 mL$/i.test(p.name));
+          equivalents = [
+            ...(measuredMass ? [] : [{ quantity: mass, label: 'g' }]),
+            ...(volume ? [{ quantity: 1, label: 'mL' }] : []),
+            ...real.filter((p) => p !== labelPortion && !/^(?:1 mL|1 tsp|1 tbsp|1 cup)$/i.test(p.name)
+              && Math.abs(p.grams - mass) < 0.001 && !['g', 'oz'].includes(parseServingName(p.name).label.toLowerCase()))
+              .map((p) => parseServingName(p.name))
+          ];
+          if (editId) { name = food.name; brand = food.brand || ''; barcode = food.barcodes[0] || ''; }
           values = Object.fromEntries(food.nutrients.map((n) =>
             [n.key, String(Number((n.amount_per_100g * mass / 100).toFixed(6)))]));
         }).catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load original food'; });
@@ -144,7 +153,7 @@
       </details>
     {/if}
     {#if editId}<section class="card">
-      <p><strong>History warning:</strong> changing this food can recalculate previously logged nutrients and all affected expenditure estimates. Logged amounts in grams stay the same.</p>
+      <p><strong>History warning:</strong> changing this food can recalculate previously logged nutrients and all affected expenditure estimates. Prior named servings with the same name use the revised serving weight; direct gram logs stay unchanged.</p>
       <label><input type="checkbox" bind:checked={reviseHistory} /> Edit prior entries (default)</label>
       <p>Uncheck to keep their nutrient snapshots unchanged.</p>
     </section>{/if}
