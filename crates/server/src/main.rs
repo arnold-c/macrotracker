@@ -7,7 +7,7 @@ mod ai_vault;
 mod import;
 mod restore;
 
-use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{net::SocketAddr, path::{Path as FilePath, PathBuf}, process::Command, sync::Arc};
 
 use axum::{
     Json, Router,
@@ -815,8 +815,22 @@ fn app(state: AppState) -> Router {
     { router }
 }
 
+// Cargo aliases cannot wrap external commands. The run-web alias builds
+// the binary normally, then this launcher re-executes it via Proton Pass CLI.
+// No secret is injected into Cargo or its build scripts.
+fn pass_cli_command(executable: &FilePath) -> Command {
+    let mut command = Command::new("pass-cli");
+    command.args(["run", "--env-file", ".env/server.env", "--"]).arg(executable);
+    command
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if std::env::args_os().skip(1).any(|arg| arg == std::ffi::OsStr::new("--with-pass-cli")) {
+        let status = pass_cli_command(&std::env::current_exe()?).status()?;
+        if !status.success() { std::process::exit(status.code().unwrap_or(1)); }
+        return Ok(());
+    }
     let database = std::env::var_os("TRACKER_DATABASE").map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("data/tracker.sqlite"));
     let address: SocketAddr = std::env::var("TRACKER_LISTEN")
@@ -837,6 +851,14 @@ mod tests {
     use axum::{body::{Body, to_bytes}, http::Request};
     use tower::ServiceExt;
     use tracker_core::food::FoodSource;
+
+    #[test]
+    fn run_web_launches_pass_cli_without_passing_a_secret_on_command_line() {
+        let command = pass_cli_command(FilePath::new("/tmp/tracker-server"));
+        assert_eq!(command.get_program(), "pass-cli");
+        let args: Vec<_> = command.get_args().collect();
+        assert_eq!(args, ["run", "--env-file", ".env/server.env", "--", "/tmp/tracker-server"]);
+    }
 
     #[cfg(feature = "web")]
     #[tokio::test]

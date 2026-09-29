@@ -26,9 +26,11 @@ TRACKER_AI_API_KEY=pass://<vault-share-id>/<item-id>/<field-name>
 TRACKER_AI_MODEL=deepseek/deepseek-v4.1-flash
 ```
 
-Then launch from outside the coding agent with
-`pass-cli run --env-file ./.env/server.env -- cargo run-web`. The
-injected token appears in Settings as the active credential. Changing
+Then launch from outside the coding agent with `cargo run-web`.
+The alias builds the UI/server and re-executes the server via
+`pass-cli run --env-file .env/server.env` after compilation; secrets
+are not available to Cargo build scripts. The injected token appears
+in Settings as the active credential. Changing
 its model or selecting another in-memory credential does not persist
 unless an encrypted vault is configured. Do not use `pass-cli inject
 --out-file` for this: it would write a plaintext secret to disk.

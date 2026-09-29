@@ -42,8 +42,10 @@ data/                 raw downloads and exports (gitignored)
   reqwest for Open Food Facts and AI. Run
   `corepack yarn --cwd web install` once, then `cargo run-web` builds
   the UI when its sources change, embeds it and serves it on
-  `127.0.0.1:3001` using `data/spike.sqlite`. These local defaults
-  and the alias live in `.cargo/config.toml`; set `TRACKER_DATABASE`
+  `127.0.0.1:3001` using `data/spike.sqlite`. The alias launches the
+  built server via `pass-cli run --env-file .env/server.env`; no secret
+  is supplied to Cargo or its build scripts. These local defaults and
+  the alias live in `.cargo/config.toml`; set `TRACKER_DATABASE`
   or `TRACKER_LISTEN` in your shell to override them. `data/spike.sqlite`
   must already exist (or point to another database). Plain `cargo test`
   does not require Node or a UI build; `cargo test -p tracker-server

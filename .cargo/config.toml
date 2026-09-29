@@ -1,5 +1,5 @@
 [alias]
-run-web = "run -p tracker-server --features web"
+run-web = "run -p tracker-server --features web -- --with-pass-cli"
 
 [env]
 TRACKER_LISTEN = "127.0.0.1:3001"
