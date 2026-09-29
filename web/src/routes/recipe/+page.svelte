@@ -26,7 +26,19 @@
 
   onMount(async () => {
     id = new URLSearchParams(window.location.search).get('edit') || '';
-    if (!id) return;
+    if (!id) {
+      const draft = sessionStorage.getItem('recipe-from-diary');
+      if (draft) {
+        sessionStorage.removeItem('recipe-from-diary');
+        try {
+          const items = JSON.parse(draft) as { food_id: string; name: string; grams: number }[];
+          ingredients = items.map((item) => ({ ...item, matches: [], lookup: '', results: null }));
+          cookedGrams = 0; // Logged ingredient masses do not establish the cooked yield.
+          importNotice = 'Review ingredient weights and set the cooked yield before saving.';
+        } catch { error = 'Could not read the selected diary items'; }
+      }
+      return;
+    }
     try {
       const detail = await api<{ name: string; cooked_grams: number; servings: number; ingredients: Ingredient[] }>(`/recipes/${encodeURIComponent(id)}`);
       name = detail.name; cookedGrams = detail.cooked_grams;

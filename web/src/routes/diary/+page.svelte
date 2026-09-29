@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
   import { api, amount, localDay, moveDay, type DiaryEntry, type TodaySummary } from '$lib/api';
   import AppHeader from '$lib/AppHeader.svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
@@ -15,12 +16,54 @@
   let editPortions = $state<{ id: string; name: string; grams: number }[]>([]);
   let editPortion = $state('');
   let editQuantity = $state(1);
+  let selected = $state<string[]>([]);
+  let destination = $state('');
+  let transferring = $state(false);
+  const keys = ['energy', 'protein', 'carbohydrate', 'fat'] as const;
+  const hourOf = (entry: DiaryEntry) => new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit', hourCycle: 'h23', timeZone: entry.time_zone
+  }).format(new Date(entry.eaten_at));
+  const groups = $derived(Object.entries(entries.reduce<Record<string, DiaryEntry[]>>((byHour, entry) => {
+    (byHour[hourOf(entry)] ??= []).push(entry);
+    return byHour;
+  }, {})).sort(([a], [b]) => a.localeCompare(b))
+    .map(([hour, items]) => ({ hour, items, totals: keys.map((key) =>
+      items.reduce((sum, item) => sum + (amount(item.nutrients, key) ?? 0), 0)) })));
+  const allSelected = (items: DiaryEntry[]) => items.length > 0 && items.every((item) => selected.includes(item.id));
+  function toggle(items: DiaryEntry[]) {
+    const ids = new Set(selected);
+    if (allSelected(items)) items.forEach((item) => ids.delete(item.id));
+    else items.forEach((item) => ids.add(item.id));
+    selected = [...ids];
+  }
+  async function transfer(copy: boolean) {
+    if (!destination || !selected.length) return;
+    const when = new Date(destination);
+    if (Number.isNaN(when.getTime())) { error = 'Choose a valid destination'; return; }
+    transferring = true; error = '';
+    try {
+      await api<void>('/diary/transfer', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids: selected, eaten_at: when.toISOString(),
+          local_date: localDay(when), time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, copy }) });
+      selected = [];
+      await load(date);
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not transfer entries'; }
+    finally { transferring = false; }
+  }
+  async function createRecipe() {
+    const items = entries.filter((entry) => selected.includes(entry.id));
+    sessionStorage.setItem('recipe-from-diary', JSON.stringify(items.map((entry) => ({
+      food_id: entry.food_id, name: entry.food_name, grams: entry.grams
+    }))));
+    await goto('/recipe');
+  }
 
   async function load(day: string) {
     const current = ++request;
     loading = true;
     error = '';
     entries = [];
+    selected = [];
     summary = null;
     try {
       const [diary, today] = await Promise.all([
@@ -35,7 +78,7 @@
     }
   }
 
-  function selectDay(day: string) { if (day) { date = day; void load(day); } }
+  function selectDay(day: string) { if (day) { date = day; destination = `${day}T12:00`; void load(day); } }
   onMount(() => selectDay(new URLSearchParams(window.location.search).get('date') || localDay(new Date())));
 
   async function edit(entry: DiaryEntry) {
@@ -122,9 +165,28 @@
     <section aria-label="Food entries">
       <h2>Foods</h2>
       {#if !loading && entries.length === 0}<p>No foods logged on this day.</p>{/if}
-      <ul>
-        {#each entries as entry (entry.id)}
+      {#if entries.length}
+        <label><input type="checkbox" checked={allSelected(entries)} onchange={() => toggle(entries)} /> Select whole day</label>
+        {#if selected.length}
+          <div class="card" aria-label="Selected food actions">
+            <p>{selected.length} selected</p>
+            <label>Destination date and time <input type="datetime-local" bind:value={destination} /></label>
+            <button class="quiet" disabled={transferring || !destination} onclick={() => transfer(false)}>Reassign</button>
+            <button class="quiet" disabled={transferring || !destination} onclick={() => transfer(true)}>Copy</button>
+            <button class="quiet" disabled={transferring} onclick={createRecipe}>Create recipe from items</button>
+          </div>
+        {/if}
+      {/if}
+      {#each groups as group (group.hour)}
+        <section aria-label={`${group.hour}:00 food entries`} class="hour-block">
+          <header class="card hour-header">
+            <label><input type="checkbox" checked={allSelected(group.items)} onchange={() => toggle(group.items)} aria-label={`Select all entries at ${group.hour}:00`} /> <strong>{group.hour}:00</strong></label>
+            <span>{Math.round(group.totals[0])} kcal · Protein {Math.round(group.totals[1])} g · Carbs {Math.round(group.totals[2])} g · Fat {Math.round(group.totals[3])} g</span>
+          </header>
+          <ul>
+        {#each group.items as entry (entry.id)}
           <li class="card entry">
+            <label><input type="checkbox" checked={selected.includes(entry.id)} onchange={() => toggle([entry])} aria-label={`Select ${entry.food_name} at ${new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}`} /></label>
             <div>
               <strong>{entry.food_name}</strong>
               {#if entry.brand}<small>{entry.brand}</small>{/if}
@@ -149,7 +211,9 @@
             {/if}
           </li>
         {/each}
-      </ul>
+          </ul>
+        </section>
+      {/each}
     </section>
   {/if}
 </main>

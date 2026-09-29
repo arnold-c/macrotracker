@@ -417,12 +417,12 @@ week**; support that as well as kg/week.
     - [x] If a barcode is scanned and not recognized then it should switch to the page to create a custom food
 - [x] It should be possible to use the camera app directly for the nutrition label, rather than importing a picture, like the barcode scanner
 - [x] When a weight is edited, it should occur in-place, rather than in a section at the top of the page
-- [ ] Place eat food entry in the diary on a timeline, grouping by 1hr blocks
-    - [ ] Allow the selection of multiple items in the diary, both by toggling an individual item, but also by clicking on a toggle by the grouped hour block to select all of its items quickly (as well as a toggle for the whole day) allowing for:
-        - [ ] Reassign to a different date and time
-        - [ ] Copy to date and time
-        - [ ] Create a recipe from items
-    - [ ] Should display the hour's calories and macros at the top of each hour's entries
+- [x] Place eat food entry in the diary on a timeline, grouping by 1hr blocks
+    - [x] Allow the selection of multiple items in the diary, both by toggling an individual item, but also by clicking on a toggle by the grouped hour block to select all of its items quickly (as well as a toggle for the whole day) allowing for:
+        - [x] Reassign to a different date and time
+        - [x] Copy to date and time
+        - [x] Create a recipe from items
+    - [x] Should display the hour's calories and macros at the top of each hour's entries
 - [ ] In the diary view at the top there should be information displayed about calories/macros remaining for the day
     - Consumed should be the 2nd view in the tabset
 - [ ] Should be able to import recipes and custom foods that have been exported by macrofactor

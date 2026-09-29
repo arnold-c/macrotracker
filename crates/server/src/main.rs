@@ -525,6 +525,35 @@ async fn update_diary_amount(
     }
 }
 
+#[derive(Deserialize)]
+struct DiaryTransfer {
+    ids: Vec<String>,
+    eaten_at: String,
+    local_date: String,
+    time_zone: String,
+    copy: bool,
+}
+
+async fn transfer_diary_entries(
+    State(state): State<AppState>,
+    Json(transfer): Json<DiaryTransfer>,
+) -> Result<StatusCode, StatusCode> {
+    if transfer.ids.is_empty() || transfer.ids.len() > 500
+        || !valid_local_day(&transfer.eaten_at, &transfer.local_date, &transfer.time_zone)
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let user_id = state.user_id.clone();
+    if with_db(state, move |conn| {
+        tracker_db::diary::transfer_entries(conn, &user_id, &transfer.ids,
+            &transfer.eaten_at, &transfer.local_date, &transfer.time_zone, transfer.copy)
+    }).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
+}
+
 async fn delete_diary_entry(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -1660,6 +1689,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/foods/barcode/{code}", get(barcode))
         .route("/api/v1/foods/{id}", get(food_detail))
         .route("/api/v1/diary", get(diary_for_day).post(add_diary_entry))
+        .route("/api/v1/diary/transfer", axum::routing::post(transfer_diary_entries))
         .route(
             "/api/v1/diary/{id}",
             axum::routing::delete(delete_diary_entry).patch(update_diary_amount),

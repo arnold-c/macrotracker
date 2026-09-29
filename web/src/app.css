@@ -40,8 +40,13 @@ input[type=date] { padding: .5rem; max-width: 12rem; }
 .macros span, .entry div { display: grid; gap: .3rem; }
 small { color: #526555; }
 ul { list-style: none; padding: 0; }
-.entry-actions { text-align: right; }
-.entry { flex-wrap: wrap; }
+.entry-actions { text-align: right; margin-left: auto; }
+.entry { flex-wrap: wrap; justify-content: flex-start; }
+.hour-block { border-left: 2px solid #b7c9b7; padding-left: .75rem; margin: 1.25rem 0; }
+.hour-header { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-bottom: 0; background: #edf4eb; }
+.hour-header span { font-size: .85rem; }
+.hour-block ul { margin-top: 0; }
+.hour-block label { cursor: pointer; }
 .edit-form { width: 100%; border-top: 1px solid #dce5d9; padding-top: 1rem; }
 .quiet { background: none; color: #285e39; border: 0; padding: .3rem 0; }
 .error { color: #9d2630; }

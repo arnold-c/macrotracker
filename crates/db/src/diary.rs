@@ -182,6 +182,60 @@ pub fn update_amount(
     Ok(true)
 }
 
+/// Move or duplicate a selection atomically, preserving the recorded nutrient
+/// snapshots even if the underlying foods have changed since logging.
+/// Returns false if any selected entry is missing or belongs to another user.
+pub fn transfer_entries(
+    conn: &mut Connection,
+    user_id: &str,
+    ids: &[String],
+    eaten_at: &str,
+    local_date: &str,
+    time_zone: &str,
+    copy: bool,
+) -> Result<bool> {
+    if ids.is_empty()
+        || ids.len() > 500
+        || ids.iter().collect::<std::collections::HashSet<_>>().len() != ids.len()
+    {
+        return Err(Error::InvalidParameterName("entry ids".into()));
+    }
+    let tx = conn.transaction()?;
+    for id in ids {
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM log_entries WHERE id=?1 AND user_id=?2 AND deleted_at IS NULL)",
+            params![id, user_id],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Ok(false);
+        }
+    }
+    for id in ids {
+        if copy {
+            let new_id = Uuid::now_v7().to_string();
+            tx.execute(
+                "INSERT INTO log_entries (id,user_id,food_id,portion_id,quantity,grams,eaten_at,local_date,time_zone)
+                 SELECT ?1,user_id,food_id,portion_id,quantity,grams,?2,?3,?4 FROM log_entries WHERE id=?5",
+                params![new_id, eaten_at, local_date, time_zone, id],
+            )?;
+            tx.execute(
+                "INSERT INTO log_nutrients (entry_id,nutrient_key,amount)
+                 SELECT ?1,nutrient_key,amount FROM log_nutrients WHERE entry_id=?2",
+                params![new_id, id],
+            )?;
+        } else {
+            tx.execute(
+                "UPDATE log_entries SET eaten_at=?1,local_date=?2,time_zone=?3,
+                 updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?4",
+                params![eaten_at, local_date, time_zone, id],
+            )?;
+        }
+    }
+    tx.commit()?;
+    Ok(true)
+}
+
 /// Tombstone an entry belonging to this user; return whether one was found.
 pub fn delete_entry(conn: &Connection, user_id: &str, id: &str) -> Result<bool> {
     Ok(conn.execute(
@@ -200,6 +254,60 @@ mod tests {
         open_in_memory,
     };
     use tracker_core::food::FoodSource;
+
+    #[test]
+    fn transfer_is_atomic_and_copies_historical_nutrients() {
+        let mut conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('a'), ('b')", []).unwrap();
+        let food = foods::insert_food(
+            &conn,
+            &NewFood {
+                source: FoodSource::Custom,
+                source_id: None,
+                name: "Apple".into(),
+                brand: None,
+                aliases: None,
+                nutrients: vec![("energy", 100.0)],
+                portions: vec![],
+                barcodes: vec![],
+            },
+        )
+        .unwrap()
+        .unwrap();
+        let id = add_entry(
+            &mut conn,
+            &NewEntry {
+                user_id: "a",
+                food_id: &food,
+                portion_id: GRAMS_1_ID,
+                quantity: 50.0,
+                eaten_at: "2026-01-01T12:00:00Z",
+                local_date: "2026-01-01",
+                time_zone: "UTC",
+            },
+        )
+        .unwrap();
+        foods::set_nutrient(&conn, &food, "energy", 200.0).unwrap();
+        let destination = "2026-01-02T14:00:00Z";
+        assert!(!transfer_entries(
+            &mut conn, "b", &[id.clone()], destination, "2026-01-02", "UTC", true
+        ).unwrap());
+        assert!(!transfer_entries(
+            &mut conn, "a", &[id.clone(), "missing".into()], destination, "2026-01-02", "UTC", false
+        ).unwrap());
+        assert_eq!(entries_for_day(&conn, "a", "2026-01-01").unwrap().len(), 1);
+        assert!(transfer_entries(
+            &mut conn, "a", &[id.clone()], destination, "2026-01-02", "UTC", true
+        ).unwrap());
+        let copied = entries_for_day(&conn, "a", "2026-01-02").unwrap();
+        assert_ne!(copied[0].id, id);
+        assert_eq!(copied[0].nutrients[0].amount, 50.0);
+        assert!(transfer_entries(
+            &mut conn, "a", &[id], destination, "2026-01-02", "UTC", false
+        ).unwrap());
+        assert!(entries_for_day(&conn, "a", "2026-01-01").unwrap().is_empty());
+        assert_eq!(entries_for_day(&conn, "a", "2026-01-02").unwrap().len(), 2);
+    }
 
     #[test]
     fn logs_snapshot_and_respects_ownership() {
