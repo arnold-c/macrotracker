@@ -5,6 +5,7 @@
   import { api, localDay } from '$lib/api';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import FoodSearch from '$lib/FoodSearch.svelte';
+  import AiWorking from '$lib/AiWorking.svelte';
   import type { Food, Results } from '$lib/food-search';
   import { forPortion, type NutrientPer100g } from '$lib/nutrition';
 
@@ -21,6 +22,7 @@
   let text = $state('');
   let rows = $state<Row[]>([]);
   let busy = $state(false);
+  let proposing = $state(false);
   let error = $state('');
   let logged = $state(0);
 
@@ -60,7 +62,7 @@
 
   async function propose(event: SubmitEvent) {
     event.preventDefault();
-    busy = true; error = ''; rows = [];
+    busy = true; proposing = true; error = ''; rows = [];
     try {
       const proposals = await api<Proposal[]>('/describe', { method: 'POST',
         headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
@@ -69,7 +71,7 @@
         lookup: p.search, results: null, searching: !p.matches.length }));
       await Promise.all(rows.map((row) => row.matches.length ? select(row, row.matches[0]) : Promise.resolve()));
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not describe food'; }
-    finally { busy = false; }
+    finally { proposing = false; busy = false; }
   }
 
   async function confirm() {
@@ -105,8 +107,9 @@
     <label class="description-field">What did you eat?
       <textarea bind:value={text} rows="8" maxlength="2000" required placeholder="Two eggs, a slice of sourdough with butter…"></textarea>
     </label>
-    <button class="action" disabled={busy} type="submit">{busy ? 'Working…' : 'Find foods'}</button>
+    <button class="action" disabled={busy} type="submit">{proposing ? 'Working…' : 'Find foods'}</button>
   </form>
+  {#if proposing}<AiWorking label="AI is describing your food…" />{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if rows.length}
     <h2>Review each item</h2>

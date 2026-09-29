@@ -417,3 +417,24 @@ week**; support that as well as kg/week.
     - [x] If a barcode is scanned and not recognized then it should switch to the page to create a custom food
 - [x] It should be possible to use the camera app directly for the nutrition label, rather than importing a picture, like the barcode scanner
 - [x] When a weight is edited, it should occur in-place, rather than in a section at the top of the page
+- [ ] Place eat food entry in the diary on a timeline, grouping by 1hr blocks
+    - [ ] Allow the selection of multiple items in the diary, both by toggling an individual item, but also by clicking on a toggle by the grouped hour block to select all of its items quickly (as well as a toggle for the whole day) allowing for:
+        - [ ] Reassign to a different date and time
+        - [ ] Copy to date and time
+        - [ ] Create a recipe from items
+    - [ ] Should display the hour's calories and macros at the top of each hour's entries
+- [ ] In the diary view at the top there should be information displayed about calories/macros remaining for the day
+    - Consumed should be the 2nd view in the tabset
+- [ ] Should be able to import recipes and custom foods that have been exported by macrofactor
+- [ ] At the top of the diary, show each day in the week and highlight the current day
+    - [ ] Be able to click on a different day to switch quickly within the week
+    - [ ] Be able to change the first day of the week in the settings (Sunday or Monday)
+        - This will affect the check-in date for the program
+    - [ ] Should also be a date picker to switch to a different day not shown in the week (use a calendar icon)
+        - In the calendar that appears, should colour the dates with a light blue when there are diary entries for that date so it's possible to quickly navigate back to the most recent entry
+- [ ] When editing a food in the diary, it should be possible to search for a different food (including using the barcode and label scanner) to replace it with
+    - Edit should show buttons to quickly navigate to those options that would then directly replace that particular food item with the selected one
+- [ ] When creating a recipe
+    - [ ] It should be possible to use the describe ai feature to add multiple items to the recipe quickly
+    - [ ] Each time an ingredient is added its macros should be displayed in the list by 100g and chosen quantity, just like when adding it to the diary
+        - [ ] The macros should also be present when selecting which item is the one to add - use a toggle to see/hide them when in the main list
