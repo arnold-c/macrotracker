@@ -387,6 +387,6 @@ week**; support that as well as kg/week.
 - [x] Each of the settings sections should be in its own sub-page via tabsets (AI, export, restore, import, reset).
 - [x] The "Describe food" page should be entered from within the "Add food" section
 - [x] The "Add food" button should be replaced by a + symbol
-    - [ ] It should bring up options to "add food items to diary", "barcode scan", "add food items via describe", "create recipe" (first three work; recipe creation is disabled until implemented)
+    - [X] It should bring up options to "add food items to diary", "barcode scan", "add food items via describe", "create recipe" (first three work; recipe creation is disabled until implemented)
 - [x] The "Weight" and "Expenditure" tabs should be shown as tabsets under a "Progress Reports" page
     - [x] This "Progress Reports" page should be a landing page dashboard

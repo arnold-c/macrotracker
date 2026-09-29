@@ -1,0 +1,108 @@
+<script lang="ts">
+  import { localDay } from '$lib/api';
+  type Point = { date: string; value: number | null };
+  type Series = { label: string; color: string; points: Point[]; background?: boolean };
+  let { series, unit = '' }: { series: Series[]; unit?: string } = $props();
+  const ranges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
+  let range = $state<(typeof ranges)[number]>('3M');
+  let hovered = $state<number | null>(null);
+  const dayMs = 86400000;
+  const days: Record<string, number> = { '1W': 7, '2W': 14, '1M': 30, '3M': 90, '6M': 180, '1Y': 365 };
+  const today = localDay(new Date());
+  let offset = $state(0);
+  let available = $derived(series.flatMap(s => s.points.map(p => p.date)).sort());
+  let earliest = $derived(available[0] ?? today);
+  let latest = $derived(available.at(-1) ?? today);
+  const timestamp = (date: string) => Date.parse(`${date}T00:00:00Z`);
+  const format = (time: number) => new Date(time).toISOString().slice(0, 10);
+  let duration = $derived(range === 'All time' ? Math.max(1, (timestamp(latest) - timestamp(earliest)) / dayMs + 1) : days[range]);
+  let maxOffset = $derived(Math.max(0, (timestamp(latest) - timestamp(earliest)) / dayMs - duration + 1));
+  let windowEnd = $derived(timestamp(latest) - Math.min(offset, maxOffset) * dayMs);
+  let windowStart = $derived(range === 'All time' ? timestamp(earliest) : windowEnd - (duration - 1) * dayMs);
+  let end = $derived(format(windowEnd));
+  let start = $derived(format(windowStart));
+  let canGoBack = $derived(range !== 'All time' && offset < maxOffset);
+  let canGoForward = $derived(offset > 0);
+  function navigate(direction: -1 | 1) {
+    offset = Math.max(0, Math.min(maxOffset, offset + direction * Math.max(1, Math.floor(duration / 2))));
+    hovered = null;
+  }
+  let drag = $state<{ x: number; offset: number } | null>(null);
+  function dragMove(event: PointerEvent) {
+    if (!drag) return;
+    const rect = event.currentTarget instanceof SVGElement ? event.currentTarget.getBoundingClientRect() : null;
+    if (!rect) return;
+    offset = Math.max(0, Math.min(maxOffset, drag.offset + (event.clientX - drag.x) / rect.width * duration));
+    hovered = null;
+  }
+  let dates = $derived([...new Set(series.flatMap(s => s.points.map(p => p.date)))].filter(d => d >= start && d <= end).sort());
+  let shown = $derived(series.map(s => ({ ...s, points: s.points.filter(p => p.date >= start && p.date <= end).sort((a, b) => a.date.localeCompare(b.date)) })));
+  let values = $derived(shown.flatMap(s => s.points.flatMap(p => p.value === null ? [] : [p.value])));
+  let low = $derived(values.length ? Math.min(...values) : 0);
+  let high = $derived(values.length ? Math.max(...values) : 1);
+  let pad = $derived(Math.max((high - low) * 0.1, 1));
+  let min = $derived(low - pad);
+  let max = $derived(high + pad);
+  const width = 1440, height = 480, left = 80, right = 30, top = 25, bottom = 55;
+  let span = $derived(Math.max(1, (windowEnd - windowStart) / dayMs));
+  const x = (date: string) => left + (timestamp(date) - windowStart) / dayMs / span * (width - left - right);
+  const y = (value: number) => top + (max - value) / (max - min) * (height - top - bottom);
+  function segments(points: Point[]) {
+    const result: string[] = [];
+    let current: string[] = [];
+    for (const p of points) {
+      if (p.value === null) { if (current.length) result.push(current.join(' ')); current = []; }
+      else current.push(`${x(p.date)},${y(p.value)}`);
+    }
+    if (current.length) result.push(current.join(' '));
+    return result;
+  }
+  function move(event: MouseEvent) {
+    const rect = event.currentTarget instanceof SVGElement ? event.currentTarget.getBoundingClientRect() : null;
+    if (!rect || !dates.length) return;
+    if (drag) return;
+    const position = (event.clientX - rect.left) / rect.width * width;
+    hovered = dates.reduce((best, date, index) => Math.abs(x(date) - position) < Math.abs(x(dates[best]) - position) ? index : best, 0);
+  }
+  let ticks = $derived(Array.from({ length: 4 }, (_, i) => format(windowStart + (windowEnd - windowStart) * i / 3)));
+  let years = $derived(Array.from({ length: Number(end.slice(0, 4)) - Number(start.slice(0, 4)) + 1 }, (_, i) => {
+    const year = Number(start.slice(0, 4)) + i;
+    const from = Math.max(windowStart, timestamp(`${year}-01-01`));
+    const until = Math.min(windowEnd, timestamp(`${year + 1}-01-01`));
+    return { year, from, until };
+  }));
+</script>
+<div class="time-chart">
+  <div class="range-controls" aria-label="Chart date range">{#each ranges as option}<button type="button" class:active={range === option} onclick={() => { range = option; offset = 0; hovered = null; }}>{option}</button>{/each}</div>
+  {#if range !== 'All time'}
+    <div class="range-controls" aria-label="Navigate chart timeline">
+      <button type="button" disabled={!canGoBack} onclick={() => navigate(1)} aria-label="Earlier dates">← Earlier</button>
+      <span>{start} – {end}</span>
+      <button type="button" disabled={!canGoForward} onclick={() => navigate(-1)} aria-label="Later dates">Later →</button>
+    </div>
+  {/if}
+  {#if dates.length}
+    <div class="chart-scroll">
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Time series chart; drag horizontally to browse dates" class:dragging={drag !== null} onpointerdown={(event) => { if (range === 'All time') return; event.preventDefault(); drag = { x: event.clientX, offset }; event.currentTarget.setPointerCapture(event.pointerId); }} onpointermove={dragMove} onpointerup={() => drag = null} onpointercancel={() => drag = null} onmousemove={move} onmouseleave={() => hovered = null}>
+        {#each years as year}
+          {#if year.from > windowStart}<line x1={left + (year.from - windowStart) / dayMs / span * (width - left - right)} x2={left + (year.from - windowStart) / dayMs / span * (width - left - right)} y1={top} y2={height - bottom} stroke="#aebca9" stroke-dasharray="3 5" />{/if}
+          <text x={left + ((year.from + year.until) / 2 - windowStart) / dayMs / span * (width - left - right)} y={top + 22} text-anchor="middle" font-size="16" font-weight="bold">{year.year}</text>
+        {/each}
+        {#each [0, 1, 2, 3, 4] as step}
+          <line x1={left} x2={width - right} y1={top + step * (height - top - bottom) / 4} y2={top + step * (height - top - bottom) / 4} stroke="#cbd5c8" stroke-dasharray="4 4" />
+          <text x={left - 5} y={top + step * (height - top - bottom) / 4 + 4} text-anchor="end" font-size="16">{Math.round(max - step * (max - min) / 4)}</text>
+        {/each}
+        {#each shown as s}
+          {#each segments(s.points) as segment}<polyline points={segment} fill="none" stroke={s.color} stroke-opacity={s.background ? 0.35 : 1} stroke-width={s.background ? 5 : 9} />{/each}
+          {#if !s.background && (range === '1W' || range === '2W' || range === '1M')}
+            {#each s.points as p}{#if p.value !== null}<circle cx={x(p.date)} cy={y(p.value)} r="7" fill="white" stroke={s.color} stroke-width="3" />{/if}{/each}
+          {/if}
+        {/each}
+        {#each ticks as date}<text x={x(date)} y={height - 8} text-anchor={date === ticks[0] ? 'start' : date === ticks.at(-1) ? 'end' : 'middle'} font-size="16">{date.slice(5)}</text>{/each}
+        {#if hovered !== null}<line x1={x(dates[hovered])} x2={x(dates[hovered])} y1={top} y2={height - bottom} stroke="#333" stroke-dasharray="4 4" />{/if}
+      </svg>
+    </div>
+    {#if hovered !== null}<p class="chart-hover">{dates[hovered]} · {shown.map(s => { const p = s.points.find(p => p.date === dates[hovered ?? 0]); return `${s.label}: ${p?.value == null ? '—' : `${p.value.toFixed(1)} ${unit}`}`; }).join(' · ')}</p>{/if}
+    <p class="chart-legend">{#each series as s}<span style={`color: ${s.color}`}>● {s.label} </span>{/each}</p>
+  {:else}<p>No data in this range.</p>{/if}
+</div>

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import AppHeader from '$lib/AppHeader.svelte';
   import ProgressTabs from '$lib/ProgressTabs.svelte';
+  import TimeChart from '$lib/TimeChart.svelte';
   import { api, localDay } from '$lib/api';
 
   interface WeighIn { id: string; measured_at: string; local_date: string; kg: number }
@@ -69,12 +70,10 @@
     catch (cause) { error = cause instanceof Error ? cause.message : 'Could not delete weight'; }
   }
 
-  let recent = $derived(trend.slice(-90));
-  let min = $derived(recent.length ? Math.min(...recent.map((point) => point.kg)) - 1 : 0);
-  let max = $derived(recent.length ? Math.max(...recent.map((point) => point.kg)) + 1 : 1);
-  let line = $derived(recent.map((point, index) =>
-    `${recent.length === 1 ? 150 : index * 300 / (recent.length - 1)},${120 - (point.kg - min) * 120 / (max - min)}`
-  ).join(' '));
+  let chartSeries = $derived([
+    { label: 'Scale weight', color: '#607f99', background: true, points: weighIns.map(p => ({ date: p.local_date, value: inUnit(p.kg, unit) })) },
+    { label: 'Trend weight', color: '#2c633a', points: trend.map(p => ({ date: p.date, value: inUnit(p.kg, unit) })) }
+  ]);
 </script>
 
 <svelte:head><title>Weight · Fitness Tracker</title></svelte:head>
@@ -92,12 +91,9 @@
     <button class="action" disabled={busy} type="submit">Save weigh-in</button>
   </form>
   <section aria-label="Weight trend">
-    <h2>Trend · last 90 days</h2>
-    {#if recent.length}
-      <svg viewBox="0 0 300 120" role="img" aria-label="Weight trend over time" class="chart" preserveAspectRatio="none">
-        <polyline fill="none" stroke="#2c633a" stroke-width="2" points={line} />
-      </svg>
-      <div class="chart-caption"><span>{recent[0].date}</span><span>{inUnit(recent.at(-1)!.kg, unit).toFixed(1)} {unit} · {recent.at(-1)!.date}</span></div>
+    <h2>Weight over time</h2>
+    {#if trend.length}
+      <TimeChart series={chartSeries} {unit} />
     {:else}<p>Log a weigh-in to see your trend.</p>{/if}
   </section>
   <section aria-label="Recent weigh-ins">
