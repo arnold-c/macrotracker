@@ -346,7 +346,7 @@
   {/if}
   {/if}
   {#if section === 'import'}
-  <form class="card" onsubmit={inspect}>
+  <form class="card import-form" onsubmit={inspect}>
     <h2>Import MacroFactor history</h2>
     <p>Choose the workbook for weight, profile, goal and targets; choose the food-log CSV for diary entries. Files are parsed for review first, not imported automatically.</p>
     <label>MacroFactor workbook (.xlsx) <input type="file" accept=".xlsx" onchange={(e) => { workbook = e.currentTarget.files?.[0] ?? null; preview = null; }} /></label>
@@ -414,6 +414,17 @@
 </main>
 
 <style>
+  .import-form label { display: block; margin: 1rem 0; }
+  .import-form input[type='file'], .import-form input[type='text'] {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    margin-top: .4rem;
+    font: inherit;
+  }
+  .import-form input[type='file'] { overflow: hidden; }
+  .import-form input[type='text'] { padding: .7rem; border: 1px solid #b7c9b7; border-radius: .5rem; }
   .table-scroll { overflow-x: auto; max-height: 28rem; overflow-y: auto; }
   table { border-collapse: collapse; width: 100%; }
   td, th { padding: .3rem; border-bottom: 1px solid #aaa5; text-align: left; }

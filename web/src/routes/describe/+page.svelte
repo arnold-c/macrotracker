@@ -102,7 +102,9 @@
   <AppHeader title="Describe food" {date} />
   <p>Describe what you ate. AI suggests matches; check every food and portion before logging.</p>
   <form onsubmit={propose}>
-    <label>What did you eat? <textarea bind:value={text} maxlength="2000" required placeholder="Two eggs, a slice of sourdough with butter…"></textarea></label>
+    <label class="description-field">What did you eat?
+      <textarea bind:value={text} rows="8" maxlength="2000" required placeholder="Two eggs, a slice of sourdough with butter…"></textarea>
+    </label>
     <button class="action" disabled={busy} type="submit">{busy ? 'Working…' : 'Find foods'}</button>
   </form>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -149,3 +151,18 @@
     <button class="action" disabled={busy} onclick={confirm}>Confirm and log selected</button>
   {/if}
 </main>
+
+<style>
+  .description-field { display: block; }
+  .description-field textarea {
+    display: block;
+    width: 100%;
+    min-height: 8lh;
+    margin: .5rem 0 1rem;
+    padding: .7rem;
+    border: 1px solid #b7c9b7;
+    border-radius: .5rem;
+    font: inherit;
+    resize: vertical;
+  }
+</style>
