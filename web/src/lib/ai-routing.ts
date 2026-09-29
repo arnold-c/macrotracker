@@ -13,6 +13,17 @@ export const aiTasks = [
   { id: 'recipe_photo', label: 'Cookbook photo parsing' }
 ];
 
+/** Warn about known decision-only models without guessing or rewriting IDs. */
+export function modelWarning(task: string, selection: ModelSelection | null | undefined): string | null {
+  if (!selection || selection.provider !== 'openrouter') return null;
+  const model = selection.model.trim();
+  if (model === 'typesafe/jev-latest') return 'The Jev latest alias needs its leading ~: use ~typesafe/jev-latest, or pin typesafe/jev-1.13.';
+  if (!model.replace(/^~/, '').startsWith('typesafe/jev-') || task === 'food_classifier') return null;
+  return task === 'fallback'
+    ? 'Jev can cover food decisions only, not text or image parsing. Use a generative image-capable model for a shared fallback across those tasks.'
+    : 'Jev returns typed choices, not generated text or extracted labels. Assign it to the food decision classifier, not this task.';
+}
+
 /** Changing providers or rotating credentials must not reset a typed model. */
 export function withTaskProvider(routing: AiRoutingConfig, task: string, provider: Provider | ''): AiRoutingConfig {
   const previous = task === 'fallback' ? routing.fallback : routing.tasks[task];

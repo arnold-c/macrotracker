@@ -107,6 +107,25 @@ impl Call {
     }
 }
 
+/// Correlate validation/fallback outcomes with the payload records. An HTTP 200
+/// body can be valid JSON but still fail domain validation.
+pub fn outcome(task: &str, call_id: &str, active: &Active, attempt: &impl serde::Serialize) {
+    if let Some(logger) = logger() {
+        let saved = outcome_record(task, call_id, active, attempt).map_err(io::Error::other)
+            .and_then(|record| logger.append(&record));
+        if saved.is_err() { eprintln!("Could not append AI payload log"); }
+    }
+}
+
+fn outcome_record(task: &str, call_id: &str, active: &Active, attempt: &impl serde::Serialize) -> serde_json::Result<Value> {
+    let mut record = serde_json::to_value(attempt)?;
+    record["at"] = json!(chrono::Utc::now().to_rfc3339());
+    record["event"] = json!("outcome");
+    record["task"] = json!(task);
+    record["call_id"] = json!(call_id);
+    Ok(redact(&record, &active.secret))
+}
+
 fn redact(value: &Value, secret: &str) -> Value {
     match value {
         Value::String(text) if text.starts_with("data:image/") => json!({"redacted": "image", "characters": text.len()}),
@@ -156,6 +175,20 @@ mod tests {
         let oversized = call.record(&active, "response", &json!("x".repeat(MAX_BODY * 2)), Some(200), false);
         assert_eq!(oversized["truncated"], true);
         assert!(oversized.to_string().len() < MAX_BODY);
+    }
+
+    #[test]
+    fn records_domain_rejections_separately_from_successful_http_responses() {
+        let active = Active { id: "7".into(), provider: crate::ai_key::Provider::Openrouter,
+            secret: "private-api-token".into(), model: "parser".into() };
+        let record = outcome_record("describe", "local-123", &active,
+            &json!({"outcome":"failed", "http_status":200, "reason":"invalid_proposal",
+                "validation_error":"empty_unit", "request_id":"echoed-private-api-token"})).unwrap();
+        assert_eq!(record["call_id"], "local-123");
+        assert_eq!(record["event"], "outcome");
+        assert_eq!(record["http_status"], 200);
+        assert_eq!(record["validation_error"], "empty_unit");
+        assert!(!record.to_string().contains("private-api-token"));
     }
 
     #[test]

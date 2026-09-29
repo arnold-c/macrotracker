@@ -25,6 +25,7 @@ struct ModelResult {
 struct ModelItem {
     search: String,
     amount: f64,
+    #[serde(default)]
     unit: String,
 }
 
@@ -38,7 +39,38 @@ pub struct Proposal {
     parsing: Option<ai::RequestTrace>,
 }
 
-const INSTRUCTIONS: &str = "Split the described food into separate ingredients eaten. Return JSON with items, each having search (specific food name for catalogue search), amount (positive number), and unit (g, oz, or a household portion such as medium, slice, serving, tbsp). Do not invent foods not mentioned. If amount is unspecified, use 1 serving. Never include explanations.";
+const INSTRUCTIONS: &str = "Split the described food into separate ingredients eaten. Return only JSON {\"items\":[{\"search\":string,\"amount\":number,\"unit\":string}]}. Every item needs a specific food name, a positive numeric amount and a NON-EMPTY unit. Preserve explicit units such as g, oz, slice, tbsp and cup. For counted foods without a stated size use piece; do not guess large or medium. Only when the amount is unspecified use 1 serving. Never use an empty unit. Do not invent foods, weights or sizes. Example: two eggs and a slice of sourdough bread -> {\"items\":[{\"search\":\"egg\",\"amount\":2,\"unit\":\"piece\"},{\"search\":\"sourdough bread\",\"amount\":1,\"unit\":\"slice\"}]}. No explanations.";
+
+fn validate(result: &ModelResult) -> Result<(), &'static str> {
+    if result.items.is_empty() || result.items.len() > 20 { return Err("invalid_item_count"); }
+    for item in &result.items {
+        if item.search.trim().is_empty() { return Err("empty_search"); }
+        if item.search.len() > 120 { return Err("search_too_long"); }
+        if !item.amount.is_finite() || item.amount <= 0.0 || item.amount > 10000.0 { return Err("invalid_amount"); }
+        if item.unit.trim().is_empty() { return Err("empty_unit"); }
+        if item.unit.len() > 40 { return Err("unit_too_long"); }
+    }
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct FailureBody {
+    message: &'static str,
+    parsing: Option<ai::RequestTrace>,
+}
+
+type DescribeError = (StatusCode, Json<FailureBody>);
+
+fn parsing_error(code: StatusCode, trace: ai::RequestTrace) -> DescribeError {
+    let message = if code == StatusCode::SERVICE_UNAVAILABLE {
+        "No usable AI credential for text parsing. Check Settings → AI. No catalogue matching or food decisions ran."
+    } else if trace.attempts.iter().any(|attempt| attempt.reason == Some("timeout")) {
+        "Text parsing timed out before a complete response was received. Try a faster parser or configure a fallback in Settings → AI. No catalogue matching or food decisions ran."
+    } else {
+        "Text parsing did not return a valid food list. Inspect the attempts below and check the parser model in Settings → AI. No catalogue matching or food decisions ran."
+    };
+    (code, Json(FailureBody { message, parsing: Some(trace) }))
+}
 
 #[cfg(test)]
 use crate::ai_key::{Active, Provider};
@@ -51,21 +83,20 @@ async fn parse(text: &str, active: &Active, url: &str) -> Result<ModelResult, St
 pub async fn describe(
     State(state): State<AppState>,
     Json(request): Json<Request>,
-) -> Result<Json<Vec<Proposal>>, StatusCode> {
+) -> Result<Json<Vec<Proposal>>, DescribeError> {
     let text = request.text.trim();
     if text.is_empty() || text.len() > 2000 {
-        return Err(StatusCode::BAD_REQUEST);
+        return Err((StatusCode::BAD_REQUEST, Json(FailureBody {
+            message: "Enter a non-empty, short food description.", parsing: None,
+        })));
     }
-    let parsed = ai::request_traced("describe", INSTRUCTIONS, text, None, |result: &ModelResult| {
-        !result.items.is_empty() && result.items.len() <= 20 && result.items.iter().all(|item| {
-            !item.search.trim().is_empty() && item.search.len() <= 120
-                && item.amount.is_finite() && item.amount > 0.0 && item.amount <= 10000.0
-                && !item.unit.trim().is_empty() && item.unit.len() <= 40
-        })
-    }).await;
-    let mut proposals = match_items(state, parsed.result?, |state, query, candidates| async move {
+    let parsed = ai::request_checked("describe", INSTRUCTIONS, text, None, validate).await;
+    let result = parsed.result.map_err(|code| parsing_error(code, parsed.trace.clone()))?;
+    let mut proposals = match_items(state, result, |state, query, candidates| async move {
         crate::food_classifier::recommend(state, &query, &candidates).await
-    }).await?;
+    }).await.map_err(|code| (code, Json(FailureBody {
+        message: "Could not finish catalogue matching. No diary entries were saved.", parsing: Some(parsed.trace.clone()),
+    })))?;
     for proposal in &mut proposals { proposal.parsing = Some(parsed.trace.clone()); }
     Ok(Json(proposals))
 }
@@ -228,6 +259,82 @@ mod tests {
         assert_eq!(current.load(Ordering::SeqCst), 0);
         assert_eq!(proposals.iter().map(|proposal| proposal.amount).collect::<Vec<_>>(), [1., 2., 3., 4., 5., 6., 7.]);
         assert!(proposals.iter().all(|proposal| proposal.classifier.status == ClassifierStatus::Recommended));
+    }
+
+    #[test]
+    fn never_silently_replaces_a_missing_unit_or_changes_stated_amounts() {
+        let mut result: ModelResult = serde_json::from_value(serde_json::json!({"items":[
+            {"search":"egg", "amount":2, "unit":""},
+            {"search":"sourdough bread", "amount":1, "unit":""},
+            {"search":"butter", "amount":15, "unit":"g"},
+            {"search":"ketchup", "amount":1, "unit":"tbsp"},
+        ]})).unwrap();
+        assert_eq!(validate(&result), Err("empty_unit"));
+        result.items[0].unit = "piece".into();
+        assert_eq!(validate(&result), Err("empty_unit"));
+        result.items[1].unit = "slice".into();
+        assert_eq!(validate(&result), Ok(()));
+        assert_eq!(result.items.iter().map(|item| item.amount).collect::<Vec<_>>(), [2., 1., 15., 1.]);
+        result.items[0].unit = " \n ".into();
+        assert_eq!(validate(&result), Err("empty_unit"));
+        result.items[0].unit = "piece".into();
+        result.items[0].amount = 0.0;
+        assert_eq!(validate(&result), Err("invalid_amount"));
+        let missing: ModelResult = serde_json::from_value(serde_json::json!({"items":[
+            {"search":"egg", "amount":2}
+        ]})).unwrap();
+        assert_eq!(validate(&missing), Err("empty_unit"));
+    }
+
+    #[tokio::test]
+    async fn empty_units_explain_fallback_and_all_failed_attempts_remain_visible() {
+        use crate::ai_key::{ModelSelection, PlannedAttempt};
+        use std::sync::{Arc, Mutex};
+        let calls = Arc::new(Mutex::new(vec![]));
+        let seen = calls.clone();
+        let app = Router::new().route("/", post(move |Json(body): Json<serde_json::Value>| {
+            let seen = seen.clone();
+            async move {
+                let model = body["model"].as_str().unwrap();
+                seen.lock().unwrap().push(model.to_owned());
+                let content = if model == "missing_unit" {
+                    serde_json::json!({"items":[{"search":"egg","amount":2,"unit":""}]})
+                } else {
+                    serde_json::json!({"items":[{"search":"egg","amount":2,"unit":"piece"},
+                        {"search":"sourdough bread","amount":1,"unit":"slice"}]})
+                };
+                Json(serde_json::json!({"id":"gen-parser", "choices":[{"message":{"content":content.to_string()}}]}))
+            }
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
+        let attempt = |model: &str, fallback: bool| PlannedAttempt {
+            selection: ModelSelection { provider: Provider::Openrouter, model: model.into() },
+            credential: Some(Active { id: "parser".into(), provider: Provider::Openrouter, secret: "secret".into(), model: model.into() }),
+            fallback,
+        };
+        let result: ai::TracedResult<ModelResult> = ai::request_checked_with("describe",
+            vec![attempt("missing_unit", false), attempt("backup", true)], INSTRUCTIONS, "two eggs and a slice of sourdough bread",
+            validate, |_| url.clone()).await;
+        assert_eq!(*calls.lock().unwrap(), ["missing_unit", "backup"]);
+        assert_eq!(result.result.unwrap().items[0].amount, 2.0);
+        assert_eq!(result.trace.attempts[0].reason, Some("invalid_proposal"));
+        assert_eq!(result.trace.attempts[0].validation_error, Some("empty_unit"));
+        let report = serde_json::to_value(&result.trace).unwrap();
+        assert_eq!(report["attempts"][0]["http_status"], 200);
+        assert_eq!(report["attempts"][1]["outcome"], "succeeded");
+        let result = ai::request_checked_with("describe", vec![attempt("missing_unit", false)],
+            INSTRUCTIONS, "two eggs", validate, |_| url.clone()).await;
+        let (_, Json(failure)) = parsing_error(result.result.err().unwrap(), result.trace);
+        assert!(failure.message.contains("No catalogue matching or food decisions ran"));
+        assert_eq!(failure.parsing.unwrap().attempts[0].validation_error, Some("empty_unit"));
+        calls.lock().unwrap().clear();
+        let result = ai::request_checked_with("describe", vec![attempt("valid_primary", false), attempt("backup", true)],
+            INSTRUCTIONS, "two eggs", validate, |_| url.clone()).await;
+        assert!(result.result.is_ok());
+        assert_eq!(*calls.lock().unwrap(), ["valid_primary"]);
+        server.abort();
     }
 
     #[tokio::test]

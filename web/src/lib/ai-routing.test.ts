@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { aiProviders, normalizedRouting, withTaskProvider, type AiRoutingConfig } from './ai-routing';
+import { aiProviders, normalizedRouting, withTaskProvider, modelWarning, type AiRoutingConfig } from './ai-routing';
 
 it('allows every classifier provider without needing a token', () => {
   for (const { id: provider } of aiProviders) {
@@ -21,6 +21,21 @@ it('preserves manually entered models while changing providers', () => {
   expect(withTaskProvider(saved, 'fallback', 'openai').fallback?.model).toBe('my-backup-model');
   expect(withTaskProvider(saved, 'describe', '').tasks.describe).toBeUndefined();
   expect(withTaskProvider(saved, 'fallback', '').fallback).toBeNull();
+});
+
+it('warns about the exact Jev alias and decision-only tasks without rewriting selections', () => {
+  const invalid = { provider: 'openrouter' as const, model: 'typesafe/jev-latest' };
+  expect(modelWarning('food_classifier', invalid)).toContain('leading ~');
+  expect(invalid.model).toBe('typesafe/jev-latest');
+  for (const model of ['~typesafe/jev-latest', 'typesafe/jev-1.13']) {
+    const selected = { provider: 'openrouter' as const, model };
+    expect(modelWarning('food_classifier', selected)).toBeNull();
+    expect(modelWarning('describe', selected)).toContain('typed choices');
+    expect(modelWarning('label_scan', selected)).toContain('extracted labels');
+    expect(modelWarning('fallback', selected)).toContain('food decisions only');
+  }
+  expect(modelWarning('describe', { provider: 'openrouter', model: 'future-vendor/new-model' })).toBeNull();
+  expect(modelWarning('describe', null)).toBeNull();
 });
 
 it('saves only provider/model pairs and trims manual model IDs', () => {

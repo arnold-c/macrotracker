@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { classifierLabel, traceLabel, attemptReason, type AiAttempt } from './ai-diagnostics';
+import { classifierLabel, traceLabel, attemptReason, failureTrace, type AiAttempt } from './ai-diagnostics';
 
 const success: AiAttempt = {
   provider: 'openrouter', model: 'configured-classifier', returned_model: 'reported-classifier', credential_id: '7',
@@ -30,4 +30,16 @@ it('explains missing credentials, HTTP errors and malformed output', () => {
   expect(attemptReason({ ...success, outcome: 'failed', http_status: 401 })).toContain('authentication');
   expect(attemptReason({ ...success, outcome: 'failed', http_status: 429 })).toContain('rate limit');
   expect(attemptReason({ ...success, outcome: 'failed', reason: 'invalid_proposal' })).toContain('invalid choice');
+  expect(attemptReason({ ...success, outcome: 'failed', reason: 'invalid_proposal', validation_error: 'empty_unit' })).toContain('unit was empty');
+  expect(attemptReason({ ...success, outcome: 'failed', http_status: 400, reason: 'invalid_model' })).toContain('model ID');
+  expect(attemptReason({ ...success, outcome: 'failed', reason: 'unsupported_model_task' })).toContain('no request sent');
+});
+
+it('retains attempts when parsing produced no proposals and ignores unrelated error bodies', () => {
+  const parsing = { task: 'describe', attempts: [{ ...success, outcome: 'failed' as const,
+    reason: 'invalid_proposal', validation_error: 'empty_unit' }] };
+  expect(failureTrace({ message: 'No valid food list', parsing })).toEqual(parsing);
+  for (const details of [null, 'Bad Gateway', {}, { parsing: {} }, { parsing: { task: 'describe', attempts: [null] } }]) {
+    expect(failureTrace(details)).toBeNull();
+  }
 });

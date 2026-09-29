@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api } from './api';
-  import { aiTasks, aiProviders, withTaskProvider, normalizedRouting,
+  import { aiTasks, aiProviders, withTaskProvider, normalizedRouting, modelWarning,
     type AiRoutingConfig, type ModelSelection, type Provider } from './ai-routing';
   let { routing, keys, onSaved }: {
     routing: AiRoutingConfig;
@@ -44,9 +44,11 @@
   <h3>Models by task</h3>
   <p>Enter a provider and model ID for each task, including new models not listed anywhere else. You can save models before adding tokens. At request time, the server uses the active, unexpired token for that provider, or its newest unexpired token. Rotating or removing tokens does not change these model choices.</p>
   <p>Unassigned tasks use the active AI configuration above. The food classifier is off until assigned. For describe, the text-parsing model splits your description into items; each item is searched in the food database, then the decision classifier chooses from those catalogue options. You review the chosen foods and amounts before saving.</p>
+  <p>Model IDs are not verified when saving. Provider rejections and proposal validation errors appear in the attempt reports. For OpenRouter Jev, use <code>~typesafe/jev-latest</code> (including the leading ~) or <code>typesafe/jev-1.13</code> for the food classifier; these use the typed Decisions API, not chat completions.</p>
   <p>The fallback is tried once when a primary model is unavailable or returns an invalid proposal. It must support images if you want it to handle label or cookbook photos. It may incur another provider charge.</p>
   {#each rows as task (task.id)}
     {@const selected = selection(task.id)}
+    {@const warning = modelWarning(task.id, selected)}
     <fieldset disabled={busy}>
       <legend>{task.label}</legend>
       <label>Provider <select value={selected?.provider || ''}
@@ -58,6 +60,7 @@
       </select></label>
       <label>Model ID <input value={selected?.model || ''} maxlength="120" placeholder="Enter any model ID supported by this provider"
         disabled={!selected} oninput={(event) => { if (selected) selected.model = event.currentTarget.value; }} /></label>
+      {#if warning}<p class="error" role="status">{warning}</p>{/if}
       {#if selected && !hasCredential(selected.provider)}
         <p><small>No unexpired token for this provider. You can save the model now; add a token before using it, or configure an available fallback.</small></p>
       {/if}

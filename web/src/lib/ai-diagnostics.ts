@@ -5,6 +5,7 @@ export interface AiAttempt {
   outcome: 'succeeded' | 'failed' | 'skipped'; reason: string | null;
   elapsed_ms: number; endpoint_override: boolean; http_status: number | null;
   returned_model: string | null; request_id: string | null; debug_call_id?: string | null;
+  validation_error?: string | null; api?: 'generative' | 'decisions' | null;
 }
 export interface AiTrace { task: string; attempts: AiAttempt[] }
 export interface ClassifierReport {
@@ -32,11 +33,34 @@ export function traceLabel(trace: AiTrace): string {
   return `${success.provider} · ${success.returned_model || success.model}${success.fallback ? ' (fallback)' : ''}`;
 }
 
+export function failureTrace(details: unknown): AiTrace | null {
+  if (!details || typeof details !== 'object' || !('parsing' in details)) return null;
+  const trace = details.parsing;
+  if (!trace || typeof trace !== 'object' || !('task' in trace) || typeof trace.task !== 'string'
+    || !('attempts' in trace) || !Array.isArray(trace.attempts)) return null;
+  const valid = trace.attempts.every((attempt) => attempt && typeof attempt === 'object'
+    && typeof attempt.provider === 'string' && typeof attempt.model === 'string'
+    && ['succeeded', 'failed', 'skipped'].includes(attempt.outcome)
+    && Number.isFinite(attempt.elapsed_ms) && attempt.elapsed_ms >= 0);
+  return valid ? trace as AiTrace : null;
+}
+
 export function attemptReason(attempt: AiAttempt): string {
   if (attempt.outcome === 'succeeded') return 'Successful, validated response';
   if (attempt.http_status === 401 || attempt.http_status === 403) return 'Request rejected: authentication or access (also check proxy/network policy)';
   if (attempt.http_status === 429) return 'Endpoint rate limit or quota exceeded';
+  const validation: Record<string, string> = {
+    empty_unit: 'Valid JSON, but a food unit was empty or missing; the proposal was rejected',
+    empty_search: 'A food search name was empty', search_too_long: 'A food search name exceeded the limit',
+    invalid_amount: 'A food amount was missing, non-positive or outside the allowed range',
+    unit_too_long: 'A food unit exceeded the limit', invalid_item_count: 'The model returned no foods or too many items',
+    unknown_choice: 'The decision was not one of the supplied catalogue options'
+  };
+  if (attempt.validation_error && validation[attempt.validation_error]) return validation[attempt.validation_error];
   const reasons: Record<string, string> = {
+    invalid_model: 'Provider rejected the model ID; verify its exact spelling and aliases in Settings → AI',
+    unsupported_model_task: 'Jev returns typed decisions, not text or images; no request sent for this task',
+    provider_error: 'Provider reported an error in the response body',
     missing_credential: 'No unexpired token for this provider; no request sent',
     timeout: 'Request timed out', network_error: 'Could not reach endpoint', http_error: 'Endpoint returned an HTTP error',
     invalid_response: 'Unexpected provider response', invalid_json: 'Model returned invalid JSON',

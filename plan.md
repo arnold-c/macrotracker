@@ -218,8 +218,14 @@ configurable):
       concurrently while preserving item order. Review shows actual provider/
       model attempts, fallback and failure/skip reasons, distinguishing ordinary
       database ranking from classifier choices. Optional bounded, redacted
-      request/response payload logs support debugging. Classifier failure leaves
-      catalogue matches usable. Activity-only credential timestamps are batched
+      request/response payload logs and correlated validation outcomes support
+      debugging. Blank/missing parser units explain proposal rejection and are
+      never guessed; parsing failures retain attempts even without results.
+      OpenRouter Jev uses typed choices through the Decisions API with a verified
+      model ID (`typesafe/jev-1.13` or `~typesafe/jev-latest`), not chat completions.
+      Generative classifiers share the same validated choice mapping and explicit
+      abstention. Compact catalogue context omits full micronutrient profiles and
+      previous quantities. Classifier failure leaves catalogue matches usable. Activity-only credential timestamps are batched
       in the background instead of encrypting the vault for every item. Key metadata
       includes creation and last-use timestamps. When
       `TRACKER_AI_VAULT_KEY` is configured, encrypted credentials and
@@ -228,7 +234,9 @@ configurable):
       provider token on each launch; website-added keys remain in memory. Neither backups nor
       API responses include secret values. Configure `TRACKER_AI_URL` only
       to override the provider endpoint (e.g. for a local test). No entries
-      are saved before confirmation. Live-provider testing remains.
+      are saved before confirmation. Live logs confirmed empty-unit parser
+      rejection and an invalid Jev alias/chat integration; the corrected prompts
+      and typed Decisions path still need live verification.
 - [ ] Describe into a recipe.
 
 ### 6. Goals, check-ins, import
@@ -453,6 +461,7 @@ week**; support that as well as kg/week.
     - Consumed should be the 2nd view in the tabset
 - [x] Should be able to import recipes and custom foods that have been exported by macrofactor
     - Workbook library sheets are previewed before confirmation. Missing masses must be supplied or rows removed. Recipe ingredient text/instructions are preserved; exported nutrients are represented by an explicit snapshot ingredient, since the workbook does not contain ingredient food IDs.
+    - [ ] Imported recipes and foods should appear in my library - there is no way to find and edit them
 - [x] At the top of the diary, show each day in the week and highlight the current day
     - [x] Be able to click on a different day to switch quickly within the week
     - [x] Be able to change the first day of the week in the settings (Sunday or Monday)

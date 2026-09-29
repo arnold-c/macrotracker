@@ -2,13 +2,13 @@
   import AppHeader from '$lib/AppHeader.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, localDay } from '$lib/api';
+  import { api, ApiError, localDay } from '$lib/api';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import FoodSearch from '$lib/FoodSearch.svelte';
   import LastUsed from '$lib/LastUsed.svelte';
   import AiWorking from '$lib/AiWorking.svelte';
   import AiTrace from '$lib/AiTrace.svelte';
-  import { classifierLabel, type ClassifierReport, type AiTrace as RequestTrace } from '$lib/ai-diagnostics';
+  import { classifierLabel, failureTrace, type ClassifierReport, type AiTrace as RequestTrace } from '$lib/ai-diagnostics';
   import type { Food, Results } from '$lib/food-search';
   import { forPortion, type NutrientPer100g } from '$lib/nutrition';
 
@@ -27,6 +27,7 @@
   let busy = $state(false);
   let proposing = $state(false);
   let error = $state('');
+  let parsing = $state<RequestTrace | null>(null);
   let logged = $state(0);
   let recipeMode = $state(false);
 
@@ -67,15 +68,19 @@
 
   async function propose(event: SubmitEvent) {
     event.preventDefault();
-    busy = true; proposing = true; error = ''; rows = [];
+    busy = true; proposing = true; error = ''; rows = []; parsing = null;
     try {
       const proposals = await api<Proposal[]>('/describe', { method: 'POST',
         headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+      parsing = proposals[0]?.parsing || null;
       rows = proposals.map((p) => ({ ...p, id: crypto.randomUUID(), foodId: '', selectedFood: null,
         portions: [], nutrients: [], portionId: '', quantity: p.amount, include: true,
         lookup: p.search, results: null, searching: !p.matches.length }));
       await Promise.all(rows.map((row) => row.matches.length ? select(row, row.matches[0]) : Promise.resolve()));
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not describe food'; }
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Could not describe food';
+      parsing = cause instanceof ApiError ? failureTrace(cause.details) : null;
+    }
     finally { proposing = false; busy = false; }
   }
 
@@ -134,9 +139,9 @@
   </form>
   {#if proposing}<AiWorking label="Parsing your description and checking food matches…" /><p><small>Food decisions run up to three at a time. Each request can take up to 45 seconds; a fallback may add another attempt.</small></p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if parsing}<AiTrace trace={parsing} label="Text parsing" />{/if}
   {#if rows.length}
     <h2>Review each item</h2>
-    {#if rows[0].parsing}<AiTrace trace={rows[0].parsing} label="Text parsing" />{/if}
     {#each rows as row (row.id)}
       <section class="card">
         <label><input type="checkbox" bind:checked={row.include} /> {row.amount} {row.unit} {row.search}</label>

@@ -19,6 +19,7 @@ pub struct AttemptTrace {
     pub fallback: bool,
     pub outcome: &'static str,
     pub reason: Option<&'static str>,
+    pub validation_error: Option<&'static str>,
     pub elapsed_ms: u64,
     pub endpoint_override: bool,
     #[serde(flatten)]
@@ -31,6 +32,31 @@ struct ResponseInfo {
     returned_model: Option<String>,
     request_id: Option<String>,
     debug_call_id: Option<String>,
+    api: Option<&'static str>,
+}
+
+/// A finite set of semantic options, shared by Jev and generative classifiers.
+pub struct ChoiceRequest {
+    pub instructions: String,
+    pub state: serde_json::Value,
+    pub criteria: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct ChoiceAnswer {
+    pub choice: String,
+}
+
+#[derive(Clone, Copy)]
+enum ModelInput<'a> {
+    Text { prompt: &'a str, text: &'a str, image: Option<&'a str> },
+    Choice(&'a ChoiceRequest),
+}
+
+impl<'a> ModelInput<'a> {
+    fn image(self) -> Option<&'a str> {
+        match self { Self::Text { image, .. } => image, Self::Choice(_) => None }
+    }
 }
 
 pub struct TracedResult<T> {
@@ -63,15 +89,34 @@ pub async fn request_traced<T: DeserializeOwned>(
     task: &str, prompt: &str, text: &str, image: Option<&str>,
     validate: impl Fn(&T) -> bool,
 ) -> TracedResult<T> {
-    execute(task, crate::ai_key::plan(task), prompt, text, image, validate, endpoint).await
+    request_checked(task, prompt, text, image, |value| {
+        if validate(value) { Ok(()) } else { Err("invalid_proposal") }
+    }).await
+}
+
+/// Validation codes are static, domain-defined metadata, never model text.
+pub async fn request_checked<T: DeserializeOwned>(
+    task: &str, prompt: &str, text: &str, image: Option<&str>,
+    validate: impl Fn(&T) -> Result<(), &'static str>,
+) -> TracedResult<T> {
+    execute(task, crate::ai_key::plan(task), ModelInput::Text { prompt, text, image }, validate, endpoint).await
+}
+
+pub async fn choose(task: &str, question: &ChoiceRequest) -> TracedResult<ChoiceAnswer> {
+    execute(task, crate::ai_key::plan(task), ModelInput::Choice(question),
+        |answer: &ChoiceAnswer| validate_choice(answer, question), endpoint).await
+}
+
+fn validate_choice(answer: &ChoiceAnswer, question: &ChoiceRequest) -> Result<(), &'static str> {
+    if question.criteria.contains_key(&answer.choice) { Ok(()) } else { Err("unknown_choice") }
 }
 
 async fn execute<T: DeserializeOwned>(
-    task: &str, plan: Vec<PlannedAttempt>, prompt: &str, text: &str, image: Option<&str>,
-    validate: impl Fn(&T) -> bool, endpoint: impl Fn(&Active) -> String,
+    task: &str, plan: Vec<PlannedAttempt>, input: ModelInput<'_>,
+    validate: impl Fn(&T) -> Result<(), &'static str>, endpoint: impl Fn(&Active) -> String,
 ) -> TracedResult<T> {
     let mut trace = RequestTrace { task: task.into(), attempts: vec![] };
-    if let Some(image) = image {
+    if let Some(image) = input.image() {
         if let Err(code) = image_parts(image) {
             return TracedResult { result: Err(code), trace };
         }
@@ -81,7 +126,7 @@ async fn execute<T: DeserializeOwned>(
             provider: attempt.selection.provider, model: attempt.selection.model,
             credential_id: attempt.credential.as_ref().map(|active| active.id.clone()),
             fallback: attempt.fallback, outcome: "skipped", reason: Some("missing_credential"),
-            elapsed_ms: 0, endpoint_override: false, response: ResponseInfo::default(),
+            validation_error: None, elapsed_ms: 0, endpoint_override: false, response: ResponseInfo::default(),
         };
         let Some(active) = attempt.credential else {
             record(task, &report);
@@ -95,19 +140,23 @@ async fn execute<T: DeserializeOwned>(
         report.reason = None;
         record(task, &report);
         crate::ai_key::used(&active.id);
-        let response = complete_response(task, prompt, text, image, &active, &url).await;
+        let response = complete_response(task, input, &active, &url).await;
         report.elapsed_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
         let result = match response {
             Ok((value, response)) => {
                 report.response = response;
-                if validate(&value) {
-                    report.outcome = "succeeded";
-                    report.reason = None;
-                    Some(Ok(value))
-                } else {
-                    report.outcome = "failed";
-                    report.reason = Some("invalid_proposal");
-                    None
+                match validate(&value) {
+                    Ok(()) => {
+                        report.outcome = "succeeded";
+                        report.reason = None;
+                        Some(Ok(value))
+                    }
+                    Err(issue) => {
+                        report.outcome = "failed";
+                        report.reason = Some("invalid_proposal");
+                        report.validation_error = Some(issue);
+                        None
+                    }
                 }
             }
             Err(error) => {
@@ -117,6 +166,9 @@ async fn execute<T: DeserializeOwned>(
                 (error.code == StatusCode::BAD_REQUEST).then_some(Err(error.code))
             }
         };
+        if let Some(call_id) = &report.response.debug_call_id {
+            crate::ai_debug::outcome(task, call_id, &active, &report);
+        }
         record(task, &report);
         trace.attempts.push(report);
         if let Some(result) = result { return TracedResult { result, trace }; }
@@ -132,6 +184,14 @@ fn record(task: &str, attempt: &AttemptTrace) {
 }
 
 #[cfg(test)]
+pub(crate) async fn request_checked_with<T: DeserializeOwned>(
+    task: &str, plan: Vec<PlannedAttempt>, prompt: &str, text: &str,
+    validate: impl Fn(&T) -> Result<(), &'static str>, endpoint: impl Fn(&Active) -> String,
+) -> TracedResult<T> {
+    execute(task, plan, ModelInput::Text { prompt, text, image: None }, validate, endpoint).await
+}
+
+#[cfg(test)]
 async fn request_with<T: DeserializeOwned>(
     attempts: Vec<Active>, prompt: &str, text: &str, image: Option<&str>,
     validate: impl Fn(&T) -> bool, endpoint: impl Fn(&Active) -> String,
@@ -140,16 +200,23 @@ async fn request_with<T: DeserializeOwned>(
         selection: crate::ai_key::ModelSelection { provider: active.provider, model: active.model.clone() },
         credential: Some(active), fallback: index > 0,
     }).collect();
-    execute("test", plan, prompt, text, image, validate, endpoint).await.result
+    execute("test", plan, ModelInput::Text { prompt, text, image }, |value| {
+        if validate(value) { Ok(()) } else { Err("invalid_proposal") }
+    }, endpoint).await.result
 }
 
 pub fn endpoint(active: &Active) -> String {
     std::env::var("TRACKER_AI_URL").unwrap_or_else(|_| provider_endpoint(active))
 }
 
+fn uses_decisions(active: &Active) -> bool {
+    active.provider == Provider::Openrouter && active.model.trim_start_matches('~').starts_with("typesafe/jev-")
+}
+
 fn provider_endpoint(active: &Active) -> String {
     match active.provider {
         Provider::Openai => "https://api.openai.com/v1/chat/completions".into(),
+        Provider::Openrouter if uses_decisions(active) => "https://openrouter.ai/api/alpha/decisions".into(),
         Provider::Openrouter => "https://openrouter.ai/api/v1/chat/completions".into(),
         Provider::Anthropic => "https://api.anthropic.com/v1/messages".into(),
         Provider::Gemini => format!(
@@ -193,19 +260,12 @@ pub fn image_parts(image: &str) -> Result<(&str, &str), StatusCode> {
 pub async fn complete<T: DeserializeOwned>(
     prompt: &str, text: &str, image: Option<&str>, active: &Active, url: &str,
 ) -> Result<T, StatusCode> {
-    complete_response("test", prompt, text, image, active, url).await.map(|(value, _)| value).map_err(|error| error.code)
+    complete_response("test", ModelInput::Text { prompt, text, image }, active, url).await.map(|(value, _)| value).map_err(|error| error.code)
 }
 
-async fn complete_response<T: DeserializeOwned>(
-    task: &str,
-    prompt: &str,
-    text: &str,
-    image: Option<&str>,
-    active: &Active,
-    url: &str,
-) -> Result<(T, ResponseInfo), Failure> {
-    let client = reqwest::Client::new();
-    let request = client.post(url);
+fn chat_body(
+    prompt: &str, text: &str, image: Option<&str>, active: &Active,
+) -> Result<serde_json::Value, Failure> {
     let parts = image.map(image_parts).transpose().map_err(|code| Failure {
         code, reason: "invalid_input", response: ResponseInfo::default(),
     })?;
@@ -242,18 +302,29 @@ async fn complete_response<T: DeserializeOwned>(
             })
         }
     };
-    let debug = crate::ai_debug::begin(task, active, &body, url != provider_endpoint(active));
+    Ok(body)
+}
+
+/// Shared transport, authentication, payload logging and response metadata for
+/// generative requests and typed decisions alike.
+async fn send_json(
+    task: &str, active: &Active, url: &str, body: &serde_json::Value,
+) -> Result<(serde_json::Value, ResponseInfo), Failure> {
+    let client = reqwest::Client::new();
+    let request = client.post(url);
+    let debug = crate::ai_debug::begin(task, active, body, url != provider_endpoint(active));
     let debug_call_id = debug.as_ref().map(|call| call.id().to_owned());
+    let api = Some(if uses_decisions(active) { "decisions" } else { "generative" });
     let request = match active.provider {
         Provider::Openai | Provider::Openrouter => request.bearer_auth(&active.secret),
         Provider::Anthropic => request.header("x-api-key", &active.secret).header("anthropic-version", "2023-06-01"),
         Provider::Gemini => request.header("x-goog-api-key", &active.secret),
-    }.json(&body);
+    }.json(body);
     let response = request.timeout(std::time::Duration::from_secs(45)).send().await
         .map_err(|error| {
             let reason = if error.is_timeout() { "timeout" } else { "network_error" };
             if let Some(debug) = &debug { debug.finish(active, &serde_json::json!({"error": reason}), None); }
-            Failure::gateway(reason, ResponseInfo { debug_call_id: debug_call_id.clone(), ..ResponseInfo::default() })
+            Failure::gateway(reason, ResponseInfo { debug_call_id: debug_call_id.clone(), api, ..ResponseInfo::default() })
         })?;
     let mut info = ResponseInfo {
         http_status: Some(response.status().as_u16()),
@@ -261,6 +332,7 @@ async fn complete_response<T: DeserializeOwned>(
             .map(|value| value.replace(&active.secret, "[REDACTED]").chars().take(200).collect()),
         returned_model: None,
         debug_call_id,
+        api,
     };
     let success = response.status().is_success();
     let raw = response.text().await.map_err(|error| {
@@ -273,12 +345,55 @@ async fn complete_response<T: DeserializeOwned>(
         let body = parsed.as_ref().cloned().unwrap_or_else(|_| serde_json::json!({"raw_response": raw}));
         debug.finish(active, &body, info.http_status);
     }
-    if !success { return Err(Failure::gateway("http_error", info)); }
+    if let Ok(body) = &parsed {
+        let metadata = |key: &str| body.get(key).and_then(|value| value.as_str())
+            .map(|value| value.replace(&active.secret, "[REDACTED]").chars().take(200).collect::<String>());
+        info.returned_model = metadata("model").or_else(|| metadata("modelVersion"));
+        info.request_id = metadata("id").or(info.request_id);
+    }
+    if !success {
+        let invalid_model = parsed.as_ref().is_ok_and(|body|
+            body.pointer("/error/code").and_then(|value| value.as_str()) == Some("model_not_found")
+            || body.pointer("/error/message").and_then(|value| value.as_str())
+                .is_some_and(|message| message.contains("not a valid model ID")));
+        return Err(Failure::gateway(if invalid_model { "invalid_model" } else { "http_error" }, info));
+    }
     let body = parsed.map_err(|_| Failure::gateway("invalid_response", info.clone()))?;
-    let metadata = |key: &str| body.get(key).and_then(|value| value.as_str())
-        .map(|value| value.replace(&active.secret, "[REDACTED]").chars().take(200).collect::<String>());
-    info.returned_model = metadata("model").or_else(|| metadata("modelVersion"));
-    info.request_id = metadata("id").or(info.request_id);
+    if body.get("error").is_some_and(|error| !error.is_null()) {
+        return Err(Failure::gateway("provider_error", info));
+    }
+    Ok((body, info))
+}
+
+async fn complete_response<T: DeserializeOwned>(
+    task: &str, input: ModelInput<'_>, active: &Active, url: &str,
+) -> Result<(T, ResponseInfo), Failure> {
+    let body = match input {
+        ModelInput::Text { prompt, text, image } => {
+            if uses_decisions(active) {
+                return Err(Failure::gateway("unsupported_model_task", ResponseInfo::default()));
+            }
+            chat_body(prompt, text, image, active)?
+        }
+        ModelInput::Choice(question) if uses_decisions(active) => serde_json::json!({
+            "model": active.model, "state": question.state,
+            "questions": { "selection": { "type": "choice", "instructions": question.instructions,
+                "criteria": question.criteria } }
+        }),
+        ModelInput::Choice(question) => {
+            let text = serde_json::json!({"state": question.state, "criteria": question.criteria}).to_string();
+            let prompt = format!("{} Return only JSON {{\"choice\":string}}, using exactly one key from criteria.", question.instructions);
+            chat_body(&prompt, &text, None, active)?
+        }
+    };
+    let (body, info) = send_json(task, active, url, &body).await?;
+    if uses_decisions(active) {
+        let answer = body.pointer("/answers/selection")
+            .filter(|answer| answer.get("type").and_then(|value| value.as_str()) == Some("choice"))
+            .ok_or_else(|| Failure::gateway("invalid_response", info.clone()))?;
+        let value = serde_json::from_value(answer.clone()).map_err(|_| Failure::gateway("invalid_response", info.clone()))?;
+        return Ok((value, info));
+    }
     let content = match active.provider {
         Provider::Openai | Provider::Openrouter => body.pointer("/choices/0/message/content"),
         Provider::Anthropic => body
@@ -357,6 +472,9 @@ mod tests {
                 seen.fetch_add(1, Ordering::SeqCst);
                 let model = body["model"].as_str().unwrap();
                 if model == "http_failure" { return Err(StatusCode::TOO_MANY_REQUESTS); }
+                if model == "provider_error" {
+                    return Ok(Json(serde_json::json!({"id":"gen-error", "error":{"code":503,"message":"Provider unavailable"}})));
+                }
                 let content = match model {
                     "invalid_json" => "not json",
                     "invalid_proposal" => "{\"ok\":false}",
@@ -369,7 +487,7 @@ mod tests {
         let url = format!("http://{}/", listener.local_addr().unwrap());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
         let active = |model: &str| Active { id:"mock".into(), provider:Provider::Openrouter, secret:"test".into(), model:model.into() };
-        for model in ["http_failure", "invalid_json", "invalid_proposal"] {
+        for model in ["http_failure", "provider_error", "invalid_json", "invalid_proposal"] {
             calls.store(0, Ordering::SeqCst);
             let result: serde_json::Value = request_with(vec![active(model),active("backup")], "prompt", "text", None,
                 |value: &serde_json::Value| value["ok"] == true, |_| url.clone()).await.unwrap();
@@ -381,7 +499,7 @@ mod tests {
             credential: Some(active(model)), fallback,
         };
         let traced: TracedResult<serde_json::Value> = execute("food_classifier", vec![planned("http_failure", false), planned("backup", true)],
-            "prompt", "text", None, |_| true, |_| url.clone()).await;
+            ModelInput::Text { prompt: "prompt", text: "text", image: None }, |_| Ok(()), |_| url.clone()).await;
         assert!(traced.result.is_ok());
         assert_eq!(traced.trace.attempts[0].response.http_status, Some(429));
         assert_eq!(traced.trace.attempts[0].reason, Some("http_error"));
@@ -395,7 +513,7 @@ mod tests {
         missing.credential = None;
         calls.store(0, Ordering::SeqCst);
         let traced: TracedResult<serde_json::Value> = execute("food_classifier", vec![missing, planned("backup", true)],
-            "prompt", "text", None, |_| true, |_| url.clone()).await;
+            ModelInput::Text { prompt: "prompt", text: "text", image: None }, |_| Ok(()), |_| url.clone()).await;
         assert!(traced.result.is_ok());
         assert_eq!(traced.trace.attempts[0].reason, Some("missing_credential"));
         assert_eq!(traced.trace.attempts[0].outcome, "skipped");
@@ -403,7 +521,7 @@ mod tests {
         let mut missing = planned("primary", false);
         missing.credential = None;
         let traced: TracedResult<serde_json::Value> = execute("food_classifier", vec![missing],
-            "prompt", "text", None, |_| true, |_| url.clone()).await;
+            ModelInput::Text { prompt: "prompt", text: "text", image: None }, |_| Ok(()), |_| url.clone()).await;
         assert_eq!(traced.result.unwrap_err(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         calls.store(0, Ordering::SeqCst);
@@ -415,6 +533,132 @@ mod tests {
         let result: Result<serde_json::Value, _> = request_with(vec![active("http_failure"), active("invalid_json")], "prompt", "text", None, |_| true, |_| url.clone()).await;
         assert_eq!(result.unwrap_err(), StatusCode::BAD_GATEWAY);
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn jev_uses_typed_decisions_and_shares_fallback_with_all_generative_providers() {
+        use axum::{Json, Router, http::HeaderMap, routing::post};
+        use std::sync::{Arc, Mutex};
+        let calls = Arc::new(Mutex::new(vec![]));
+        let decisions = calls.clone();
+        let generative = calls.clone();
+        let app = Router::new()
+            .route("/decisions", post(move |headers: HeaderMap, Json(body): Json<serde_json::Value>| {
+                let calls = decisions.clone();
+                async move {
+                    assert_eq!(headers["authorization"], "Bearer test-secret");
+                    assert!(body.get("messages").is_none());
+                    assert!(body.get("response_format").is_none());
+                    assert_eq!(body["state"]["query"], "egg");
+                    assert_eq!(body["questions"]["selection"]["type"], "choice");
+                    assert!(body["questions"]["selection"]["criteria"].get("none").is_some());
+                    let model = body["model"].as_str().unwrap();
+                    calls.lock().unwrap().push(model.to_owned());
+                    if model == "typesafe/jev-latest" {
+                        return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error":{"code":400,
+                            "message":"typesafe/jev-latest is not a valid model ID"}})));
+                    }
+                    let choice = match model {
+                        "typesafe/jev-abstain" => "none", "typesafe/jev-unknown-choice" => "invented", _ => "food_0",
+                    };
+                    let kind = if model == "typesafe/jev-wrong-answer" { "score" } else { "choice" };
+                    (StatusCode::OK, Json(serde_json::json!({
+                        "id":"gen-dec-mock-1", "model":"typesafe/jev-1.13-20260917", "provider":"TypeSafe",
+                        "answers":{"selection":{"type":kind,"choice":choice,"confidence":0.9,
+                            "probabilities":{"food_0":0.9,"none":0.1}}},
+                        "usage":{"input_tokens":300,"output_tokens":30,"cost":0.0000126},
+                    })))
+                }
+            }))
+            .route("/generative", post(move |headers: HeaderMap, Json(body): Json<serde_json::Value>| {
+                let calls = generative.clone();
+                async move {
+                    calls.lock().unwrap().push("backup".to_owned());
+                    assert!(body.get("questions").is_none());
+                    let content = "{\"choice\":\"food_0\"}";
+                    if body.get("system").is_some() {
+                        assert_eq!(headers["x-api-key"], "test-secret");
+                        Json(serde_json::json!({"content":[{"type":"text","text":content}]}))
+                    } else if body.get("contents").is_some() {
+                        assert_eq!(headers["x-goog-api-key"], "test-secret");
+                        Json(serde_json::json!({"candidates":[{"content":{"parts":[{"text":content}]}}]}))
+                    } else {
+                        assert_eq!(headers["authorization"], "Bearer test-secret");
+                        assert_eq!(body["response_format"]["type"], "json_object");
+                        Json(serde_json::json!({"choices":[{"message":{"content":content}}]}))
+                    }
+                }
+            }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
+        let question = ChoiceRequest {
+            instructions: "Choose the best catalogue food; use none to abstain".into(),
+            state: serde_json::json!({"query":"egg", "candidates":{"food_0":{"name":"Egg"}}}),
+            criteria: [("food_0".into(), "A chicken egg".into()), ("none".into(), "No match".into())].into(),
+        };
+        let planned = |provider, model: &str, fallback| PlannedAttempt {
+            selection: crate::ai_key::ModelSelection { provider, model: model.into() },
+            credential: Some(Active { id: "decision".into(), provider, model: model.into(), secret: "test-secret".into() }),
+            fallback,
+        };
+        let endpoint = |active: &Active| format!("{url}/{}", if uses_decisions(active) { "decisions" } else { "generative" });
+        for model in ["typesafe/jev-1.13", "~typesafe/jev-latest", "typesafe/jev-abstain"] {
+            calls.lock().unwrap().clear();
+            let result: TracedResult<ChoiceAnswer> = execute("food_classifier",
+                vec![planned(Provider::Openrouter, model, false), planned(Provider::Openrouter, "backup", true)],
+                ModelInput::Choice(&question), |answer| validate_choice(answer, &question), &endpoint).await;
+            assert_eq!(result.result.unwrap().choice, if model.ends_with("abstain") { "none" } else { "food_0" });
+            assert_eq!(*calls.lock().unwrap(), [model]);
+            assert_eq!(result.trace.attempts.len(), 1);
+            assert_eq!(result.trace.attempts[0].response.api, Some("decisions"));
+            assert_eq!(result.trace.attempts[0].response.request_id.as_deref(), Some("gen-dec-mock-1"));
+            assert_eq!(result.trace.attempts[0].response.returned_model.as_deref(), Some("typesafe/jev-1.13-20260917"));
+        }
+        for (model, reason, validation_error) in [
+            ("typesafe/jev-latest", "invalid_model", None),
+            ("typesafe/jev-unknown-choice", "invalid_proposal", Some("unknown_choice")),
+            ("typesafe/jev-wrong-answer", "invalid_response", None),
+        ] {
+            calls.lock().unwrap().clear();
+            let result: TracedResult<ChoiceAnswer> = execute("food_classifier",
+                vec![planned(Provider::Openrouter, model, false), planned(Provider::Openrouter, "backup", true)],
+                ModelInput::Choice(&question), |answer| validate_choice(answer, &question), &endpoint).await;
+            assert_eq!(result.result.unwrap().choice, "food_0");
+            assert_eq!(*calls.lock().unwrap(), [model, "backup"]);
+            assert_eq!(result.trace.attempts[0].reason, Some(reason));
+            assert_eq!(result.trace.attempts[0].validation_error, validation_error);
+            assert!(result.trace.attempts[1].fallback);
+            assert_eq!(result.trace.attempts[1].response.api, Some("generative"));
+        }
+        for provider in [Provider::Openai, Provider::Openrouter, Provider::Anthropic, Provider::Gemini] {
+            calls.lock().unwrap().clear();
+            let result: TracedResult<ChoiceAnswer> = execute("food_classifier", vec![planned(provider, "backup", false)],
+                ModelInput::Choice(&question), |answer| validate_choice(answer, &question), &endpoint).await;
+            assert_eq!(result.result.unwrap().choice, "food_0");
+            assert_eq!(*calls.lock().unwrap(), ["backup"]);
+        }
+        calls.lock().unwrap().clear();
+        let result: TracedResult<serde_json::Value> = execute("describe",
+            vec![planned(Provider::Openrouter, "typesafe/jev-1.13", false), planned(Provider::Openrouter, "backup", true)],
+            ModelInput::Text { prompt: "parse", text: "egg", image: None }, |_| Ok(()), &endpoint).await;
+        assert!(result.result.is_ok());
+        assert_eq!(result.trace.attempts[0].reason, Some("unsupported_model_task"));
+        assert_eq!(*calls.lock().unwrap(), ["backup"]);
+        server.abort();
+    }
+
+    #[test]
+    fn jev_endpoint_is_separate_from_chat_and_requires_the_openrouter_provider() {
+        let mut active = Active { id: "1".into(), provider: Provider::Openrouter, secret: "test".into(), model: "~typesafe/jev-latest".into() };
+        assert_eq!(provider_endpoint(&active), "https://openrouter.ai/api/alpha/decisions");
+        active.model = "typesafe/jev-1.13".into();
+        assert!(uses_decisions(&active));
+        active.model = "meta-llama/llama-3.1-8b-instruct".into();
+        assert_eq!(provider_endpoint(&active), "https://openrouter.ai/api/v1/chat/completions");
+        active.provider = Provider::Openai;
+        active.model = "typesafe/jev-1.13".into();
+        assert!(!uses_decisions(&active));
     }
 
     #[test]

@@ -78,7 +78,12 @@ macro targets weekly.
   catalogue options and the classifier chooses the best existing option.
   It also recommends matches for manual searches. It may abstain; all
   proposals remain reviewable. Classification changes candidate ranking,
-  not the parsed amounts or diary entries.
+  not the parsed amounts or diary entries. OpenRouter Jev uses the separate
+  typed Decisions API, not chat completions; `~typesafe/jev-latest` requires
+  its leading `~`. Short option labels map to the supplied catalogue IDs,
+  with an explicit abstention option. Context includes identity, portions,
+  basic nutrition and the user's last-use timestamp, not full nutrient
+  profiles or previous quantities.
 - **AI task model** — a provider and freely entered model ID assigned to a
   feature (label parsing, classification, describe or recipe import),
   independent of tokens. Model choices can be saved before credentials
@@ -92,11 +97,15 @@ macro targets weekly.
   separate from non-AI catalogue search ranking.
 - **AI attempt report** — redacted evidence of which provider/model was
   actually requested, whether it responded successfully, reported model and
-  request ID, timing, fallback use and errors. Distinct from a saved model
-  choice or credential last-used timestamp. A describe item explicitly says
+  request ID, API mode, timing, fallback use and static validation errors.
+  HTTP 200 alone does not mean a proposal is valid: blank food units are
+  rejected, not guessed. Parsing reports remain available when no proposals
+  are returned. Distinct from a saved model choice or credential last-used
+  timestamp. A describe item explicitly says
   when it is using ordinary database ranking instead of a classifier choice.
 - **Temporary AI payload log** — an opt-in, time- and size-limited server log
-  of request/response bodies for diagnosis. Contains sensitive food text;
+  of request/response bodies and correlated validation outcomes for diagnosis.
+  Contains sensitive food text;
   authentication values and image data are redacted. Excluded from backups.
 
 ### Body and energy

@@ -35,9 +35,12 @@ chooses the best option, and places it first in the review proposals.
 Empty candidate lists skip classification rather than inventing a food.
 Up to three item decisions run concurrently, keeping input order and
 limiting provider load rather than summing every item's latency.
-The classifier receives candidate names, sources, brands, portions,
-nutrition and the user's last diary use;
-it may abstain and cannot invent food IDs or write diary entries. If
+The classifier receives compact candidate names, sources, brands, portions,
+basic nutrition (energy, fat, carbohydrate, protein and sodium, rounded to two
+decimal places) and the user's last diary-use timestamp. Full micronutrient
+profiles and previous quantities are not needed for identity selection and
+are omitted. Stored nutrition and described quantities are unchanged.
+It may abstain and cannot invent food IDs or write diary entries. If
 classification fails, ordinary search and describe candidates remain
 usable. Described quantities take precedence over diary amount memory.
 
@@ -55,6 +58,42 @@ assignments that referenced a token ID migrate to that token's provider
 while preserving the model; subsequent saves omit token IDs. Legacy
 references to missing tokens stop startup rather than guessing a provider.
 
+## Jev catalogue decisions
+
+Jev is a typed decision model, **not a chat-completions model**. For the
+OpenRouter food classifier, use `typesafe/jev-1.13` or the latest alias
+`~typesafe/jev-latest` (including the leading `~`). The unprefixed
+`typesafe/jev-latest` is not a valid alias. Model IDs remain freely entered;
+Settings warns about this known spelling mistake without silently rewriting
+saved configuration.
+
+The adapter sends Jev requests to
+`POST https://openrouter.ai/api/alpha/decisions`, with one item's query and
+catalogue context in `state`, and one `choice` question in
+`questions.selection`. Criteria reference the supplied catalogue options
+using short local labels, plus an explicit `none` option. Responses must have
+`answers.selection.type = "choice"` and an allowed choice label. The server
+maps that label back to the original catalogue ID; it never accepts an
+invented food ID. Confidence/probabilities are retained in optional payload
+logs, not interpreted as a calibrated guarantee for this application. All
+choices still require review. The alpha API may evolve; verify against the
+[Decisions reference](https://openrouter.ai/docs/api/api-reference/alphadecisions/submit-a-decisions-questions-and-answers-request)
+and [Jev hub](https://openrouter.ai/docs/guides/community/jev) when changing it.
+
+Generative classifiers on all four supported providers answer the same
+option-selection question as JSON containing `choice`. The existing shared
+fallback can switch between typed Jev and generative models without bypassing
+validation. `none` is successful abstention and does not trigger a paid
+fallback. Jev cannot generate parsed food lists or extract images; assigning
+it to those tasks fails before sending a request, and may use an explicitly
+configured compatible fallback instead.
+
+Describe instructions require non-empty units and show a counted-food/slice
+example. A count with no stated size uses `piece`, not an invented egg size;
+explicit weights and household units are preserved. Missing/blank units are
+rejected, never silently filled with `serving` or inferred from food names.
+A rejected response can still incur charges and cause one fallback call.
+
 ## Diagnosing AI requests
 
 Describe review shows text-parsing attempts and a separate decision report
@@ -62,8 +101,11 @@ for every food. Reports distinguish a classifier-selected match from ordinary
 catalogue ranking, abstention, disabled classification, missing credentials
 and failed requests. Each actual attempt includes provider, requested model,
 provider-reported model/request ID when available, redacted credential ID,
-HTTP status, elapsed time, fallback use and whether a custom endpoint was
-used. Metadata-only start/end records also go to server stderr for all tasks.
+HTTP status, elapsed time, API mode (generative or typed Decisions), fallback
+use and whether a custom endpoint was used. Domain rejections include static
+validation codes such as `empty_unit`, so an HTTP 200 response is not confused
+with a usable proposal. Text-parsing failures return those reports even when
+there are no proposals; the browser retains the description for retry. Metadata-only start/end records also go to server stderr for all tasks.
 No prompts, responses or secret values are included in those metadata records.
 A credential's last-used timestamp records an attempt, not success.
 
@@ -78,7 +120,10 @@ TRACKER_AI_DEBUG_LOG=.env/ai-debug.jsonl
 Restart the server normally (`cargo run-web` for the local launch), then
 reproduce the problem. In memory-only mode, reassign any task models that
 were forgotten on restart before testing. The log is JSON Lines, with
-paired `request` and `response` / `network_failure` events keyed by `call_id`.
+`request` and `response` / `network_failure` events keyed by `call_id`, followed
+by an `outcome` record for validation success/failure. For example, a response
+with HTTP 200 followed by `outcome: "failed"`, `reason: "invalid_proposal"` and
+`validation_error: "empty_unit"` explains why the fallback was attempted.
 It includes the sent model messages and catalogue options, raw provider
 responses including HTTP errors and rejected/malformed output, status and
 timing. The on-page **Detailed log call ID** links an attempt to these records.

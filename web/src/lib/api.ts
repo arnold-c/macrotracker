@@ -20,16 +20,31 @@ export interface TodaySummary {
   trend_kg: number | null;
 }
 
+export class ApiError extends Error {
+  constructor(public status: number, public details: unknown = null) {
+    const message = details && typeof details === 'object' && 'message' in details && typeof details.message === 'string' && details.message.trim()
+      ? details.message : `Request failed (${status})`;
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+async function failure(response: Response): Promise<ApiError> {
+  let details: unknown = null;
+  try { details = await response.json(); } catch { /* Plain HTTP errors retain the status-based message. */ }
+  return new ApiError(response.status, details);
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/v1${path}`, init);
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  if (!response.ok) throw await failure(response);
   return response.status === 204 ? undefined as T : response.json() as Promise<T>;
 }
 
 export async function apiOptional<T>(path: string): Promise<T | null> {
   const response = await fetch(`/api/v1${path}`);
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  if (!response.ok) throw await failure(response);
   return response.json() as Promise<T>;
 }
 

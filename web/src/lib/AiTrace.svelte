@@ -11,6 +11,7 @@
       <li>
         <strong>{attempt.fallback ? 'Fallback' : 'Primary'} · {attempt.provider} · {attempt.model}</strong>
         <p>{attemptReason(attempt)}{attempt.http_status ? ` · HTTP ${attempt.http_status}` : ''} · {(attempt.elapsed_ms / 1000).toFixed(1)} s</p>
+        {#if attempt.api}<p>API: {attempt.api === 'decisions' ? 'OpenRouter Decisions (typed choice)' : 'Generative model'}</p>{/if}
         {#if attempt.credential_id}<p>Credential: token {attempt.credential_id} (value never returned)</p>{/if}
         {#if attempt.returned_model}<p>Provider-reported model: <code>{attempt.returned_model}</code></p>{/if}
         {#if attempt.request_id}<p>Provider request ID: <code>{attempt.request_id}</code></p>{/if}
