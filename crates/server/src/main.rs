@@ -247,6 +247,7 @@ struct NutrientAmount {
 
 #[derive(Serialize)]
 struct FoodDetail {
+    barcodes: Vec<String>,
     portions: Vec<Portion>,
     default_portion_id: String,
     nutrients: Vec<NutrientAmount>,
@@ -304,7 +305,10 @@ async fn food_detail(
             .collect();
         let default_portion_id = foods::default_portion(conn, &user_id, &id)?
             .map_or_else(|| foods::GRAMS_1_ID.into(), |p| p.id);
+        let barcodes = conn.prepare("SELECT gtin FROM barcodes WHERE food_id=?1")?
+            .query_map([&id], |row| row.get(0))?.collect::<tracker_db::rusqlite::Result<Vec<String>>>()?;
         Ok(Some(FoodDetail {
+            barcodes,
             portions,
             default_portion_id,
             nutrients,
@@ -1229,6 +1233,12 @@ struct NewRecipe {
     ingredients: Vec<RecipeItem>,
 }
 
+async fn list_recipes(State(state): State<AppState>) -> Result<Json<Vec<Food>>, StatusCode> {
+    let user_id = state.user_id.clone();
+    let recipes = with_db(state, move |conn| tracker_db::recipes::list(conn, &user_id)).await?;
+    Ok(Json(recipes.into_iter().map(Food::from).collect()))
+}
+
 async fn create_recipe(
     State(state): State<AppState>,
     Json(recipe): Json<NewRecipe>,
@@ -1271,6 +1281,33 @@ struct CustomFoodPayload {
     nutrients: std::collections::BTreeMap<String, f64>,
     portions: Vec<CustomPortion>,
     barcodes: Vec<String>,
+}
+
+async fn list_custom_foods(State(state): State<AppState>) -> Result<Json<Vec<Food>>, StatusCode> {
+    let user_id = state.user_id.clone();
+    let foods = with_db(state, move |conn| tracker_db::custom_foods::list(conn, &user_id)).await?;
+    Ok(Json(foods.into_iter().map(Food::from).collect()))
+}
+
+#[derive(Deserialize)]
+struct EditCustomFood {
+    #[serde(flatten)]
+    food: CustomFoodPayload,
+    revise_history: bool,
+}
+
+async fn edit_custom_food(State(state): State<AppState>, Path(id): Path<String>, Json(payload): Json<EditCustomFood>) -> Result<StatusCode, StatusCode> {
+    let user_id = state.user_id.clone();
+    let found = with_db(state, move |conn| {
+        let food = payload.food;
+        let nutrients: Vec<_> = food.nutrients.iter().map(|(k,v)| (k.as_str(), *v)).collect();
+        let portions: Vec<_> = food.portions.iter().map(|p| foods::NewPortion { name: p.name.clone(), grams: p.grams, is_label_serving: p.is_label_serving }).collect();
+        let barcodes: Vec<_> = food.barcodes.iter().map(String::as_str).collect();
+        tracker_db::custom_foods::update(conn, &user_id, &id, &tracker_db::custom_foods::CustomFood {
+            name: &food.name, brand: food.brand.as_deref(), nutrients: &nutrients, portions: &portions, barcodes: &barcodes,
+        }, payload.revise_history)
+    }).await?;
+    if found { Ok(StatusCode::NO_CONTENT) } else { Err(StatusCode::NOT_FOUND) }
 }
 
 async fn create_custom_food(
@@ -1402,11 +1439,12 @@ fn app(state: AppState) -> Router {
         )
         .route("/api/v1/goal", get(get_goal).post(set_goal))
         .route("/api/v1/goal-prior", get(preview_prior))
-        .route("/api/v1/recipes", axum::routing::post(create_recipe))
+        .route("/api/v1/recipes", get(list_recipes).post(create_recipe))
         .route(
             "/api/v1/custom-foods",
-            axum::routing::post(create_custom_food),
+            get(list_custom_foods).post(create_custom_food),
         )
+        .route("/api/v1/custom-foods/{id}", axum::routing::put(edit_custom_food))
         .route("/api/v1/targets/{date}", get(week_target))
         .route("/api/v1/check-ins/{date}", axum::routing::post(check_in))
         .with_state(state);

@@ -5,6 +5,11 @@ use rusqlite::{Connection, Error, Result, params};
 use tracker_core::{food::FoodSource, portions::NutrientProfile, recipes::Ingredient};
 use uuid::Uuid;
 
+pub fn list(conn: &Connection, user_id: &str) -> Result<Vec<foods::FoodSummary>> {
+    conn.prepare_cached("SELECT f.id,f.name,f.brand,f.source FROM recipes r JOIN foods f ON f.id=r.food_id WHERE r.user_id=?1 AND r.deleted_at IS NULL AND f.deleted_at IS NULL ORDER BY f.name")?
+        .query_map([user_id], |row| Ok(foods::FoodSummary { id: row.get(0)?, name: row.get(1)?, brand: row.get(2)?, source: row.get(3)? }))?.collect()
+}
+
 pub struct RecipeIngredient<'a> {
     pub food_id: &'a str,
     pub portion_id: &'a str,

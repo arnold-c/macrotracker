@@ -370,7 +370,7 @@ week**; support that as well as kg/week.
         - Prior days without entries are "incomplete" so they are skipped from calculations
     - Prior days with entries but marked as "incomplete" do not contribute to calculations
 - [ ] Need a "library" section where I can see and edit custom items
-    - [ ] Custom foods
+    - [x] Custom foods
         - Editing a custom food should edit prior entries of that food (with a warning, unless you select "don't edit prior entries")
             - This updates all prior expenditure calculations
     - [ ] Recipes

@@ -71,10 +71,65 @@ pub fn create(conn: &mut Connection, user_id: &str, food: &CustomFood<'_>) -> Re
     Ok(id)
 }
 
+pub fn list(conn: &Connection, user_id: &str) -> Result<Vec<foods::FoodSummary>> {
+    conn.prepare_cached("SELECT id,name,brand,source FROM foods WHERE user_id=?1 AND source='custom' AND deleted_at IS NULL ORDER BY name")?
+        .query_map([user_id], |row| Ok(foods::FoodSummary { id: row.get(0)?, name: row.get(1)?, brand: row.get(2)?, source: row.get(3)? }))?
+        .collect()
+}
+
+/// Replace the current definition; historical snapshots change only on opt-in.
+/// Old portions remain for existing entries, but cannot be selected for new logs.
+pub fn update(conn: &mut Connection, user_id: &str, id: &str, food: &CustomFood<'_>, revise_history: bool) -> Result<bool> {
+    let bad = || Error::InvalidParameterName("custom food".into());
+    if food.name.trim().is_empty() || food.portions.is_empty() || food.portions.iter().any(|p| p.name.trim().is_empty() || !p.grams.is_finite() || p.grams <= 0.0)
+        || food.nutrients.iter().any(|(key, amount)| nutrients::by_key(key).is_none() || !amount.is_finite() || *amount < 0.0) {
+        return Err(bad());
+    }
+    let codes: Vec<String> = food.barcodes.iter().map(|code| {
+        let digits: String = code.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+        barcode::normalize(&digits).or_else(|| (digits.len() == 8 && digits.bytes().all(|c| c.is_ascii_digit())).then(|| format!("{digits:0>14}"))).ok_or_else(bad)
+    }).collect::<Result<_>>()?;
+    let tx = conn.transaction()?;
+    if tx.execute("UPDATE foods SET name=?1, brand=?2, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?3 AND user_id=?4 AND source='custom' AND deleted_at IS NULL",
+        params![food.name.trim(), food.brand, id, user_id])? == 0 { return Ok(false); }
+    // Retain old portion rows for the historical entry foreign keys.
+    tx.execute("UPDATE portions SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE food_id=?1 AND deleted_at IS NULL", [id])?;
+    foods::add_portions(&tx, id, food.portions)?;
+    tx.execute("DELETE FROM food_nutrients WHERE food_id=?1", [id])?;
+    for (key, amount) in food.nutrients { foods::set_nutrient(&tx, id, key, *amount)?; }
+    tx.execute("DELETE FROM barcodes WHERE food_id=?1", [id])?;
+    foods::add_barcodes(&tx, id, &codes)?;
+    if revise_history { foods::refresh_history(&tx, user_id, id)?; }
+    tx.commit()?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::open_in_memory;
+
+    #[test]
+    fn edits_change_history_only_when_requested() {
+        let mut conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        let portion = [NewPortion { name: "1 bar".into(), grams: 40.0, is_label_serving: true }];
+        let original = CustomFood { name: "Bar", brand: None, nutrients: &[("energy", 200.0)], portions: &portion, barcodes: &[] };
+        let id = create(&mut conn, "user", &original).unwrap();
+        let portion_id = foods::portions(&conn, &id).unwrap()[0].id.clone();
+        let entry = crate::diary::add_entry(&mut conn, &crate::diary::NewEntry {
+            user_id: "user", food_id: &id, portion_id: &portion_id, quantity: 1.0,
+            eaten_at: "2026-01-01T12:00:00Z", local_date: "2026-01-01", time_zone: "UTC",
+        }).unwrap();
+        let edited = CustomFood { name: "Better bar", nutrients: &[("energy", 300.0)], ..original };
+        assert!(!update(&mut conn, "other", &id, &edited, true).unwrap());
+        update(&mut conn, "user", &id, &edited, false).unwrap();
+        let energy = |conn: &Connection| -> f64 { conn.query_row("SELECT amount FROM log_nutrients WHERE entry_id=?1 AND nutrient_key='energy'", [&entry], |row| row.get(0)).unwrap() };
+        assert_eq!(energy(&conn), 80.0);
+        update(&mut conn, "user", &id, &edited, true).unwrap();
+        assert_eq!(energy(&conn), 120.0);
+        assert_eq!(foods::portions(&conn, &id).unwrap().len(), 1);
+    }
 
     #[test]
     fn preserves_explicit_volume_to_mass_equivalences() {

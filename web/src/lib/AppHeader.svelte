@@ -17,6 +17,7 @@
     <a href={dated('/diary')} aria-current={page.url.pathname === '/diary' ? 'page' : undefined}>Diary</a>
     <a href="/" aria-current={page.url.pathname === '/' || page.url.pathname.startsWith('/progress') || ['/weight', '/expenditure', '/balance'].includes(page.url.pathname) ? 'page' : undefined}>Progress</a>
     <a href="/goals" aria-current={page.url.pathname === '/goals' ? 'page' : undefined}>Goals</a>
+    <a href="/library" aria-current={page.url.pathname.startsWith('/library') ? 'page' : undefined}>Library</a>
   </nav>
   <details class="add-menu">
     <summary class="action" aria-label="Add items" title="Add items">+</summary>

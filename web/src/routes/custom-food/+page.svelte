@@ -31,6 +31,8 @@
   let values = $state<Record<string, string>>({});
   let error = $state('');
   let busy = $state(false);
+  let editId = $state('');
+  let reviseHistory = $state(true);
 
   onMount(() => {
     const params = new URLSearchParams(window.location.search);
@@ -38,9 +40,10 @@
     barcode = params.get('barcode') || '';
     name = params.get('name') || '';
     brand = params.get('brand') || '';
-    const from = params.get('from');
+    editId = params.get('edit') || '';
+    const from = editId || params.get('from');
     if (from) {
-      api<{ portions: { name: string; grams: number; is_label_serving: boolean }[];
+      api<{ barcodes: string[]; portions: { name: string; grams: number; is_label_serving: boolean }[];
         nutrients: { key: string; amount_per_100g: number }[] }>(`/foods/${encodeURIComponent(from)}`)
         .then((food) => {
           const labelPortion = food.portions.find((p) => p.is_label_serving && !isMassOnly(p.name))
@@ -48,6 +51,7 @@
           const mass = labelPortion?.grams ?? 100;
           serving = parseServingName(labelPortion?.name ?? '1 serving');
           equivalents = [{ quantity: mass, label: 'g' }];
+          if (editId) barcode = food.barcodes[0] || '';
           values = Object.fromEntries(food.nutrients.map((n) =>
             [n.key, String(Number((n.amount_per_100g * mass / 100).toFixed(6)))]));
         }).catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load original food'; });
@@ -63,21 +67,29 @@
     try {
       const portions = buildPortions(serving, equivalents);
       const nutrients = labelToPer100(values, portions[0].grams);
-      const created = await api<{ id: string }>('/custom-foods', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: name.trim(), brand: brand.trim() || null,
-          nutrients, portions, barcodes: barcode ? [barcode] : [] })
-      });
-      await goto(`/foods?date=${date}&selected=${encodeURIComponent(created.id)}&name=${encodeURIComponent(name.trim())}`);
+      const food = { name: name.trim(), brand: brand.trim() || null,
+        nutrients, portions, barcodes: barcode ? [barcode] : [] };
+      if (editId) {
+        await api<void>(`/custom-foods/${encodeURIComponent(editId)}`, {
+          method: 'PUT', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ...food, revise_history: reviseHistory })
+        });
+        await goto('/library');
+      } else {
+        const created = await api<{ id: string }>('/custom-foods', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(food)
+        });
+        await goto(`/foods?date=${date}&selected=${encodeURIComponent(created.id)}&name=${encodeURIComponent(name.trim())}`);
+      }
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save food'; }
     finally { busy = false; }
   }
 </script>
 
-<svelte:head><title>Create food · Fitness Tracker</title></svelte:head>
+<svelte:head><title>{editId ? 'Edit' : 'Create'} food · Fitness Tracker</title></svelte:head>
 <main>
-  <AppHeader title="Create food" {date} />
-  <p><a href={date ? `/foods?date=${date}` : '/foods'}>Cancel and return to search</a></p>
+  <AppHeader title={editId ? 'Edit food' : 'Create food'} {date} />
+  <p><a href={editId ? '/library' : date ? `/foods?date=${date}` : '/foods'}>Cancel</a></p>
   <p>Copy amounts from the Nutrition Facts label <strong>per serving</strong>. Leave an unknown nutrient blank; enter 0 only when the label says zero.</p>
   <p>If correcting an existing listing, its values and serving are prefilled as a starting point. Check every field against the product label; changing the serving weight does not automatically rescale the amounts you enter below.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -131,6 +143,11 @@
         {/each}
       </details>
     {/if}
-    <button class="action" type="submit" disabled={busy || !definitions.length}>Save and log food</button>
+    {#if editId}<section class="card">
+      <p><strong>History warning:</strong> changing this food can recalculate previously logged nutrients and all affected expenditure estimates. Logged amounts in grams stay the same.</p>
+      <label><input type="checkbox" bind:checked={reviseHistory} /> Edit prior entries (default)</label>
+      <p>Uncheck to keep their nutrient snapshots unchanged.</p>
+    </section>{/if}
+    <button class="action" type="submit" disabled={busy || !definitions.length}>{editId ? 'Save changes' : 'Save and log food'}</button>
   </form>
 </main>

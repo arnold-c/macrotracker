@@ -201,6 +201,19 @@ fn insert_barcodes(conn: &Connection, food_id: &str, barcodes: &[String]) -> Res
     Ok(())
 }
 
+/// Recalculate opted-in snapshots from the current food definition.
+/// Logged mass stays fixed; changing the recipe or label changes nutrient
+/// values, not how much food the user recorded eating.
+pub fn refresh_history(conn: &Connection, user_id: &str, food_id: &str) -> Result<()> {
+    conn.execute("DELETE FROM log_nutrients WHERE entry_id IN
+        (SELECT id FROM log_entries WHERE user_id=?1 AND food_id=?2 AND deleted_at IS NULL)", params![user_id, food_id])?;
+    conn.execute("INSERT INTO log_nutrients(entry_id,nutrient_key,amount)
+        SELECT e.id, n.nutrient_key, n.amount_per_100g * e.grams / 100.0
+        FROM log_entries e JOIN food_nutrients n ON n.food_id=e.food_id
+        WHERE e.user_id=?1 AND e.food_id=?2 AND e.deleted_at IS NULL", params![user_id, food_id])?;
+    Ok(())
+}
+
 /// Turns free text into an FTS5 query: every word must match as a prefix.
 pub fn fts_query(input: &str) -> Option<String> {
     let terms: Vec<String> = input
