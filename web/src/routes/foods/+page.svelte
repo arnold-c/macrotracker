@@ -1,19 +1,20 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, amount, localDay, type Nutrient } from '$lib/api';
+  import { api, localDay } from '$lib/api';
+  import { forPortion } from '$lib/nutrition';
   import { preferredBarcodeMatch } from '$lib/barcode';
   import PortionPicker from '$lib/PortionPicker.svelte';
+  import FoodSearch from '$lib/FoodSearch.svelte';
+  import type { Food, Results } from '$lib/food-search';
   import { initialPortion } from '$lib/portions';
 
-  interface Food { id: string; name: string; brand: string | null; source: string }
   interface Portion { id: string; name: string; grams: number; is_label_serving: boolean }
   interface Detail {
     portions: Portion[];
     default_portion_id: string;
     nutrients: { key: string; amount_per_100g: number }[];
   }
-  interface Results { custom: Food[]; common: Food[]; branded: Food[] }
 
   let date = $state('');
   let query = $state('');
@@ -25,9 +26,7 @@
   let time = $state('12:00');
   let busy = $state(false);
   let error = $state('');
-  let searchRequest = 0;
   let scannedBarcode = $state('');
-  let searchTimer: ReturnType<typeof setTimeout>;
 
   onMount(() => {
     const params = new URLSearchParams(window.location.search);
@@ -38,7 +37,6 @@
     else if (barcode) void lookupBarcode(barcode);
     const now = new Date();
     time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    return () => { clearTimeout(searchTimer); searchRequest++; };
   });
 
   async function lookupBarcode(code: string) {
@@ -52,20 +50,10 @@
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Barcode lookup failed'; }
   }
 
-  function search() {
-    clearTimeout(searchTimer);
-    const current = ++searchRequest;
-    results = null;
+  function searchInput() {
     scannedBarcode = '';
     selected = null;
     detail = null;
-    if (!query.trim()) return;
-    searchTimer = setTimeout(async () => {
-      try {
-        const found = await api<Results>(`/foods/search?q=${encodeURIComponent(query.trim())}`);
-        if (current === searchRequest) results = found;
-      } catch (cause) { if (current === searchRequest) error = cause instanceof Error ? cause.message : 'Search failed'; }
-    }, 250);
   }
 
   async function choose(food: Food) {
@@ -94,10 +82,6 @@
     { key: 'sugars', label: 'Sugars', unit: 'g' }
   ];
   function display(value: number | undefined) { return value === undefined ? '—' : Number(value.toFixed(1)).toString(); }
-  let scaled = $derived((detail?.nutrients || []).map(({ key, amount_per_100g }) => ({
-    key, amount: amount_per_100g * (portion?.grams || 0) * quantity / 100
-  })) satisfies Nutrient[]);
-
   async function log(event: SubmitEvent) {
     event.preventDefault();
     if (!selected || !portion || !date || !Number.isFinite(quantity) || quantity <= 0) return;
@@ -121,27 +105,12 @@
 <svelte:head><title>Add food · Fitness Tracker</title></svelte:head>
 <main>
   <header><h1>Add food</h1><div class="links"><a href={date ? `/scan?date=${date}` : '/scan'}>Scan barcode</a><a href={date ? `/?date=${date}` : '/'}>Diary</a></div></header>
-  <label>Search foods <input type="search" placeholder="Banana, eggs, protein bar…" bind:value={query} oninput={search} /></label>
+  <FoodSearch bind:query bind:results onSelect={choose} onInput={searchInput} showResults={!selected} barcode={!!scannedBarcode} />
   {#if error}<p class="error" role="alert">{error}</p>
     {#if scannedBarcode && !selected}<p><a href={`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`}>Create food manually</a></p>{/if}
   {/if}
-  {#if results && !selected}
-    {#each ['custom', 'common', 'branded'] as group}
-      {@const foods = results[group as keyof Results]}
-      {#if foods.length}
-        <section><h2>{group === 'custom' ? (scannedBarcode ? 'Barcode matches' : 'Yours') : group === 'common' ? 'Common foods' : 'Branded foods'}</h2>
-          <ul>{#each foods as food (food.id)}
-            <li><button class="food-result card" onclick={() => choose(food)}>
-              <strong>{food.name}</strong><small>{food.brand || food.source}</small>
-            </button></li>
-          {/each}</ul>
-        </section>
-      {/if}
-    {/each}
-    {#if !results.custom.length && !results.common.length && !results.branded.length}
-      <p>{scannedBarcode ? `No food found for ${scannedBarcode}. Try a name search or create it from its label.` : 'No matches. Try a different name.'}</p>
-      {#if scannedBarcode}<a class="action" href={`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`}>Create food for barcode</a>{/if}
-    {/if}
+  {#if scannedBarcode && results && !selected && !results.custom.length && !results.common.length && !results.branded.length}
+    <a class="action" href={`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`}>Create food for barcode</a>
   {/if}
   {#if !selected}<p><a href={date ? `/custom-food?date=${date}` : '/custom-food'}>Create a custom food</a></p>{/if}
   {#if selected}
@@ -158,12 +127,12 @@
         <table class="nutrition"><thead><tr><th>Nutrient</th><th>Per 100 g</th><th>For {display(mass)} g</th></tr></thead>
           <tbody>{#each macros as macro}
             <tr><th>{macro.label}</th><td>{display(detail.nutrients.find((n) => n.key === macro.key)?.amount_per_100g)} {macro.unit}</td>
-              <td>{display(amount(scaled, macro.key))} {macro.unit}</td></tr>
+              <td>{display(forPortion(detail.nutrients, macro.key, mass))} {macro.unit}</td></tr>
           {/each}</tbody>
         </table>
         <details><summary>All reported nutrients</summary><ul>
           {#each detail.nutrients as nutrient}
-            <li>{nutrient.key}: {display(nutrient.amount_per_100g)} per 100 g · {display(amount(scaled, nutrient.key))} for {display(mass)} g</li>
+            <li>{nutrient.key}: {display(nutrient.amount_per_100g)} per 100 g · {display(forPortion(detail.nutrients, nutrient.key, mass))} for {display(mass)} g</li>
           {/each}
         </ul></details>
         <label>Time <input type="time" required bind:value={time} /></label>

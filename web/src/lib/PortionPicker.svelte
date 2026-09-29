@@ -2,8 +2,8 @@
   import { GRAMS_ID, OUNCES_ID, GRAMS_PER_OUNCE, millilitrePortion,
     portionChoices, portionLabel, type Portion } from './portions';
 
-  let { portions, portionId = $bindable(), quantity = $bindable() }: {
-    portions: Portion[]; portionId: string; quantity: number;
+  let { portions, portionId = $bindable(), quantity = $bindable(), group = 'portion' }: {
+    portions: Portion[]; portionId: string; quantity: number; group?: string;
   } = $props();
 
   let choices = $derived(portionChoices(portions));
@@ -25,7 +25,7 @@
   <div class="portion-pills">
     {#each choices as choice (choice.id)}
       <label class:active={portionId === choice.id}>
-        <input type="radio" name="portion" value={choice.id} checked={portionId === choice.id}
+        <input type="radio" name={group} value={choice.id} checked={portionId === choice.id}
           onchange={() => choose(choice.id)} />
         {portionLabel(choice)}
       </label>

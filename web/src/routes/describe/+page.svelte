@@ -1,0 +1,150 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { api, localDay } from '$lib/api';
+  import PortionPicker from '$lib/PortionPicker.svelte';
+  import FoodSearch from '$lib/FoodSearch.svelte';
+  import type { Food, Results } from '$lib/food-search';
+  import { forPortion, type NutrientPer100g } from '$lib/nutrition';
+
+  interface Portion { id: string; name: string; grams: number; is_label_serving: boolean }
+  interface Proposal { search: string; amount: number; unit: string; matches: Food[] }
+  interface Row extends Proposal {
+    id: string; foodId: string; selectedFood: Food | null; portions: Portion[];
+    nutrients: NutrientPer100g[]; portionId: string; quantity: number; include: boolean;
+    lookup: string; results: Results | null; searching: boolean;
+  }
+
+  let date = $state('');
+  let time = $state('12:00');
+  let text = $state('');
+  let rows = $state<Row[]>([]);
+  let busy = $state(false);
+  let error = $state('');
+  let logged = $state(0);
+
+  onMount(() => {
+    date = new URLSearchParams(location.search).get('date') || localDay(new Date());
+    const now = new Date();
+    time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  });
+
+  function nutrition(nutrients: NutrientPer100g[], key: string, grams: number, unit: string) {
+    const value = forPortion(nutrients, key, grams);
+    return value === undefined ? 'Not reported' : `${Number(value.toFixed(1))} ${unit}`;
+  }
+
+  function suggestedPortion(portions: Portion[], unit: string) {
+    const normalized = unit.toLowerCase().replace(/s$/, '');
+    if (normalized === 'g' || normalized === 'gram') return '1g';
+    if (normalized === 'oz' || normalized === 'ounce') return '1oz';
+    return portions.find((p) => p.name.toLowerCase().includes(normalized))?.id || '';
+  }
+
+  async function select(row: Row, food: Food) {
+    row.foodId = food.id;
+    row.selectedFood = food;
+    row.portions = [];
+    row.nutrients = [];
+    row.portionId = '';
+    row.searching = false;
+    try {
+      const detail = await api<{ portions: Portion[]; default_portion_id: string; nutrients: NutrientPer100g[] }>(`/foods/${food.id}`);
+      if (row.foodId !== food.id) return;
+      row.portions = detail.portions;
+      row.nutrients = detail.nutrients;
+      row.portionId = suggestedPortion(detail.portions, row.unit) || detail.default_portion_id;
+    } catch { error = `Could not load portions for ${food.name}. Try replacing it.`; }
+  }
+
+  async function propose(event: SubmitEvent) {
+    event.preventDefault();
+    busy = true; error = ''; rows = [];
+    try {
+      const proposals = await api<Proposal[]>('/describe', { method: 'POST',
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+      rows = proposals.map((p) => ({ ...p, id: crypto.randomUUID(), foodId: '', selectedFood: null,
+        portions: [], nutrients: [], portionId: '', quantity: p.amount, include: true,
+        lookup: p.search, results: null, searching: !p.matches.length }));
+      await Promise.all(rows.map((row) => row.matches.length ? select(row, row.matches[0]) : Promise.resolve()));
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not describe food'; }
+    finally { busy = false; }
+  }
+
+  async function confirm() {
+    const selected = rows.filter((row) => row.include);
+    if (!selected.length || selected.some((row) => !row.foodId || !row.portionId || !Number.isFinite(row.quantity) || row.quantity <= 0)) {
+      error = 'Choose a food and a valid amount for each included item.'; return;
+    }
+    const [year, month, day] = date.split('-').map(Number);
+    const [hour, minute] = time.split(':').map(Number);
+    const eaten = new Date(year, month - 1, day, hour, minute);
+    if (localDay(eaten) !== date) { error = 'Choose a valid local time.'; return; }
+    busy = true; error = '';
+    for (const row of selected) {
+      try {
+        await api('/diary', { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ food_id: row.foodId, portion_id: row.portionId, quantity: row.quantity,
+            eaten_at: eaten.toISOString(), local_date: date,
+            time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+        rows = rows.filter((item) => item.id !== row.id);
+        logged++;
+      } catch { error = `Could not log ${row.search}. ${logged} item(s) already logged; retry only the remaining items.`; break; }
+    }
+    busy = false;
+    if (!error) await goto(`/?date=${date}`);
+  }
+</script>
+
+<svelte:head><title>Describe food · Fitness Tracker</title></svelte:head>
+<main>
+  <header><h1>Describe food</h1><a href={`/?date=${date}`}>Diary</a></header>
+  <p>Describe what you ate. AI suggests matches; check every food and portion before logging.</p>
+  <form onsubmit={propose}>
+    <label>What did you eat? <textarea bind:value={text} maxlength="2000" required placeholder="Two eggs, a slice of sourdough with butter…"></textarea></label>
+    <button class="action" disabled={busy} type="submit">{busy ? 'Working…' : 'Find foods'}</button>
+  </form>
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if rows.length}
+    <h2>Review each item</h2>
+    {#each rows as row (row.id)}
+      <section class="card">
+        <label><input type="checkbox" bind:checked={row.include} /> {row.amount} {row.unit} {row.search}</label>
+        {#if row.include}
+          {#if row.selectedFood}
+            <p>Matched: <strong>{row.selectedFood.name}</strong> <small>{row.selectedFood.brand || row.selectedFood.source}</small></p>
+            <button type="button" class="quiet" onclick={() => { row.searching = !row.searching; row.results = null; }}>
+              {row.searching ? 'Cancel replacement' : 'Replace food'}
+            </button>
+          {:else}<p>No catalogue match yet. Search below or exclude this item.</p>{/if}
+          {#if row.searching}
+            <FoodSearch bind:query={row.lookup} bind:results={row.results} label="Search foods to replace this item"
+              onSelect={(food) => select(row, food)} />
+          {/if}
+          {#if row.selectedFood}
+            {#if row.portions.length}
+              <PortionPicker portions={row.portions} group={`describe-${row.id}`}
+                bind:portionId={row.portionId} bind:quantity={row.quantity} />
+              {@const portion = row.portions.find((item) => item.id === row.portionId)}
+              {#if portion && Number.isFinite(row.quantity) && row.quantity > 0}
+                {@const grams = portion.grams * row.quantity}
+                <details>
+                  <summary>Nutrition for selected amount · {Number(grams.toFixed(1))} g</summary>
+                  <p>Values for {row.quantity} × {portion.name} of {row.selectedFood.name} ({Number(grams.toFixed(1))} g):</p>
+                  <ul>
+                    <li>Calories: {nutrition(row.nutrients, 'energy', grams, 'kcal')}</li>
+                    <li>Protein: {nutrition(row.nutrients, 'protein', grams, 'g')}</li>
+                    <li>Carbs: {nutrition(row.nutrients, 'carbohydrate', grams, 'g')}</li>
+                    <li>Fat: {nutrition(row.nutrients, 'fat', grams, 'g')}</li>
+                  </ul>
+                </details>
+              {/if}
+            {:else}<p>Loading nutrition and portions…</p>{/if}
+          {/if}
+        {/if}
+      </section>
+    {/each}
+    <label>Time <input type="time" required bind:value={time} /></label>
+    <button class="action" disabled={busy} onclick={confirm}>Confirm and log selected</button>
+  {/if}
+</main>

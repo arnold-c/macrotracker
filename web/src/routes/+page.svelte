@@ -89,7 +89,7 @@
 
 <svelte:head><title>Diary · Fitness Tracker</title></svelte:head>
 <main>
-  <header><h1>Diary</h1><div class="links"><a href="/weight">Weight</a><a href="/expenditure">Expenditure</a><a href="/goals">Goals</a><a href="/settings">Settings</a><a class="action" href={date ? `/foods?date=${date}` : '/foods'}>Add food</a></div></header>
+  <header><h1>Diary</h1><div class="links"><a href="/weight">Weight</a><a href="/expenditure">Expenditure</a><a href="/goals">Goals</a><a href="/settings">Settings</a><a href={date ? `/describe?date=${date}` : '/describe'}>Describe food</a><a class="action" href={date ? `/foods?date=${date}` : '/foods'}>Add food</a></div></header>
   {#if date}
     <nav aria-label="Diary date">
       <button aria-label="Previous day" onclick={() => selectDay(moveDay(date, -1))}>‹</button>

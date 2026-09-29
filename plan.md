@@ -139,9 +139,8 @@ configurable):
       "Food data spike" below).
 - [x] Barcode lookup for a few Canadian products: USDA branded vs. OFF
       (see "Barcode spike" below).
-- [ ] Scanner page working on iPhone Safari via `tailscale serve`
-      (user verified the camera scanner in Brave on iPhone; Safari
-      specifically remains untested).
+- [x] Scanner page working on iPhone Safari via `tailscale serve`
+      (confirmed by the user).
 - [x] Inspect the MacroFactor food-log CSV (see below).
 - [x] Inspect the MacroFactor `.xlsx` (see below).
 - [ ] Label-scan spike with a vision model on 3 Canadian labels.
@@ -181,7 +180,17 @@ configurable):
 - [ ] Label scan → reviewed custom food → barcode attached.
 
 ### 5. AI describe
-- [ ] Text describe → proposals → confirm → log entries.
+- [x] Text describe → catalogue-matched proposals → review portions and
+      quantities → confirm → log entries. Each proposal can be replaced
+      using the same grouped food search as manual logging, and its selected
+      serving's calories and macros can be expanded for review. Settings
+      accepts multiple keys per provider (OpenAI, OpenRouter, Anthropic, Google Gemini) with an
+      optional expiry, active credential and editable model. Key metadata
+      includes creation and last-use timestamps. Credentials and selection
+      live only in server memory until restart; secrets are not saved in the
+      DB or returned to the browser. Configure `TRACKER_AI_URL` only to
+      override the provider endpoint (e.g. for a local test). No entries
+      are saved before confirmation. Live-provider testing remains.
 - [ ] Describe into a recipe.
 
 ### 6. Goals, check-ins, import
