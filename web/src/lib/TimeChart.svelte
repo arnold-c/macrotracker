@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { localDay } from '$lib/api';
-  import { shiftWindow, zoomWindow } from '$lib/chart-window';
+  import { shiftWindow, wheelZoomScale, zoomWindow } from '$lib/chart-window';
   type Point = { date: string; value: number | null };
   type Band = { date: string; lower: number | null; upper: number | null };
   type Series = { label: string; color: string; points: Point[]; band?: Band[]; innerBand?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean };
@@ -149,6 +149,21 @@
     if (pointers.size) beginGesture();
     else { gesture = null; dragging = false; if (range === 'Custom') saveCustomWindow(); }
   }
+  function wheel(event: WheelEvent) {
+    if (dragging || !event.deltaY) return;
+    const rect = event.currentTarget instanceof SVGElement ? event.currentTarget.getBoundingClientRect() : null;
+    if (!rect?.width) return;
+    event.preventDefault();
+    const plotX = (event.clientX - rect.left) / rect.width * width;
+    const anchor = (plotX - left) / (width - left - right);
+    const zoomed = zoomWindow(windowStart / dayMs, windowEnd / dayMs,
+      wheelZoomScale(event.deltaY, event.deltaMode), timestamp(earliest) / dayMs, timestamp(endpoint) / dayMs, anchor);
+    if (zoomed.start === windowStart / dayMs && zoomed.end === windowEnd / dayMs) return;
+    customWindow = { start: zoomed.start * dayMs, end: zoomed.end * dayMs };
+    range = 'Custom';
+    hovered = null;
+    saveCustomWindow();
+  }
   let dates = $derived([...new Set(series.flatMap(s => s.points.map(p => p.date)))].filter(d => d >= start && d <= end).sort());
   let shown = $derived(series.map(s => ({ ...s,
     points: s.points.filter(p => p.date >= start && p.date <= end).sort((a, b) => a.date.localeCompare(b.date)),
@@ -230,7 +245,7 @@
   {/if}
   {#if dates.length}
     <div class="chart-scroll">
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Time series chart; drag to browse dates, pinch to zoom" class:dragging onpointerdown={pointerDown} onpointermove={pointerMove} onpointerup={pointerUp} onpointercancel={pointerUp} onmousemove={move} onmouseleave={() => hovered = null}>
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Time series chart; drag to browse dates, pinch or scroll to zoom" class:dragging onwheel={wheel} onpointerdown={pointerDown} onpointermove={pointerMove} onpointerup={pointerUp} onpointercancel={pointerUp} onmousemove={move} onmouseleave={() => hovered = null}>
         {#each months as month}
           {#if month.alternate}<rect x={left + (month.from - windowStart) / dayMs / span * (width - left - right)} y={top} width={(month.until - month.from) / dayMs / span * (width - left - right)} height={height - top - bottom} fill="#f2f5f0" />{/if}
         {/each}

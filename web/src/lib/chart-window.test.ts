@@ -1,10 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { shiftWindow, zoomWindow } from './chart-window';
+import { shiftWindow, wheelZoomScale, zoomWindow } from './chart-window';
 
 describe('chart window gestures', () => {
+  it('zooms in when scrolling up and out when scrolling down, for pixels and lines', () => {
+    expect(wheelZoomScale(-100, 0)).toBeGreaterThan(1);
+    expect(wheelZoomScale(100, 0)).toBeLessThan(1);
+    expect(wheelZoomScale(-3, 1)).toBeGreaterThan(1);
+    expect(wheelZoomScale(3, 1)).toBeLessThan(1);
+    expect(wheelZoomScale(0, 0)).toBe(1);
+    const zoomed = zoomWindow(20, 60, wheelZoomScale(-100, 0), 0, 100);
+    expect(zoomed.end - zoomed.start).toBeLessThan(40);
+    const restored = zoomWindow(zoomed.start, zoomed.end, wheelZoomScale(100, 0), 0, 100);
+    expect(restored.end - restored.start).toBeGreaterThan(zoomed.end - zoomed.start);
+  });
+
   it('zooms both ends around the middle of the visible window', () => {
     expect(zoomWindow(20, 60, 2, 0, 100)).toEqual({ start: 30, end: 50 });
     expect(zoomWindow(30, 50, 0.5, 0, 100)).toEqual({ start: 20, end: 60 });
+  });
+
+  it('keeps the cursor date under the same plot position when zooming', () => {
+    expect(zoomWindow(20, 60, 2, 0, 100, 0)).toEqual({ start: 20, end: 40 });
+    expect(zoomWindow(20, 60, 2, 0, 100, 0.25)).toEqual({ start: 25, end: 45 });
+    expect(zoomWindow(20, 60, 2, 0, 100, 1)).toEqual({ start: 40, end: 60 });
+    expect(zoomWindow(25, 45, 0.5, 0, 100, 0.25)).toEqual({ start: 20, end: 60 });
+  });
+
+  it('clamps cursor-anchored zoom to the available dates and plot edges', () => {
+    expect(zoomWindow(0, 40, 0.5, 0, 100, 0.25)).toEqual({ start: 0, end: 80 });
+    expect(zoomWindow(60, 100, 0.5, 0, 100, 0.75)).toEqual({ start: 20, end: 100 });
+    expect(zoomWindow(20, 60, 2, 0, 100, -1)).toEqual({ start: 20, end: 40 });
+    expect(zoomWindow(20, 60, 2, 0, 100, 2)).toEqual({ start: 40, end: 60 });
   });
 
   it('keeps the whole window within the available dates', () => {
