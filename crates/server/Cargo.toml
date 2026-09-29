@@ -21,6 +21,7 @@ chrono-tz = "0.10"
 reqwest = { version = "0.13", default-features = false, features = ["json", "query", "rustls"] }
 serde_json = "1"
 base64 = "0.22"
+regex = "1"
 age = "0.11"
 aes-gcm = "0.10" # Read-only migration of the previous vault format.
 rust-embed = { version = "8", optional = true }

@@ -6,7 +6,10 @@
   import { api } from '$lib/api';
   import type { Food, Results } from '$lib/food-search';
 
-  type Ingredient = { food_id: string; name: string; grams: number };
+  type Ingredient = { food_id: string; name: string; grams: number; text?: string;
+    matches: Food[]; lookup: string; results: Results | null };
+  type Proposal = { name: string; servings: number; ingredients: { text: string; search: string;
+    grams: number; matches: Food[] }[] };
   let id = $state('');
   let name = $state('');
   let cookedGrams = $state(0);
@@ -17,6 +20,8 @@
   let reviseHistory = $state(false);
   let busy = $state(false);
   let error = $state('');
+  let url = $state('');
+  let importNotice = $state('');
 
   onMount(async () => {
     id = new URLSearchParams(window.location.search).get('edit') || '';
@@ -24,12 +29,39 @@
     try {
       const detail = await api<{ name: string; cooked_grams: number; servings: number; ingredients: Ingredient[] }>(`/recipes/${encodeURIComponent(id)}`);
       name = detail.name; cookedGrams = detail.cooked_grams;
-      servings = detail.servings; ingredients = detail.ingredients;
+      servings = detail.servings; ingredients = detail.ingredients.map((item) =>
+        ({ ...item, matches: [], lookup: '', results: null }));
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not load recipe'; }
   });
 
+  function applyProposal(proposal: Proposal) {
+    name = proposal.name;
+    servings = proposal.servings || 1;
+    cookedGrams = 0; // A cooked yield cannot be inferred from raw ingredients.
+    ingredients = proposal.ingredients.map((item) => ({
+      food_id: item.matches[0]?.id || '', name: item.matches[0]?.name || '', grams: item.grams,
+      text: item.text, matches: item.matches, lookup: item.search, results: null
+    }));
+    importNotice = 'Review each catalogue match and weight. Supply cooked yield in grams before saving.';
+  }
+
+  async function importUrl(event: SubmitEvent) {
+    event.preventDefault(); busy = true; error = ''; importNotice = '';
+    try {
+      const proposal = await api<Proposal>('/recipes/import-url', { method: 'POST',
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }) });
+      applyProposal(proposal);
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not import recipe'; }
+    finally { busy = false; }
+  }
+
+  function selectIngredient(index: number, food: Food) {
+    ingredients = ingredients.map((item, i) => i === index ? { ...item, food_id: food.id, name: food.name, results: null } : item);
+  }
+
   function add(food: Food) {
-    ingredients = [...ingredients, { food_id: food.id, name: food.name, grams: 100 }];
+    ingredients = [...ingredients, { food_id: food.id, name: food.name, grams: 100,
+      matches: [], lookup: '', results: null }];
     query = ''; results = null;
   }
 
@@ -54,6 +86,12 @@
 <main><AppHeader title={id ? 'Edit recipe' : 'Create recipe'} />
   <p><a href="/library">Back to library</a></p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if !id}<form class="card" onsubmit={importUrl}>
+    <label>Import recipe URL (HTTPS) <input type="url" required bind:value={url} placeholder="https://example.com/recipe" /></label>
+    <button type="submit" class="quiet" disabled={busy}>{busy ? 'Reading…' : 'Read recipe'}</button>
+    <p>Structured recipe data is used first. AI is only used if the page has no usable recipe data. Nothing is saved yet.</p>
+  </form>{/if}
+  {#if importNotice}<p role="status">{importNotice}</p>{/if}
   <form onsubmit={save}>
     <section class="card">
       <label>Recipe name <input required bind:value={name} /></label>
@@ -62,7 +100,21 @@
     </section>
     <section class="card"><h2>Ingredients</h2>
       {#each ingredients as ingredient, index (index)}
-        <div class="measure-row"><span>{ingredient.name}</span>
+        <div class="measure-row"><div>
+          {#if ingredient.text}<p>From recipe: {ingredient.text}</p>{/if}
+          <span>{ingredient.name || 'No catalogue match — search below'}</span>
+          {#if ingredient.matches?.length}
+            <label>Matched food <select value={ingredient.food_id} onchange={(event) => {
+              const food = ingredient.matches?.find((match) => match.id === event.currentTarget.value);
+              if (food) selectIngredient(index, food);
+            }}>
+              {#each ingredient.matches as match (match.id)}<option value={match.id}>{match.name} · {match.brand || match.source}</option>{/each}
+            </select></label>
+          {/if}
+          {#if ingredient.text}
+            <FoodSearch bind:query={ingredient.lookup} bind:results={ingredient.results}
+              label="Find a different ingredient" onSelect={(food) => selectIngredient(index, food)} />
+          {/if}</div>
           <label>Amount (g) <input type="number" min="0.01" step="any" required value={ingredient.grams}
             oninput={(event) => ingredients = ingredients.map((item, i) => i === index ? { ...item, grams: Number(event.currentTarget.value) } : item)} /></label>
           <button class="quiet" type="button" onclick={() => ingredients = ingredients.filter((_, i) => i !== index)}>Remove</button>
@@ -73,6 +125,6 @@
     {#if id}<section class="card"><p><strong>History warning:</strong> editing a recipe normally affects only future logs. Recalculating past entries also updates historical expenditure estimates. Prior servings use the revised yield; direct gram logs stay unchanged.</p>
       <label><input type="checkbox" bind:checked={reviseHistory} /> Edit prior entries</label>
     </section>{/if}
-    <button class="action" type="submit" disabled={busy || !ingredients.length}>Save recipe</button>
+    <button class="action" type="submit" disabled={busy || !ingredients.length || ingredients.some((item) => !item.food_id || !Number.isFinite(item.grams) || item.grams <= 0)}>Save recipe</button>
   </form>
 </main>
