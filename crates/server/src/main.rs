@@ -6,8 +6,8 @@ mod ai_vault;
 mod describe;
 mod import;
 mod label_scan;
-mod recipe_import;
 mod off;
+mod recipe_import;
 mod restore;
 
 use std::{
@@ -1641,6 +1641,7 @@ fn app(state: AppState) -> Router {
         .merge(import::route())
         .merge(label_scan::route())
         .merge(recipe_import::url_route())
+        .merge(recipe_import::photo_route())
         .merge(restore::route())
         .route("/api/v1/nutrients", get(nutrient_definitions))
         .route("/api/v1/describe", axum::routing::post(describe::describe))

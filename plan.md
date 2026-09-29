@@ -189,7 +189,8 @@ configurable):
       the same serving. Paired mass and volume amounts yield metric
       tsp/tbsp/cup/mL portions without assuming liquid density. Existing barcode matches can seed a corrected food,
       which becomes the user's preferred future scan match.
-- [ ] Label scan → reviewed custom food → barcode attached.
+- [x] Label scan → reviewed custom food → barcode attached (photo draft in
+      custom-food form; live-provider testing on Canadian labels pending).
 
 ### 5. AI describe
 - [x] Text describe → catalogue-matched proposals → review portions and
@@ -220,8 +221,8 @@ configurable):
       calibration and interval coverage testing).
 
 ### 6b. Recipe import
-- [ ] From URL (JSON-LD, then LLM fallback).
-- [ ] From cookbook photo.
+- [x] From URL (JSON-LD, then LLM fallback; live-site/provider testing pending).
+- [x] From cookbook photo (live-provider testing pending).
 
 ### 7. iOS
 - [ ] Tauri 2 iOS shell, native barcode scanner.

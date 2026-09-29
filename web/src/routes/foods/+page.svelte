@@ -108,10 +108,10 @@
   <AppHeader title="Add food" {date} />
   <FoodSearch bind:query bind:results onSelect={choose} onInput={searchInput} showResults={!selected} barcode={!!scannedBarcode} />
   {#if error}<p class="error" role="alert">{error}</p>
-    {#if scannedBarcode && !selected}<p><a href={`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`}>Create food manually</a></p>{/if}
+    {#if scannedBarcode && !selected}<p><a href={`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`}>Create food or scan its label</a></p>{/if}
   {/if}
   {#if scannedBarcode && results && !selected && !results.custom.length && !results.common.length && !results.branded.length}
-    <a class="action" href={`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`}>Create food for barcode</a>
+    <a class="action" href={`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`}>Create food or scan its label for this barcode</a>
   {/if}
   {#if !selected}<p><a href={date ? `/custom-food?date=${date}` : '/custom-food'}>Create a custom food</a></p>{/if}
   {#if selected}

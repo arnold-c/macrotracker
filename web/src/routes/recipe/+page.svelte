@@ -5,6 +5,7 @@
   import FoodSearch from '$lib/FoodSearch.svelte';
   import { api } from '$lib/api';
   import type { Food, Results } from '$lib/food-search';
+  import { readPhoto } from '$lib/photo';
 
   type Ingredient = { food_id: string; name: string; grams: number; text?: string;
     matches: Food[]; lookup: string; results: Results | null };
@@ -55,6 +56,20 @@
     finally { busy = false; }
   }
 
+  async function importPhoto(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    busy = true; error = ''; importNotice = '';
+    try {
+      const image = await readPhoto(file);
+      const proposal = await api<Proposal>('/recipes/import-photo', { method: 'POST',
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image }) });
+      applyProposal(proposal);
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not read cookbook photo'; }
+    finally { busy = false; input.value = ''; }
+  }
+
   function selectIngredient(index: number, food: Food) {
     ingredients = ingredients.map((item, i) => i === index ? { ...item, food_id: food.id, name: food.name, results: null } : item);
   }
@@ -90,7 +105,10 @@
     <label>Import recipe URL (HTTPS) <input type="url" required bind:value={url} placeholder="https://example.com/recipe" /></label>
     <button type="submit" class="quiet" disabled={busy}>{busy ? 'Reading…' : 'Read recipe'}</button>
     <p>Structured recipe data is used first. AI is only used if the page has no usable recipe data. Nothing is saved yet.</p>
-  </form>{/if}
+  </form>
+  <section class="card"><label>Or photograph a cookbook recipe page (JPEG, PNG or WebP)
+    <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onchange={importPhoto} disabled={busy} />
+  </label><p>AI extracts an editable draft. Check the matches and weigh the ingredients; no recipe is saved until you submit below.</p></section>{/if}
   {#if importNotice}<p role="status">{importNotice}</p>{/if}
   <form onsubmit={save}>
     <section class="card">

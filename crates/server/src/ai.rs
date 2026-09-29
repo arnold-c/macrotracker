@@ -12,7 +12,10 @@ pub fn endpoint(active: &Active) -> String {
         Provider::Openai => "https://api.openai.com/v1/chat/completions".into(),
         Provider::Openrouter => "https://openrouter.ai/api/v1/chat/completions".into(),
         Provider::Anthropic => "https://api.anthropic.com/v1/messages".into(),
-        Provider::Gemini => format!("https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent", active.model),
+        Provider::Gemini => format!(
+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
+            active.model
+        ),
     }
 }
 
@@ -20,22 +23,38 @@ pub fn endpoint(active: &Active) -> String {
 /// Bound request size and accept only actual base64-encoded JPEG/PNG/WebP data.
 pub fn image_parts(image: &str) -> Result<(&str, &str), StatusCode> {
     use base64::Engine;
-    let (mime, data) = image.strip_prefix("data:").and_then(|s| s.split_once(";base64,"))
+    let (mime, data) = image
+        .strip_prefix("data:")
+        .and_then(|s| s.split_once(";base64,"))
         .ok_or(StatusCode::BAD_REQUEST)?;
-    if !["image/jpeg", "image/png", "image/webp"].contains(&mime) || data.len() > 8_000_000 || data.is_empty() {
+    if !["image/jpeg", "image/png", "image/webp"].contains(&mime)
+        || data.len() > 8_000_000
+        || data.is_empty()
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let decoded = base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| StatusCode::BAD_REQUEST)?;
-    if decoded.is_empty() || decoded.len() > 6_000_000 || !match mime {
-        "image/jpeg" => decoded.starts_with(&[0xff, 0xd8, 0xff]),
-        "image/png" => decoded.starts_with(b"\x89PNG\r\n\x1a\n"),
-        _ => decoded.starts_with(b"RIFF") && decoded.get(8..12) == Some(b"WEBP"),
-    } { return Err(StatusCode::BAD_REQUEST); }
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    if decoded.is_empty()
+        || decoded.len() > 6_000_000
+        || !match mime {
+            "image/jpeg" => decoded.starts_with(&[0xff, 0xd8, 0xff]),
+            "image/png" => decoded.starts_with(b"\x89PNG\r\n\x1a\n"),
+            _ => decoded.starts_with(b"RIFF") && decoded.get(8..12) == Some(b"WEBP"),
+        }
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     Ok((mime, data))
 }
 
 pub async fn complete<T: DeserializeOwned>(
-    prompt: &str, text: &str, image: Option<&str>, active: &Active, url: &str,
+    prompt: &str,
+    text: &str,
+    image: Option<&str>,
+    active: &Active,
+    url: &str,
 ) -> Result<T, StatusCode> {
     let client = reqwest::Client::new();
     let request = client.post(url);
@@ -44,7 +63,9 @@ pub async fn complete<T: DeserializeOwned>(
         Provider::Openai | Provider::Openrouter => {
             let content = if let Some((_, _)) = parts {
                 serde_json::json!([{"type": "text", "text": text}, {"type": "image_url", "image_url": {"url": image.unwrap()}}])
-            } else { serde_json::json!(text) };
+            } else {
+                serde_json::json!(text)
+            };
             request.bearer_auth(&active.secret).json(&serde_json::json!({
                 "model": active.model, "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": content}],
                 "response_format": {"type": "json_object"}
@@ -53,35 +74,105 @@ pub async fn complete<T: DeserializeOwned>(
         Provider::Anthropic => {
             let content = if let Some((mime, data)) = parts {
                 serde_json::json!([{"type":"text","text":text}, {"type":"image","source":{"type":"base64","media_type":mime,"data":data}}])
-            } else { serde_json::json!(text) };
-            request.header("x-api-key", &active.secret).header("anthropic-version", "2023-06-01")
-                .json(&serde_json::json!({"model": active.model, "max_tokens": 4096,
-                    "system": prompt, "messages": [{"role":"user","content":content}]}))
+            } else {
+                serde_json::json!(text)
+            };
+            request
+                .header("x-api-key", &active.secret)
+                .header("anthropic-version", "2023-06-01")
+                .json(
+                    &serde_json::json!({"model": active.model, "max_tokens": 4096,
+                    "system": prompt, "messages": [{"role":"user","content":content}]}),
+                )
         }
         Provider::Gemini => {
             let mut parts_json = vec![serde_json::json!({"text": text})];
-            if let Some((mime, data)) = parts { parts_json.push(serde_json::json!({"inline_data": {"mime_type":mime,"data":data}})); }
-            request.header("x-goog-api-key", &active.secret).json(&serde_json::json!({
-                "systemInstruction": {"parts": [{"text": prompt}]},
-                "contents": [{"role":"user", "parts": parts_json}],
-                "generationConfig": {"responseMimeType": "application/json"}
-            }))
+            if let Some((mime, data)) = parts {
+                parts_json.push(serde_json::json!({"inline_data": {"mime_type":mime,"data":data}}));
+            }
+            request
+                .header("x-goog-api-key", &active.secret)
+                .json(&serde_json::json!({
+                    "systemInstruction": {"parts": [{"text": prompt}]},
+                    "contents": [{"role":"user", "parts": parts_json}],
+                    "generationConfig": {"responseMimeType": "application/json"}
+                }))
         }
     };
-    let response = request.timeout(std::time::Duration::from_secs(45)).send().await.map_err(|_| StatusCode::BAD_GATEWAY)?;
-    if !response.status().is_success() { return Err(StatusCode::BAD_GATEWAY); }
+    let response = request
+        .timeout(std::time::Duration::from_secs(45))
+        .send()
+        .await
+        .map_err(|_| StatusCode::BAD_GATEWAY)?;
+    if !response.status().is_success() {
+        return Err(StatusCode::BAD_GATEWAY);
+    }
     let body: serde_json::Value = response.json().await.map_err(|_| StatusCode::BAD_GATEWAY)?;
     let content = match active.provider {
         Provider::Openai | Provider::Openrouter => body.pointer("/choices/0/message/content"),
-        Provider::Anthropic => body.get("content").and_then(|c| c.as_array()).and_then(|a| a.iter().find(|part| part.get("type").and_then(|t| t.as_str()) == Some("text"))).and_then(|part| part.get("text")),
+        Provider::Anthropic => body
+            .get("content")
+            .and_then(|c| c.as_array())
+            .and_then(|a| {
+                a.iter()
+                    .find(|part| part.get("type").and_then(|t| t.as_str()) == Some("text"))
+            })
+            .and_then(|part| part.get("text")),
         Provider::Gemini => body.pointer("/candidates/0/content/parts/0/text"),
-    }.and_then(|v| v.as_str()).ok_or(StatusCode::BAD_GATEWAY)?;
+    }
+    .and_then(|v| v.as_str())
+    .ok_or(StatusCode::BAD_GATEWAY)?;
     serde_json::from_str(content).map_err(|_| StatusCode::BAD_GATEWAY)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn images_use_each_providers_vision_format() {
+        use axum::{Json, Router, routing::post};
+        let app = Router::new().route("/", post(|Json(body): Json<serde_json::Value>| async move {
+            if body.get("messages").is_some() && body.get("system").is_some() {
+                assert_eq!(body.pointer("/messages/0/content/1/source/media_type").and_then(|v| v.as_str()), Some("image/png"));
+                Json(serde_json::json!({"content": [{"type":"text","text":"{\"ok\":true}"}]}))
+            } else if body.get("messages").is_some() {
+                assert!(body.pointer("/messages/1/content/1/image_url/url").and_then(|v| v.as_str()).unwrap().starts_with("data:image/png;base64,"));
+                Json(serde_json::json!({"choices": [{"message": {"content": "{\"ok\":true}"}}]}))
+            } else {
+                assert_eq!(body.pointer("/contents/0/parts/1/inline_data/mime_type").and_then(|v| v.as_str()), Some("image/png"));
+                Json(serde_json::json!({"candidates": [{"content": {"parts": [{"text": "{\"ok\":true}"}]}}]}))
+            }
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        for provider in [
+            Provider::Openai,
+            Provider::Openrouter,
+            Provider::Anthropic,
+            Provider::Gemini,
+        ] {
+            let active = Active {
+                id: "test".into(),
+                provider,
+                secret: "secret".into(),
+                model: "test".into(),
+            };
+            let result: serde_json::Value = complete(
+                "instructions",
+                "read",
+                Some("data:image/png;base64,iVBORw0KGgo="),
+                &active,
+                &url,
+            )
+            .await
+            .unwrap();
+            assert_eq!(result["ok"], true);
+        }
+    }
+
     #[test]
     fn rejects_invalid_images() {
         assert!(image_parts("data:image/svg+xml;base64,PHN2Zz4=").is_err());
