@@ -250,6 +250,10 @@ CREATE TABLE favorite_foods (
   PRIMARY KEY(user_id, food_id)
 ) WITHOUT ROWID;
 "#,
+    r#"
+ALTER TABLE preferences ADD COLUMN week_start TEXT NOT NULL DEFAULT 'monday'
+  CHECK (week_start IN ('monday', 'sunday'));
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

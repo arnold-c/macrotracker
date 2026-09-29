@@ -33,10 +33,42 @@ pub fn set_weight_unit(conn: &Connection, user_id: &str, unit: WeightUnit) -> Re
     Ok(())
 }
 
+pub fn week_start(conn: &Connection, user_id: &str) -> Result<String> {
+    Ok(conn.query_row(
+        "SELECT week_start FROM preferences WHERE user_id=?1 AND deleted_at IS NULL",
+        [user_id], |row| row.get(0),
+    ).optional()?.unwrap_or_else(|| "monday".into()))
+}
+
+pub fn set_week_start(conn: &Connection, user_id: &str, start: &str) -> Result<()> {
+    if !matches!(start, "monday" | "sunday") {
+        return Err(Error::InvalidParameterName("week_start".into()));
+    }
+    conn.execute(
+        "INSERT INTO preferences(user_id,weight_unit,week_start) VALUES (?1,'kg',?2)
+         ON CONFLICT(user_id) DO UPDATE SET week_start=excluded.week_start,
+         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),deleted_at=NULL",
+        params![user_id, start],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::open_in_memory;
+
+    #[test]
+    fn week_start_defaults_and_preserves_weight_unit() {
+        let conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        assert_eq!(week_start(&conn, "user").unwrap(), "monday");
+        set_weight_unit(&conn, "user", WeightUnit::Pound).unwrap();
+        set_week_start(&conn, "user", "sunday").unwrap();
+        assert_eq!(week_start(&conn, "user").unwrap(), "sunday");
+        assert_eq!(weight_unit(&conn, "user").unwrap(), WeightUnit::Pound);
+        assert!(set_week_start(&conn, "user", "friday").is_err());
+    }
 
     #[test]
     fn defaults_to_kg_and_preserves_canonical_weigh_ins() {

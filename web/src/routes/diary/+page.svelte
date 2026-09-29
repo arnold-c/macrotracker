@@ -1,10 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, amount, localDay, moveDay, type DiaryEntry, type TodaySummary } from '$lib/api';
+  import { api, amount, localDay, type DiaryEntry, type TodaySummary } from '$lib/api';
   import AppHeader from '$lib/AppHeader.svelte';
   import { diaryNutrients as keys, diaryTotals } from '$lib/diary-totals';
   import PortionPicker from '$lib/PortionPicker.svelte';
+  import DiaryCalendar from '$lib/DiaryCalendar.svelte';
+  import type { WeekStart } from '$lib/diary-calendar';
+  let weekStart = $state<WeekStart>('monday');
+  let loggedDates = $state<string[]>([]);
   import { isMassOnly, isVolumeOnly, millilitrePortion, portionChoices } from '$lib/portions';
 
   let date = $state('');
@@ -68,11 +72,12 @@
     selected = [];
     summary = null;
     try {
-      const [diary, today] = await Promise.all([
+      const [diary, today, dates] = await Promise.all([
         api<DiaryEntry[]>(`/diary?date=${day}`),
-        api<TodaySummary>(`/summary/today?date=${day}&today=${localDay(new Date())}`)
+        api<TodaySummary>(`/summary/today?date=${day}&today=${localDay(new Date())}`),
+        api<string[]>('/diary/dates')
       ]);
-      if (current === request) { entries = diary; summary = today; }
+      if (current === request) { entries = diary; summary = today; loggedDates = dates; }
     } catch (cause) {
       if (current === request) error = cause instanceof Error ? cause.message : 'Could not load diary';
     } finally {
@@ -81,7 +86,11 @@
   }
 
   function selectDay(day: string) { if (day) { date = day; destination = `${day}T12:00`; void load(day); } }
-  onMount(() => selectDay(new URLSearchParams(window.location.search).get('date') || localDay(new Date())));
+  onMount(() => {
+    selectDay(new URLSearchParams(window.location.search).get('date') || localDay(new Date()));
+    void api<{ week_start: WeekStart }>('/preferences').then((preferences) => weekStart = preferences.week_start)
+      .catch(() => { error = 'Could not load week preferences'; });
+  });
 
   async function edit(entry: DiaryEntry) {
     editing = entry.id;
@@ -151,11 +160,7 @@
 <main>
   <AppHeader title="Diary" {date} />
   {#if date}
-    <nav aria-label="Diary date">
-      <button aria-label="Previous day" onclick={() => selectDay(moveDay(date, -1))}>‹</button>
-      <label>Day <input type="date" value={date} onchange={(event) => selectDay(event.currentTarget.value)} /></label>
-      <button aria-label="Next day" onclick={() => selectDay(moveDay(date, 1))}>›</button>
-    </nav>
+    <DiaryCalendar {date} start={weekStart} {loggedDates} onSelect={selectDay} />
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if loading}<p aria-live="polite">Loading…</p>{/if}
     {#if summary}

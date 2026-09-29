@@ -4,6 +4,16 @@
   import { page as route } from '$app/state';
   import { onMount } from 'svelte';
   import { api } from '$lib/api';
+  import type { WeekStart } from '$lib/diary-calendar';
+  let weekStart = $state<WeekStart>('monday');
+  let weightUnit = $state('kg');
+  let preferenceError = $state('');
+  async function saveWeekStart() {
+    preferenceError = '';
+    try { await api('/preferences', { method: 'PUT', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ weight_unit: weightUnit, week_start: weekStart }) }); }
+    catch { preferenceError = 'Could not save week preference'; }
+  }
 
   interface FoodRow {
     date: string; time: string; name: string; serving: string;
@@ -75,6 +85,9 @@
   onMount(() => {
     zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     void loadAiStatus();
+    void api<{ week_start: WeekStart; weight_unit: string }>('/preferences').then((saved) => {
+      weekStart = saved.week_start; weightUnit = saved.weight_unit;
+    }).catch(() => preferenceError = 'Could not load preferences');
   });
 
   async function saveAiKey(event: SubmitEvent) {
@@ -223,6 +236,15 @@
 <main>
   <AppHeader title="Settings" />
   <SettingsTabs current={section} />
+  <section class="card" aria-label="Week preferences">
+    <h2>Diary & program week</h2>
+    <label>First day of week <select bind:value={weekStart}>
+      <option value="monday">Monday</option><option value="sunday">Sunday</option>
+    </select></label>
+    <p>Also sets the program check-in day. Existing check-ins remain in history.</p>
+    <button onclick={saveWeekStart}>Save week preference</button>
+    {#if preferenceError}<p role="alert" class="error">{preferenceError}</p>{/if}
+  </section>
   {#if section === 'ai'}
   <section class="card" aria-label="AI credentials">
     <h2>AI describe credentials</h2>

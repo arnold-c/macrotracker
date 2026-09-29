@@ -97,7 +97,8 @@ macro targets weekly.
 
 - **Goal** — the user's objective: lose, maintain or gain, with a goal
   rate (kg or lb per week) and a macro strategy.
-- **Check-in** — every Monday, when targets for the coming week are
+- **Check-in** — on the preferred first day of the week (Monday by
+  default, optionally Sunday), when targets for the coming week are
   recalculated from the current expenditure and goal.
 - **Targets** — daily calorie and macro amounts in effect for one week,
   produced by a check-in and kept as history.

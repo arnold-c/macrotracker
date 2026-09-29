@@ -426,11 +426,11 @@ week**; support that as well as kg/week.
 - [x] In the diary view at the top there should be information displayed about calories/macros remaining for the day
     - Consumed should be the 2nd view in the tabset
 - [ ] Should be able to import recipes and custom foods that have been exported by macrofactor
-- [ ] At the top of the diary, show each day in the week and highlight the current day
-    - [ ] Be able to click on a different day to switch quickly within the week
-    - [ ] Be able to change the first day of the week in the settings (Sunday or Monday)
+- [x] At the top of the diary, show each day in the week and highlight the current day
+    - [x] Be able to click on a different day to switch quickly within the week
+    - [x] Be able to change the first day of the week in the settings (Sunday or Monday)
         - This will affect the check-in date for the program
-    - [ ] Should also be a date picker to switch to a different day not shown in the week (use a calendar icon)
+    - [x] Should also be a date picker to switch to a different day not shown in the week (use a calendar icon)
         - In the calendar that appears, should colour the dates with a light blue when there are diary entries for that date so it's possible to quickly navigate back to the most recent entry
 - [ ] When editing a food in the diary, it should be possible to search for a different food (including using the barcode and label scanner) to replace it with
     - Edit should show buttons to quickly navigate to those options that would then directly replace that particular food item with the selected one

@@ -23,7 +23,7 @@ use axum::{
     http::StatusCode,
     routing::get,
 };
-use chrono::{DateTime, Datelike, Duration, NaiveDate, Weekday};
+use chrono::{DateTime, Datelike, Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
 use tracker_db::{
     foods,
@@ -500,6 +500,14 @@ async fn diary_for_day(
     })
     .await?;
     Ok(Json(entries.into_iter().map(DiaryEntry::from).collect()))
+}
+
+async fn diary_dates(State(state): State<AppState>) -> Result<Json<Vec<String>>, StatusCode> {
+    let user_id = state.user_id.clone();
+    Ok(Json(with_db(state, move |conn| {
+        conn.prepare("SELECT DISTINCT local_date FROM log_entries WHERE user_id=?1 AND deleted_at IS NULL ORDER BY local_date")?
+            .query_map([user_id], |row| row.get(0))?.collect()
+    }).await?))
 }
 
 #[derive(Deserialize)]
@@ -1275,7 +1283,7 @@ fn target_for_day(
     user_id: &str,
     day: NaiveDate,
 ) -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
-    let monday = day - Duration::days(i64::from(day.weekday().num_days_from_monday()));
+    let monday = program_week_start(conn, user_id, day)?;
     if let Some(target) = tracker_db::goals::for_week(conn, user_id, &monday.to_string())? {
         return Ok(Some(target.into()));
     }
@@ -1297,20 +1305,38 @@ fn target_for_day(
     }))
 }
 
+#[cfg(test)]
+#[test]
+fn preferred_program_week_boundary() {
+    let conn = tracker_db::open_in_memory().unwrap();
+    conn.execute("INSERT INTO users(id) VALUES ('week-user')", []).unwrap();
+    let day = NaiveDate::from_ymd_opt(2026, 1, 4).unwrap();
+    assert_eq!(program_week_start(&conn, "week-user", day).unwrap().to_string(), "2025-12-29");
+    tracker_db::preferences::set_week_start(&conn, "week-user", "sunday").unwrap();
+    assert_eq!(program_week_start(&conn, "week-user", day).unwrap(), day);
+}
+
+fn program_week_start(conn: &Connection, user_id: &str, day: NaiveDate) -> tracker_db::rusqlite::Result<NaiveDate> {
+    let offset = if tracker_db::preferences::week_start(conn, user_id)? == "sunday" {
+        day.weekday().num_days_from_sunday()
+    } else { day.weekday().num_days_from_monday() };
+    Ok(day - Duration::days(i64::from(offset)))
+}
+
 async fn check_in(
     State(state): State<AppState>,
     Path(date): Path<String>,
 ) -> Result<Json<TargetPayload>, StatusCode> {
     let monday =
         NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    if monday.weekday() != Weekday::Mon {
-        return Err(StatusCode::BAD_REQUEST);
-    }
     let user_id = state.user_id.clone();
     let target = with_db(state, move |conn| {
         use tracker_db::rusqlite::Error;
         let bad_input =
             || Error::InvalidParameterName("check-in needs profile and weigh-in".into());
+        if program_week_start(conn, &user_id, monday)? != monday {
+            return Err(Error::InvalidParameterName("check-in must be on the first day of the week".into()));
+        }
         let weights = tracker_db::weigh_ins::list(conn, &user_id)?;
         let weights: Vec<_> = weights
             .into_iter()
@@ -1355,14 +1381,17 @@ async fn week_target(
 #[derive(Serialize, Deserialize)]
 struct PreferencesPayload {
     weight_unit: String,
+    #[serde(default)]
+    week_start: Option<String>,
 }
 
 async fn get_preferences(
     State(state): State<AppState>,
 ) -> Result<Json<PreferencesPayload>, StatusCode> {
     let user_id = state.user_id.clone();
-    let unit = with_db(state, move |conn| {
-        tracker_db::preferences::weight_unit(conn, &user_id)
+    let (unit, week_start) = with_db(state, move |conn| {
+        Ok((tracker_db::preferences::weight_unit(conn, &user_id)?,
+            tracker_db::preferences::week_start(conn, &user_id)?))
     })
     .await?;
     Ok(Json(PreferencesPayload {
@@ -1371,6 +1400,7 @@ async fn get_preferences(
             tracker_core::units::WeightUnit::Pound => "lb",
         }
         .into(),
+        week_start: Some(week_start),
     }))
 }
 
@@ -1383,9 +1413,17 @@ async fn put_preferences(
         "lb" => tracker_core::units::WeightUnit::Pound,
         _ => return Err(StatusCode::BAD_REQUEST),
     };
+    if payload.week_start.as_deref().is_some_and(|start| !matches!(start, "monday" | "sunday")) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let user_id = state.user_id.clone();
     with_db(state, move |conn| {
-        tracker_db::preferences::set_weight_unit(conn, &user_id, unit)
+        let tx = conn.transaction()?;
+        tracker_db::preferences::set_weight_unit(&tx, &user_id, unit)?;
+        if let Some(start) = payload.week_start {
+            tracker_db::preferences::set_week_start(&tx, &user_id, &start)?;
+        }
+        tx.commit()
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -1725,6 +1763,7 @@ fn app(state: AppState) -> Router {
             axum::routing::put(edit_custom_food),
         )
         .route("/api/v1/targets/{date}", get(week_target))
+        .route("/api/v1/diary/dates", get(diary_dates))
         .route("/api/v1/check-ins/{date}", axum::routing::post(check_in))
         .with_state(state);
     #[cfg(feature = "web")]

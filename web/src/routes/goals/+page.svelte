@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import AppHeader from '$lib/AppHeader.svelte';
   import { api, apiOptional, localDay } from '$lib/api';
+  import { weekOf, type WeekStart } from '$lib/diary-calendar';
 
   interface Profile { formula_sex: 'male' | 'female'; birth_date: string; height_cm: number; activity_factor: number }
   interface Goal { rate_kg_week: number | null; rate_percent_week: number | null; protein_g_kg: number; fat_g_kg: number; started_on: string; prior_mean: number | null; prior_sd: number | null }
@@ -39,8 +40,9 @@
 
   onMount(() => {
     const today = new Date();
-    const mondayDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (today.getDay() + 6) % 7);
-    monday = localDay(mondayDate);
+    void api<{ week_start: WeekStart }>('/preferences')
+      .then((saved) => monday = weekOf(localDay(today), saved.week_start)[0])
+      .catch(() => error = 'Could not load check-in day');
     Promise.all([apiOptional<Profile>('/profile'), apiOptional<Goal>('/goal'), apiOptional<Target>(`/targets/${localDay(today)}`)])
       .then(([savedProfile, savedGoal, savedTarget]) => {
         if (savedProfile) { profile = savedProfile; hasProfile = true; }
@@ -123,7 +125,7 @@
   </form>
   <section class="card">
     <h2>Weekly check-in · {monday}</h2>
-    <p>Uses the program's latest inferred expenditure through Sunday. A recent weigh-in and active program are required.</p>
+    <p>Uses the program's latest inferred expenditure through the day before check-in. A recent weigh-in and active program are required.</p>
     <button class="action" disabled={!hasProfile || !hasGoal || !monday} onclick={checkIn}>Calculate this week's targets</button>
     {#if target}
       <p>Week of {target.week_start}: <strong>{Math.round(target.calories)} kcal/day</strong></p>
