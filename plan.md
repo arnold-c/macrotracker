@@ -406,6 +406,10 @@ week**; support that as well as kg/week.
     - [x] Be scrollable
     - [x] Be hoverable so a cursor will highlight the values at the cursor position (move a vertical dashed line to highlight which date is being highlighted)
 - [x] Each of the pages should have links to each of the main headers - it should be consistent.
+    - [x] Main section links float in an always-visible bottom bar, with a
+          filled, reversed-colour active section. Search/add-item flows and
+          Settings leave all main sections unhighlighted. Content and the
+          bar account for the phone's bottom safe area.
     - [x] The Settings page should be opened by a cog icon in the top left of the page.
 - [x] Each of the settings sections should be in its own sub-page via tabsets (AI, export, restore, import, reset).
 - [x] The "Describe food" page should be entered from within the "Add food" section

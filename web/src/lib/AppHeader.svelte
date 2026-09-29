@@ -1,8 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { activeSection } from './navigation';
 
   let { title, date }: { title: string; date?: string } = $props();
   let selectedDate = $derived(date || page.url.searchParams.get('date') || '');
+  let section = $derived(activeSection(page.url.pathname));
   const dated = (path: string) => selectedDate ? `${path}?date=${encodeURIComponent(selectedDate)}` : path;
 </script>
 
@@ -13,12 +15,6 @@
     </svg>
   </a>
   <h1>{title}</h1>
-  <nav class="main-nav" aria-label="Main navigation">
-    <a href={dated('/diary')} aria-current={page.url.pathname === '/diary' ? 'page' : undefined}>Diary</a>
-    <a href="/" aria-current={page.url.pathname === '/' || page.url.pathname.startsWith('/progress') || ['/weight', '/expenditure', '/balance'].includes(page.url.pathname) ? 'page' : undefined}>Progress</a>
-    <a href="/goals" aria-current={page.url.pathname === '/goals' || page.url.pathname.startsWith('/programs') ? 'page' : undefined}>Goals & Programs</a>
-    <a href="/library" aria-current={page.url.pathname.startsWith('/library') ? 'page' : undefined}>Library</a>
-  </nav>
   <details class="add-menu">
     <summary class="action" aria-label="Add items" title="Add items">+</summary>
     <div class="add-options">
@@ -31,3 +27,10 @@
     </div>
   </details>
 </header>
+
+<nav class="main-nav" aria-label="Main navigation">
+  <a href={dated('/diary')} aria-current={section === 'diary' ? 'page' : undefined}>Diary</a>
+  <a href="/" aria-current={section === 'progress' ? 'page' : undefined}>Progress</a>
+  <a href="/goals" aria-current={section === 'goals' ? 'page' : undefined}>Goals & Programs</a>
+  <a href="/library" aria-current={section === 'library' ? 'page' : undefined}>Library</a>
+</nav>
