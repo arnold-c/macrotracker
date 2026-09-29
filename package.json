@@ -1,6 +1,8 @@
 {
   "devDependencies": {
     "prettier": "^3.9.9",
-    "prettier-plugin-svelte": "^4.1.1"
-  }
+    "prettier-plugin-svelte": "^4.1.1",
+    "svelte": "^5.0.0"
+  },
+  "packageManager": "yarn@4.18.1"
 }

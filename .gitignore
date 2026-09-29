@@ -37,6 +37,7 @@ rustc-ice-*.txt
 
 .DS_Store
 node_modules
+**/.yarn/install-state.gz
 /build
 /.svelte-kit
 web/build/
