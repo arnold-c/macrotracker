@@ -1,5 +1,7 @@
 <script lang="ts">
   import AppHeader from '$lib/AppHeader.svelte';
+  import SettingsTabs from '$lib/SettingsTabs.svelte';
+  import { page as route } from '$app/state';
   import { onMount } from 'svelte';
   import { api } from '$lib/api';
 
@@ -59,6 +61,7 @@
   let message = $state('');
   let page = $state(0);
   const pageSize = 50;
+  let section = $derived(route.url.pathname.split('/')[2] || 'ai');
 
   async function loadAiStatus() {
     try {
@@ -219,6 +222,8 @@
 <svelte:head><title>Settings · Fitness Tracker</title></svelte:head>
 <main>
   <AppHeader title="Settings" />
+  <SettingsTabs current={section} />
+  {#if section === 'ai'}
   <section class="card" aria-label="AI credentials">
     <h2>AI describe credentials</h2>
     <p>{aiStatus.persistent ? 'Credentials and selection are saved in an encrypted vault and survive restarts.' : 'Website-added credentials are held in memory only and forgotten on restart. Tokens injected at startup by Proton Pass CLI are reloaded on each restart. Configure a server-side vault key to persist website-added credentials.'} Keys are never included in backups or returned by the server. Anyone with access to this server can manage them.</p>
@@ -264,14 +269,19 @@
       </table></div>
     {:else}<p>No credentials added yet.</p>{/if}
   </section>
+  {:else}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
+  {/if}
+  {#if section === 'export'}
   <section class="card">
     <h2>Export history</h2>
     <p>Download your user-owned data. JSON is restorable here; the CSV ZIP contains one table per file for spreadsheet use. Reference food catalogues are not included.</p>
     <a class="action" href="/api/v1/data/export" download="fitness-tracker-backup.json">Download JSON backup</a>
     <a class="action" href="/api/v1/data/export/csv" download="fitness-tracker-csv-backup.zip">Download CSV tables (ZIP)</a>
   </section>
+  {/if}
+  {#if section === 'restore'}
   <section class="card">
     <h2>Restore JSON backup</h2>
     <p>Restore merges a backup into your existing data. Identical rows are skipped, new rows are added, and rows that differ are shown below so you can choose which version to keep before anything is written. Import the reference food catalogues first if the backup uses them.</p>
@@ -334,6 +344,8 @@
       <button class="quiet" disabled={busy} onclick={() => { restorePreview = null; backupData = null; }}>Cancel</button>
     </section>
   {/if}
+  {/if}
+  {#if section === 'import'}
   <form class="card" onsubmit={inspect}>
     <h2>Import MacroFactor history</h2>
     <p>Choose the workbook for weight, profile, goal and targets; choose the food-log CSV for diary entries. Files are parsed for review first, not imported automatically.</p>
@@ -391,11 +403,14 @@
       <p><a href="/diary">View diary</a> · <a href="/weight">View weight history</a></p>
     </section>
   {/if}
+  {/if}
+  {#if section === 'reset'}
   <section class="card">
     <h2>Reset data</h2>
     <p>Reset permanently removes your user data, including imported history, custom foods, recipes, goals and diary. CNF, USDA and Open Food Facts reference foods remain.</p>
     <button class="quiet" disabled={busy} onclick={resetData}>Reset my data…</button>
   </section>
+  {/if}
 </main>
 
 <style>

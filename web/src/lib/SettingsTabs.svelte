@@ -1,0 +1,16 @@
+<script lang="ts">
+  let { current }: { current: string } = $props();
+  const tabs = [
+    { id: 'ai', label: 'AI' },
+    { id: 'export', label: 'Export' },
+    { id: 'restore', label: 'Restore' },
+    { id: 'import', label: 'Import' },
+    { id: 'reset', label: 'Reset' }
+  ];
+</script>
+
+<nav class="report-tabs" aria-label="Settings sections">
+  {#each tabs as tab}
+    <a href={`/settings/${tab.id}`} aria-current={current === tab.id ? 'page' : undefined}>{tab.label}</a>
+  {/each}
+</nav>
