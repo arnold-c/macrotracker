@@ -8,9 +8,10 @@ pub mod historical_targets;
 pub mod preferences;
 pub mod profile;
 pub mod recipes;
+pub mod reference_expenditure;
+mod schema;
 pub mod summary;
 pub mod weigh_ins;
-mod schema;
 
 pub use rusqlite;
 
@@ -80,12 +81,21 @@ mod tests {
     #[test]
     fn diary_snapshots_and_local_dates_survive_reopening() {
         let conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
-        conn.execute("INSERT INTO foods(id, source, name) VALUES ('food', 'custom', 'Banana')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO foods(id, source, name) VALUES ('food', 'custom', 'Banana')",
+            [],
+        )
+        .unwrap();
         conn.execute("INSERT INTO log_entries(id, user_id, food_id, quantity, grams, eaten_at, local_date, time_zone)
                       VALUES ('entry', 'user', 'food', 1, 118, '2026-01-01T04:30:00Z', '2025-12-31', 'America/Toronto')", []).unwrap();
         conn.execute("INSERT INTO log_nutrients(entry_id, nutrient_key, amount) VALUES ('entry', 'energy', 105)", []).unwrap();
-        conn.execute("UPDATE foods SET name = 'Updated banana' WHERE id = 'food'", []).unwrap();
+        conn.execute(
+            "UPDATE foods SET name = 'Updated banana' WHERE id = 'food'",
+            [],
+        )
+        .unwrap();
         let (date, energy): (String, f64) = conn.query_row(
             "SELECT e.local_date, n.amount FROM log_entries e JOIN log_nutrients n ON n.entry_id = e.id WHERE e.id = 'entry'",
             [], |row| Ok((row.get(0)?, row.get(1)?))).unwrap();

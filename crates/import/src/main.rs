@@ -14,7 +14,8 @@ fn run(args: &[String]) -> Result<String, Box<dyn Error>> {
             let weigh_ins = tracker_import::macrofactor::import_scale_weights(&mut conn, path, user_id)?;
             let incomplete_days = tracker_import::macrofactor::import_partial_logging(&mut conn, path, user_id)?;
             let targets = tracker_import::macrofactor::import_program_targets(&mut conn, path, user_id)?;
-            Ok(format!("Imported profile: {profile}, goal: {goal}, {weigh_ins} weigh-ins, {incomplete_days} incomplete-day markers and {targets} historic weekday targets"))
+            let reference = tracker_import::macrofactor::import_reference_expenditure(&mut conn, path, user_id)?;
+            Ok(format!("Imported profile: {profile}, goal: {goal}, {weigh_ins} weigh-ins, {incomplete_days} incomplete-day markers, {targets} historic weekday targets and {reference} reference expenditure days"))
         }
         [command, csv, database, user_id, zone] if command == "macrofactor-food-log"
             && csv.ends_with(".csv") && !user_id.is_empty() => {
@@ -43,6 +44,14 @@ mod tests {
     #[test]
     fn rejects_missing_or_unknown_commands() {
         assert!(run(&[]).is_err());
-        assert!(run(&["unknown".into(), "file.xlsx".into(), "db".into(), "user".into()]).is_err());
+        assert!(
+            run(&[
+                "unknown".into(),
+                "file.xlsx".into(),
+                "db".into(),
+                "user".into()
+            ])
+            .is_err()
+        );
     }
 }

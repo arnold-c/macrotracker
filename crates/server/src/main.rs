@@ -1,13 +1,18 @@
 //! Food and diary API; every SQLite operation runs off the async executor.
 
-mod off;
-mod describe;
 mod ai_key;
 mod ai_vault;
+mod describe;
 mod import;
+mod off;
 mod restore;
 
-use std::{net::SocketAddr, path::{Path as FilePath, PathBuf}, process::Command, sync::Arc};
+use std::{
+    net::SocketAddr,
+    path::{Path as FilePath, PathBuf},
+    process::Command,
+    sync::Arc,
+};
 
 use axum::{
     Json, Router,
@@ -15,8 +20,8 @@ use axum::{
     http::StatusCode,
     routing::get,
 };
+use chrono::{DateTime, Datelike, Duration, NaiveDate, Weekday};
 use serde::{Deserialize, Serialize};
-use chrono::{Datelike, DateTime, Duration, NaiveDate, Weekday};
 use tracker_db::{foods, rusqlite::Connection};
 
 #[derive(Clone)]
@@ -36,26 +41,41 @@ struct Food {
 impl From<foods::FoodSummary> for Food {
     fn from(food: foods::FoodSummary) -> Self {
         let name = display_name(&food.name, &food.source);
-        Self { id: food.id, name, brand: food.brand, source: food.source }
+        Self {
+            id: food.id,
+            name,
+            brand: food.brand,
+            source: food.source,
+        }
     }
 }
 
 /// Leave canonical names untouched; only format uppercase USDA display text.
 fn display_name(name: &str, source: &str) -> String {
-    if source != "usda" || !name.chars().any(char::is_alphabetic)
-        || !name.chars().filter(|c| c.is_alphabetic()).all(|c| c.is_uppercase()) {
+    if source != "usda"
+        || !name.chars().any(char::is_alphabetic)
+        || !name
+            .chars()
+            .filter(|c| c.is_alphabetic())
+            .all(|c| c.is_uppercase())
+    {
         return name.into();
     }
     let mut start = true;
     let mut formatted = String::new();
     for c in name.chars() {
         if c.is_alphabetic() {
-            if start { formatted.extend(c.to_uppercase()); }
-            else { formatted.extend(c.to_lowercase()); }
+            if start {
+                formatted.extend(c.to_uppercase());
+            } else {
+                formatted.extend(c.to_lowercase());
+            }
             start = false;
         } else {
             formatted.push(c);
-            if c.is_whitespace() || matches!(c, ',' | '-' | '/' | '(') { start = true; }
+            if c.is_whitespace() || matches!(c, ',' | '-' | '/' | '(') {
+                start = true;
+            }
         }
     }
     formatted
@@ -90,7 +110,10 @@ async fn with_db<T: Send + 'static>(
         tracker_db::rusqlite::Error::QueryReturnedNoRows
         | tracker_db::rusqlite::Error::InvalidParameterName(_) => StatusCode::BAD_REQUEST,
         tracker_db::rusqlite::Error::SqliteFailure(ref failure, _)
-            if failure.code == tracker_db::rusqlite::ErrorCode::ConstraintViolation => StatusCode::BAD_REQUEST,
+            if failure.code == tracker_db::rusqlite::ErrorCode::ConstraintViolation =>
+        {
+            StatusCode::BAD_REQUEST
+        }
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     })
 }
@@ -101,7 +124,10 @@ async fn search(
 ) -> Result<Json<SearchResponse>, StatusCode> {
     let limit = params.limit.unwrap_or(20).clamp(1, 50);
     let user_id = state.user_id.clone();
-    let found = with_db(state, move |conn| foods::search_groups(conn, &user_id, &params.q, limit)).await?;
+    let found = with_db(state, move |conn| {
+        foods::search_groups(conn, &user_id, &params.q, limit)
+    })
+    .await?;
     Ok(Json(SearchResponse {
         custom: found.custom.into_iter().map(Food::from).collect(),
         common: found.common.into_iter().map(Food::from).collect(),
@@ -118,31 +144,52 @@ async fn barcode(
     barcode_with_source(state, code, &base_url).await
 }
 
-async fn barcode_with_source(state: AppState, code: String, base_url: &str)
-    -> Result<Json<Vec<Food>>, StatusCode> {
+async fn barcode_with_source(
+    state: AppState,
+    code: String,
+    base_url: &str,
+) -> Result<Json<Vec<Food>>, StatusCode> {
     let candidates = tracker_core::barcode::lookup_candidates(&code);
-    if candidates.is_empty() { return Err(StatusCode::BAD_REQUEST); }
+    if candidates.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let local_candidates = candidates.clone();
     let user_id = state.user_id.clone();
     let found = with_db(state.clone(), move |conn| {
         let mut result = Vec::new();
         for candidate in local_candidates {
             for food in foods::barcode_matches_for_user(conn, &user_id, &candidate)? {
-                if !result.iter().any(|existing: &foods::FoodSummary| existing.id == food.id) {
+                if !result
+                    .iter()
+                    .any(|existing: &foods::FoodSummary| existing.id == food.id)
+                {
                     result.push(food);
                 }
             }
         }
         result.sort_by_key(|food| match food.source.as_str() {
-            "custom" => 0, "off" => 1, _ => 2,
+            "custom" => 0,
+            "off" => 1,
+            _ => 2,
         });
         Ok(result)
-    }).await?;
-    if !found.is_empty() { return Ok(Json(found.into_iter().map(Food::from).collect())); }
+    })
+    .await?;
+    if !found.is_empty() {
+        return Ok(Json(found.into_iter().map(Food::from).collect()));
+    }
     let scanned: String = code.chars().filter(char::is_ascii_digit).collect();
-    let Some(product) = off::lookup(&scanned, base_url).await
-        .map_err(|_| StatusCode::BAD_GATEWAY)? else { return Ok(Json(vec![])); };
-    if !product.barcodes.iter().any(|gtin| candidates.contains(gtin)) {
+    let Some(product) = off::lookup(&scanned, base_url)
+        .await
+        .map_err(|_| StatusCode::BAD_GATEWAY)?
+    else {
+        return Ok(Json(vec![]));
+    };
+    if !product
+        .barcodes
+        .iter()
+        .any(|gtin| candidates.contains(gtin))
+    {
         return Ok(Json(vec![]));
     }
     let user_id = state.user_id.clone();
@@ -150,10 +197,17 @@ async fn barcode_with_source(state: AppState, code: String, base_url: &str)
         let gtin = &product.barcodes[0];
         let inserted = foods::insert_food(conn, &product)?;
         if let Some(id) = inserted {
-            Ok(vec![foods::FoodSummary { id, name: product.name, brand: product.brand,
-                source: product.source.as_str().into() }])
-        } else { foods::barcode_matches_for_user(conn, &user_id, gtin) }
-    }).await?;
+            Ok(vec![foods::FoodSummary {
+                id,
+                name: product.name,
+                brand: product.brand,
+                source: product.source.as_str().into(),
+            }])
+        } else {
+            foods::barcode_matches_for_user(conn, &user_id, gtin)
+        }
+    })
+    .await?;
     Ok(Json(found.into_iter().map(Food::from).collect()))
 }
 
@@ -166,12 +220,23 @@ struct Portion {
 }
 
 #[derive(Serialize)]
-struct NutrientDefinition { key: &'static str, name: &'static str, unit: &'static str }
+struct NutrientDefinition {
+    key: &'static str,
+    name: &'static str,
+    unit: &'static str,
+}
 
 async fn nutrient_definitions() -> Json<Vec<NutrientDefinition>> {
-    Json(tracker_core::nutrients::NUTRIENTS.iter().map(|n| NutrientDefinition {
-        key: n.key, name: n.name, unit: n.unit.symbol(),
-    }).collect())
+    Json(
+        tracker_core::nutrients::NUTRIENTS
+            .iter()
+            .map(|n| NutrientDefinition {
+                key: n.key,
+                name: n.name,
+                unit: n.unit.symbol(),
+            })
+            .collect(),
+    )
 }
 
 #[derive(Serialize)]
@@ -193,34 +258,74 @@ async fn food_detail(
 ) -> Result<Json<FoodDetail>, StatusCode> {
     let user_id = state.user_id.clone();
     let detail = with_db(state, move |conn| {
-        let exists: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM foods WHERE id = ?1 AND deleted_at IS NULL)", [&id], |row| row.get(0))?;
-        if !exists { return Ok(None); }
-        let mut portions: Vec<_> = foods::portions(conn, &id)?.into_iter().map(|p| Portion {
-            id: p.id, name: p.name, grams: p.grams, is_label_serving: p.is_label_serving,
-        }).collect();
-        portions.push(Portion { id: foods::GRAMS_1_ID.into(), name: "1 g".into(),
-            grams: 1.0, is_label_serving: false });
-        portions.push(Portion { id: foods::OUNCES_1_ID.into(), name: "1 oz".into(),
-            grams: tracker_core::units::FoodUnit::Ounce.to_grams(1.0, None).unwrap(),
-            is_label_serving: false });
-        portions.push(Portion { id: foods::GRAMS_100_ID.into(), name: "100 g".into(),
-            grams: 100.0, is_label_serving: false });
-        let nutrients = foods::nutrients(conn, &id)?.into_iter().map(|(key, amount_per_100g)| NutrientAmount {
-            key, amount_per_100g,
-        }).collect();
+        let exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM foods WHERE id = ?1 AND deleted_at IS NULL)",
+            [&id],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Ok(None);
+        }
+        let mut portions: Vec<_> = foods::portions(conn, &id)?
+            .into_iter()
+            .map(|p| Portion {
+                id: p.id,
+                name: p.name,
+                grams: p.grams,
+                is_label_serving: p.is_label_serving,
+            })
+            .collect();
+        portions.push(Portion {
+            id: foods::GRAMS_1_ID.into(),
+            name: "1 g".into(),
+            grams: 1.0,
+            is_label_serving: false,
+        });
+        portions.push(Portion {
+            id: foods::OUNCES_1_ID.into(),
+            name: "1 oz".into(),
+            grams: tracker_core::units::FoodUnit::Ounce
+                .to_grams(1.0, None)
+                .unwrap(),
+            is_label_serving: false,
+        });
+        portions.push(Portion {
+            id: foods::GRAMS_100_ID.into(),
+            name: "100 g".into(),
+            grams: 100.0,
+            is_label_serving: false,
+        });
+        let nutrients = foods::nutrients(conn, &id)?
+            .into_iter()
+            .map(|(key, amount_per_100g)| NutrientAmount {
+                key,
+                amount_per_100g,
+            })
+            .collect();
         let default_portion_id = foods::default_portion(conn, &user_id, &id)?
             .map_or_else(|| foods::GRAMS_1_ID.into(), |p| p.id);
-        Ok(Some(FoodDetail { portions, default_portion_id, nutrients }))
-    }).await?;
+        Ok(Some(FoodDetail {
+            portions,
+            default_portion_id,
+            nutrients,
+        }))
+    })
+    .await?;
     detail.map(Json).ok_or(StatusCode::NOT_FOUND)
 }
 
 /// Reject client dates that disagree with the timestamp and IANA zone.
 /// The local date is fixed at entry time and never reinterpreted later.
 fn valid_local_day(timestamp: &str, local_date: &str, zone: &str) -> bool {
-    let Ok(instant) = DateTime::parse_from_rfc3339(timestamp) else { return false; };
-    let Ok(day) = NaiveDate::parse_from_str(local_date, "%Y-%m-%d") else { return false; };
-    let Ok(zone) = zone.parse::<chrono_tz::Tz>() else { return false; };
+    let Ok(instant) = DateTime::parse_from_rfc3339(timestamp) else {
+        return false;
+    };
+    let Ok(day) = NaiveDate::parse_from_str(local_date, "%Y-%m-%d") else {
+        return false;
+    };
+    let Ok(zone) = zone.parse::<chrono_tz::Tz>() else {
+        return false;
+    };
     instant.with_timezone(&zone).date_naive() == day
 }
 
@@ -235,7 +340,9 @@ struct NewDiaryEntry {
 }
 
 #[derive(Serialize)]
-struct CreatedEntry { id: String }
+struct CreatedEntry {
+    id: String,
+}
 
 #[derive(Serialize)]
 struct DiaryEntry {
@@ -254,61 +361,120 @@ struct DiaryEntry {
 }
 
 #[derive(Serialize)]
-struct DiaryNutrient { key: String, amount: f64 }
+struct DiaryNutrient {
+    key: String,
+    amount: f64,
+}
 
 impl From<tracker_db::diary::Entry> for DiaryEntry {
     fn from(entry: tracker_db::diary::Entry) -> Self {
-        Self { id: entry.id, food_id: entry.food_id, food_name: entry.food_name,
-            brand: entry.brand, portion_id: entry.portion_id, portion_name: entry.portion_name,
-            quantity: entry.quantity, grams: entry.grams, eaten_at: entry.eaten_at,
-            local_date: entry.local_date, time_zone: entry.time_zone,
-            nutrients: entry.nutrients.into_iter().map(|n| DiaryNutrient { key: n.key, amount: n.amount }).collect() }
+        Self {
+            id: entry.id,
+            food_id: entry.food_id,
+            food_name: entry.food_name,
+            brand: entry.brand,
+            portion_id: entry.portion_id,
+            portion_name: entry.portion_name,
+            quantity: entry.quantity,
+            grams: entry.grams,
+            eaten_at: entry.eaten_at,
+            local_date: entry.local_date,
+            time_zone: entry.time_zone,
+            nutrients: entry
+                .nutrients
+                .into_iter()
+                .map(|n| DiaryNutrient {
+                    key: n.key,
+                    amount: n.amount,
+                })
+                .collect(),
+        }
     }
 }
 
 #[derive(Deserialize)]
-struct DiaryParams { date: String }
+struct DiaryParams {
+    date: String,
+}
 
-async fn add_diary_entry(State(state): State<AppState>, Json(entry): Json<NewDiaryEntry>)
-    -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
-    if !entry.quantity.is_finite() || entry.quantity <= 0.0
-        || !valid_local_day(&entry.eaten_at, &entry.local_date, &entry.time_zone) {
+async fn add_diary_entry(
+    State(state): State<AppState>,
+    Json(entry): Json<NewDiaryEntry>,
+) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
+    if !entry.quantity.is_finite()
+        || entry.quantity <= 0.0
+        || !valid_local_day(&entry.eaten_at, &entry.local_date, &entry.time_zone)
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
     let user_id = state.user_id.clone();
-    let id = with_db(state, move |conn| tracker_db::diary::add_entry(conn, &tracker_db::diary::NewEntry {
-        user_id: &user_id, food_id: &entry.food_id, portion_id: &entry.portion_id,
-        quantity: entry.quantity, eaten_at: &entry.eaten_at, local_date: &entry.local_date,
-        time_zone: &entry.time_zone,
-    })).await?;
+    let id = with_db(state, move |conn| {
+        tracker_db::diary::add_entry(
+            conn,
+            &tracker_db::diary::NewEntry {
+                user_id: &user_id,
+                food_id: &entry.food_id,
+                portion_id: &entry.portion_id,
+                quantity: entry.quantity,
+                eaten_at: &entry.eaten_at,
+                local_date: &entry.local_date,
+                time_zone: &entry.time_zone,
+            },
+        )
+    })
+    .await?;
     Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
 }
 
-async fn diary_for_day(State(state): State<AppState>, Query(params): Query<DiaryParams>)
-    -> Result<Json<Vec<DiaryEntry>>, StatusCode> {
+async fn diary_for_day(
+    State(state): State<AppState>,
+    Query(params): Query<DiaryParams>,
+) -> Result<Json<Vec<DiaryEntry>>, StatusCode> {
     let user_id = state.user_id.clone();
-    let entries = with_db(state, move |conn| tracker_db::diary::entries_for_day(conn, &user_id, &params.date)).await?;
+    let entries = with_db(state, move |conn| {
+        tracker_db::diary::entries_for_day(conn, &user_id, &params.date)
+    })
+    .await?;
     Ok(Json(entries.into_iter().map(DiaryEntry::from).collect()))
 }
 
 #[derive(Deserialize)]
-struct DiaryAmount { portion_id: String, quantity: f64 }
-
-async fn update_diary_amount(State(state): State<AppState>, Path(id): Path<String>, Json(amount): Json<DiaryAmount>)
-    -> Result<StatusCode, StatusCode> {
-    let user_id = state.user_id.clone();
-    if with_db(state, move |conn| tracker_db::diary::update_amount(conn, &user_id,
-        &id, &amount.portion_id, amount.quantity)).await? {
-        Ok(StatusCode::NO_CONTENT)
-    } else { Err(StatusCode::NOT_FOUND) }
+struct DiaryAmount {
+    portion_id: String,
+    quantity: f64,
 }
 
-async fn delete_diary_entry(State(state): State<AppState>, Path(id): Path<String>)
-    -> Result<StatusCode, StatusCode> {
+async fn update_diary_amount(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(amount): Json<DiaryAmount>,
+) -> Result<StatusCode, StatusCode> {
     let user_id = state.user_id.clone();
-    if with_db(state, move |conn| tracker_db::diary::delete_entry(conn, &user_id, &id)).await? {
+    if with_db(state, move |conn| {
+        tracker_db::diary::update_amount(conn, &user_id, &id, &amount.portion_id, amount.quantity)
+    })
+    .await?
+    {
         Ok(StatusCode::NO_CONTENT)
-    } else { Err(StatusCode::NOT_FOUND) }
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
+}
+
+async fn delete_diary_entry(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, StatusCode> {
+    let user_id = state.user_id.clone();
+    if with_db(state, move |conn| {
+        tracker_db::diary::delete_entry(conn, &user_id, &id)
+    })
+    .await?
+    {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
 }
 
 #[derive(Deserialize)]
@@ -329,41 +495,72 @@ struct Weight {
 
 impl From<tracker_db::weigh_ins::WeighIn> for Weight {
     fn from(weight: tracker_db::weigh_ins::WeighIn) -> Self {
-        Self { id: weight.id, measured_at: weight.measured_at,
-            local_date: weight.local_date, kg: weight.kg }
+        Self {
+            id: weight.id,
+            measured_at: weight.measured_at,
+            local_date: weight.local_date,
+            kg: weight.kg,
+        }
     }
 }
 
-async fn add_weight(State(state): State<AppState>, Json(weight): Json<NewWeight>)
-    -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
-    if !weight.kg.is_finite() || weight.kg <= 0.0
-        || !valid_local_day(&weight.measured_at, &weight.local_date, &weight.time_zone) {
+async fn add_weight(
+    State(state): State<AppState>,
+    Json(weight): Json<NewWeight>,
+) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
+    if !weight.kg.is_finite()
+        || weight.kg <= 0.0
+        || !valid_local_day(&weight.measured_at, &weight.local_date, &weight.time_zone)
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
     let user_id = state.user_id.clone();
-    let id = with_db(state, move |conn| tracker_db::weigh_ins::add(conn, &tracker_db::weigh_ins::NewWeighIn {
-        user_id: &user_id, measured_at: &weight.measured_at, local_date: &weight.local_date,
-        time_zone: &weight.time_zone, kg: weight.kg,
-    })).await?;
+    let id = with_db(state, move |conn| {
+        tracker_db::weigh_ins::add(
+            conn,
+            &tracker_db::weigh_ins::NewWeighIn {
+                user_id: &user_id,
+                measured_at: &weight.measured_at,
+                local_date: &weight.local_date,
+                time_zone: &weight.time_zone,
+                kg: weight.kg,
+            },
+        )
+    })
+    .await?;
     Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
 }
 
 async fn list_weights(State(state): State<AppState>) -> Result<Json<Vec<Weight>>, StatusCode> {
     let user_id = state.user_id.clone();
-    let weights = with_db(state, move |conn| tracker_db::weigh_ins::list(conn, &user_id)).await?;
+    let weights = with_db(state, move |conn| {
+        tracker_db::weigh_ins::list(conn, &user_id)
+    })
+    .await?;
     Ok(Json(weights.into_iter().map(Weight::from).collect()))
 }
 
-async fn delete_weight(State(state): State<AppState>, Path(id): Path<String>)
-    -> Result<StatusCode, StatusCode> {
+async fn delete_weight(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, StatusCode> {
     let user_id = state.user_id.clone();
-    if with_db(state, move |conn| tracker_db::weigh_ins::delete(conn, &user_id, &id)).await? {
+    if with_db(state, move |conn| {
+        tracker_db::weigh_ins::delete(conn, &user_id, &id)
+    })
+    .await?
+    {
         Ok(StatusCode::NO_CONTENT)
-    } else { Err(StatusCode::NOT_FOUND) }
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
 }
 
 #[derive(Serialize)]
-struct DailyTotal { key: String, amount: f64 }
+struct DailyTotal {
+    key: String,
+    amount: f64,
+}
 
 #[derive(Serialize)]
 struct DailySummary {
@@ -372,12 +569,24 @@ struct DailySummary {
     nutrients: Vec<DailyTotal>,
 }
 
-async fn day_summary(State(state): State<AppState>, Path(date): Path<String>)
-    -> Result<Json<DailySummary>, StatusCode> {
+async fn day_summary(
+    State(state): State<AppState>,
+    Path(date): Path<String>,
+) -> Result<Json<DailySummary>, StatusCode> {
     let user_id = state.user_id.clone();
-    let summary = with_db(state, move |conn| tracker_db::summary::for_day(conn, &user_id, &date)).await?;
-    Ok(Json(DailySummary { entry_count: summary.entry_count, logged: summary.logged,
-        nutrients: summary.nutrients.into_iter().map(|(key, amount)| DailyTotal { key, amount }).collect() }))
+    let summary = with_db(state, move |conn| {
+        tracker_db::summary::for_day(conn, &user_id, &date)
+    })
+    .await?;
+    Ok(Json(DailySummary {
+        entry_count: summary.entry_count,
+        logged: summary.logged,
+        nutrients: summary
+            .nutrients
+            .into_iter()
+            .map(|(key, amount)| DailyTotal { key, amount })
+            .collect(),
+    }))
 }
 
 #[derive(Serialize)]
@@ -389,95 +598,280 @@ struct TodaySummary {
 }
 
 /// The phone supplies its local date; the server never guesses its zone.
-async fn today_summary(State(state): State<AppState>, Query(params): Query<DiaryParams>)
-    -> Result<Json<TodaySummary>, StatusCode> {
-    let day = NaiveDate::parse_from_str(&params.date, "%Y-%m-%d")
-        .map_err(|_| StatusCode::BAD_REQUEST)?;
+async fn today_summary(
+    State(state): State<AppState>,
+    Query(params): Query<DiaryParams>,
+) -> Result<Json<TodaySummary>, StatusCode> {
+    let day =
+        NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     let user_id = state.user_id.clone();
-    let (summary, target, weights) = with_db(state, move |conn| Ok((
-        tracker_db::summary::for_day(conn, &user_id, &params.date)?,
-        target_for_day(conn, &user_id, day)?,
-        tracker_db::weigh_ins::list(conn, &user_id)?,
-    ))).await?;
-    let measurements: Vec<_> = weights.into_iter().filter_map(|weight| {
-        let measured = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d").ok()?;
-        (measured <= day).then_some(tracker_core::trend::WeighIn {
-            day: measured.num_days_from_ce(), kg: weight.kg,
+    let (summary, target, weights) = with_db(state, move |conn| {
+        Ok((
+            tracker_db::summary::for_day(conn, &user_id, &params.date)?,
+            target_for_day(conn, &user_id, day)?,
+            tracker_db::weigh_ins::list(conn, &user_id)?,
+        ))
+    })
+    .await?;
+    let measurements: Vec<_> = weights
+        .into_iter()
+        .filter_map(|weight| {
+            let measured = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d").ok()?;
+            (measured <= day).then_some(tracker_core::trend::WeighIn {
+                day: measured.num_days_from_ce(),
+                kg: weight.kg,
+            })
         })
-    }).collect();
+        .collect();
     let trend_kg = tracker_core::trend::trend_weights(&measurements, 0.1)
-        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?.last().map(|p| p.kg);
-    Ok(Json(TodaySummary { date: day.to_string(),
-        diary: DailySummary { entry_count: summary.entry_count, logged: summary.logged,
-            nutrients: summary.nutrients.into_iter().map(|(key, amount)| DailyTotal { key, amount }).collect() },
-        target, trend_kg }))
+        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?
+        .last()
+        .map(|p| p.kg);
+    Ok(Json(TodaySummary {
+        date: day.to_string(),
+        diary: DailySummary {
+            entry_count: summary.entry_count,
+            logged: summary.logged,
+            nutrients: summary
+                .nutrients
+                .into_iter()
+                .map(|(key, amount)| DailyTotal { key, amount })
+                .collect(),
+        },
+        target,
+        trend_kg,
+    }))
 }
 
 #[derive(Deserialize)]
-struct Completeness { complete: bool }
+struct Completeness {
+    complete: bool,
+}
 
-async fn mark_day(State(state): State<AppState>, Path(date): Path<String>, Json(body): Json<Completeness>)
-    -> Result<StatusCode, StatusCode> {
+async fn mark_day(
+    State(state): State<AppState>,
+    Path(date): Path<String>,
+    Json(body): Json<Completeness>,
+) -> Result<StatusCode, StatusCode> {
     let user_id = state.user_id.clone();
-    with_db(state, move |conn| tracker_db::summary::set_complete(conn, &user_id, &date, body.complete)).await?;
+    with_db(state, move |conn| {
+        tracker_db::summary::set_complete(conn, &user_id, &date, body.complete)
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Serialize)]
-struct TrendPoint { date: String, kg: f64 }
-
-#[derive(Serialize)]
-struct ExpenditurePoint { date: String, kcal: Option<f64>, intake_kcal: Option<f64> }
-
-fn expenditure_history(conn: &Connection, user_id: &str, end: NaiveDate)
-    -> tracker_db::rusqlite::Result<Vec<ExpenditurePoint>> {
-    let weights = tracker_db::weigh_ins::list(conn, user_id)?;
-    let measured: Vec<_> = weights.into_iter().filter_map(|weight| {
-        let day = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d").ok()?;
-        (day <= end).then_some(tracker_core::trend::WeighIn { day: day.num_days_from_ce(), kg: weight.kg })
-    }).collect();
-    let trend = tracker_core::trend::trend_weights(&measured, 0.1).unwrap_or_default();
-    let start = end - Duration::days(364);
-    let days: Vec<_> = trend.into_iter().filter(|point| point.day >= start.num_days_from_ce())
-        .map(|point| {
-            let day = NaiveDate::from_num_days_from_ce_opt(point.day)
-                .expect("interpolated day between valid dates");
-            let summary = tracker_db::summary::for_day(conn, user_id, &day.to_string())?;
-            let intake = if !summary.logged { None }
-                else if summary.entry_count == 0 { Some(0.0) }
-                else { summary.nutrients.iter().find(|(key, _)| key == "energy").map(|(_, amount)| *amount) };
-            Ok(tracker_core::expenditure::Day { day: point.day, trend_kg: point.kg, intake_kcal: intake })
-        }).collect::<tracker_db::rusqlite::Result<_>>()?;
-    let estimates = tracker_core::expenditure::data_series(&days, 28, 14, 0.1);
-    Ok(days.into_iter().zip(estimates).map(|(point, kcal)| ExpenditurePoint {
-        date: NaiveDate::from_num_days_from_ce_opt(point.day).expect("valid trend day").to_string(),
-        kcal, intake_kcal: point.intake_kcal,
-    }).collect())
+struct TrendPoint {
+    date: String,
+    kg: f64,
 }
 
-async fn expenditure_series(State(state): State<AppState>, Query(params): Query<DiaryParams>)
-    -> Result<Json<Vec<ExpenditurePoint>>, StatusCode> {
-    let day = NaiveDate::parse_from_str(&params.date, "%Y-%m-%d")
-        .map_err(|_| StatusCode::BAD_REQUEST)?;
+#[derive(Serialize)]
+struct ExpenditurePoint {
+    date: String,
+    kcal: Option<f64>,
+    lower80: Option<f64>,
+    upper80: Option<f64>,
+    updated: bool,
+    intake_kcal: Option<f64>,
+    reference_kcal: Option<f64>,
+}
+
+fn bad_estimate() -> tracker_db::rusqlite::Error {
+    tracker_db::rusqlite::Error::InvalidParameterName("expenditure inputs".into())
+}
+
+fn formula_prior_for(
+    conn: &Connection,
+    user_id: &str,
+    day: NaiveDate,
+) -> tracker_db::rusqlite::Result<tracker_core::expenditure::Prior> {
+    let profile = tracker_db::profile::get(conn, user_id)?.ok_or_else(bad_estimate)?;
+    let birth =
+        NaiveDate::parse_from_str(&profile.birth_date, "%Y-%m-%d").map_err(|_| bad_estimate())?;
+    let age = day
+        .years_since(birth)
+        .filter(|a| *a > 0)
+        .ok_or_else(bad_estimate)?;
+    let weight = tracker_db::weigh_ins::list(conn, user_id)?
+        .into_iter()
+        .rev()
+        .find(|w| w.local_date.as_str() <= day.to_string().as_str())
+        .ok_or_else(bad_estimate)?;
+    let sex = match profile.formula_sex.as_str() {
+        "male" => tracker_core::expenditure::FormulaSex::Male,
+        "female" => tracker_core::expenditure::FormulaSex::Female,
+        _ => return Err(bad_estimate()),
+    };
+    let mean = tracker_core::expenditure::formula_estimate(
+        weight.kg,
+        profile.height_cm,
+        f64::from(age),
+        sex,
+        profile.activity_factor,
+    )
+    .ok_or_else(bad_estimate)?;
+    tracker_core::expenditure::formula_prior(mean).ok_or_else(bad_estimate)
+}
+
+fn program_prior(
+    conn: &Connection,
+    user_id: &str,
+    goal: &tracker_db::goals::Goal,
+    end: NaiveDate,
+) -> tracker_db::rusqlite::Result<tracker_core::expenditure::Prior> {
+    match (goal.prior_mean, goal.prior_sd) {
+        (Some(mean), Some(sd)) => {
+            tracker_core::expenditure::Prior::new(mean, sd).ok_or_else(bad_estimate)
+        }
+        // Pre-migration goals were not seeded: keep their historical
+        // behavior, but never use a MacroFactor expenditure as a prior.
+        _ => formula_prior_for(conn, user_id, end),
+    }
+}
+
+fn expenditure_history(
+    conn: &Connection,
+    user_id: &str,
+    end: NaiveDate,
+) -> tracker_db::rusqlite::Result<Vec<ExpenditurePoint>> {
+    use std::collections::BTreeMap;
+    let reference: BTreeMap<_, _> =
+        tracker_db::reference_expenditure::through(conn, user_id, &end.to_string())?
+            .into_iter()
+            .collect();
+    let goal = tracker_db::goals::current(conn, user_id)?;
+    let weights = tracker_db::weigh_ins::list(conn, user_id)?;
+    let mut measured = BTreeMap::<i32, (f64, usize)>::new();
+    for weight in weights {
+        if let Ok(day) = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d") {
+            if day <= end {
+                let entry = measured.entry(day.num_days_from_ce()).or_insert((0.0, 0));
+                entry.0 += weight.kg;
+                entry.1 += 1;
+            }
+        }
+    }
+    let start = goal
+        .as_ref()
+        .and_then(|g| NaiveDate::parse_from_str(&g.started_on, "%Y-%m-%d").ok());
+    let first = measured
+        .keys()
+        .next()
+        .copied()
+        .or_else(|| start.map(|d| d.num_days_from_ce()));
+    let mut days = Vec::new();
+    let mut trend = None;
+    if let Some(first) = first {
+        for number in first..=end.num_days_from_ce() {
+            let day = NaiveDate::from_num_days_from_ce_opt(number).ok_or_else(bad_estimate)?;
+            let observed = measured
+                .get(&number)
+                .map(|(sum, count)| sum / *count as f64);
+            if let Some(kg) = observed {
+                trend = Some(trend.map_or(kg, |old| old + 0.1 * (kg - old)));
+            }
+            if Some(day) < start || trend.is_none() {
+                continue;
+            }
+            let summary = tracker_db::summary::for_day(conn, user_id, &day.to_string())?;
+            let intake = if !summary.logged {
+                None
+            } else if summary.entry_count == 0 {
+                Some(0.0)
+            } else {
+                summary
+                    .nutrients
+                    .iter()
+                    .find(|(key, _)| key == "energy")
+                    .map(|(_, amount)| *amount)
+            };
+            days.push(tracker_core::expenditure::Day {
+                day: number,
+                trend_kg: trend.unwrap(),
+                measured: observed.is_some(),
+                intake_kcal: intake,
+            });
+        }
+    }
+    let estimates = goal
+        .as_ref()
+        .and_then(|g| program_prior(conn, user_id, g, end).ok())
+        .and_then(|prior| tracker_core::expenditure::infer(&days, prior));
+    let mut output = BTreeMap::new();
+    for (index, day) in days.iter().enumerate() {
+        let date = NaiveDate::from_num_days_from_ce_opt(day.day)
+            .expect("valid day")
+            .to_string();
+        let estimate = estimates.as_ref().and_then(|points| points.get(index));
+        output.insert(
+            date.clone(),
+            ExpenditurePoint {
+                date: date.clone(),
+                kcal: estimate.map(|p| p.mean),
+                lower80: estimate.map(|p| p.lower80),
+                upper80: estimate.map(|p| p.upper80),
+                updated: estimate.is_some_and(|p| p.updated),
+                intake_kcal: day.intake_kcal,
+                reference_kcal: reference.get(&date).copied(),
+            },
+        );
+    }
+    for (date, kcal) in reference {
+        output.entry(date.clone()).or_insert(ExpenditurePoint {
+            date,
+            kcal: None,
+            lower80: None,
+            upper80: None,
+            updated: false,
+            intake_kcal: None,
+            reference_kcal: Some(kcal),
+        });
+    }
+    Ok(output.into_values().collect())
+}
+
+async fn expenditure_series(
+    State(state): State<AppState>,
+    Query(params): Query<DiaryParams>,
+) -> Result<Json<Vec<ExpenditurePoint>>, StatusCode> {
+    let day =
+        NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     let user_id = state.user_id.clone();
-    Ok(Json(with_db(state, move |conn| expenditure_history(conn, &user_id, day)).await?))
+    Ok(Json(
+        with_db(state, move |conn| expenditure_history(conn, &user_id, day)).await?,
+    ))
 }
 
 async fn weight_trend(State(state): State<AppState>) -> Result<Json<Vec<TrendPoint>>, StatusCode> {
     let user_id = state.user_id.clone();
-    let weights = with_db(state, move |conn| tracker_db::weigh_ins::list(conn, &user_id)).await?;
-    let measurements: Vec<_> = weights.into_iter().map(|weight| {
-        let day = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d")
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?.num_days_from_ce();
-        Ok(tracker_core::trend::WeighIn { day, kg: weight.kg })
-    }).collect::<Result<_, StatusCode>>()?;
+    let weights = with_db(state, move |conn| {
+        tracker_db::weigh_ins::list(conn, &user_id)
+    })
+    .await?;
+    let measurements: Vec<_> = weights
+        .into_iter()
+        .map(|weight| {
+            let day = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d")
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+                .num_days_from_ce();
+            Ok(tracker_core::trend::WeighIn { day, kg: weight.kg })
+        })
+        .collect::<Result<_, StatusCode>>()?;
     let trend = tracker_core::trend::trend_weights(&measurements, 0.1)
         .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(trend.into_iter().map(|point| {
-        let date = NaiveDate::from_num_days_from_ce_opt(point.day)
-            .expect("day was interpolated between valid dates").to_string();
-        TrendPoint { date, kg: point.kg }
-    }).collect()))
+    Ok(Json(
+        trend
+            .into_iter()
+            .map(|point| {
+                let date = NaiveDate::from_num_days_from_ce_opt(point.day)
+                    .expect("day was interpolated between valid dates")
+                    .to_string();
+                TrendPoint { date, kg: point.kg }
+            })
+            .collect(),
+    ))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -490,22 +884,38 @@ struct ProfilePayload {
 
 async fn get_profile(State(state): State<AppState>) -> Result<Json<ProfilePayload>, StatusCode> {
     let user_id = state.user_id.clone();
-    let profile = with_db(state, move |conn| tracker_db::profile::get(conn, &user_id)).await?
+    let profile = with_db(state, move |conn| tracker_db::profile::get(conn, &user_id))
+        .await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    Ok(Json(ProfilePayload { formula_sex: profile.formula_sex, birth_date: profile.birth_date,
-        height_cm: profile.height_cm, activity_factor: profile.activity_factor }))
+    Ok(Json(ProfilePayload {
+        formula_sex: profile.formula_sex,
+        birth_date: profile.birth_date,
+        height_cm: profile.height_cm,
+        activity_factor: profile.activity_factor,
+    }))
 }
 
-async fn put_profile(State(state): State<AppState>, Json(profile): Json<ProfilePayload>)
-    -> Result<StatusCode, StatusCode> {
+async fn put_profile(
+    State(state): State<AppState>,
+    Json(profile): Json<ProfilePayload>,
+) -> Result<StatusCode, StatusCode> {
     if NaiveDate::parse_from_str(&profile.birth_date, "%Y-%m-%d").is_err() {
         return Err(StatusCode::BAD_REQUEST);
     }
     let user_id = state.user_id.clone();
-    with_db(state, move |conn| tracker_db::profile::save(conn, &user_id, &tracker_db::profile::Profile {
-        formula_sex: profile.formula_sex, birth_date: profile.birth_date,
-        height_cm: profile.height_cm, activity_factor: profile.activity_factor,
-    })).await?;
+    with_db(state, move |conn| {
+        tracker_db::profile::save(
+            conn,
+            &user_id,
+            &tracker_db::profile::Profile {
+                formula_sex: profile.formula_sex,
+                birth_date: profile.birth_date,
+                height_cm: profile.height_cm,
+                activity_factor: profile.activity_factor,
+            },
+        )
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -515,6 +925,9 @@ struct NewGoal {
     rate_percent_week: Option<f64>,
     protein_g_kg: f64,
     fat_g_kg: f64,
+    started_on: String,
+    prior_mean: f64,
+    prior_sd: f64,
 }
 
 #[derive(Serialize)]
@@ -524,29 +937,84 @@ struct GoalPayload {
     rate_percent_week: Option<f64>,
     protein_g_kg: f64,
     fat_g_kg: f64,
+    started_on: String,
+    prior_mean: Option<f64>,
+    prior_sd: Option<f64>,
 }
 
 async fn get_goal(State(state): State<AppState>) -> Result<Json<GoalPayload>, StatusCode> {
     let user_id = state.user_id.clone();
-    let goal = with_db(state, move |conn| tracker_db::goals::current(conn, &user_id)).await?
-        .ok_or(StatusCode::NOT_FOUND)?;
-    Ok(Json(GoalPayload { id: goal.id,
-        rate_kg_week: goal.rate_percent_week.is_none().then_some(goal.rate_kg_week),
+    let goal = with_db(state, move |conn| {
+        tracker_db::goals::current(conn, &user_id)
+    })
+    .await?
+    .ok_or(StatusCode::NOT_FOUND)?;
+    Ok(Json(GoalPayload {
+        id: goal.id,
+        rate_kg_week: goal
+            .rate_percent_week
+            .is_none()
+            .then_some(goal.rate_kg_week),
         rate_percent_week: goal.rate_percent_week,
-        protein_g_kg: goal.protein_g_kg, fat_g_kg: goal.fat_g_kg }))
+        protein_g_kg: goal.protein_g_kg,
+        fat_g_kg: goal.fat_g_kg,
+        started_on: goal.started_on,
+        prior_mean: goal.prior_mean,
+        prior_sd: goal.prior_sd,
+    }))
 }
 
-async fn set_goal(State(state): State<AppState>, Json(goal): Json<NewGoal>)
-    -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
+async fn set_goal(
+    State(state): State<AppState>,
+    Json(goal): Json<NewGoal>,
+) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
     let user_id = state.user_id.clone();
-    let id = match (goal.rate_kg_week, goal.rate_percent_week) {
-        (Some(rate), None) => with_db(state, move |conn| tracker_db::goals::set_goal(conn, &user_id,
-            rate, goal.protein_g_kg, goal.fat_g_kg)).await?,
-        (None, Some(rate)) => with_db(state, move |conn| tracker_db::goals::set_percent_goal(conn, &user_id,
-            rate, goal.protein_g_kg, goal.fat_g_kg)).await?,
-        _ => return Err(StatusCode::BAD_REQUEST),
-    };
+    let prior = tracker_core::expenditure::Prior::new(goal.prior_mean, goal.prior_sd)
+        .ok_or(StatusCode::BAD_REQUEST)?;
+    let start = NaiveDate::parse_from_str(&goal.started_on, "%Y-%m-%d")
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    if start > chrono::Utc::now().date_naive() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let id = with_db(state, move |conn| {
+        tracker_db::goals::start_program(
+            conn,
+            &user_id,
+            goal.rate_kg_week,
+            goal.rate_percent_week,
+            goal.protein_g_kg,
+            goal.fat_g_kg,
+            &goal.started_on,
+            prior,
+        )
+    })
+    .await?;
     Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
+}
+
+#[derive(Serialize)]
+struct PriorPayload {
+    mean: f64,
+    sd: f64,
+    lower80: f64,
+    upper80: f64,
+}
+
+async fn preview_prior(
+    State(state): State<AppState>,
+    Query(params): Query<DiaryParams>,
+) -> Result<Json<PriorPayload>, StatusCode> {
+    let date =
+        NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    let user_id = state.user_id.clone();
+    let prior = with_db(state, move |conn| formula_prior_for(conn, &user_id, date)).await?;
+    let (lower80, upper80) = prior.interval80();
+    Ok(Json(PriorPayload {
+        mean: prior.mean,
+        sd: prior.sd,
+        lower80,
+        upper80,
+    }))
 }
 
 #[derive(Serialize)]
@@ -563,136 +1031,155 @@ struct TargetPayload {
 
 impl From<tracker_db::goals::WeeklyTarget> for TargetPayload {
     fn from(target: tracker_db::goals::WeeklyTarget) -> Self {
-        Self { week_start: target.week_start, calories: target.calories,
-            protein_g: target.protein_g, fat_g: target.fat_g,
-            carbohydrate_g: target.carbohydrate_g, fibre_g: Some(target.fibre_g),
-            expenditure_kcal: None, source: "weekly" }
+        Self {
+            week_start: target.week_start,
+            calories: target.calories,
+            protein_g: target.protein_g,
+            fat_g: target.fat_g,
+            carbohydrate_g: target.carbohydrate_g,
+            fibre_g: Some(target.fibre_g),
+            expenditure_kcal: None,
+            source: "weekly",
+        }
     }
 }
 
-fn target_for_day(conn: &Connection, user_id: &str, day: NaiveDate)
-    -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
+fn target_for_day(
+    conn: &Connection,
+    user_id: &str,
+    day: NaiveDate,
+) -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
     let monday = day - Duration::days(i64::from(day.weekday().num_days_from_monday()));
     if let Some(target) = tracker_db::goals::for_week(conn, user_id, &monday.to_string())? {
         return Ok(Some(target.into()));
     }
-    Ok(tracker_db::historical_targets::for_date(conn, user_id, &day.to_string(),
-        day.weekday().num_days_from_monday() as i32)?.map(|target| TargetPayload {
-        week_start: monday.to_string(), calories: target.calories,
-        protein_g: target.protein_g, fat_g: target.fat_g,
-        carbohydrate_g: target.carbohydrate_g, fibre_g: None,
-        expenditure_kcal: target.expenditure_kcal, source: "import",
+    Ok(tracker_db::historical_targets::for_date(
+        conn,
+        user_id,
+        &day.to_string(),
+        day.weekday().num_days_from_monday() as i32,
+    )?
+    .map(|target| TargetPayload {
+        week_start: monday.to_string(),
+        calories: target.calories,
+        protein_g: target.protein_g,
+        fat_g: target.fat_g,
+        carbohydrate_g: target.carbohydrate_g,
+        fibre_g: None,
+        expenditure_kcal: target.expenditure_kcal,
+        source: "import",
     }))
 }
 
-async fn check_in(State(state): State<AppState>, Path(date): Path<String>)
-    -> Result<Json<TargetPayload>, StatusCode> {
-    let monday = NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    if monday.weekday() != Weekday::Mon { return Err(StatusCode::BAD_REQUEST); }
+async fn check_in(
+    State(state): State<AppState>,
+    Path(date): Path<String>,
+) -> Result<Json<TargetPayload>, StatusCode> {
+    let monday =
+        NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    if monday.weekday() != Weekday::Mon {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let user_id = state.user_id.clone();
     let target = with_db(state, move |conn| {
         use tracker_db::rusqlite::Error;
-        let bad_input = || Error::InvalidParameterName("check-in needs profile and weigh-in".into());
-        let profile = tracker_db::profile::get(conn, &user_id)?.ok_or_else(bad_input)?;
-        let birth = NaiveDate::parse_from_str(&profile.birth_date, "%Y-%m-%d")
-            .map_err(|_| bad_input())?;
-        let age = monday.years_since(birth).ok_or_else(bad_input)?;
-        if age == 0 { return Err(bad_input()); }
+        let bad_input =
+            || Error::InvalidParameterName("check-in needs profile and weigh-in".into());
         let weights = tracker_db::weigh_ins::list(conn, &user_id)?;
-        let weights: Vec<_> = weights.into_iter().filter_map(|weight| {
-            let day = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d").ok()?;
-            (day < monday).then_some((day, weight.kg))
-        }).collect();
+        let weights: Vec<_> = weights
+            .into_iter()
+            .filter_map(|weight| {
+                let day = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d").ok()?;
+                (day < monday).then_some((day, weight.kg))
+            })
+            .collect();
         let (last_day, last_kg) = weights.last().ok_or_else(bad_input)?;
         // A stale weigh-in must not seed a new check-in indefinitely.
-        if monday.signed_duration_since(*last_day).num_days() > 28 { return Err(bad_input()); }
-        let sex = match profile.formula_sex.as_str() {
-            "male" => tracker_core::expenditure::FormulaSex::Male,
-            "female" => tracker_core::expenditure::FormulaSex::Female,
-            _ => return Err(bad_input()),
-        };
-        let formula = tracker_core::expenditure::formula_estimate(*last_kg, profile.height_cm,
-            f64::from(age), sex, profile.activity_factor).ok_or_else(bad_input)?;
-        let measurements: Vec<_> = weights.iter().map(|(date, kg)| tracker_core::trend::WeighIn {
-            day: date.num_days_from_ce(), kg: *kg,
-        }).collect();
-        let trend = tracker_core::trend::trend_weights(&measurements, 0.1).ok_or_else(bad_input)?;
-        let end = monday - Duration::days(1);
-        let start = end - Duration::days(27);
-        let mut days = Vec::new();
-        let mut consecutive = 0;
-        let mut streak_active = true;
-        for point in trend.into_iter().filter(|point| point.day >= start.num_days_from_ce()) {
-            let day = NaiveDate::from_num_days_from_ce_opt(point.day).ok_or_else(bad_input)?;
-            let summary = tracker_db::summary::for_day(conn, &user_id, &day.to_string())?;
-            let intake = if summary.logged {
-                if summary.entry_count == 0 { Some(0.0) }
-                else { summary.nutrients.iter().find(|(key, _)| key == "energy").map(|(_, amount)| *amount) }
-            } else { None };
-            days.push(tracker_core::expenditure::Day { day: point.day, trend_kg: point.kg, intake_kcal: intake });
+        if monday.signed_duration_since(*last_day).num_days() > 28 {
+            return Err(bad_input());
         }
-        // Stabilisation requires *measured* weights, not interpolated trend.
-        for offset in 1..=14 {
-            if !streak_active { break; }
-            let day = monday - Duration::days(offset);
-            let measured = weights.iter().any(|(date, _)| *date == day);
-            let logged = days.iter().any(|d| d.day == day.num_days_from_ce() && d.intake_kcal.is_some());
-            if measured && logged { consecutive += 1; } else { streak_active = false; }
+        let goal = tracker_db::goals::current(conn, &user_id)?.ok_or_else(bad_input)?;
+        if goal.started_on.as_str() >= monday.to_string().as_str() {
+            return Err(bad_input());
         }
-        let mut data = None;
-        for (index, today) in days.iter().enumerate() {
-            let window_start = today.day - 27;
-            let window = &days[..=index];
-            if window.iter().filter(|d| d.day >= window_start && d.intake_kcal.is_some()).count() < 14 {
-                continue;
-            }
-            if let Some(raw) = tracker_core::expenditure::data_estimate(window, 28) {
-                data = tracker_core::expenditure::smooth_estimate(data, raw, 0.1);
-            }
-        }
-        let estimate = tracker_core::expenditure::blend_estimate(formula, data, consecutive)
+        let history = expenditure_history(conn, &user_id, monday - Duration::days(1))?;
+        let estimate = history
+            .last()
+            .and_then(|point| point.kcal)
             .ok_or_else(bad_input)?;
-        let trend_kg = days.last().map_or(*last_kg, |day| day.trend_kg);
+        let measurements: Vec<_> = weights
+            .iter()
+            .map(|(date, kg)| tracker_core::trend::WeighIn {
+                day: date.num_days_from_ce(),
+                kg: *kg,
+            })
+            .collect();
+        let trend_kg = tracker_core::trend::trend_weights(&measurements, 0.1)
+            .and_then(|points| points.last().map(|p| p.kg))
+            .unwrap_or(*last_kg);
         tracker_db::goals::check_in(conn, &user_id, &date, estimate, trend_kg)
-    }).await?;
+    })
+    .await?;
     Ok(Json(target.into()))
 }
 
-async fn week_target(State(state): State<AppState>, Path(date): Path<String>)
-    -> Result<Json<TargetPayload>, StatusCode> {
+async fn week_target(
+    State(state): State<AppState>,
+    Path(date): Path<String>,
+) -> Result<Json<TargetPayload>, StatusCode> {
     let day = NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     let user_id = state.user_id.clone();
-    let target = with_db(state, move |conn| target_for_day(conn, &user_id, day)).await?
+    let target = with_db(state, move |conn| target_for_day(conn, &user_id, day))
+        .await?
         .ok_or(StatusCode::NOT_FOUND)?;
     Ok(Json(target))
 }
 
 #[derive(Serialize, Deserialize)]
-struct PreferencesPayload { weight_unit: String }
-
-async fn get_preferences(State(state): State<AppState>) -> Result<Json<PreferencesPayload>, StatusCode> {
-    let user_id = state.user_id.clone();
-    let unit = with_db(state, move |conn| tracker_db::preferences::weight_unit(conn, &user_id)).await?;
-    Ok(Json(PreferencesPayload { weight_unit: match unit {
-        tracker_core::units::WeightUnit::Kilogram => "kg",
-        tracker_core::units::WeightUnit::Pound => "lb",
-    }.into() }))
+struct PreferencesPayload {
+    weight_unit: String,
 }
 
-async fn put_preferences(State(state): State<AppState>, Json(payload): Json<PreferencesPayload>)
-    -> Result<StatusCode, StatusCode> {
+async fn get_preferences(
+    State(state): State<AppState>,
+) -> Result<Json<PreferencesPayload>, StatusCode> {
+    let user_id = state.user_id.clone();
+    let unit = with_db(state, move |conn| {
+        tracker_db::preferences::weight_unit(conn, &user_id)
+    })
+    .await?;
+    Ok(Json(PreferencesPayload {
+        weight_unit: match unit {
+            tracker_core::units::WeightUnit::Kilogram => "kg",
+            tracker_core::units::WeightUnit::Pound => "lb",
+        }
+        .into(),
+    }))
+}
+
+async fn put_preferences(
+    State(state): State<AppState>,
+    Json(payload): Json<PreferencesPayload>,
+) -> Result<StatusCode, StatusCode> {
     let unit = match payload.weight_unit.as_str() {
         "kg" => tracker_core::units::WeightUnit::Kilogram,
         "lb" => tracker_core::units::WeightUnit::Pound,
         _ => return Err(StatusCode::BAD_REQUEST),
     };
     let user_id = state.user_id.clone();
-    with_db(state, move |conn| tracker_db::preferences::set_weight_unit(conn, &user_id, unit)).await?;
+    with_db(state, move |conn| {
+        tracker_db::preferences::set_weight_unit(conn, &user_id, unit)
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
-struct RecipeItem { food_id: String, portion_id: String, quantity: f64 }
+struct RecipeItem {
+    food_id: String,
+    portion_id: String,
+    quantity: f64,
+}
 
 #[derive(Deserialize)]
 struct NewRecipe {
@@ -702,21 +1189,40 @@ struct NewRecipe {
     ingredients: Vec<RecipeItem>,
 }
 
-async fn create_recipe(State(state): State<AppState>, Json(recipe): Json<NewRecipe>)
-    -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
+async fn create_recipe(
+    State(state): State<AppState>,
+    Json(recipe): Json<NewRecipe>,
+) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
     let user_id = state.user_id.clone();
     let food_id = with_db(state, move |conn| {
-        let ingredients: Vec<_> = recipe.ingredients.iter().map(|item| tracker_db::recipes::RecipeIngredient {
-            food_id: &item.food_id, portion_id: &item.portion_id, quantity: item.quantity,
-        }).collect();
-        tracker_db::recipes::create(conn, &user_id, &recipe.name,
-            recipe.cooked_grams, recipe.servings, &ingredients)
-    }).await?;
+        let ingredients: Vec<_> = recipe
+            .ingredients
+            .iter()
+            .map(|item| tracker_db::recipes::RecipeIngredient {
+                food_id: &item.food_id,
+                portion_id: &item.portion_id,
+                quantity: item.quantity,
+            })
+            .collect();
+        tracker_db::recipes::create(
+            conn,
+            &user_id,
+            &recipe.name,
+            recipe.cooked_grams,
+            recipe.servings,
+            &ingredients,
+        )
+    })
+    .await?;
     Ok((StatusCode::CREATED, Json(CreatedEntry { id: food_id })))
 }
 
 #[derive(Deserialize)]
-struct CustomPortion { name: String, grams: f64, is_label_serving: bool }
+struct CustomPortion {
+    name: String,
+    grams: f64,
+    is_label_serving: bool,
+}
 
 #[derive(Deserialize)]
 struct CustomFoodPayload {
@@ -727,20 +1233,40 @@ struct CustomFoodPayload {
     barcodes: Vec<String>,
 }
 
-async fn create_custom_food(State(state): State<AppState>, Json(food): Json<CustomFoodPayload>)
-    -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
+async fn create_custom_food(
+    State(state): State<AppState>,
+    Json(food): Json<CustomFoodPayload>,
+) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
     let user_id = state.user_id.clone();
     let id = with_db(state, move |conn| {
-        let nutrients: Vec<_> = food.nutrients.iter().map(|(key, value)| (key.as_str(), *value)).collect();
-        let portions: Vec<_> = food.portions.iter().map(|p| foods::NewPortion {
-            name: p.name.clone(), grams: p.grams, is_label_serving: p.is_label_serving,
-        }).collect();
+        let nutrients: Vec<_> = food
+            .nutrients
+            .iter()
+            .map(|(key, value)| (key.as_str(), *value))
+            .collect();
+        let portions: Vec<_> = food
+            .portions
+            .iter()
+            .map(|p| foods::NewPortion {
+                name: p.name.clone(),
+                grams: p.grams,
+                is_label_serving: p.is_label_serving,
+            })
+            .collect();
         let barcodes: Vec<_> = food.barcodes.iter().map(String::as_str).collect();
-        tracker_db::custom_foods::create(conn, &user_id, &tracker_db::custom_foods::CustomFood {
-            name: &food.name, brand: food.brand.as_deref(), nutrients: &nutrients,
-            portions: &portions, barcodes: &barcodes,
-        })
-    }).await?;
+        tracker_db::custom_foods::create(
+            conn,
+            &user_id,
+            &tracker_db::custom_foods::CustomFood {
+                name: &food.name,
+                brand: food.brand.as_deref(),
+                nutrients: &nutrients,
+                portions: &portions,
+                barcodes: &barcodes,
+            },
+        )
+    })
+    .await?;
     Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
 }
 
@@ -753,7 +1279,9 @@ struct WebAssets;
 async fn frontend(uri: axum::http::Uri) -> axum::response::Response {
     use axum::{http::header, response::IntoResponse};
     let path = uri.path().trim_start_matches('/');
-    if path == "api" || path.starts_with("api/") { return StatusCode::NOT_FOUND.into_response(); }
+    if path == "api" || path.starts_with("api/") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let asset = if path.is_empty() { "index.html" } else { path };
     let found = WebAssets::get(asset);
     // The static adapter generates one HTML entry point; client-side
@@ -766,18 +1294,35 @@ async fn frontend(uri: axum::http::Uri) -> axum::response::Response {
         },
         None => return StatusCode::NOT_FOUND.into_response(),
     };
-    let mime = if name.ends_with(".js") { "text/javascript" }
-        else if name.ends_with(".css") { "text/css" }
-        else if name.ends_with(".json") { "application/json" }
-        else if name.ends_with(".svg") { "image/svg+xml" }
-        else if name.ends_with(".png") { "image/png" }
-        else if name.ends_with(".ico") { "image/x-icon" }
-        else if name.ends_with(".wasm") { "application/wasm" }
-        else if name.ends_with(".woff2") { "font/woff2" }
-        else { "text/html; charset=utf-8" };
-    let cache = if name.starts_with("_app/immutable/") { "public, max-age=31536000, immutable" }
-        else { "no-cache" };
-    ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, cache)], file.data.into_owned()).into_response()
+    let mime = if name.ends_with(".js") {
+        "text/javascript"
+    } else if name.ends_with(".css") {
+        "text/css"
+    } else if name.ends_with(".json") {
+        "application/json"
+    } else if name.ends_with(".svg") {
+        "image/svg+xml"
+    } else if name.ends_with(".png") {
+        "image/png"
+    } else if name.ends_with(".ico") {
+        "image/x-icon"
+    } else if name.ends_with(".wasm") {
+        "application/wasm"
+    } else if name.ends_with(".woff2") {
+        "font/woff2"
+    } else {
+        "text/html; charset=utf-8"
+    };
+    let cache = if name.starts_with("_app/immutable/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    (
+        [(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, cache)],
+        file.data.into_owned(),
+    )
+        .into_response()
 }
 
 fn app(state: AppState) -> Router {
@@ -787,32 +1332,52 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/nutrients", get(nutrient_definitions))
         .route("/api/v1/describe", axum::routing::post(describe::describe))
         .route("/api/v1/ai/keys", get(ai_key::status).post(ai_key::add))
-        .route("/api/v1/ai/keys/{id}", axum::routing::delete(ai_key::remove))
+        .route(
+            "/api/v1/ai/keys/{id}",
+            axum::routing::delete(ai_key::remove),
+        )
         .route("/api/v1/ai/selection", axum::routing::put(ai_key::select))
         .route("/api/v1/foods/search", get(search))
         .route("/api/v1/foods/barcode/{code}", get(barcode))
         .route("/api/v1/foods/{id}", get(food_detail))
         .route("/api/v1/diary", get(diary_for_day).post(add_diary_entry))
-        .route("/api/v1/diary/{id}", axum::routing::delete(delete_diary_entry).patch(update_diary_amount))
+        .route(
+            "/api/v1/diary/{id}",
+            axum::routing::delete(delete_diary_entry).patch(update_diary_amount),
+        )
         .route("/api/v1/weigh-ins", get(list_weights).post(add_weight))
-        .route("/api/v1/weigh-ins/{id}", axum::routing::delete(delete_weight))
+        .route(
+            "/api/v1/weigh-ins/{id}",
+            axum::routing::delete(delete_weight),
+        )
         .route("/api/v1/weight-trend", get(weight_trend))
         .route("/api/v1/expenditure", get(expenditure_series))
         .route("/api/v1/summary/{date}", get(day_summary))
         .route("/api/v1/summary/today", get(today_summary))
         .route("/api/v1/logged-days/{date}", axum::routing::put(mark_day))
         .route("/api/v1/profile", get(get_profile).put(put_profile))
-        .route("/api/v1/preferences", get(get_preferences).put(put_preferences))
+        .route(
+            "/api/v1/preferences",
+            get(get_preferences).put(put_preferences),
+        )
         .route("/api/v1/goal", get(get_goal).post(set_goal))
+        .route("/api/v1/goal-prior", get(preview_prior))
         .route("/api/v1/recipes", axum::routing::post(create_recipe))
-        .route("/api/v1/custom-foods", axum::routing::post(create_custom_food))
+        .route(
+            "/api/v1/custom-foods",
+            axum::routing::post(create_custom_food),
+        )
         .route("/api/v1/targets/{date}", get(week_target))
         .route("/api/v1/check-ins/{date}", axum::routing::post(check_in))
         .with_state(state);
     #[cfg(feature = "web")]
-    { router.fallback(frontend) }
+    {
+        router.fallback(frontend)
+    }
     #[cfg(not(feature = "web"))]
-    { router }
+    {
+        router
+    }
 }
 
 // Cargo aliases cannot wrap external commands. The run-web alias builds
@@ -820,35 +1385,54 @@ fn app(state: AppState) -> Router {
 // No secret is injected into Cargo or its build scripts.
 fn pass_cli_command(executable: &FilePath) -> Command {
     let mut command = Command::new("pass-cli");
-    command.args(["run", "--env-file", ".env/server.env", "--"]).arg(executable);
+    command
+        .args(["run", "--env-file", ".env/server.env", "--"])
+        .arg(executable);
     command
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    if std::env::args_os().skip(1).any(|arg| arg == std::ffi::OsStr::new("--with-pass-cli")) {
+    if std::env::args_os()
+        .skip(1)
+        .any(|arg| arg == std::ffi::OsStr::new("--with-pass-cli"))
+    {
         let status = pass_cli_command(&std::env::current_exe()?).status()?;
-        if !status.success() { std::process::exit(status.code().unwrap_or(1)); }
+        if !status.success() {
+            std::process::exit(status.code().unwrap_or(1));
+        }
         return Ok(());
     }
-    let database = std::env::var_os("TRACKER_DATABASE").map(PathBuf::from)
+    let database = std::env::var_os("TRACKER_DATABASE")
+        .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("data/tracker.sqlite"));
     let address: SocketAddr = std::env::var("TRACKER_LISTEN")
-        .unwrap_or_else(|_| "127.0.0.1:3000".into()).parse()?;
+        .unwrap_or_else(|_| "127.0.0.1:3000".into())
+        .parse()?;
     let user_id = std::env::var("TRACKER_USER_ID").unwrap_or_else(|_| "single-user".into());
     let conn = tracker_db::open(&database)?;
     conn.execute("INSERT OR IGNORE INTO users(id) VALUES (?1)", [&user_id])?;
     drop(conn);
     ai_key::initialize()?;
     let listener = tokio::net::TcpListener::bind(address).await?;
-    axum::serve(listener, app(AppState { database: Arc::new(database), user_id: user_id.into() })).await?;
+    axum::serve(
+        listener,
+        app(AppState {
+            database: Arc::new(database),
+            user_id: user_id.into(),
+        }),
+    )
+    .await?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{body::{Body, to_bytes}, http::Request};
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
     use tower::ServiceExt;
     use tracker_core::food::FoodSource;
 
@@ -857,7 +1441,16 @@ mod tests {
         let command = pass_cli_command(FilePath::new("/tmp/tracker-server"));
         assert_eq!(command.get_program(), "pass-cli");
         let args: Vec<_> = command.get_args().collect();
-        assert_eq!(args, ["run", "--env-file", ".env/server.env", "--", "/tmp/tracker-server"]);
+        assert_eq!(
+            args,
+            [
+                "run",
+                "--env-file",
+                ".env/server.env",
+                "--",
+                "/tmp/tracker-server"
+            ]
+        );
     }
 
     #[cfg(feature = "web")]
@@ -866,59 +1459,150 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         tracker_db::open(&database).unwrap();
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
         for path in ["/", "/foods", "/settings"] {
-            let response = router.clone().oneshot(Request::builder().uri(path).body(Body::empty()).unwrap()).await.unwrap();
+            let response = router
+                .clone()
+                .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
             assert_eq!(response.status(), StatusCode::OK);
-            assert!(response.headers()["content-type"].to_str().unwrap().starts_with("text/html"));
+            assert!(
+                response.headers()["content-type"]
+                    .to_str()
+                    .unwrap()
+                    .starts_with("text/html")
+            );
         }
         let wasm = <WebAssets as rust_embed::RustEmbed>::iter()
-            .find(|name| name.ends_with(".wasm")).expect("scanner WASM in web build");
-        let response = router.clone().oneshot(Request::builder().uri(format!("/{wasm}"))
-            .body(Body::empty()).unwrap()).await.unwrap();
+            .find(|name| name.ends_with(".wasm"))
+            .expect("scanner WASM in web build");
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/{wasm}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()["content-type"], "application/wasm");
-        assert!(response.headers()["cache-control"].to_str().unwrap().contains("immutable"));
-        let response = router.oneshot(Request::builder().uri("/api/v1/missing").body(Body::empty()).unwrap()).await.unwrap();
+        assert!(
+            response.headers()["cache-control"]
+                .to_str()
+                .unwrap()
+                .contains("immutable")
+        );
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/missing")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
-    async fn expenditure_requires_complete_energy_and_two_week_window() {
+    async fn expenditure_requires_ten_paired_days_and_keeps_reference_separate() {
         let mut conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test')", []).unwrap();
-        let food_id = foods::insert_food(&conn, &foods::NewFood { source: FoodSource::Custom,
-            source_id: None, name: "Meal".into(), brand: None, aliases: None,
-            nutrients: vec![("energy", 2400.0)], portions: vec![], barcodes: vec![],
-        }).unwrap().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test')", [])
+            .unwrap();
+        tracker_db::goals::start_program(
+            &mut conn,
+            "test",
+            Some(0.0),
+            None,
+            1.5,
+            0.8,
+            "2026-01-01",
+            tracker_core::expenditure::Prior::new(2000.0, 400.0).unwrap(),
+        )
+        .unwrap();
+        tracker_db::reference_expenditure::save(&conn, "test", "2026-01-15", 9999.0).unwrap();
+        let food_id = foods::insert_food(
+            &conn,
+            &foods::NewFood {
+                source: FoodSource::Custom,
+                source_id: None,
+                name: "Meal".into(),
+                brand: None,
+                aliases: None,
+                nutrients: vec![("energy", 2400.0)],
+                portions: vec![],
+                barcodes: vec![],
+            },
+        )
+        .unwrap()
+        .unwrap();
         for offset in 0..15 {
             let day = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap() + Duration::days(offset);
             let text = day.to_string();
             let instant = format!("{text}T12:00:00Z");
-            tracker_db::weigh_ins::add(&conn, &tracker_db::weigh_ins::NewWeighIn {
-                user_id: "test", measured_at: &instant, local_date: &text, time_zone: "UTC", kg: 80.0,
-            }).unwrap();
+            tracker_db::weigh_ins::add(
+                &conn,
+                &tracker_db::weigh_ins::NewWeighIn {
+                    user_id: "test",
+                    measured_at: &instant,
+                    local_date: &text,
+                    time_zone: "UTC",
+                    kg: 80.0,
+                },
+            )
+            .unwrap();
             if offset < 14 {
-                tracker_db::diary::add_entry(&mut conn, &tracker_db::diary::NewEntry {
-                    user_id: "test", food_id: &food_id, portion_id: foods::GRAMS_100_ID,
-                    quantity: 1.0, eaten_at: &instant, local_date: &text, time_zone: "UTC",
-                }).unwrap();
+                tracker_db::diary::add_entry(
+                    &mut conn,
+                    &tracker_db::diary::NewEntry {
+                        user_id: "test",
+                        food_id: &food_id,
+                        portion_id: foods::GRAMS_100_ID,
+                        quantity: 1.0,
+                        eaten_at: &instant,
+                        local_date: &text,
+                        time_zone: "UTC",
+                    },
+                )
+                .unwrap();
             }
         }
         let end = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
         let points = expenditure_history(&conn, "test", end).unwrap();
-        assert!(points[..13].iter().all(|point| point.kcal.is_none()));
-        assert_eq!(points[13].kcal, Some(2400.0));
+        assert!(
+            points[..10]
+                .iter()
+                .all(|point| point.kcal == Some(2000.0) && !point.updated)
+        );
+        assert!(points[10].updated);
+        assert!(points[13].kcal.unwrap() > 2000.0 && points[13].kcal.unwrap() < 2400.0);
         assert_eq!(points[14].intake_kcal, None);
-        assert_eq!(points[14].kcal, Some(2400.0));
+        assert!(!points[14].updated);
+        assert_eq!(points[14].kcal, points[13].kcal);
+        assert!(points[14].upper80.unwrap() > points[13].upper80.unwrap());
+        assert_eq!(points[14].reference_kcal, Some(9999.0));
     }
 
     #[tokio::test]
     async fn exposes_label_nutrient_units() {
         let response = nutrient_definitions().await.0;
-        assert!(response.iter().any(|n| n.key == "energy" && n.unit == "kcal"));
+        assert!(
+            response
+                .iter()
+                .any(|n| n.key == "energy" && n.unit == "kcal")
+        );
         assert!(response.iter().any(|n| n.key == "sodium" && n.unit == "mg"));
-        assert!(response.iter().any(|n| n.key == "vitamin_d" && n.unit == "µg"));
+        assert!(
+            response
+                .iter()
+                .any(|n| n.key == "vitamin_d" && n.unit == "µg")
+        );
     }
 
     #[tokio::test]
@@ -926,29 +1610,70 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
-        let id = foods::insert_food(&conn, &foods::NewFood {
-            source: FoodSource::Cnf, source_id: Some("plain".into()),
-            name: "Plain food".into(), brand: None, aliases: None,
-            nutrients: vec![("energy", 100.0)], portions: vec![], barcodes: vec![],
-        }).unwrap().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
+        let id = foods::insert_food(
+            &conn,
+            &foods::NewFood {
+                source: FoodSource::Cnf,
+                source_id: Some("plain".into()),
+                name: "Plain food".into(),
+                brand: None,
+                aliases: None,
+                nutrients: vec![("energy", 100.0)],
+                portions: vec![],
+                barcodes: vec![],
+            },
+        )
+        .unwrap()
+        .unwrap();
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
-        let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/foods/{id}"))
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let detail: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/foods/{id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let detail: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(detail["default_portion_id"], "1g");
         assert_eq!(detail["portions"][0]["name"], "1 g");
         assert_eq!(detail["portions"][1]["name"], "1 oz");
         assert_eq!(detail["portions"][2]["name"], "100 g");
         let entry = serde_json::json!({"food_id":id,"portion_id":"100g","quantity":1.25,
             "eaten_at":"2026-01-01T12:00:00Z","local_date":"2026-01-01","time_zone":"UTC"});
-        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/diary")
-            .header("content-type", "application/json").body(Body::from(entry.to_string())).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/diary")
+                    .header("content-type", "application/json")
+                    .body(Body::from(entry.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::CREATED);
-        let response = router.oneshot(Request::builder().uri("/api/v1/diary?date=2026-01-01")
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let entries: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/diary?date=2026-01-01")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let entries: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(entries[0]["grams"], 125.0);
         assert_eq!(entries[0]["food_name"], "Plain food");
         assert_eq!(entries[0]["portion_name"], "100 g");
@@ -956,9 +1681,20 @@ mod tests {
         assert_eq!(entries[0]["nutrients"][0]["amount"], 125.0);
         let direct = serde_json::json!({"food_id":id,"portion_id":"1g","quantity":37.0,
             "eaten_at":"2026-01-01T14:00:00Z","local_date":"2026-01-01","time_zone":"UTC"});
-        let response = app(AppState { database: Arc::new(dir.path().join("tracker.sqlite")), user_id: "test-user".into() })
-            .oneshot(Request::builder().method("POST").uri("/api/v1/diary")
-                .header("content-type", "application/json").body(Body::from(direct.to_string())).unwrap()).await.unwrap();
+        let response = app(AppState {
+            database: Arc::new(dir.path().join("tracker.sqlite")),
+            user_id: "test-user".into(),
+        })
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/diary")
+                .header("content-type", "application/json")
+                .body(Body::from(direct.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
         assert_eq!(response.status(), StatusCode::CREATED);
         let conn = tracker_db::open_existing(&dir.path().join("tracker.sqlite")).unwrap();
         let entries = tracker_db::diary::entries_for_day(&conn, "test-user", "2026-01-01").unwrap();
@@ -967,9 +1703,20 @@ mod tests {
         drop(conn);
         let ounces = serde_json::json!({"food_id":id,"portion_id":"1oz","quantity":2.0,
             "eaten_at":"2026-01-01T16:00:00Z","local_date":"2026-01-01","time_zone":"UTC"});
-        let response = app(AppState { database: Arc::new(dir.path().join("tracker.sqlite")), user_id: "test-user".into() })
-            .oneshot(Request::builder().method("POST").uri("/api/v1/diary")
-                .header("content-type", "application/json").body(Body::from(ounces.to_string())).unwrap()).await.unwrap();
+        let response = app(AppState {
+            database: Arc::new(dir.path().join("tracker.sqlite")),
+            user_id: "test-user".into(),
+        })
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/diary")
+                .header("content-type", "application/json")
+                .body(Body::from(ounces.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
         assert_eq!(response.status(), StatusCode::CREATED);
         let conn = tracker_db::open_existing(&dir.path().join("tracker.sqlite")).unwrap();
         let entries = tracker_db::diary::entries_for_day(&conn, "test-user", "2026-01-01").unwrap();
@@ -983,36 +1730,73 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
-        let id = foods::insert_food(&conn, &foods::NewFood {
-            source: FoodSource::Cnf,
-            source_id: Some("banana".into()),
-            name: "Banana, raw".into(), brand: None, aliases: None,
-            nutrients: vec![("energy", 89.0)],
-            portions: vec![foods::NewPortion { name: "1 medium".into(), grams: 118.0, is_label_serving: false }],
-            barcodes: vec!["00064100144521".into()],
-        }).unwrap().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
+        let id = foods::insert_food(
+            &conn,
+            &foods::NewFood {
+                source: FoodSource::Cnf,
+                source_id: Some("banana".into()),
+                name: "Banana, raw".into(),
+                brand: None,
+                aliases: None,
+                nutrients: vec![("energy", 89.0)],
+                portions: vec![foods::NewPortion {
+                    name: "1 medium".into(),
+                    grams: 118.0,
+                    is_label_serving: false,
+                }],
+                barcodes: vec!["00064100144521".into()],
+            },
+        )
+        .unwrap()
+        .unwrap();
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
         for (uri, expected) in [
             ("/api/v1/foods/search?q=banana", "Banana, raw"),
             ("/api/v1/foods/barcode/064100144521", "Banana, raw"),
             (&format!("/api/v1/foods/{id}"), "1 medium"),
         ] {
-            let response = router.clone().oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap();
+            let response = router
+                .clone()
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
             assert_eq!(response.status(), StatusCode::OK);
             let body = to_bytes(response.into_body(), 1_000_000).await.unwrap();
             assert!(String::from_utf8_lossy(&body).contains(expected));
         }
-        let response = router.clone().oneshot(Request::builder().uri("/api/v1/foods/missing").body(Body::empty()).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/foods/missing")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
         let conn = tracker_db::open(&dir.path().join("tracker.sqlite")).unwrap();
         let portion_id = foods::portions(&conn, &id).unwrap().remove(0).id;
         drop(conn);
-        let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/foods/{id}"))
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let detail: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/foods/{id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let detail: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(detail["default_portion_id"], portion_id);
         let payload = serde_json::json!({
             "food_id": id, "portion_id": portion_id, "quantity": 1.5,
@@ -1021,38 +1805,110 @@ mod tests {
         });
         let mut invalid = payload.clone();
         invalid["portion_id"] = "missing".into();
-        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/diary")
-            .header("content-type", "application/json").body(Body::from(invalid.to_string())).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/diary")
+                    .header("content-type", "application/json")
+                    .body(Body::from(invalid.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/diary")
-            .header("content-type", "application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/diary")
+                    .header("content-type", "application/json")
+                    .body(Body::from(payload.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::CREATED);
-        let created: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let created: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         let entry_id = created["id"].as_str().unwrap();
-        let response = router.clone().oneshot(Request::builder().uri("/api/v1/diary?date=2025-12-31")
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let listed: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/diary?date=2025-12-31")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let listed: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(listed[0]["grams"], 177.0);
         let amount = serde_json::json!({"portion_id": portion_id, "quantity": 2.0});
-        let response = router.clone().oneshot(Request::builder().method("PATCH")
-            .uri(format!("/api/v1/diary/{entry_id}"))
-            .header("content-type", "application/json").body(Body::from(amount.to_string())).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PATCH")
+                    .uri(format!("/api/v1/diary/{entry_id}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(amount.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
-        let response = router.clone().oneshot(Request::builder().uri("/api/v1/diary?date=2025-12-31")
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let listed: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/diary?date=2025-12-31")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let listed: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(listed[0]["grams"], 236.0);
-        let response = router.oneshot(Request::builder().method("DELETE")
-            .uri(format!("/api/v1/diary/{entry_id}")).body(Body::empty()).unwrap()).await.unwrap();
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri(format!("/api/v1/diary/{entry_id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
     }
 
     #[test]
     fn local_day_handles_midnight_and_daylight_saving() {
-        assert!(valid_local_day("2026-01-01T04:30:00Z", "2025-12-31", "America/Toronto"));
-        assert!(valid_local_day("2026-07-01T03:30:00Z", "2026-06-30", "America/Toronto"));
-        assert!(!valid_local_day("2026-07-01T03:30:00Z", "2026-07-01", "America/Toronto"));
-        assert!(!valid_local_day("2026-01-01T04:30:00Z", "2025-12-31", "bogus"));
+        assert!(valid_local_day(
+            "2026-01-01T04:30:00Z",
+            "2025-12-31",
+            "America/Toronto"
+        ));
+        assert!(valid_local_day(
+            "2026-07-01T03:30:00Z",
+            "2026-06-30",
+            "America/Toronto"
+        ));
+        assert!(!valid_local_day(
+            "2026-07-01T03:30:00Z",
+            "2026-07-01",
+            "America/Toronto"
+        ));
+        assert!(!valid_local_day(
+            "2026-01-01T04:30:00Z",
+            "2025-12-31",
+            "bogus"
+        ));
     }
 
     #[tokio::test]
@@ -1060,39 +1916,89 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let mut conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
-        tracker_db::profile::save(&conn, "test-user", &tracker_db::profile::Profile {
-            formula_sex: "male".into(), birth_date: "1990-01-01".into(),
-            height_cm: 180.0, activity_factor: 1.2,
-        }).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
+        tracker_db::profile::save(
+            &conn,
+            "test-user",
+            &tracker_db::profile::Profile {
+                formula_sex: "male".into(),
+                birth_date: "1990-01-01".into(),
+                height_cm: 180.0,
+                activity_factor: 1.2,
+            },
+        )
+        .unwrap();
         tracker_db::goals::set_goal(&mut conn, "test-user", 0.0, 1.5, 0.8).unwrap();
-        let food_id = foods::insert_food(&conn, &foods::NewFood {
-            source: FoodSource::Custom, source_id: None, name: "Meal".into(),
-            brand: None, aliases: None, nutrients: vec![("energy", 2400.0)],
-            portions: vec![foods::NewPortion { name: "1 serving".into(), grams: 100.0, is_label_serving: true }],
-            barcodes: vec![],
-        }).unwrap().unwrap();
+        let food_id = foods::insert_food(
+            &conn,
+            &foods::NewFood {
+                source: FoodSource::Custom,
+                source_id: None,
+                name: "Meal".into(),
+                brand: None,
+                aliases: None,
+                nutrients: vec![("energy", 2400.0)],
+                portions: vec![foods::NewPortion {
+                    name: "1 serving".into(),
+                    grams: 100.0,
+                    is_label_serving: true,
+                }],
+                barcodes: vec![],
+            },
+        )
+        .unwrap()
+        .unwrap();
         let portion_id = foods::portions(&conn, &food_id).unwrap().remove(0).id;
         let monday = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
         for offset in (1..=14).rev() {
             let day = (monday - Duration::days(offset)).to_string();
             let instant = format!("{day}T12:00:00Z");
-            tracker_db::weigh_ins::add(&conn, &tracker_db::weigh_ins::NewWeighIn {
-                user_id: "test-user", measured_at: &instant, local_date: &day,
-                time_zone: "UTC", kg: 80.0,
-            }).unwrap();
-            tracker_db::diary::add_entry(&mut conn, &tracker_db::diary::NewEntry {
-                user_id: "test-user", food_id: &food_id, portion_id: &portion_id,
-                quantity: 1.0, eaten_at: &instant, local_date: &day, time_zone: "UTC",
-            }).unwrap();
+            tracker_db::weigh_ins::add(
+                &conn,
+                &tracker_db::weigh_ins::NewWeighIn {
+                    user_id: "test-user",
+                    measured_at: &instant,
+                    local_date: &day,
+                    time_zone: "UTC",
+                    kg: 80.0,
+                },
+            )
+            .unwrap();
+            tracker_db::diary::add_entry(
+                &mut conn,
+                &tracker_db::diary::NewEntry {
+                    user_id: "test-user",
+                    food_id: &food_id,
+                    portion_id: &portion_id,
+                    quantity: 1.0,
+                    eaten_at: &instant,
+                    local_date: &day,
+                    time_zone: "UTC",
+                },
+            )
+            .unwrap();
         }
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
-        let response = router.oneshot(Request::builder().method("POST")
-            .uri("/api/v1/check-ins/2026-01-05").body(Body::empty()).unwrap()).await.unwrap();
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/check-ins/2026-01-05")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        let target: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
-        assert_eq!(target["calories"], 2400.0);
+        let target: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert!(target["calories"].as_f64().unwrap() > 2000.0);
+        assert!(target["calories"].as_f64().unwrap() < 2400.0);
     }
 
     #[tokio::test]
@@ -1100,29 +2006,74 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let mut conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
-        tracker_db::profile::save(&conn, "test-user", &tracker_db::profile::Profile {
-            formula_sex: "male".into(), birth_date: "1990-01-01".into(),
-            height_cm: 180.0, activity_factor: 1.2,
-        }).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
+        tracker_db::profile::save(
+            &conn,
+            "test-user",
+            &tracker_db::profile::Profile {
+                formula_sex: "male".into(),
+                birth_date: "1990-01-01".into(),
+                height_cm: 180.0,
+                activity_factor: 1.2,
+            },
+        )
+        .unwrap();
         tracker_db::goals::set_goal(&mut conn, "test-user", -0.5, 1.5, 0.8).unwrap();
-        tracker_db::weigh_ins::add(&conn, &tracker_db::weigh_ins::NewWeighIn {
-            user_id: "test-user", measured_at: "2026-01-04T12:00:00Z",
-            local_date: "2026-01-04", time_zone: "UTC", kg: 80.0,
-        }).unwrap();
+        tracker_db::weigh_ins::add(
+            &conn,
+            &tracker_db::weigh_ins::NewWeighIn {
+                user_id: "test-user",
+                measured_at: "2026-01-04T12:00:00Z",
+                local_date: "2026-01-04",
+                time_zone: "UTC",
+                kg: 80.0,
+            },
+        )
+        .unwrap();
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
-        let response = router.clone().oneshot(Request::builder().method("POST")
-            .uri("/api/v1/check-ins/2026-01-06").body(Body::empty()).unwrap()).await.unwrap();
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/check-ins/2026-01-06")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        let response = router.clone().oneshot(Request::builder().method("POST")
-            .uri("/api/v1/check-ins/2026-01-05").body(Body::empty()).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/check-ins/2026-01-05")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        let target: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let target: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(target["calories"], 1550.0);
-        let response = router.oneshot(Request::builder().uri("/api/v1/targets/2026-01-07")
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/targets/2026-01-07")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(saved["week_start"], "2026-01-05");
         assert_eq!(saved["calories"], 1550.0);
     }
@@ -1132,25 +2083,56 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
         for (weekday, calories) in [(0, 2000.0), (1, 2200.0)] {
-            tracker_db::historical_targets::save(&conn, "test-user", &tracker_db::historical_targets::HistoricalTarget {
-                program_date: "2026-01-05".into(), weekday, calories, fat_g: 60.0,
-                protein_g: 120.0, carbohydrate_g: 245.0, expenditure_kcal: Some(2500.0),
-            }).unwrap();
+            tracker_db::historical_targets::save(
+                &conn,
+                "test-user",
+                &tracker_db::historical_targets::HistoricalTarget {
+                    program_date: "2026-01-05".into(),
+                    weekday,
+                    calories,
+                    fat_g: 60.0,
+                    protein_g: 120.0,
+                    carbohydrate_g: 245.0,
+                    expenditure_kcal: Some(2500.0),
+                },
+            )
+            .unwrap();
         }
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
         for (date, calories) in [("2026-01-05", 2000.0), ("2026-01-06", 2200.0)] {
-            let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/targets/{date}"))
-                .body(Body::empty()).unwrap()).await.unwrap();
-            let target: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/api/v1/targets/{date}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let target: serde_json::Value =
+                serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap())
+                    .unwrap();
             assert_eq!(target["calories"], calories);
             assert_eq!(target["source"], "import");
             assert!(target["fibre_g"].is_null());
         }
-        let response = router.oneshot(Request::builder().uri("/api/v1/targets/2026-01-13")
-            .body(Body::empty()).unwrap()).await.unwrap();
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/targets/2026-01-13")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
@@ -1159,28 +2141,82 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
-        let payload = serde_json::json!({"rate_kg_week":-0.5, "protein_g_kg":1.5, "fat_g_kg":0.8});
-        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/goal")
-            .header("content-type", "application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
+        let payload = serde_json::json!({"rate_kg_week":-0.5, "protein_g_kg":1.5, "fat_g_kg":0.8,
+            "started_on":"2026-01-01", "prior_mean":2400.0, "prior_sd":400.0});
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/goal")
+                    .header("content-type", "application/json")
+                    .body(Body::from(payload.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::CREATED);
-        let response = router.clone().oneshot(Request::builder().uri("/api/v1/goal")
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/goal")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(saved["rate_kg_week"], -0.5);
-        let percent = serde_json::json!({"rate_percent_week":-0.5, "protein_g_kg":1.5, "fat_g_kg":0.8});
-        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/goal")
-            .header("content-type", "application/json").body(Body::from(percent.to_string())).unwrap()).await.unwrap();
+        assert_eq!(saved["prior_mean"], 2400.0);
+        let percent = serde_json::json!({"rate_percent_week":-0.5, "protein_g_kg":1.5, "fat_g_kg":0.8,
+            "started_on":"2026-02-01", "prior_mean":2300.0, "prior_sd":350.0});
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/goal")
+                    .header("content-type", "application/json")
+                    .body(Body::from(percent.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::CREATED);
-        let response = router.clone().oneshot(Request::builder().uri("/api/v1/goal")
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/goal")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(saved["rate_percent_week"], -0.5);
         assert!(saved["rate_kg_week"].is_null());
-        let response = router.oneshot(Request::builder().uri("/api/v1/targets/2026-01-06")
-            .body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(saved["prior_mean"], 2300.0);
+        assert_eq!(saved["started_on"], "2026-02-01");
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/targets/2026-01-06")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
@@ -1189,19 +2225,50 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
-        let response = router.clone().oneshot(Request::builder().uri("/api/v1/preferences")
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let initial: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/preferences")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let initial: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(initial["weight_unit"], "kg");
-        let response = router.clone().oneshot(Request::builder().method("PUT").uri("/api/v1/preferences")
-            .header("content-type", "application/json").body(Body::from(r#"{"weight_unit":"lb"}"#)).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/v1/preferences")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"weight_unit":"lb"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
-        let response = router.oneshot(Request::builder().uri("/api/v1/preferences")
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/preferences")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(saved["weight_unit"], "lb");
     }
 
@@ -1210,28 +2277,64 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
-        let response = router.clone().oneshot(Request::builder().uri("/api/v1/profile")
-            .body(Body::empty()).unwrap()).await.unwrap();
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/profile")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         let payload = serde_json::json!({"formula_sex":"female", "birth_date":"1990-01-01",
             "height_cm":165.0, "activity_factor":1.3});
-        let response = router.clone().oneshot(Request::builder().method("PUT").uri("/api/v1/profile")
-            .header("content-type", "application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/v1/profile")
+                    .header("content-type", "application/json")
+                    .body(Body::from(payload.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
-        let response = router.oneshot(Request::builder().uri("/api/v1/profile")
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let saved: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/profile")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(saved["height_cm"], 165.0);
     }
 
     #[test]
     fn formats_only_uppercase_usda_names_for_display() {
-        assert_eq!(display_name("EGG, CHICKEN, RAW", "usda"), "Egg, Chicken, Raw");
+        assert_eq!(
+            display_name("EGG, CHICKEN, RAW", "usda"),
+            "Egg, Chicken, Raw"
+        );
         assert_eq!(display_name("SOURDOUGH-BREAD", "usda"), "Sourdough-Bread");
-        assert_eq!(display_name("Kellogg's Corn Flakes", "off"), "Kellogg's Corn Flakes");
+        assert_eq!(
+            display_name("Kellogg's Corn Flakes", "off"),
+            "Kellogg's Corn Flakes"
+        );
         assert_eq!(display_name("iPhone BAR", "usda"), "iPhone BAR");
     }
 
@@ -1240,22 +2343,37 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         tracker_db::open(&database).unwrap();
-        let state = AppState { database: Arc::new(database), user_id: "test-user".into() };
-        let remote = Router::new().route("/api/v2/product/06407014.json", get(|| async {
-            Json(serde_json::json!({"status":1,"product":{
-                "code":"06407014","product_name":"All-Bran Buds","brands":"Kellogg's",
-                "serving_size":"1 serving (30 g)","serving_quantity":30,
-                "nutriments":{"energy-kcal_100g":250,"sodium_100g":0.2}
-            }}))
-        }));
+        let state = AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        };
+        let remote = Router::new().route(
+            "/api/v2/product/06407014.json",
+            get(|| async {
+                Json(serde_json::json!({"status":1,"product":{
+                    "code":"06407014","product_name":"All-Bran Buds","brands":"Kellogg's",
+                    "serving_size":"1 serving (30 g)","serving_quantity":30,
+                    "nutriments":{"energy-kcal_100g":250,"sodium_100g":0.2}
+                }}))
+            }),
+        );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}/api/v2/product", listener.local_addr().unwrap());
         let server = tokio::spawn(async move { axum::serve(listener, remote).await.unwrap() });
-        let result = barcode_with_source(state.clone(), "06407014".into(), &base).await.unwrap().0;
+        let result = barcode_with_source(state.clone(), "06407014".into(), &base)
+            .await
+            .unwrap()
+            .0;
         assert_eq!(result[0].name, "All-Bran Buds");
         server.abort();
-        let cached = barcode_with_source(state, "06407014".into(), &base).await.unwrap().0;
-        assert_eq!(cached[0].id, result[0].id, "second lookup must not use the network");
+        let cached = barcode_with_source(state, "06407014".into(), &base)
+            .await
+            .unwrap()
+            .0;
+        assert_eq!(
+            cached[0].id, result[0].id,
+            "second lookup must not use the network"
+        );
     }
 
     #[tokio::test]
@@ -1263,24 +2381,55 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
-        foods::insert_food(&conn, &foods::NewFood { source: FoodSource::OpenFoodFacts,
-            source_id: Some("027000612323".into()), name: "Incorrect bar".into(),
-            brand: None, aliases: None, nutrients: vec![], portions: vec![],
-            barcodes: vec!["00027000612323".into()],
-        }).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
+        foods::insert_food(
+            &conn,
+            &foods::NewFood {
+                source: FoodSource::OpenFoodFacts,
+                source_id: Some("027000612323".into()),
+                name: "Incorrect bar".into(),
+                brand: None,
+                aliases: None,
+                nutrients: vec![],
+                portions: vec![],
+                barcodes: vec!["00027000612323".into()],
+            },
+        )
+        .unwrap();
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
         let payload = serde_json::json!({"name":"Protein bar", "brand":"Example",
             "nutrients":{"energy":200,"protein":20},
             "portions":[{"name":"1 bar","grams":40,"is_label_serving":true}],
             "barcodes":["027000612323"]});
-        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/custom-foods")
-            .header("content-type", "application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/custom-foods")
+                    .header("content-type", "application/json")
+                    .body(Body::from(payload.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::CREATED);
-        let response = router.oneshot(Request::builder().uri("/api/v1/foods/barcode/027000612323")
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let found: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/foods/barcode/027000612323")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let found: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(found[0]["name"], "Protein bar");
         assert_eq!(found[1]["name"], "Incorrect bar");
     }
@@ -1290,26 +2439,62 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
-        let ingredient = foods::insert_food(&conn, &foods::NewFood {
-            source: FoodSource::Cnf, source_id: Some("ingredient".into()), name: "Carrot".into(),
-            brand: None, aliases: None, nutrients: vec![("energy", 40.0)],
-            portions: vec![foods::NewPortion { name: "1 medium".into(), grams: 100.0, is_label_serving: false }],
-            barcodes: vec![],
-        }).unwrap().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
+        let ingredient = foods::insert_food(
+            &conn,
+            &foods::NewFood {
+                source: FoodSource::Cnf,
+                source_id: Some("ingredient".into()),
+                name: "Carrot".into(),
+                brand: None,
+                aliases: None,
+                nutrients: vec![("energy", 40.0)],
+                portions: vec![foods::NewPortion {
+                    name: "1 medium".into(),
+                    grams: 100.0,
+                    is_label_serving: false,
+                }],
+                barcodes: vec![],
+            },
+        )
+        .unwrap()
+        .unwrap();
         let portion = foods::portions(&conn, &ingredient).unwrap().remove(0).id;
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
         let payload = serde_json::json!({ "name":"Carrot soup", "cooked_grams":200.0,
             "servings":2.0, "ingredients":[{"food_id":ingredient,"portion_id":portion,"quantity":2.0}] });
-        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/recipes")
-            .header("content-type", "application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/recipes")
+                    .header("content-type", "application/json")
+                    .body(Body::from(payload.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::CREATED);
-        let created: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let created: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         let id = created["id"].as_str().unwrap();
-        let response = router.oneshot(Request::builder().uri(format!("/api/v1/foods/{id}"))
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let detail: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/foods/{id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let detail: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(detail["portions"][0]["grams"], 100.0);
         assert_eq!(detail["nutrients"][0]["amount_per_100g"], 40.0);
     }
@@ -1319,17 +2504,36 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
-        tracker_db::weigh_ins::add(&conn, &tracker_db::weigh_ins::NewWeighIn {
-            user_id: "test-user", measured_at: "2026-01-01T12:00:00Z",
-            local_date: "2026-01-01", time_zone: "UTC", kg: 80.0,
-        }).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
+        tracker_db::weigh_ins::add(
+            &conn,
+            &tracker_db::weigh_ins::NewWeighIn {
+                user_id: "test-user",
+                measured_at: "2026-01-01T12:00:00Z",
+                local_date: "2026-01-01",
+                time_zone: "UTC",
+                kg: 80.0,
+            },
+        )
+        .unwrap();
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
-        let response = router.oneshot(Request::builder().uri("/api/v1/summary/today?date=2026-01-02")
-            .body(Body::empty()).unwrap()).await.unwrap();
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/summary/today?date=2026-01-02")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        let body: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(body["date"], "2026-01-02");
         assert_eq!(body["trend_kg"], 80.0);
         assert_eq!(body["diary"]["logged"], false);
@@ -1341,18 +2545,41 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
         let uri = "/api/v1/summary/2026-01-01";
-        let response = router.clone().oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap();
-        let body: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .clone()
+            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(body["logged"], false);
-        let response = router.clone().oneshot(Request::builder().method("PUT").uri("/api/v1/logged-days/2026-01-01")
-            .header("content-type", "application/json").body(Body::from(r#"{"complete":true}"#)).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/v1/logged-days/2026-01-01")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"complete":true}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
-        let response = router.oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap();
-        let body: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(body["logged"], true);
         assert_eq!(body["entry_count"], 0);
     }
@@ -1362,27 +2589,68 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
         let payload = serde_json::json!({"measured_at":"2026-01-01T04:30:00Z",
             "local_date":"2025-12-31", "time_zone":"America/Toronto", "kg":80.2});
-        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/weigh-ins")
-            .header("content-type", "application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/weigh-ins")
+                    .header("content-type", "application/json")
+                    .body(Body::from(payload.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::CREATED);
-        let created: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let created: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         let entry_id = created["id"].as_str().unwrap();
-        let response = router.clone().oneshot(Request::builder().uri("/api/v1/weigh-ins")
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let listed: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/weigh-ins")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let listed: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(listed[0]["local_date"], "2025-12-31");
-        let response = router.clone().oneshot(Request::builder().uri("/api/v1/weight-trend")
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let trend: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/weight-trend")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let trend: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(trend[0]["date"], "2025-12-31");
         assert_eq!(trend[0]["kg"], 80.2);
-        let response = router.oneshot(Request::builder().method("DELETE")
-            .uri(format!("/api/v1/weigh-ins/{entry_id}")).body(Body::empty()).unwrap()).await.unwrap();
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri(format!("/api/v1/weigh-ins/{entry_id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
     }
 }

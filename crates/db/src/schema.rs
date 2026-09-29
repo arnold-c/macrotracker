@@ -7,7 +7,8 @@
 use rusqlite::{Connection, Result};
 
 /// Each entry is one migration; never edit a released one, append.
-pub const MIGRATIONS: &[&str] = &[r#"
+pub const MIGRATIONS: &[&str] = &[
+    r#"
 CREATE TABLE users (
   id         TEXT PRIMARY KEY,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -88,7 +89,8 @@ CREATE TRIGGER foods_fts_update AFTER UPDATE OF name, brand, aliases ON foods BE
   INSERT INTO foods_fts (rowid, name, brand, aliases)
   VALUES (new.seq, new.name, new.brand, new.aliases);
 END;
-"#, r#"
+"#,
+    r#"
 -- User-owned state. Local dates are fixed at entry time, so travelling
 -- cannot move a past entry across a midnight boundary.
 CREATE TABLE preferences (
@@ -183,7 +185,8 @@ CREATE TABLE targets (
   deleted_at     TEXT,
   UNIQUE(user_id, week_start)
 );
-"#, r#"
+"#,
+    r#"
 CREATE TABLE profiles (
   user_id         TEXT PRIMARY KEY REFERENCES users(id),
   formula_sex     TEXT NOT NULL CHECK (formula_sex IN ('male', 'female')),
@@ -193,16 +196,19 @@ CREATE TABLE profiles (
   updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   deleted_at      TEXT
 );
-"#, r#"
+"#,
+    r#"
 -- Identity of a row within a historical import. NULL for manual logs.
 ALTER TABLE log_entries ADD COLUMN import_key TEXT;
 CREATE UNIQUE INDEX log_entries_import_key ON log_entries(user_id, import_key)
   WHERE import_key IS NOT NULL;
-"#, r#"
+"#,
+    r#"
 -- MacroFactor expresses goal pace as a percentage of current body
 -- weight per week. Keep that mode instead of freezing it to kg/week.
 ALTER TABLE goals ADD COLUMN rate_percent_week REAL;
-"#, r#"
+"#,
+    r#"
 -- MacroFactor exports weekday-specific program targets, sometimes
 -- multiple values within one week. Preserve them separately from our
 -- Monday check-in target history rather than flattening them.
@@ -217,12 +223,27 @@ CREATE TABLE historical_targets (
   expenditure_kcal REAL CHECK (expenditure_kcal > 0),
   PRIMARY KEY(user_id, program_date, weekday)
 ) WITHOUT ROWID;
-"#, r#"
+"#,
+    r#"
 -- Record the FDC dataset rather than guessing branded status from
 -- availability of a brand or barcode. NULL for previously imported rows.
 ALTER TABLE foods ADD COLUMN catalogue TEXT
   CHECK (catalogue IN ('common', 'branded'));
-"#];
+"#,
+    r#"
+-- A new program begins a fresh expenditure inference; legacy/imported
+-- goals retain access to historical data and use the profile prior.
+ALTER TABLE goals ADD COLUMN started_on TEXT NOT NULL DEFAULT '0001-01-01';
+ALTER TABLE goals ADD COLUMN prior_mean REAL CHECK (prior_mean > 0);
+ALTER TABLE goals ADD COLUMN prior_sd REAL CHECK (prior_sd > 0);
+CREATE TABLE reference_expenditure (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  local_date TEXT NOT NULL,
+  kcal REAL NOT NULL CHECK (kcal > 0),
+  PRIMARY KEY(user_id, local_date)
+) WITHOUT ROWID;
+"#,
+];
 
 /// Applies every migration newer than the database's `user_version`.
 pub fn migrate(conn: &mut Connection) -> Result<()> {

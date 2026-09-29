@@ -10,3 +10,4 @@ publish.workspace = true
 tracker-core.workspace = true
 rusqlite.workspace = true
 uuid.workspace = true
+chrono = "0.4"

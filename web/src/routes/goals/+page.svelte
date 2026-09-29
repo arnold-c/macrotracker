@@ -4,7 +4,8 @@
   import { api, apiOptional, localDay } from '$lib/api';
 
   interface Profile { formula_sex: 'male' | 'female'; birth_date: string; height_cm: number; activity_factor: number }
-  interface Goal { rate_kg_week: number | null; rate_percent_week: number | null; protein_g_kg: number; fat_g_kg: number }
+  interface Goal { rate_kg_week: number | null; rate_percent_week: number | null; protein_g_kg: number; fat_g_kg: number; started_on: string; prior_mean: number | null; prior_sd: number | null }
+  interface Prior { mean: number; sd: number; lower80: number; upper80: number }
   interface Target { week_start: string; calories: number; protein_g: number; fat_g: number; carbohydrate_g: number }
   let profile = $state<Profile>({ formula_sex: 'female', birth_date: '', height_cm: 170, activity_factor: 1.4 });
   let rateKind = $state<'kg' | 'percent'>('percent');
@@ -12,6 +13,24 @@
   let protein = $state(1.5);
   let fat = $state(0.8);
   let monday = $state('');
+  let startedOn = $state(localDay(new Date()));
+  let priorMean = $state<number | null>(null);
+  let priorSd = $state<number | null>(null);
+  let priorMessage = $state('');
+  let priorInterval = $derived(priorMean !== null && priorSd !== null
+    ? `${Math.round(priorMean - 1.2815515655 * priorSd)}–${Math.round(priorMean + 1.2815515655 * priorSd)} kcal/day` : '—');
+
+  async function suggestPrior() {
+    priorMessage = '';
+    try {
+      const suggested = await api<Prior>(`/goal-prior?date=${startedOn}`);
+      priorMean = Math.round(suggested.mean);
+      priorSd = Math.round(suggested.sd);
+      priorMessage = 'Formula suggestion loaded; edit either value before confirming.';
+    } catch {
+      priorMessage = 'Save a profile and a weigh-in on or before the start date for a formula suggestion, or enter a prior manually.';
+    }
+  }
   let target = $state<Target | null>(null);
   let hasProfile = $state(false);
   let hasGoal = $state(false);
@@ -33,6 +52,7 @@
           hasGoal = true;
         }
         target = savedTarget;
+        void suggestPrior();
       }).catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load settings'; });
   });
 
@@ -41,6 +61,7 @@
     try {
       await api<void>('/profile', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(profile) });
       hasProfile = true; message = 'Profile saved.';
+      await suggestPrior();
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save profile'; }
   }
 
@@ -50,8 +71,9 @@
       await api('/goal', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ rate_kg_week: rateKind === 'kg' ? rate : null,
           rate_percent_week: rateKind === 'percent' ? rate : null,
-          protein_g_kg: protein, fat_g_kg: fat }) });
-      hasGoal = true; message = 'Goal saved. Check in to calculate new targets.';
+          protein_g_kg: protein, fat_g_kg: fat,
+          started_on: startedOn, prior_mean: priorMean, prior_sd: priorSd }) });
+      hasGoal = true; message = 'New program started; earlier expenditure observations have been discarded. Check in to calculate new targets.';
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save goal'; }
   }
 
@@ -81,19 +103,27 @@
     <button class="action" type="submit">Save profile</button>
   </form>
   <form class="card" onsubmit={saveGoal}>
-    <h2>Weight goal</h2>
-    <p>Use a negative weekly rate for weight loss, 0 for maintenance, or positive for gain.</p>
+    <h2>Start a new program</h2>
+    <p>Starting a new program ends the current goal and resets expenditure inference. Earlier observations and estimates will not influence the new program. Historic check-ins remain saved. Use a negative weekly rate for weight loss, 0 for maintenance, or positive for gain.</p>
+    <label>Program start date <input type="date" max={localDay(new Date())} required bind:value={startedOn} onchange={suggestPrior} /></label>
     <label>Rate unit <select bind:value={rateKind}>
       <option value="percent">% of body weight per week</option><option value="kg">kg per week</option>
     </select></label>
     <label>Weekly rate ({rateKind === 'kg' ? 'kg' : '%'}) <input type="number" step="0.05" required bind:value={rate} /></label>
     <label>Protein (g/kg) <input type="number" min="0" step="0.1" required bind:value={protein} /></label>
     <label>Fat (g/kg) <input type="number" min="0" step="0.1" required bind:value={fat} /></label>
-    <button class="action" type="submit">Save goal</button>
+    <h3>Starting expenditure prior</h3>
+    <p>Normal distribution; formula suggestion uses your profile and most recent weigh-in on or before the start date. Your choices are saved with this program.</p>
+    <button type="button" onclick={suggestPrior}>Suggest from profile</button>
+    {#if priorMessage}<p>{priorMessage}</p>{/if}
+    <label>Mean (kcal/day) <input type="number" min="1" step="1" required bind:value={priorMean} /></label>
+    <label>Standard deviation (kcal/day) <input type="number" min="1" step="1" required bind:value={priorSd} /></label>
+    <p>Starting 80% credible interval: {priorInterval}</p>
+    <button class="action" type="submit">Start new program and reset estimate</button>
   </form>
   <section class="card">
     <h2>Weekly check-in · {monday}</h2>
-    <p>Uses your weigh-ins and complete food logs through Sunday. A recent weigh-in, profile and goal are required.</p>
+    <p>Uses the program's latest inferred expenditure through Sunday. A recent weigh-in and active program are required.</p>
     <button class="action" disabled={!hasProfile || !hasGoal || !monday} onclick={checkIn}>Calculate this week's targets</button>
     {#if target}
       <p>Week of {target.week_start}: <strong>{Math.round(target.calories)} kcal/day</strong></p>

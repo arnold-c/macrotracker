@@ -98,24 +98,29 @@ data/                 raw downloads and exports (gitignored)
 
 - **Trend weight**: exponentially weighted moving average of weigh-ins
   (tuneable smoothing), interpolating missing days.
-- **Expenditure**: over a rolling window (≈ 21–28 days),
-  `mean intake on logged days − energy_density × trend slope`, with
-  energy density ≈ 7700 kcal/kg; then smoothed day-to-day.
-- **Cold start**: formula estimate from Mifflin–St Jeor × activity
-  factor, blended linearly toward the data estimate as logged days
-  with weigh-ins accumulate. After 14 continuous such days the
-  estimate is **stabilised** and the formula weight is zero. Profile
-  edits recompute the formula estimate (so they only matter before
-  stabilisation, or after a long gap in logging).
+- **Expenditure (experimental)**: normal prior over kcal/day, seeded
+  by Mifflin–St Jeor × activity (default standard deviation 20% of the
+  mean), editable and frozen when starting a program. A new program
+  discards previous expenditure evidence; check-ins use the posterior
+  mean. Observation: complete intake minus 7700 kcal/kg times the
+  *causal* daily change in weight trend. Requires measured weights on
+  both consecutive days; 10 such paired data points in 14 days before
+  updating. Normal-normal sequential update with assumed observation
+  SD 900 kcal/day and daily random-walk drift SD 25 kcal/day. During
+  sparse periods the mean carries forward and the 80% interval widens.
+  Intervals are conditional on assumed noise and **not calibrated**;
+  the smoothed-weight errors are correlated, so this is a first model
+  to test, not a clinically reliable expenditure estimate. There is no
+  MCMC step; compare with the imported MacroFactor daily reference.
 - **Missing data**: unlogged days are excluded from intake, never zero.
 - Validation: trend weight at alpha 0.1 differs from MacroFactor by
   ~0.0096 kg MAE over 741 overlapping days in the local export.
-  The first data-only expenditure formula differs by ~207 kcal/day MAE
-  over 375 overlapping days with at least 14 logged intakes in 28 days;
-  smoothing with alpha 0.1 reduces this to ~172 kcal/day. Tune the
-  slope/window before relying on the estimate for targets. A 35-day
-  window yields ~169 kcal/day MAE, but covers a different set of days;
-  compare matched dates before choosing a window.
+  The old rolling-window estimate differed by ~172 kcal/day MAE over
+  375 overlapping days. The new Gaussian comparison is ~196 kcal/day
+  MAE on 174 overlapping update days in the XLSX test with a 2400 ±
+  480 kcal/day prior. Compare matched dates and calibrate both the
+  noise assumptions and credible-interval coverage before relying on
+  targets.
 
 ## Weekly targets
 
@@ -150,9 +155,9 @@ configurable):
 ### 1. Core domain (pure, fully tested)
 - [x] Units (kg/lb, g/oz/mL), nutrient registry, portion math.
 - [x] Recipe derivation from ingredients and yield.
-- [ ] Trend weight, expenditure, weekly targets (calculation pieces and
-      Monday check-in wired up; validate against MacroFactor history,
-      integrate daily expenditure smoothing).
+- [ ] Trend weight, expenditure, weekly targets (Bayesian daily estimate,
+      80% intervals, goal reset and Monday check-in wired up; calibrate
+      against MacroFactor and test credible-interval coverage).
 
 ### 2. Server and schema
 - [x] Migrations: users, preferences, nutrients, foods, portions,
@@ -205,8 +210,9 @@ configurable):
       and XLSX weights/partial-day flags import; 5 223 food rows and
       412 weights verified locally; imported calories differ from the
       exported daily totals by ~0.77 kcal/day MAE over 363 days.
-      Profile, percentage goal and 525 weekday-specific historic
-      targets now import. Expenditure comparison documented above).
+      Profile, percentage goal, 525 weekday-specific historic targets
+      and daily reference expenditure now import. Continue model
+      calibration and interval coverage testing).
 
 ### 6b. Recipe import
 - [ ] From URL (JSON-LD, then LLM fallback).
@@ -373,7 +379,7 @@ week**; support that as well as kg/week.
     - This should update the expenditure estimates and prompt recalculation of the future week's macro targets appropriately
 - [x] There should be plot views for scale weight and estimated weight
     - Trend weight should show the scale weight in the background with less opacity
-- Estimated expenditure should include credible intervals
+- [x] Estimated expenditure should include credible intervals (80%, model-conditional; calibration pending)
     - Should show a summary for each check-in (i.e., each Monday) of whether the estimate has increased, decreased, or stayed flat from the prior week to the one relevant to the estimate
 - All plots should:
     - [x] Show the dates on the horizontal ticks

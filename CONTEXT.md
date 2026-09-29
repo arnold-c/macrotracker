@@ -70,17 +70,25 @@ macro targets weekly.
   noise.
 - **Intake** — energy eaten on a logged day.
 - **Expenditure** — estimated average daily energy burned, inferred from
-  average intake and the change in trend weight over a window.
+  complete intake and observed changes in weight trend. A Gaussian
+  posterior gives a mean and an 80% model-conditional credible interval.
 - **Energy density** — kcal per kg of body-weight change used to convert
   weight change to energy (about 7700 kcal/kg).
 - **Profile** — sex, birth date, height and activity level. Editable at
   any time.
 - **Formula estimate** — expenditure from the Mifflin–St Jeor equation
-  and the profile. Used only to seed the expenditure estimate.
-- **Stabilised** — the expenditure estimate is stabilised once there are
-  about two weeks of continuous logged days with weigh-ins; from then on
-  the formula estimate has no influence and profile edits no longer
-  change it.
+  and the profile. Suggests the mean of a new program's prior.
+- **Expenditure prior** — a user-confirmed normal distribution (mean and
+  standard deviation) frozen when a program starts. The default standard
+  deviation is 20% of the formula estimate. Later profile edits do not
+  change the confirmed prior.
+- **Program** — a goal and a dated, confirmed expenditure prior. Starting
+  a new one resets inference from that date; old check-ins are retained.
+  MacroFactor's exported expenditure is reference data, never evidence.
+- **Sufficient evidence** — 10 days with complete intake and two
+  consecutive measured weigh-ins per day within the preceding 14 days.
+  Without sufficient evidence the posterior mean carries forward and
+  uncertainty grows.
 
 ### Goals
 

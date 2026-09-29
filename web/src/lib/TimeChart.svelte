@@ -1,7 +1,8 @@
 <script lang="ts">
   import { localDay } from '$lib/api';
   type Point = { date: string; value: number | null };
-  type Series = { label: string; color: string; points: Point[]; background?: boolean; dashed?: boolean; intake?: boolean };
+  type Band = { date: string; lower: number | null; upper: number | null };
+  type Series = { label: string; color: string; points: Point[]; band?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean };
   let { series, unit = '' }: { series: Series[]; unit?: string } = $props();
   const ranges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
   let range = $state<(typeof ranges)[number]>('3M');
@@ -36,8 +37,14 @@
     hovered = null;
   }
   let dates = $derived([...new Set(series.flatMap(s => s.points.map(p => p.date)))].filter(d => d >= start && d <= end).sort());
-  let shown = $derived(series.map(s => ({ ...s, points: s.points.filter(p => p.date >= start && p.date <= end).sort((a, b) => a.date.localeCompare(b.date)) })));
-  let values = $derived(shown.flatMap(s => s.points.flatMap(p => p.value === null ? [] : [p.value])));
+  let shown = $derived(series.map(s => ({ ...s,
+    points: s.points.filter(p => p.date >= start && p.date <= end).sort((a, b) => a.date.localeCompare(b.date)),
+    band: s.band?.filter(p => p.date >= start && p.date <= end).sort((a, b) => a.date.localeCompare(b.date))
+  })));
+  let values = $derived(shown.flatMap(s => [
+    ...s.points.flatMap(p => p.value === null ? [] : [p.value]),
+    ...(s.band ?? []).flatMap(p => p.lower === null || p.upper === null ? [] : [p.lower, p.upper])
+  ]));
   let low = $derived(values.length ? Math.min(...values) : 0);
   let high = $derived(values.length ? Math.max(...values) : 1);
   let pad = $derived(Math.max((high - low) * 0.1, 1));
@@ -55,6 +62,23 @@
       else current.push(`${x(p.date)},${y(p.value)}`);
     }
     if (current.length) result.push(current.join(' '));
+    return result;
+  }
+  function bandPolygons(band: Band[]) {
+    const result: string[] = [];
+    let current: Band[] = [];
+    const flush = () => {
+      if (current.length) result.push([
+        ...current.map(p => `${x(p.date)},${y(p.upper!)}`),
+        ...current.toReversed().map(p => `${x(p.date)},${y(p.lower!)}`)
+      ].join(' '));
+      current = [];
+    };
+    for (const point of band) {
+      if (point.lower === null || point.upper === null) flush();
+      else current.push(point);
+    }
+    flush();
     return result;
   }
   function move(event: MouseEvent) {
@@ -106,6 +130,7 @@
           <text x={left - 5} y={top + step * (height - top - bottom) / 4 + 4} text-anchor="end" font-size="16">{Math.round(max - step * (max - min) / 4)}</text>
         {/each}
         {#each shown as s}
+          {#if s.band}{#each bandPolygons(s.band) as polygon}<polygon points={polygon} fill={s.color} fill-opacity="0.16" />{/each}{/if}
           {#each segments(s.points) as segment}<polyline points={segment} fill="none" stroke={s.color} stroke-opacity={s.intake ? 0.5 : s.background ? 0.35 : 1} stroke-width={s.intake && (range === '3M' || range === '6M' || range === '1Y' || range === 'All time') ? 3 : s.background ? 5 : 9} stroke-dasharray={s.dashed ? '12 9' : undefined} />{/each}
           {#if !s.background && !s.dashed && (range === '1W' || range === '2W' || range === '1M')}
             {#each s.points as p}{#if p.value !== null}<circle cx={x(p.date)} cy={y(p.value)} r="7" fill="white" stroke={s.color} stroke-width="3" />{/if}{/each}
@@ -115,7 +140,7 @@
         {#if hovered !== null}<line x1={x(dates[hovered])} x2={x(dates[hovered])} y1={top} y2={height - bottom} stroke="#333" stroke-dasharray="4 4" />{/if}
       </svg>
     </div>
-    {#if hovered !== null}<p class="chart-hover">{dates[hovered]} · {shown.map(s => { const p = s.points.find(p => p.date === dates[hovered ?? 0]); return `${s.label}: ${p?.value == null ? '—' : `${p.value.toFixed(1)} ${unit}`}`; }).join(' · ')}</p>{/if}
+    {#if hovered !== null}<p class="chart-hover">{dates[hovered]} · {shown.map(s => { const p = s.points.find(p => p.date === dates[hovered ?? 0]); const b = s.band?.find(p => p.date === dates[hovered ?? 0]); return `${s.label}: ${p?.value == null ? '—' : `${p.value.toFixed(1)} ${unit}${b?.lower != null && b.upper != null ? ` (80%: ${b.lower.toFixed(0)}–${b.upper.toFixed(0)})` : ''}`}`; }).join(' · ')}</p>{/if}
     <p class="chart-legend">{#each series as s}<span style={`color: ${s.color}`}>● {s.label} </span>{/each}</p>
   {:else}<p>No data in this range.</p>{/if}
 </div>

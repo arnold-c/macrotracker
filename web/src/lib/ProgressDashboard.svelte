@@ -55,15 +55,15 @@
       <a class="card report-card" href="/expenditure" aria-label="View expenditure report">
         <h2>Expenditure · last 90 days</h2>
         {#if latestExpenditure}<strong>{Math.round(latestExpenditure.kcal!)} kcal/day</strong>
-        {:else}<span>Not enough complete days to estimate expenditure yet.</span>{/if}
+        {:else}<span>Start a program to estimate expenditure.</span>{/if}
         {#if expenditureLines.length}
-          <svg viewBox="0 0 300 90" role="img" aria-label="Experimental expenditure estimate" class="report-chart" preserveAspectRatio="none">
+          <svg viewBox="0 0 300 90" role="img" aria-label="Inferred expenditure estimate" class="report-chart" preserveAspectRatio="none">
             {#each expenditureLines as line}
               {#if line.includes(' ')}<polyline fill="none" stroke="currentColor" stroke-width="2" points={line} />
               {:else}<circle cx={Number(line.split(',')[0])} cy={Number(line.split(',')[1])} r="3" fill="currentColor" />{/if}
             {/each}
           </svg>
-          <small>{expenditure[0].date} – {expenditure.at(-1)?.date} · experimental data estimate</small>
+          <small>{expenditure[0].date} – {expenditure.at(-1)?.date} · Bayesian estimate</small>
         {/if}
       </a>
       <a class="card report-card" href={`/diary?date=${summary.date}`}>
