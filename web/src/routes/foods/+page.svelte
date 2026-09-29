@@ -7,6 +7,7 @@
   import { preferredBarcodeMatch } from '$lib/barcode';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import FoodSearch from '$lib/FoodSearch.svelte';
+  import LastUsed from '$lib/LastUsed.svelte';
   import type { Food, Results } from '$lib/food-search';
   import { initialPortion } from '$lib/portions';
   import { withReplacement } from '$lib/food-replacement';
@@ -126,6 +127,7 @@
   {#if selected}
     <button class="quiet" onclick={() => { selected = null; detail = null; }}>← Results</button>
     <h2>{selected.name}</h2>
+    <LastUsed foodId={selected.id} />
     {#if scannedBarcode}
       <p>Not the right nutrition or serving size? <a href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}&from=${encodeURIComponent(selected.id)}&name=${encodeURIComponent(selected.name)}&brand=${encodeURIComponent(selected.brand || '')}`, replaceId)}>Create a corrected food for this barcode</a>. It will be offered first next time you scan.</p>
     {/if}

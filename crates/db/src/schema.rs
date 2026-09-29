@@ -255,6 +255,7 @@ ALTER TABLE preferences ADD COLUMN week_start TEXT NOT NULL DEFAULT 'monday'
   CHECK (week_start IN ('monday', 'sunday'));
 "#,
     "ALTER TABLE recipes ADD COLUMN export_notes TEXT NOT NULL DEFAULT '';",
+    "CREATE INDEX log_entries_food_usage ON log_entries(user_id,food_id,eaten_at DESC) WHERE deleted_at IS NULL;",
 ];
 
 /// Applies every migration newer than the database's `user_version`.

@@ -3,6 +3,7 @@
   import { sources, sourceLabels, readSources, saveSources, type Source } from './source-preferences';
   import { api } from './api';
   import type { Food, Results } from './food-search';
+  import LastUsed from './LastUsed.svelte';
 
   let { query = $bindable(''), results = $bindable<Results | null>(null),
     onSelect, onInput = () => {}, showResults = true, barcode = false, label = 'Search foods' }: {
@@ -107,6 +108,7 @@
         <ul>{#each foods as food (food.id)}
           <li class="card food-search-row"><button type="button" class="food-result" onclick={() => onSelect(food)}>
             <strong>{food.name}</strong><small>{food.brand || food.source}</small>
+            <LastUsed foodId={food.id} />
             {#if showMacros}
               {#if nutrition[food.id]}
                 <small>{macroKeys.map((macro) => {

@@ -5,6 +5,7 @@
   import { api, localDay } from '$lib/api';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import FoodSearch from '$lib/FoodSearch.svelte';
+  import LastUsed from '$lib/LastUsed.svelte';
   import AiWorking from '$lib/AiWorking.svelte';
   import type { Food, Results } from '$lib/food-search';
   import { forPortion, type NutrientPer100g } from '$lib/nutrition';
@@ -139,11 +140,17 @@
         {#if row.include}
           {#if row.selectedFood}
             <p>Matched: <strong>{row.selectedFood.name}</strong> <small>{row.selectedFood.brand || row.selectedFood.source}</small></p>
+            <LastUsed foodId={row.selectedFood.id} />
             <button type="button" class="quiet" onclick={() => { row.searching = !row.searching; row.results = null; }}>
               {row.searching ? 'Cancel replacement' : 'Replace food'}
             </button>
           {:else}<p>No catalogue match yet. Search below or exclude this item.</p>{/if}
           {#if row.searching}
+            {#if row.matches.length}<details><summary>Suggested matches</summary>
+              {#each row.matches as match (match.id)}
+                <button type="button" onclick={() => select(row, match)}>{match.name} · {match.brand || match.source}<LastUsed foodId={match.id} /></button>
+              {/each}
+            </details>{/if}
             <FoodSearch bind:query={row.lookup} bind:results={row.results} label="Search foods to replace this item"
               onSelect={(food) => select(row, food)} />
           {/if}

@@ -182,6 +182,18 @@ pub fn update_amount(
     Ok(true)
 }
 
+#[derive(Debug, serde::Serialize)]
+pub struct LastUsed {
+    pub eaten_at: String,
+    pub local_date: String,
+    pub time_zone: String,
+}
+
+pub fn last_used(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<LastUsed>> {
+    conn.query_row("SELECT eaten_at,local_date,time_zone FROM log_entries WHERE user_id=?1 AND food_id=?2 AND deleted_at IS NULL ORDER BY datetime(eaten_at) DESC,id DESC LIMIT 1",
+        params![user_id,food_id], |row| Ok(LastUsed { eaten_at: row.get(0)?, local_date: row.get(1)?, time_zone: row.get(2)? })).optional()
+}
+
 /// Replace food and nutrients in place, preserving timestamp and local day.
 pub fn replace_food(conn: &mut Connection, user_id: &str, id: &str, food_id: &str, portion_id: &str, quantity: f64) -> Result<bool> {
     if !quantity.is_finite() || quantity <= 0.0 { return Err(Error::InvalidParameterName("quantity".into())); }
@@ -274,6 +286,19 @@ mod tests {
     use tracker_core::food::FoodSource;
 
     #[test]
+    fn usage_is_chronological_not_insertion_order() {
+        let conn = open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user');
+            INSERT INTO foods(id,source,name) VALUES ('food','custom','Food');
+            INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
+            VALUES ('first','user','food',1,100,'2026-01-02T10:00:00Z','2026-01-02','UTC'),
+                   ('later-insert','user','food',1,100,'2026-01-01T10:00:00Z','2026-01-01','UTC');").unwrap();
+        assert_eq!(last_used(&conn, "user", "food").unwrap().unwrap().local_date, "2026-01-02");
+        delete_entry(&conn, "user", "first").unwrap();
+        assert_eq!(last_used(&conn, "user", "food").unwrap().unwrap().local_date, "2026-01-01");
+    }
+
+    #[test]
     fn replacement_preserves_identity_and_time_and_refreshes_nutrients() {
         let mut conn = open_in_memory().unwrap();
         conn.execute("INSERT INTO users(id) VALUES ('a'),('b')", []).unwrap();
@@ -296,6 +321,11 @@ mod tests {
         assert_eq!(entry.grams, 25.0);
         assert_eq!(entry.nutrients.iter().find(|n| n.key == "energy").unwrap().amount, 50.0);
         assert!(!entry.nutrients.iter().any(|n| n.key == "fat"));
+        assert!(last_used(&conn, "a", &old).unwrap().is_none());
+        assert!(last_used(&conn, "b", &new).unwrap().is_none());
+        assert_eq!(last_used(&conn, "a", &new).unwrap().unwrap().local_date, "2025-12-31");
+        delete_entry(&conn, "a", &id).unwrap();
+        assert!(last_used(&conn, "a", &new).unwrap().is_none());
     }
 
     #[test]

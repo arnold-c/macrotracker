@@ -502,6 +502,19 @@ async fn diary_for_day(
     Ok(Json(entries.into_iter().map(DiaryEntry::from).collect()))
 }
 
+#[derive(Deserialize)]
+struct UsageParams { ids: String }
+
+async fn food_usage(State(state): State<AppState>, Query(params): Query<UsageParams>)
+    -> Result<Json<std::collections::BTreeMap<String, Option<tracker_db::diary::LastUsed>>>, StatusCode> {
+    let ids: Vec<String> = params.ids.split(',').map(str::to_owned).collect();
+    if ids.len() > 500 || ids.iter().any(|id| id.is_empty() || id.len() > 100) { return Err(StatusCode::BAD_REQUEST); }
+    let user_id = state.user_id.clone();
+    Ok(Json(with_db(state, move |conn| {
+        ids.into_iter().map(|id| tracker_db::diary::last_used(conn, &user_id, &id).map(|usage| (id,usage))).collect()
+    }).await?))
+}
+
 async fn diary_dates(State(state): State<AppState>) -> Result<Json<Vec<String>>, StatusCode> {
     let user_id = state.user_id.clone();
     Ok(Json(with_db(state, move |conn| {
@@ -1768,6 +1781,7 @@ fn app(state: AppState) -> Router {
             axum::routing::put(edit_custom_food),
         )
         .route("/api/v1/targets/{date}", get(week_target))
+        .route("/api/v1/foods/usage", get(food_usage))
         .route("/api/v1/diary/dates", get(diary_dates))
         .route("/api/v1/check-ins/{date}", axum::routing::post(check_in))
         .with_state(state);

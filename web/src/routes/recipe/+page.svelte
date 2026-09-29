@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import AppHeader from '$lib/AppHeader.svelte';
   import FoodSearch from '$lib/FoodSearch.svelte';
+  import LastUsed from '$lib/LastUsed.svelte';
   import { api } from '$lib/api';
   import type { Food, Results } from '$lib/food-search';
   import { readPhoto } from '$lib/photo';
@@ -234,6 +235,7 @@
         <div class="measure-row ingredient-card"><div>
           {#if ingredient.text}<p>From recipe: {ingredient.text}</p>{/if}
           <strong>{ingredient.name || 'No catalogue match — search below'}</strong>
+          {#if ingredient.food_id}<LastUsed foodId={ingredient.food_id} />{/if}
           {#if ingredient.brand}<span class="ingredient-brand">{ingredient.brand}</span>{/if}
           <label><input type="checkbox" bind:checked={ingredient.showNutrition} /> Show nutrition for {ingredient.name || 'this ingredient'}</label>
           {#if ingredient.showNutrition && ingredient.food_id}
@@ -253,12 +255,13 @@
             {:else}<p>Loading nutrition…</p>{/if}
           {/if}
           {#if ingredient.matches?.length}
-            <label>Matched food <select value={ingredient.food_id} onchange={(event) => {
-              const food = ingredient.matches?.find((match) => match.id === event.currentTarget.value);
-              if (food) selectIngredient(index, food);
-            }}>
-              {#each ingredient.matches as match (match.id)}<option value={match.id}>{match.name} · {match.brand || match.source}</option>{/each}
-            </select></label>
+            <details><summary>Matched foods</summary>
+              {#each ingredient.matches as match (match.id)}
+                <button type="button" aria-pressed={ingredient.food_id === match.id} onclick={() => selectIngredient(index, match)}>
+                  {match.name} · {match.brand || match.source}<LastUsed foodId={match.id} />
+                </button>
+              {/each}
+            </details>
           {/if}
           {#if ingredient.text}
             <FoodSearch bind:query={ingredient.lookup} bind:results={ingredient.results}

@@ -60,6 +60,10 @@ macro targets weekly.
 - **Logged day** — a day the user marked as fully logged (or that has
   entries and is not flagged incomplete). Only logged days count as
   intake data; an empty day is *missing*, never zero.
+- **Last used** — the latest non-deleted diary entry for a food and the
+  current user, ordered by eaten timestamp rather than insertion time.
+  Displayed in that entry's recorded local date and time zone. Recipe
+  membership alone does not count as having eaten a food.
 - **AI describe** — describing food in words ("two eggs, a slice of
   sourdough with butter, a medium banana") by text or voice. The AI
   proposes matched foods, portions and quantities; the user confirms
