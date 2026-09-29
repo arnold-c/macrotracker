@@ -395,6 +395,8 @@ impl From<tracker_db::diary::Entry> for DiaryEntry {
 #[derive(Deserialize)]
 struct DiaryParams {
     date: String,
+    #[serde(default)]
+    today: Option<String>,
 }
 
 async fn add_diary_entry(
@@ -587,6 +589,7 @@ struct DailyTotal {
 struct DailySummary {
     entry_count: u32,
     logged: bool,
+    incomplete: bool,
     nutrients: Vec<DailyTotal>,
 }
 
@@ -602,6 +605,7 @@ async fn day_summary(
     Ok(Json(DailySummary {
         entry_count: summary.entry_count,
         logged: summary.logged,
+        incomplete: summary.incomplete,
         nutrients: summary
             .nutrients
             .into_iter()
@@ -625,10 +629,12 @@ async fn today_summary(
 ) -> Result<Json<TodaySummary>, StatusCode> {
     let day =
         NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    let today = params.today.unwrap_or_else(|| chrono::Utc::now().date_naive().to_string());
+    NaiveDate::parse_from_str(&today, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     let user_id = state.user_id.clone();
     let (summary, target, weights, inferred_trend) = with_db(state, move |conn| {
         Ok((
-            tracker_db::summary::for_day(conn, &user_id, &params.date)?,
+            tracker_db::summary::for_day_at(conn, &user_id, &params.date, &today)?,
             target_for_day(conn, &user_id, day)?,
             tracker_db::weigh_ins::list(conn, &user_id)?,
             expenditure_history(conn, &user_id, day)?.last().and_then(|p| p.trend_kg),
@@ -652,6 +658,7 @@ async fn today_summary(
         diary: DailySummary {
             entry_count: summary.entry_count,
             logged: summary.logged,
+            incomplete: summary.incomplete,
             nutrients: summary
                 .nutrients
                 .into_iter()
@@ -668,11 +675,22 @@ struct Completeness {
     complete: bool,
 }
 
+async fn clear_day(
+    State(state): State<AppState>,
+    Path(date): Path<String>,
+) -> Result<StatusCode, StatusCode> {
+    NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    let user_id = state.user_id.clone();
+    with_db(state, move |conn| tracker_db::summary::clear_override(conn, &user_id, &date)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn mark_day(
     State(state): State<AppState>,
     Path(date): Path<String>,
     Json(body): Json<Completeness>,
 ) -> Result<StatusCode, StatusCode> {
+    NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     let user_id = state.user_id.clone();
     with_db(state, move |conn| {
         tracker_db::summary::set_complete(conn, &user_id, &date, body.complete)
@@ -1376,7 +1394,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/expenditure", get(expenditure_series))
         .route("/api/v1/summary/{date}", get(day_summary))
         .route("/api/v1/summary/today", get(today_summary))
-        .route("/api/v1/logged-days/{date}", axum::routing::put(mark_day))
+        .route("/api/v1/logged-days/{date}", axum::routing::put(mark_day).delete(clear_day))
         .route("/api/v1/profile", get(get_profile).put(put_profile))
         .route(
             "/api/v1/preferences",

@@ -7,6 +7,8 @@ pub struct DailySummary {
     pub entry_count: u32,
     /// Explicitly incomplete days and empty, unmarked days are missing data.
     pub logged: bool,
+    /// Whether the user explicitly marked this day incomplete.
+    pub incomplete: bool,
     /// A nutrient is present only if every entry has a known amount.
     pub nutrients: Vec<(String, f64)>,
 }
@@ -23,7 +25,17 @@ pub fn set_complete(conn: &Connection, user_id: &str, date: &str, complete: bool
     Ok(())
 }
 
+pub fn clear_override(conn: &Connection, user_id: &str, date: &str) -> Result<()> {
+    conn.execute("DELETE FROM logged_days WHERE user_id=?1 AND local_date=?2", params![user_id, date])?;
+    Ok(())
+}
+
 pub fn for_day(conn: &Connection, user_id: &str, date: &str) -> Result<DailySummary> {
+    for_day_at(conn, user_id, date, &chrono::Utc::now().date_naive().to_string())
+}
+
+/// `today` is the phone's local date when available.
+pub fn for_day_at(conn: &Connection, user_id: &str, date: &str, today: &str) -> Result<DailySummary> {
     let entry_count: u32 = conn.query_row(
         "SELECT count(*) FROM log_entries
         WHERE user_id = ?1 AND local_date = ?2 AND deleted_at IS NULL",
@@ -51,7 +63,8 @@ pub fn for_day(conn: &Connection, user_id: &str, date: &str) -> Result<DailySumm
         .collect::<Result<Vec<_>>>()?;
     Ok(DailySummary {
         entry_count,
-        logged: flag.unwrap_or(entry_count > 0),
+        logged: flag.unwrap_or(date < today && entry_count > 0),
+        incomplete: flag == Some(false),
         nutrients,
     })
 }
@@ -73,6 +86,7 @@ mod tests {
             DailySummary {
                 entry_count: 0,
                 logged: false,
+                incomplete: false,
                 nutrients: vec![],
             }
         );

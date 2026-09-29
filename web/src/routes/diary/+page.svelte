@@ -25,7 +25,7 @@
     try {
       const [diary, today] = await Promise.all([
         api<DiaryEntry[]>(`/diary?date=${day}`),
-        api<TodaySummary>(`/summary/today?date=${day}`)
+        api<TodaySummary>(`/summary/today?date=${day}&today=${localDay(new Date())}`)
       ]);
       if (current === request) { entries = diary; summary = today; }
     } catch (cause) {
@@ -74,12 +74,12 @@
     catch (cause) { error = cause instanceof Error ? cause.message : 'Could not remove entry'; }
   }
 
-  async function setComplete(complete: boolean) {
+  async function setIncomplete(incomplete: boolean) {
     try {
-      await api<void>(`/logged-days/${date}`, {
+      await api<void>(`/logged-days/${date}`, incomplete ? {
         method: 'PUT', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ complete })
-      });
+        body: JSON.stringify({ complete: false })
+      } : { method: 'DELETE' });
       await load(date);
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not update day'; }
   }
@@ -110,9 +110,13 @@
           <span>Carbs <strong>{show(amount(summary.diary.nutrients, 'carbohydrate'), ' g')}</strong></span>
           <span>Fat <strong>{show(amount(summary.diary.nutrients, 'fat'), ' g')}</strong></span>
         </div>
-        <button class="quiet" onclick={() => setComplete(!summary!.diary.logged)}>
-          {summary.diary.logged ? 'Marked complete · Undo' : 'Mark day complete'}
-        </button>
+        {#if summary.diary.entry_count > 0 && date < localDay(new Date())}
+          <button class="quiet" onclick={() => setIncomplete(!summary!.diary.incomplete)}>
+            {summary.diary.incomplete ? 'Marked incomplete · Undo' : 'Mark day incomplete'}
+          </button>
+        {:else if date === localDay(new Date())}
+          <small>Today’s log is provisional; it will count after today.</small>
+        {/if}
       </section>
     {/if}
     <section aria-label="Food entries">

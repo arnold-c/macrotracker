@@ -15,7 +15,7 @@ export interface DiaryEntry {
 }
 export interface TodaySummary {
   date: string;
-  diary: { entry_count: number; logged: boolean; nutrients: Nutrient[] };
+  diary: { entry_count: number; logged: boolean; incomplete: boolean; nutrients: Nutrient[] };
   target: { calories: number; protein_g: number; fat_g: number; carbohydrate_g: number } | null;
   trend_kg: number | null;
 }

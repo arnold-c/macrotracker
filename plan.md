@@ -364,7 +364,7 @@ week**; support that as well as kg/week.
 
 ## Thoughts about features
 
-- [ ] It should be "mark as day incomplete"
+- [x] It should be "mark as day incomplete"
     - Default to be to assume that a day is complete IF it is in the past and has entries
         - Today is assumed to be incomplete
         - Prior days without entries are "incomplete" so they are skipped from calculations
