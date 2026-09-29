@@ -1,5 +1,8 @@
 use super::*;
-use axum::{body::{Body, to_bytes}, http::Request};
+use axum::{
+    body::{Body, to_bytes},
+    http::Request,
+};
 use tower::ServiceExt;
 
 fn seeded(conn: &Connection) {
@@ -18,15 +21,34 @@ fn seeded(conn: &Connection) {
           VALUES ('test','male','1990-01-01',180,1.2);").unwrap();
 }
 
-fn keep_all() -> Resolutions { Resolutions { default: Some(Choice::Keep), choices: HashMap::new() } }
+fn keep_all() -> Resolutions {
+    Resolutions {
+        default: Some(Choice::Keep),
+        choices: HashMap::new(),
+    }
+}
 
 async fn post(router: &Router, uri: &str, body: Value) -> (StatusCode, Value) {
-    let response = router.clone().oneshot(Request::builder().method("POST").uri(uri)
-        .header("content-type", "application/json").body(Body::from(body.to_string())).unwrap()).await.unwrap();
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), 10_000_000).await.unwrap();
     // Errors are plain text; keep them visible in assertion failures.
-    (status, serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into())))
+    (
+        status,
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into())),
+    )
 }
 
 #[tokio::test]
@@ -37,8 +59,16 @@ async fn backup_reset_restore_preserves_user_data_and_reference_catalogue() {
     seeded(&conn);
     let original = crate::import::backup(&conn, "test").unwrap();
     drop(conn);
-    let router = crate::app(crate::AppState { database: database.clone().into(), user_id: "test".into() });
-    let (status, _) = post(&router, "/api/v1/data/reset", serde_json::json!({"confirmation": "RESET"})).await;
+    let router = crate::app(crate::AppState {
+        database: database.clone().into(),
+        user_id: "test".into(),
+    });
+    let (status, _) = post(
+        &router,
+        "/api/v1/data/reset",
+        serde_json::json!({"confirmation": "RESET"}),
+    )
+    .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let request = serde_json::json!({"confirmation": "RESTORE", "backup": original});
     let (status, result) = post(&router, "/api/v1/data/restore", request.clone()).await;
@@ -48,10 +78,24 @@ async fn backup_reset_restore_preserves_user_data_and_reference_catalogue() {
     let mut restored_backup = crate::import::backup(&conn, "test").unwrap();
     let mut expected = original.clone();
     // seq is an internal FTS rowid, not a portable food identifier.
-    restored_backup["tables"]["foods"][0].as_object_mut().unwrap().remove("seq");
-    expected["tables"]["foods"][0].as_object_mut().unwrap().remove("seq");
+    restored_backup["tables"]["foods"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("seq");
+    expected["tables"]["foods"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("seq");
     assert_eq!(restored_backup, expected);
-    assert_eq!(conn.query_row("SELECT COUNT(*) FROM foods WHERE id IN ('reference','theirs')", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
+    assert_eq!(
+        conn.query_row(
+            "SELECT COUNT(*) FROM foods WHERE id IN ('reference','theirs')",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        2
+    );
     drop(conn);
     // Restoring the same backup again is a no-op, not an error.
     let (status, result) = post(&router, "/api/v1/data/restore", request).await;
@@ -69,13 +113,24 @@ async fn preview_reports_new_identical_and_conflicting_rows_without_writing() {
     seeded(&conn);
     let mut backup = crate::import::backup(&conn, "test").unwrap();
     backup["tables"]["weigh_ins"][0]["kg"] = 81.5.into();
-    backup["tables"]["weigh_ins"].as_array_mut().unwrap().push(serde_json::json!({
+    backup["tables"]["weigh_ins"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
         "id": "new-weight", "user_id": "test", "measured_at": "2026-01-02T12:00:00Z",
         "local_date": "2026-01-02", "time_zone": "UTC", "kg": 80.5,
         "updated_at": "2026-01-02T12:00:00Z", "deleted_at": null}));
     drop(conn);
-    let router = crate::app(crate::AppState { database: database.clone().into(), user_id: "test".into() });
-    let (status, report) = post(&router, "/api/v1/data/restore/preview", serde_json::json!({"backup": backup})).await;
+    let router = crate::app(crate::AppState {
+        database: database.clone().into(),
+        user_id: "test".into(),
+    });
+    let (status, report) = post(
+        &router,
+        "/api/v1/data/restore/preview",
+        serde_json::json!({"backup": backup}),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{report}");
     assert_eq!(report["tables"]["weigh_ins"]["new"], 1);
     assert_eq!(report["tables"]["weigh_ins"]["kept"], 1);
@@ -89,7 +144,11 @@ async fn preview_reports_new_identical_and_conflicting_rows_without_writing() {
     assert_eq!(conflict["incoming"]["kg"], 81.5);
     assert_eq!(conflict["replaceable"], true);
     let conn = tracker_db::open_existing(&database).unwrap();
-    assert_eq!(conn.query_row("SELECT COUNT(*) FROM weigh_ins", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM weigh_ins", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
 }
 
 #[tokio::test]
@@ -101,17 +160,33 @@ async fn restore_requires_a_decision_for_every_conflict_then_applies_it() {
     let mut backup = crate::import::backup(&conn, "test").unwrap();
     backup["tables"]["weigh_ins"][0]["kg"] = 81.5.into();
     drop(conn);
-    let router = crate::app(crate::AppState { database: database.clone().into(), user_id: "test".into() });
-    let kg = || tracker_db::open_existing(&database).unwrap()
-        .query_row("SELECT kg FROM weigh_ins WHERE id='weight'", [], |r| r.get::<_, f64>(0)).unwrap();
-    let (status, body) = post(&router, "/api/v1/data/restore",
-        serde_json::json!({"confirmation": "RESTORE", "backup": backup})).await;
+    let router = crate::app(crate::AppState {
+        database: database.clone().into(),
+        user_id: "test".into(),
+    });
+    let kg = || {
+        tracker_db::open_existing(&database)
+            .unwrap()
+            .query_row("SELECT kg FROM weigh_ins WHERE id='weight'", [], |r| {
+                r.get::<_, f64>(0)
+            })
+            .unwrap()
+    };
+    let (status, body) = post(
+        &router,
+        "/api/v1/data/restore",
+        serde_json::json!({"confirmation": "RESTORE", "backup": backup}),
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body, "1 conflicts still need a decision");
     assert_eq!(kg(), 80.0);
     let keep = serde_json::json!({"confirmation": "RESTORE", "backup": backup,
         "resolutions": {"choices": {"weigh_ins:0": "keep"}}});
-    assert_eq!(post(&router, "/api/v1/data/restore", keep).await.0, StatusCode::OK);
+    assert_eq!(
+        post(&router, "/api/v1/data/restore", keep).await.0,
+        StatusCode::OK
+    );
     assert_eq!(kg(), 80.0);
     let replace = serde_json::json!({"confirmation": "RESTORE", "backup": backup,
         "resolutions": {"default": "replace"}});
@@ -125,25 +200,40 @@ async fn restore_requires_a_decision_for_every_conflict_then_applies_it() {
 fn rows_match_by_natural_key_when_ids_differ_after_a_reimport() {
     let mut conn = tracker_db::open_in_memory().unwrap();
     seeded(&conn);
-    conn.execute_batch("UPDATE log_entries SET import_key='mf:file:1';
-        UPDATE foods SET source='import', source_id='test:My food' WHERE id='mine';").unwrap();
+    conn.execute_batch(
+        "UPDATE log_entries SET import_key='mf:file:1';
+        UPDATE foods SET source='import', source_id='test:My food' WHERE id='mine';",
+    )
+    .unwrap();
     let backup = crate::import::backup(&conn, "test").unwrap();
     // Simulate a reset followed by a re-import that generated new ids.
-    conn.execute_batch("PRAGMA foreign_keys=OFF;
+    conn.execute_batch(
+        "PRAGMA foreign_keys=OFF;
         UPDATE foods SET id='mine-2' WHERE id='mine';
         UPDATE food_nutrients SET food_id='mine-2'; UPDATE portions SET food_id='mine-2';
         UPDATE portions SET id='serving-2';
         UPDATE log_entries SET id='entry-2', food_id='mine-2', portion_id='serving-2';
         UPDATE log_nutrients SET entry_id='entry-2';
-        UPDATE weigh_ins SET id='weight-2'; PRAGMA foreign_keys=ON;").unwrap();
+        UPDATE weigh_ins SET id='weight-2'; PRAGMA foreign_keys=ON;",
+    )
+    .unwrap();
     let report = restore(&mut conn, "test", &backup, &Resolutions::default()).unwrap();
     assert_eq!(report.changed(), 0, "nothing should be duplicated");
     assert_eq!(report.conflict_total, 0);
     assert_eq!(report.tables["log_entries"].identical, 1);
     assert_eq!(report.tables["log_nutrients"].identical, 1);
     assert_eq!(report.tables["foods"].identical, 1);
-    assert_eq!(conn.query_row("SELECT COUNT(*) FROM log_entries", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
-    assert_eq!(conn.query_row("SELECT COUNT(*) FROM weigh_ins", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM log_entries", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM weigh_ins", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
 }
 
 #[test]
@@ -152,8 +242,12 @@ fn id_collision_with_another_users_row_is_a_conflict_that_can_only_be_kept() {
     seeded(&conn);
     let mut backup = crate::import::backup(&conn, "test").unwrap();
     // A different weigh-in of this user whose id belongs to another user's row.
-    conn.execute("INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)
-        VALUES ('taken','other','2026-03-01T12:00:00Z','2026-03-01','UTC',60)", []).unwrap();
+    conn.execute(
+        "INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)
+        VALUES ('taken','other','2026-03-01T12:00:00Z','2026-03-01','UTC',60)",
+        [],
+    )
+    .unwrap();
     backup["tables"]["weigh_ins"] = serde_json::json!([{
         "id": "taken", "user_id": "test", "measured_at": "2026-04-01T12:00:00Z",
         "local_date": "2026-04-01", "time_zone": "UTC", "kg": 70.0,
@@ -161,26 +255,43 @@ fn id_collision_with_another_users_row_is_a_conflict_that_can_only_be_kept() {
     let report = preview(&mut conn, "test", &backup).unwrap();
     assert_eq!(report.conflict_total, 1);
     assert!(!report.conflicts[0].replaceable);
-    let replace = Resolutions { default: Some(Choice::Replace), choices: HashMap::new() };
+    let replace = Resolutions {
+        default: Some(Choice::Replace),
+        choices: HashMap::new(),
+    };
     restore(&mut conn, "test", &backup, &replace).unwrap();
-    let owner: String = conn.query_row("SELECT user_id FROM weigh_ins WHERE id='taken'", [], |r| r.get(0)).unwrap();
+    let owner: String = conn
+        .query_row("SELECT user_id FROM weigh_ins WHERE id='taken'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
     assert_eq!(owner, "other");
 }
 
 #[test]
 fn restores_backups_larger_than_one_hundred_thousand_rows() {
     let mut conn = tracker_db::open_in_memory().unwrap();
-    conn.execute_batch("INSERT INTO users(id) VALUES ('test');
-        INSERT INTO foods(id,user_id,source,name) VALUES ('food','test','custom','Food');").unwrap();
-    let nutrients: i64 = conn.query_row("SELECT COUNT(*) FROM nutrients", [], |r| r.get(0)).unwrap();
+    conn.execute_batch(
+        "INSERT INTO users(id) VALUES ('test');
+        INSERT INTO foods(id,user_id,source,name) VALUES ('food','test','custom','Food');",
+    )
+    .unwrap();
+    let nutrients: i64 = conn
+        .query_row("SELECT COUNT(*) FROM nutrients", [], |r| r.get(0))
+        .unwrap();
     let entries = 100_000 / nutrients + 100;
     for i in 0..entries {
         conn.execute("INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
             VALUES (?1,'test','food',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC')", [format!("e{i}")]).unwrap();
     }
-    conn.execute("INSERT INTO log_nutrients SELECT e.id, n.key, 1 FROM log_entries e, nutrients n", []).unwrap();
+    conn.execute(
+        "INSERT INTO log_nutrients SELECT e.id, n.key, 1 FROM log_entries e, nutrients n",
+        [],
+    )
+    .unwrap();
     let backup = crate::import::backup(&conn, "test").unwrap();
-    conn.execute_batch("DELETE FROM log_entries; DELETE FROM foods;").unwrap();
+    conn.execute_batch("DELETE FROM log_entries; DELETE FROM foods;")
+        .unwrap();
     let report = restore(&mut conn, "test", &backup, &keep_all()).unwrap();
     assert!(report.changed() > 100_000);
 }
@@ -188,7 +299,8 @@ fn restores_backups_larger_than_one_hundred_thousand_rows() {
 #[test]
 fn late_foreign_key_failure_rolls_back_every_insert() {
     let mut conn = tracker_db::open_in_memory().unwrap();
-    conn.execute("INSERT INTO users(id) VALUES ('test')", []).unwrap();
+    conn.execute("INSERT INTO users(id) VALUES ('test')", [])
+        .unwrap();
     let before = crate::import::backup(&conn, "test").unwrap();
     let mut invalid = before.clone();
     invalid["tables"]["foods"] = serde_json::json!([{
@@ -211,7 +323,8 @@ fn late_foreign_key_failure_rolls_back_every_insert() {
 #[test]
 fn malformed_or_cross_user_backup_cannot_partially_restore() {
     let mut conn = tracker_db::open_in_memory().unwrap();
-    conn.execute("INSERT INTO users(id) VALUES ('test')", []).unwrap();
+    conn.execute("INSERT INTO users(id) VALUES ('test')", [])
+        .unwrap();
     let original = crate::import::backup(&conn, "test").unwrap();
     let mut invalid = original.clone();
     invalid["tables"]["weigh_ins"] = serde_json::json!([{"id": "bad"}]);

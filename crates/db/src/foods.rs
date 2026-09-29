@@ -12,9 +12,13 @@ pub const OUNCES_1_ID: &str = "1oz";
 const GRAMS_PER_OUNCE: f64 = 28.349_523_125;
 
 pub fn virtual_portion(grams: f64, quantity: f64) -> &'static str {
-    if (grams - quantity).abs() < 1e-8 { GRAMS_1_ID }
-    else if (grams - quantity * GRAMS_PER_OUNCE).abs() < 1e-8 { OUNCES_1_ID }
-    else { GRAMS_100_ID }
+    if (grams - quantity).abs() < 1e-8 {
+        GRAMS_1_ID
+    } else if (grams - quantity * GRAMS_PER_OUNCE).abs() < 1e-8 {
+        OUNCES_1_ID
+    } else {
+        GRAMS_100_ID
+    }
 }
 
 pub fn grams_per_portion(conn: &Connection, food_id: &str, portion_id: &str) -> Result<f64> {
@@ -24,12 +28,18 @@ pub fn grams_per_portion(conn: &Connection, food_id: &str, portion_id: &str) -> 
             OUNCES_1_ID => GRAMS_PER_OUNCE,
             _ => 100.0,
         };
-        conn.query_row("SELECT ?2 FROM foods WHERE id=?1 AND deleted_at IS NULL",
-            params![food_id, mass], |row| row.get(0))
+        conn.query_row(
+            "SELECT ?2 FROM foods WHERE id=?1 AND deleted_at IS NULL",
+            params![food_id, mass],
+            |row| row.get(0),
+        )
     } else {
-        conn.query_row("SELECT p.grams FROM portions p JOIN foods f ON f.id=p.food_id
+        conn.query_row(
+            "SELECT p.grams FROM portions p JOIN foods f ON f.id=p.food_id
             WHERE p.id=?1 AND p.food_id=?2 AND p.deleted_at IS NULL AND f.deleted_at IS NULL",
-            params![portion_id, food_id], |row| row.get(0))
+            params![portion_id, food_id],
+            |row| row.get(0),
+        )
     }
 }
 
@@ -123,7 +133,12 @@ pub fn set_nutrient(conn: &Connection, food_id: &str, key: &str, amount: f64) ->
 
 /// Sets a nutrient amount only if the food has no value for it yet
 /// (e.g. a fallback energy figure).
-pub fn set_nutrient_if_missing(conn: &Connection, food_id: &str, key: &str, amount: f64) -> Result<()> {
+pub fn set_nutrient_if_missing(
+    conn: &Connection,
+    food_id: &str,
+    key: &str,
+    amount: f64,
+) -> Result<()> {
     conn.prepare_cached(
         "INSERT OR IGNORE INTO food_nutrients (food_id, nutrient_key, amount_per_100g) VALUES (?1, ?2, ?3)",
     )?
@@ -244,10 +259,20 @@ pub struct SearchGroups {
 /// Search each group independently so a large branded catalogue cannot
 /// consume the result budget intended for generic foods. Older FDC rows
 /// without dataset provenance fall back to brand/barcode classification.
-pub fn search_groups(conn: &Connection, user_id: &str, input: &str, limit_per_group: usize) -> Result<SearchGroups> {
-    let Some(query) = fts_query(input) else { return Ok(SearchGroups::default()); };
-    let first = input.split(|c: char| !c.is_alphanumeric())
-        .find(|word| !word.is_empty()).unwrap_or_default().to_lowercase();
+pub fn search_groups(
+    conn: &Connection,
+    user_id: &str,
+    input: &str,
+    limit_per_group: usize,
+) -> Result<SearchGroups> {
+    let Some(query) = fts_query(input) else {
+        return Ok(SearchGroups::default());
+    };
+    let first = input
+        .split(|c: char| !c.is_alphanumeric())
+        .find(|word| !word.is_empty())
+        .unwrap_or_default()
+        .to_lowercase();
     let mut groups = SearchGroups::default();
     let mut stmt = conn.prepare_cached(
         "SELECT f.id, f.name, f.brand, f.source
@@ -270,10 +295,22 @@ pub fn search_groups(conn: &Connection, user_id: &str, input: &str, limit_per_gr
                   length(f.name), bm25(foods_fts, 10.0, 2.0, 1.0)
          LIMIT ?4",
     )?;
-    for (category, destination) in [(0, &mut groups.custom), (1, &mut groups.common), (2, &mut groups.branded)] {
-        let rows = stmt.query_map(params![query, category, first, limit_per_group, user_id], |row| {
-            Ok(FoodSummary { id: row.get(0)?, name: row.get(1)?, brand: row.get(2)?, source: row.get(3)? })
-        })?;
+    for (category, destination) in [
+        (0, &mut groups.custom),
+        (1, &mut groups.common),
+        (2, &mut groups.branded),
+    ] {
+        let rows = stmt.query_map(
+            params![query, category, first, limit_per_group, user_id],
+            |row| {
+                Ok(FoodSummary {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    brand: row.get(2)?,
+                    source: row.get(3)?,
+                })
+            },
+        )?;
         destination.extend(rows.collect::<Result<Vec<_>>>()?);
     }
     Ok(groups)
@@ -299,7 +336,11 @@ pub fn foods_by_barcode(conn: &Connection, gtin: &str) -> Result<Vec<FoodSummary
 
 /// Barcode candidates for this user: their corrections precede public
 /// catalogue entries, without exposing another user's custom foods.
-pub fn barcode_matches_for_user(conn: &Connection, user_id: &str, gtin: &str) -> Result<Vec<FoodSummary>> {
+pub fn barcode_matches_for_user(
+    conn: &Connection,
+    user_id: &str,
+    gtin: &str,
+) -> Result<Vec<FoodSummary>> {
     conn.prepare_cached(
         "SELECT f.id, f.name, f.brand, f.source
          FROM barcodes b JOIN foods f ON f.id = b.food_id
@@ -309,8 +350,12 @@ pub fn barcode_matches_for_user(conn: &Connection, user_id: &str, gtin: &str) ->
                   (f.source = 'off') DESC, f.created_at DESC, f.id DESC",
     )?
     .query_map(params![gtin, user_id], |row| {
-        Ok(FoodSummary { id: row.get(0)?, name: row.get(1)?,
-            brand: row.get(2)?, source: row.get(3)? })
+        Ok(FoodSummary {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            brand: row.get(2)?,
+            source: row.get(3)?,
+        })
     })?
     .collect()
 }
@@ -336,12 +381,24 @@ pub fn portions(conn: &Connection, food_id: &str) -> Result<Vec<Portion>> {
 /// a household portion, then a volume, finally virtual 1 g.
 pub fn default_portion(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<Portion>> {
     let mut available = portions(conn, food_id)?;
-    available.push(Portion { id: GRAMS_1_ID.into(), name: "1 g".into(),
-        grams: 1.0, is_label_serving: false });
-    available.push(Portion { id: OUNCES_1_ID.into(), name: "1 oz".into(),
-        grams: GRAMS_PER_OUNCE, is_label_serving: false });
-    available.push(Portion { id: GRAMS_100_ID.into(), name: "100 g".into(),
-        grams: 100.0, is_label_serving: false });
+    available.push(Portion {
+        id: GRAMS_1_ID.into(),
+        name: "1 g".into(),
+        grams: 1.0,
+        is_label_serving: false,
+    });
+    available.push(Portion {
+        id: OUNCES_1_ID.into(),
+        name: "1 oz".into(),
+        grams: GRAMS_PER_OUNCE,
+        is_label_serving: false,
+    });
+    available.push(Portion {
+        id: GRAMS_100_ID.into(),
+        name: "100 g".into(),
+        grams: 100.0,
+        is_label_serving: false,
+    });
     // Virtual portions are stored as NULL; mass/quantity identifies them.
     let last: Option<Option<String>> = conn.query_row(
         "SELECT CASE WHEN e.portion_id IS NULL AND abs(e.grams - e.quantity) < 0.00000001
@@ -355,12 +412,19 @@ pub fn default_portion(conn: &Connection, user_id: &str, food_id: &str) -> Resul
     if let Some(portion) = available.iter().find(|p| Some(&p.id) == last_id.as_ref()) {
         return Ok(Some(portion.clone()));
     }
-    Ok(available.into_iter().min_by_key(|p| (
-        [GRAMS_1_ID, OUNCES_1_ID, GRAMS_100_ID].contains(&p.id.as_str()),
-        !p.is_label_serving,
-        if p.id == GRAMS_1_ID { 0 } else if p.id == OUNCES_1_ID { 1 }
-        else { tracker_core::portions::display_rank(&p.name) },
-    )))
+    Ok(available.into_iter().min_by_key(|p| {
+        (
+            [GRAMS_1_ID, OUNCES_1_ID, GRAMS_100_ID].contains(&p.id.as_str()),
+            !p.is_label_serving,
+            if p.id == GRAMS_1_ID {
+                0
+            } else if p.id == OUNCES_1_ID {
+                1
+            } else {
+                tracker_core::portions::display_rank(&p.name)
+            },
+        )
+    }))
 }
 
 /// A food's nutrient amounts per 100 g, in label display order.
@@ -406,18 +470,35 @@ mod tests {
     #[test]
     fn barcode_candidates_put_own_custom_correction_before_catalogue() {
         let mut conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('a'), ('b')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('a'), ('b')", [])
+            .unwrap();
         let mut product = banana();
         product.source = FoodSource::OpenFoodFacts;
         insert_food(&conn, &product).unwrap();
-        let own = crate::custom_foods::create(&mut conn, "a", &crate::custom_foods::CustomFood {
-            name: "Corrected banana", brand: None, nutrients: &[], portions: &[],
-            barcodes: &["00000000000017"],
-        }).unwrap();
-        crate::custom_foods::create(&mut conn, "b", &crate::custom_foods::CustomFood {
-            name: "Other user's banana", brand: None, nutrients: &[], portions: &[],
-            barcodes: &["00000000000017"],
-        }).unwrap();
+        let own = crate::custom_foods::create(
+            &mut conn,
+            "a",
+            &crate::custom_foods::CustomFood {
+                name: "Corrected banana",
+                brand: None,
+                nutrients: &[],
+                portions: &[],
+                barcodes: &["00000000000017"],
+            },
+        )
+        .unwrap();
+        crate::custom_foods::create(
+            &mut conn,
+            "b",
+            &crate::custom_foods::CustomFood {
+                name: "Other user's banana",
+                brand: None,
+                nutrients: &[],
+                portions: &[],
+                barcodes: &["00000000000017"],
+            },
+        )
+        .unwrap();
         let found = barcode_matches_for_user(&conn, "a", "00000000000017").unwrap();
         assert_eq!(found[0].id, own);
         assert_eq!(found.len(), 2);
@@ -429,7 +510,10 @@ mod tests {
         let id = insert_food(&conn, &banana()).unwrap().unwrap();
         assert_eq!(grams_per_portion(&conn, &id, GRAMS_100_ID).unwrap(), 100.0);
         assert_eq!(grams_per_portion(&conn, &id, GRAMS_1_ID).unwrap(), 1.0);
-        assert_eq!(grams_per_portion(&conn, &id, OUNCES_1_ID).unwrap(), GRAMS_PER_OUNCE);
+        assert_eq!(
+            grams_per_portion(&conn, &id, OUNCES_1_ID).unwrap(),
+            GRAMS_PER_OUNCE
+        );
         assert_eq!(virtual_portion(GRAMS_PER_OUNCE * 2.0, 2.0), OUNCES_1_ID);
         assert!(grams_per_portion(&conn, "missing", GRAMS_100_ID).is_err());
     }
@@ -456,7 +540,11 @@ mod tests {
     #[test]
     fn ranks_names_starting_with_the_first_word_first() {
         let conn = open_in_memory().unwrap();
-        for (id, name) in [("1", "Eggplant, raw"), ("2", "Bagel, egg"), ("3", "Egg, whole, raw")] {
+        for (id, name) in [
+            ("1", "Eggplant, raw"),
+            ("2", "Bagel, egg"),
+            ("3", "Egg, whole, raw"),
+        ] {
             insert_food(
                 &conn,
                 &NewFood {
@@ -495,22 +583,50 @@ mod tests {
     #[test]
     fn default_portion_prefers_last_used_over_label_serving() {
         let conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
+            .unwrap();
         let mut food = banana();
         food.portions[1].is_label_serving = true;
         let id = insert_food(&conn, &food).unwrap().unwrap();
-        assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().name, "1 small");
+        assert_eq!(
+            default_portion(&conn, "user", &id).unwrap().unwrap().name,
+            "1 small"
+        );
         let medium = portions(&conn, &id).unwrap().remove(0);
         conn.execute("INSERT INTO log_entries(id,user_id,food_id,portion_id,quantity,grams,eaten_at,local_date,time_zone)
             VALUES ('entry','user',?1,?2,1,118,'2026-01-01T12:00:00Z','2026-01-01','UTC')",
             params![id, medium.id]).unwrap();
-        assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().name, "1 medium");
-        conn.execute("UPDATE log_entries SET portion_id = NULL WHERE id = 'entry'", []).unwrap();
-        assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().id, GRAMS_100_ID);
-        conn.execute("UPDATE log_entries SET quantity = 118, grams = 118 WHERE id = 'entry'", []).unwrap();
-        assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().id, GRAMS_1_ID);
-        conn.execute("UPDATE log_entries SET deleted_at = '2026-01-02' WHERE id = 'entry'", []).unwrap();
-        assert_eq!(default_portion(&conn, "user", &id).unwrap().unwrap().name, "1 small");
+        assert_eq!(
+            default_portion(&conn, "user", &id).unwrap().unwrap().name,
+            "1 medium"
+        );
+        conn.execute(
+            "UPDATE log_entries SET portion_id = NULL WHERE id = 'entry'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            default_portion(&conn, "user", &id).unwrap().unwrap().id,
+            GRAMS_100_ID
+        );
+        conn.execute(
+            "UPDATE log_entries SET quantity = 118, grams = 118 WHERE id = 'entry'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            default_portion(&conn, "user", &id).unwrap().unwrap().id,
+            GRAMS_1_ID
+        );
+        conn.execute(
+            "UPDATE log_entries SET deleted_at = '2026-01-02' WHERE id = 'entry'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            default_portion(&conn, "user", &id).unwrap().unwrap().name,
+            "1 small"
+        );
     }
 
     #[test]
@@ -520,12 +636,16 @@ mod tests {
         generic.barcodes.clear();
         insert_food(&conn, &generic).unwrap();
         for i in 0..4 {
-            insert_food(&conn, &NewFood {
-                source: FoodSource::OpenFoodFacts,
-                source_id: Some(format!("off-{i}")),
-                name: format!("Banana bar {i}"),
-                ..banana()
-            }).unwrap();
+            insert_food(
+                &conn,
+                &NewFood {
+                    source: FoodSource::OpenFoodFacts,
+                    source_id: Some(format!("off-{i}")),
+                    name: format!("Banana bar {i}"),
+                    ..banana()
+                },
+            )
+            .unwrap();
         }
         let found = search_groups(&conn, "user", "banana", 2).unwrap();
         assert_eq!(found.common.len(), 1);
@@ -537,10 +657,19 @@ mod tests {
     #[test]
     fn recently_logged_food_beats_unlogged_matches() {
         let conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
+            .unwrap();
         let first = insert_food(&conn, &banana()).unwrap().unwrap();
-        let second = insert_food(&conn, &NewFood { source_id: Some("2".into()),
-            name: "Banana, cooked".into(), ..banana() }).unwrap().unwrap();
+        let second = insert_food(
+            &conn,
+            &NewFood {
+                source_id: Some("2".into()),
+                name: "Banana, cooked".into(),
+                ..banana()
+            },
+        )
+        .unwrap()
+        .unwrap();
         conn.execute("INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
             VALUES ('entry','user',?1,1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC')", [&second]).unwrap();
         let found = search_groups(&conn, "user", "banana", 2).unwrap();
@@ -573,7 +702,11 @@ mod tests {
             }],
         )
         .unwrap();
-        let names: Vec<_> = portions(&conn, &id).unwrap().into_iter().map(|p| p.name).collect();
+        let names: Vec<_> = portions(&conn, &id)
+            .unwrap()
+            .into_iter()
+            .map(|p| p.name)
+            .collect();
         assert_eq!(names, ["1 medium", "1 small", "1 large"]);
     }
 

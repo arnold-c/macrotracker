@@ -17,13 +17,17 @@ impl FoodUnit {
     /// Convert a food amount to grams. Density is in grams per millilitre
     /// and is required only for volume measurements.
     pub fn to_grams(self, amount: f64, density_g_per_ml: Option<f64>) -> Option<f64> {
-        if !amount.is_finite() || amount < 0.0 { return None; }
+        if !amount.is_finite() || amount < 0.0 {
+            return None;
+        }
         let grams = match self {
             Self::Gram => amount,
             Self::Ounce => amount * GRAMS_PER_OUNCE,
             Self::Millilitre => {
                 let density = density_g_per_ml?;
-                if !density.is_finite() || density <= 0.0 { return None; }
+                if !density.is_finite() || density <= 0.0 {
+                    return None;
+                }
                 amount * density
             }
         };
@@ -69,7 +73,10 @@ mod tests {
     fn food_mass_and_volume_conversion() {
         assert_close(FoodUnit::Ounce.to_grams(2.0, None).unwrap(), 56.699_046_25);
         assert_eq!(FoodUnit::Gram.to_grams(50.0, None), Some(50.0));
-        assert_eq!(FoodUnit::Millilitre.to_grams(250.0, Some(1.04)), Some(260.0));
+        assert_eq!(
+            FoodUnit::Millilitre.to_grams(250.0, Some(1.04)),
+            Some(260.0)
+        );
         assert_eq!(FoodUnit::Millilitre.to_grams(250.0, None), None);
         assert_eq!(FoodUnit::Millilitre.to_grams(250.0, Some(0.0)), None);
         assert_eq!(FoodUnit::Ounce.to_grams(-1.0, None), None);

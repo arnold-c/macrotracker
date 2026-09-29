@@ -12,13 +12,21 @@ pub fn nutrients_for_grams(profile: &NutrientProfile, grams: f64) -> Option<Nutr
     if !grams.is_finite() || grams < 0.0 {
         return None;
     }
-    Some(profile.iter().map(|(key, amount)| (key.clone(), amount * grams / 100.0)).collect())
+    Some(
+        profile
+            .iter()
+            .map(|(key, amount)| (key.clone(), amount * grams / 100.0))
+            .collect(),
+    )
 }
 
 /// Convert a number of named portions to grams, validating both inputs.
 pub fn portion_grams(grams_per_portion: f64, quantity: f64) -> Option<f64> {
-    if !grams_per_portion.is_finite() || grams_per_portion <= 0.0
-        || !quantity.is_finite() || quantity < 0.0 {
+    if !grams_per_portion.is_finite()
+        || grams_per_portion <= 0.0
+        || !quantity.is_finite()
+        || quantity < 0.0
+    {
         return None;
     }
     let grams = grams_per_portion * quantity;
@@ -32,8 +40,10 @@ pub fn mentions_millilitres(text: &str) -> bool {
         .filter(|word| !word.is_empty())
         .any(|word| {
             let lower = word.to_ascii_lowercase();
-            lower == "ml" || lower.strip_suffix("ml")
-                .is_some_and(|prefix| !prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_digit()))
+            lower == "ml"
+                || lower.strip_suffix("ml").is_some_and(|prefix| {
+                    !prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_digit())
+                })
         })
 }
 
@@ -90,10 +100,7 @@ mod tests {
 
     #[test]
     fn scales_a_named_portion_without_inventing_missing_nutrients() {
-        let profile = NutrientProfile::from([
-            ("energy".into(), 89.0),
-            ("potassium".into(), 358.0),
-        ]);
+        let profile = NutrientProfile::from([("energy".into(), 89.0), ("potassium".into(), 358.0)]);
         let grams = portion_grams(118.0, 1.5).unwrap();
         let eaten = nutrients_for_grams(&profile, grams).unwrap();
         assert!((eaten["energy"] - 157.53).abs() < 1e-9);
@@ -120,10 +127,19 @@ mod tests {
 
     #[test]
     fn classifies_names() {
-        assert_eq!(PortionKind::of("1 medium (18cm to 20cm long)"), PortionKind::Household);
-        assert_eq!(PortionKind::of("250 ml slices"), PortionKind::Volume { ml: 250.0 });
+        assert_eq!(
+            PortionKind::of("1 medium (18cm to 20cm long)"),
+            PortionKind::Household
+        );
+        assert_eq!(
+            PortionKind::of("250 ml slices"),
+            PortionKind::Volume { ml: 250.0 }
+        );
         assert_eq!(PortionKind::of("140 g"), PortionKind::Mass);
-        assert_eq!(PortionKind::of("1 slice = food guide portion"), PortionKind::Household);
+        assert_eq!(
+            PortionKind::of("1 slice = food guide portion"),
+            PortionKind::Household
+        );
         assert_eq!(PortionKind::of("30 g cereal"), PortionKind::Household);
     }
 
@@ -139,6 +155,9 @@ mod tests {
     fn ranks_household_before_volume() {
         let mut names = ["250 ml slices", "1 medium", "100 ml mashed", "1 small"];
         names.sort_by_key(|name| display_rank(name));
-        assert_eq!(names, ["1 medium", "1 small", "250 ml slices", "100 ml mashed"]);
+        assert_eq!(
+            names,
+            ["1 medium", "1 small", "250 ml slices", "100 ml mashed"]
+        );
     }
 }

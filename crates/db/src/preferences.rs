@@ -4,8 +4,14 @@ use rusqlite::{Connection, Error, OptionalExtension, Result, params};
 use tracker_core::units::WeightUnit;
 
 pub fn weight_unit(conn: &Connection, user_id: &str) -> Result<WeightUnit> {
-    let stored: Option<String> = conn.query_row("SELECT weight_unit FROM preferences
-        WHERE user_id = ?1 AND deleted_at IS NULL", [user_id], |row| row.get(0)).optional()?;
+    let stored: Option<String> = conn
+        .query_row(
+            "SELECT weight_unit FROM preferences
+        WHERE user_id = ?1 AND deleted_at IS NULL",
+            [user_id],
+            |row| row.get(0),
+        )
+        .optional()?;
     match stored.as_deref() {
         None | Some("kg") => Ok(WeightUnit::Kilogram),
         Some("lb") => Ok(WeightUnit::Pound),
@@ -14,11 +20,16 @@ pub fn weight_unit(conn: &Connection, user_id: &str) -> Result<WeightUnit> {
 }
 
 pub fn set_weight_unit(conn: &Connection, user_id: &str, unit: WeightUnit) -> Result<()> {
-    let value = match unit { WeightUnit::Kilogram => "kg", WeightUnit::Pound => "lb" };
-    conn.execute("INSERT INTO preferences(user_id, weight_unit) VALUES (?1, ?2)
+    let value = match unit {
+        WeightUnit::Kilogram => "kg",
+        WeightUnit::Pound => "lb",
+    };
+    conn.execute(
+        "INSERT INTO preferences(user_id, weight_unit) VALUES (?1, ?2)
         ON CONFLICT(user_id) DO UPDATE SET weight_unit = excluded.weight_unit,
         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), deleted_at = NULL",
-        params![user_id, value])?;
+        params![user_id, value],
+    )?;
     Ok(())
 }
 
@@ -30,13 +41,22 @@ mod tests {
     #[test]
     fn defaults_to_kg_and_preserves_canonical_weigh_ins() {
         let conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
+            .unwrap();
         assert_eq!(weight_unit(&conn, "user").unwrap(), WeightUnit::Kilogram);
-        conn.execute("INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)
-            VALUES ('weight','user','2026-01-01T12:00:00Z','2026-01-01','UTC',80)", []).unwrap();
+        conn.execute(
+            "INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)
+            VALUES ('weight','user','2026-01-01T12:00:00Z','2026-01-01','UTC',80)",
+            [],
+        )
+        .unwrap();
         set_weight_unit(&conn, "user", WeightUnit::Pound).unwrap();
         assert_eq!(weight_unit(&conn, "user").unwrap(), WeightUnit::Pound);
-        let kg: f64 = conn.query_row("SELECT kg FROM weigh_ins WHERE id = 'weight'", [], |row| row.get(0)).unwrap();
+        let kg: f64 = conn
+            .query_row("SELECT kg FROM weigh_ins WHERE id = 'weight'", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
         assert_eq!(kg, 80.0);
     }
 }

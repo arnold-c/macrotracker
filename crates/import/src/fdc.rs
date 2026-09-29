@@ -204,10 +204,19 @@ fn insert_foods(
             None => {
                 // Backfill provenance for foods imported before the
                 // catalogue column existed, without duplicating portions.
-                conn.prepare_cached("UPDATE foods SET catalogue=?1 WHERE source='usda' AND source_id=?2")?
-                    .execute(tracker_db::rusqlite::params![if dataset == Dataset::Branded { "branded" } else { "common" }, row.fdc_id.to_string()])?;
+                conn.prepare_cached(
+                    "UPDATE foods SET catalogue=?1 WHERE source='usda' AND source_id=?2",
+                )?
+                .execute(tracker_db::rusqlite::params![
+                    if dataset == Dataset::Branded {
+                        "branded"
+                    } else {
+                        "common"
+                    },
+                    row.fdc_id.to_string()
+                ])?;
                 stats.skipped += 1;
-            },
+            }
         }
         Ok(())
     })?;
@@ -274,7 +283,11 @@ fn format_amount(amount: f64) -> String {
 }
 
 /// Brand, barcode and label serving from `branded_food.csv`.
-fn add_branded_details(conn: &Connection, dir: &Path, ids: &HashMap<u32, String>) -> Result<(), Error> {
+fn add_branded_details(
+    conn: &Connection,
+    dir: &Path,
+    ids: &HashMap<u32, String>,
+) -> Result<(), Error> {
     each(dir, "branded_food.csv", |row: BrandedRow| {
         let Some(id) = ids.get(&row.fdc_id) else {
             return Ok(());
@@ -359,17 +372,31 @@ mod tests {
     use tracker_db::foods::{foods_by_barcode, search_foods};
 
     fn fixtures(name: &str) -> std::path::PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fdc").join(name)
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/fdc")
+            .join(name)
     }
 
     #[test]
     fn imports_sr_foods_with_named_portions() {
         let mut conn = tracker_db::open_in_memory().unwrap();
         let stats = import(&mut conn, &fixtures("sr"), Dataset::SrLegacy).unwrap();
-        assert_eq!(stats, ImportStats { added: 2, skipped: 0 });
+        assert_eq!(
+            stats,
+            ImportStats {
+                added: 2,
+                skipped: 0
+            }
+        );
 
         let banana = &search_foods(&conn, "bananas", 5).unwrap()[0];
-        let catalogue: String = conn.query_row("SELECT catalogue FROM foods WHERE id=?1", [&banana.id], |r| r.get(0)).unwrap();
+        let catalogue: String = conn
+            .query_row(
+                "SELECT catalogue FROM foods WHERE id=?1",
+                [&banana.id],
+                |r| r.get(0),
+            )
+            .unwrap();
         assert_eq!(catalogue, "common");
         let names: Vec<_> = foods::portions(&conn, &banana.id)
             .unwrap()
@@ -385,7 +412,10 @@ mod tests {
             ]
         );
         let nutrients = foods::nutrients(&conn, &banana.id).unwrap();
-        assert!(nutrients.contains(&("energy".into(), 89.0)), "208 wins over Atwater");
+        assert!(
+            nutrients.contains(&("energy".into(), 89.0)),
+            "208 wins over Atwater"
+        );
     }
 
     #[test]
@@ -401,7 +431,10 @@ mod tests {
         import(&mut conn, &fixtures("sr"), Dataset::SrLegacy).unwrap();
         let kale = &search_foods(&conn, "kale", 5).unwrap()[0];
         let nutrients = foods::nutrients(&conn, &kale.id).unwrap();
-        assert!(nutrients.contains(&("energy".into(), 43.0)), "specific over general");
+        assert!(
+            nutrients.contains(&("energy".into(), 43.0)),
+            "specific over general"
+        );
     }
 
     /// Spike: imports CNF and all four FDC datasets into
@@ -413,7 +446,10 @@ mod tests {
         let data = crate::spike::data_dir();
         let mut conn = crate::spike::fresh_db("spike.sqlite");
         let started = std::time::Instant::now();
-        println!("cnf: {:?}", crate::cnf::import(&mut conn, &data.join("cnf")).unwrap());
+        println!(
+            "cnf: {:?}",
+            crate::cnf::import(&mut conn, &data.join("cnf")).unwrap()
+        );
         for (dir, dataset) in [
             ("foundation", Dataset::Foundation),
             ("sr-legacy", Dataset::SrLegacy),
@@ -429,7 +465,14 @@ mod tests {
         println!("barcodes: {barcodes}");
         crate::spike::print_searches(
             &conn,
-            &["banana", "egg whole raw", "sourdough", "greek yogurt", "protein bar", "cheerios"],
+            &[
+                "banana",
+                "egg whole raw",
+                "sourdough",
+                "greek yogurt",
+                "protein bar",
+                "cheerios",
+            ],
         );
     }
 
@@ -439,7 +482,13 @@ mod tests {
     #[ignore = "needs data/spike.sqlite from spike_all"]
     fn spike_barcodes() {
         let conn = tracker_db::open(&crate::spike::data_dir().join("spike.sqlite")).unwrap();
-        for scanned in ["06407014", "064100144521", "059749898782", "8720182046987", "065684118045"] {
+        for scanned in [
+            "06407014",
+            "064100144521",
+            "059749898782",
+            "8720182046987",
+            "065684118045",
+        ] {
             let gtin = barcode::lookup_candidates(scanned);
             let found: Vec<_> = gtin
                 .iter()
@@ -457,20 +506,44 @@ mod tests {
     fn imports_latest_branded_revision_with_barcode_brand_and_label_serving() {
         let mut conn = tracker_db::open_in_memory().unwrap();
         let stats = import(&mut conn, &fixtures("branded"), Dataset::Branded).unwrap();
-        assert_eq!(stats.added, 1, "older revision and discontinued product skipped");
+        assert_eq!(
+            stats.added, 1,
+            "older revision and discontinued product skipped"
+        );
 
         let found = foods_by_barcode(&conn, "00027000612323").unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].brand.as_deref(), Some("QUAKER"));
-        let catalogue: String = conn.query_row("SELECT catalogue FROM foods WHERE id=?1", [&found[0].id], |r| r.get(0)).unwrap();
+        let catalogue: String = conn
+            .query_row(
+                "SELECT catalogue FROM foods WHERE id=?1",
+                [&found[0].id],
+                |r| r.get(0),
+            )
+            .unwrap();
         assert_eq!(catalogue, "branded");
-        assert_eq!(import(&mut conn, &fixtures("branded"), Dataset::Branded).unwrap().skipped, 1);
-        let catalogue: String = conn.query_row("SELECT catalogue FROM foods WHERE id=?1", [&found[0].id], |r| r.get(0)).unwrap();
+        assert_eq!(
+            import(&mut conn, &fixtures("branded"), Dataset::Branded)
+                .unwrap()
+                .skipped,
+            1
+        );
+        let catalogue: String = conn
+            .query_row(
+                "SELECT catalogue FROM foods WHERE id=?1",
+                [&found[0].id],
+                |r| r.get(0),
+            )
+            .unwrap();
         assert_eq!(catalogue, "branded");
 
         let serving = &foods::portions(&conn, &found[0].id).unwrap()[0];
         assert_eq!((serving.name.as_str(), serving.grams), ("1/2 cup", 40.0));
         assert!(serving.is_label_serving);
-        assert!(foods::nutrients(&conn, &found[0].id).unwrap().contains(&("protein".into(), 12.5)));
+        assert!(
+            foods::nutrients(&conn, &found[0].id)
+                .unwrap()
+                .contains(&("protein".into(), 12.5))
+        );
     }
 }

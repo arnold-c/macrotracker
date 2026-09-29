@@ -77,7 +77,8 @@ fn find(dir: &Path, file: &str) -> Result<std::path::PathBuf, Error> {
 
 fn read<T: for<'de> Deserialize<'de>>(dir: &Path, file: &str) -> Result<Vec<T>, Error> {
     let path = find(dir, file)?;
-    let mut reader = csv::Reader::from_path(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut reader =
+        csv::Reader::from_path(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     reader
         .deserialize()
         .collect::<Result<_, _>>()
@@ -128,7 +129,9 @@ fn aliases(row: &FoodRow) -> Option<String> {
 fn nutrients_by_food(rows: Vec<NutrientAmountRow>) -> HashMap<u32, Vec<(&'static str, f64)>> {
     rows.into_iter()
         .filter(|row| row.amount >= 0.0)
-        .filter_map(|row| nutrients::by_number(row.nutrient).map(|n| (row.food, (n.key, row.amount))))
+        .filter_map(|row| {
+            nutrients::by_number(row.nutrient).map(|n| (row.food, (n.key, row.amount)))
+        })
         .fold(HashMap::new(), |mut map, (food, entry)| {
             map.entry(food).or_insert_with(Vec::new).push(entry);
             map
@@ -180,14 +183,24 @@ mod tests {
     fn imports_foods_with_nutrients_and_household_portions() {
         let mut conn = tracker_db::open_in_memory().unwrap();
         let stats = import(&mut conn, &fixtures()).unwrap();
-        assert_eq!(stats, ImportStats { added: 2, skipped: 0 });
+        assert_eq!(
+            stats,
+            ImportStats {
+                added: 2,
+                skipped: 0
+            }
+        );
 
         let banana = &search_foods(&conn, "banana", 5).unwrap()[0];
         assert_eq!(banana.name, "Banana, raw");
 
         let portions = foods::portions(&conn, &banana.id).unwrap();
         let names: Vec<_> = portions.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["1 medium", "250 ml sliced"], "refuse measure is skipped");
+        assert_eq!(
+            names,
+            ["1 medium", "250 ml sliced"],
+            "refuse measure is skipped"
+        );
         assert_eq!(portions[0].grams, 118.0);
 
         let nutrients = foods::nutrients(&conn, &banana.id).unwrap();
@@ -202,8 +215,14 @@ mod tests {
     fn finds_foods_by_french_name_and_alternate_description() {
         let mut conn = tracker_db::open_in_memory().unwrap();
         import(&mut conn, &fixtures()).unwrap();
-        assert_eq!(search_foods(&conn, "banane", 5).unwrap()[0].name, "Banana, raw");
-        assert_eq!(search_foods(&conn, "hen egg", 5).unwrap()[0].name, "Egg, whole, raw");
+        assert_eq!(
+            search_foods(&conn, "banane", 5).unwrap()[0].name,
+            "Banana, raw"
+        );
+        assert_eq!(
+            search_foods(&conn, "hen egg", 5).unwrap()[0].name,
+            "Egg, whole, raw"
+        );
     }
 
     #[test]
@@ -211,7 +230,13 @@ mod tests {
         let mut conn = tracker_db::open_in_memory().unwrap();
         import(&mut conn, &fixtures()).unwrap();
         let again = import(&mut conn, &fixtures()).unwrap();
-        assert_eq!(again, ImportStats { added: 0, skipped: 2 });
+        assert_eq!(
+            again,
+            ImportStats {
+                added: 0,
+                skipped: 2
+            }
+        );
     }
 
     /// Spike: imports the real CNF into `data/spike.sqlite` and prints
@@ -223,6 +248,9 @@ mod tests {
         let mut conn = crate::spike::fresh_db("spike-cnf.sqlite");
         let dir = crate::spike::data_dir().join("cnf");
         println!("{:?}", import(&mut conn, &dir).unwrap());
-        crate::spike::print_searches(&conn, &["banana", "egg", "sourdough", "oat", "greek yogurt"]);
+        crate::spike::print_searches(
+            &conn,
+            &["banana", "egg", "sourdough", "oat", "greek yogurt"],
+        );
     }
 }

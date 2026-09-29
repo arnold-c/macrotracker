@@ -12,8 +12,10 @@ pub struct WeighIn {
 /// The first observed weight seeds the trend; days outside the observed
 /// interval are not extrapolated. Multiple weigh-ins on one day are averaged.
 pub fn trend_weights(weigh_ins: &[WeighIn], alpha: f64) -> Option<Vec<WeighIn>> {
-    if !(alpha > 0.0 && alpha <= 1.0) || !alpha.is_finite()
-        || weigh_ins.iter().any(|w| !w.kg.is_finite() || w.kg <= 0.0) {
+    if !(alpha > 0.0 && alpha <= 1.0)
+        || !alpha.is_finite()
+        || weigh_ins.iter().any(|w| !w.kg.is_finite() || w.kg <= 0.0)
+    {
         return None;
     }
     if weigh_ins.is_empty() {
@@ -44,7 +46,10 @@ pub fn trend_weights(weigh_ins: &[WeighIn], alpha: f64) -> Option<Vec<WeighIn>> 
         for offset in 1..=gap {
             let observed = previous.kg + (next.kg - previous.kg) * offset as f64 / gap as f64;
             trend += alpha * (observed - trend);
-            result.push(WeighIn { day: (i64::from(previous.day) + offset) as i32, kg: trend });
+            result.push(WeighIn {
+                day: (i64::from(previous.day) + offset) as i32,
+                kg: trend,
+            });
         }
     }
     Some(result)
@@ -56,19 +61,46 @@ mod tests {
 
     #[test]
     fn interpolates_before_smoothing() {
-        let result = trend_weights(&[WeighIn { day: 2, kg: 82.0 }, WeighIn { day: 0, kg: 80.0 }], 0.5).unwrap();
-        assert_eq!(result, vec![WeighIn { day: 0, kg: 80.0 }, WeighIn { day: 1, kg: 80.5 }, WeighIn { day: 2, kg: 81.25 }]);
+        let result = trend_weights(
+            &[WeighIn { day: 2, kg: 82.0 }, WeighIn { day: 0, kg: 80.0 }],
+            0.5,
+        )
+        .unwrap();
+        assert_eq!(
+            result,
+            vec![
+                WeighIn { day: 0, kg: 80.0 },
+                WeighIn { day: 1, kg: 80.5 },
+                WeighIn { day: 2, kg: 81.25 }
+            ]
+        );
     }
 
     #[test]
     fn averages_multiple_measurements_on_one_day() {
-        assert_eq!(trend_weights(&[WeighIn { day: 0, kg: 80.0 }, WeighIn { day: 0, kg: 82.0 }], 0.2).unwrap(), vec![WeighIn { day: 0, kg: 81.0 }]);
+        assert_eq!(
+            trend_weights(
+                &[WeighIn { day: 0, kg: 80.0 }, WeighIn { day: 0, kg: 82.0 }],
+                0.2
+            )
+            .unwrap(),
+            vec![WeighIn { day: 0, kg: 81.0 }]
+        );
     }
 
     #[test]
     fn rejects_invalid_inputs() {
         assert!(trend_weights(&[], 0.0).is_none());
-        assert!(trend_weights(&[WeighIn { day: 0, kg: f64::NAN }], 0.2).is_none());
+        assert!(
+            trend_weights(
+                &[WeighIn {
+                    day: 0,
+                    kg: f64::NAN
+                }],
+                0.2
+            )
+            .is_none()
+        );
         assert_eq!(trend_weights(&[], 0.2), Some(vec![]));
     }
 }

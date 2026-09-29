@@ -18,7 +18,10 @@ pub fn normalize(code: &str) -> Option<String> {
 /// normalises it.
 pub fn normalize_upc_e(code: &str) -> Option<String> {
     let digits: Vec<char> = code.trim().chars().collect();
-    if digits.len() != 8 || !digits.iter().all(char::is_ascii_digit) || !matches!(digits[0], '0' | '1') {
+    if digits.len() != 8
+        || !digits.iter().all(char::is_ascii_digit)
+        || !matches!(digits[0], '0' | '1')
+    {
         return None;
     }
     let (system, d, check) = (digits[0], &digits[1..7], digits[7]);
@@ -70,8 +73,14 @@ mod tests {
     #[test]
     fn pads_upc_a_and_ean_13_to_14_digits() {
         assert_eq!(normalize("027000612323").as_deref(), Some("00027000612323"));
-        assert_eq!(normalize("0027000612323").as_deref(), Some("00027000612323"));
-        assert_eq!(normalize("00027000612323").as_deref(), Some("00027000612323"));
+        assert_eq!(
+            normalize("0027000612323").as_deref(),
+            Some("00027000612323")
+        );
+        assert_eq!(
+            normalize("00027000612323").as_deref(),
+            Some("00027000612323")
+        );
     }
 
     #[test]
@@ -103,7 +112,14 @@ mod tests {
     #[test]
     fn expands_upc_e() {
         // UPC-E 04252614 = UPC-A 042100005264.
-        assert_eq!(normalize_upc_e("04252614").as_deref(), Some("00042100005264"));
-        assert_eq!(normalize_upc_e("24252614"), None, "number system must be 0 or 1");
+        assert_eq!(
+            normalize_upc_e("04252614").as_deref(),
+            Some("00042100005264")
+        );
+        assert_eq!(
+            normalize_upc_e("24252614"),
+            None,
+            "number system must be 0 or 1"
+        );
     }
 }

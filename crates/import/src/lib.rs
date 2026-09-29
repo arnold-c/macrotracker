@@ -41,7 +41,12 @@ pub(crate) mod spike {
                     .map(|p| format!("{} = {} g", p.name, p.grams))
                     .collect();
                 let brand = food.brand.map(|b| format!(" ({b})")).unwrap_or_default();
-                println!("- [{}] {}{brand} [{}]", food.source, food.name, portions.join(", "));
+                println!(
+                    "- [{}] {}{brand} [{}]",
+                    food.source,
+                    food.name,
+                    portions.join(", ")
+                );
             }
         }
     }

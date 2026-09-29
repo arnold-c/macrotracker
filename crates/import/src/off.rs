@@ -10,9 +10,9 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::Path;
+use tracker_core::barcode;
 use tracker_core::food::FoodSource;
 use tracker_core::nutrients::{self, NutrientUnit};
-use tracker_core::barcode;
 use tracker_db::foods::{NewFood, NewPortion, insert_food};
 use tracker_db::rusqlite::Connection;
 
@@ -100,7 +100,8 @@ struct Columns {
 
 impl Columns {
     fn resolve(headers: &ByteRecord) -> Result<Self, Error> {
-        let index: HashMap<&[u8], usize> = headers.iter().enumerate().map(|(i, h)| (h, i)).collect();
+        let index: HashMap<&[u8], usize> =
+            headers.iter().enumerate().map(|(i, h)| (h, i)).collect();
         let find = |name: &str| {
             index
                 .get(name.as_bytes())
@@ -111,7 +112,11 @@ impl Columns {
             .iter()
             .filter_map(|(column, key)| {
                 let nutrient = nutrients::by_key(key).expect("registry key");
-                Some((*index.get(column.as_bytes())?, nutrient.key, from_grams(nutrient.unit)))
+                Some((
+                    *index.get(column.as_bytes())?,
+                    nutrient.key,
+                    from_grams(nutrient.unit),
+                ))
             })
             .collect();
         Ok(Self {
@@ -138,7 +143,10 @@ fn text(record: &ByteRecord, index: usize) -> &str {
 }
 
 fn number(record: &ByteRecord, index: usize) -> Option<f64> {
-    text(record, index).parse().ok().filter(|n: &f64| n.is_finite())
+    text(record, index)
+        .parse()
+        .ok()
+        .filter(|n: &f64| n.is_finite())
 }
 
 /// Opens the export, transparently decompressing `.gz`.
@@ -153,7 +161,11 @@ fn open(path: &Path) -> Result<Box<dyn Read>, Error> {
 
 /// Imports products sold in any of `countries` (OFF tags, e.g.
 /// `en:canada`) that have a name, a barcode and a plausible energy value.
-pub fn import(conn: &mut Connection, path: &Path, countries: &[&str]) -> Result<ImportStats, Error> {
+pub fn import(
+    conn: &mut Connection,
+    path: &Path,
+    countries: &[&str],
+) -> Result<ImportStats, Error> {
     let mut reader = csv::ReaderBuilder::new()
         .delimiter(b'\t')
         .quoting(false)
@@ -191,7 +203,8 @@ fn product(record: &ByteRecord, columns: &Columns) -> Option<NewFood> {
     if name.is_empty() {
         return None;
     }
-    let kcal = energy_kcal(record, columns).filter(|kcal| (0.0..=MAX_KCAL_PER_100G).contains(kcal))?;
+    let kcal =
+        energy_kcal(record, columns).filter(|kcal| (0.0..=MAX_KCAL_PER_100G).contains(kcal))?;
     let nutrients = std::iter::once(("energy", kcal))
         .chain(columns.nutrients.iter().filter_map(|(index, key, factor)| {
             number(record, *index)
@@ -199,7 +212,10 @@ fn product(record: &ByteRecord, columns: &Columns) -> Option<NewFood> {
                 .map(|grams| (*key, grams * factor))
         }))
         .collect();
-    let brand = text(record, columns.brands).split(',').next().map(str::trim);
+    let brand = text(record, columns.brands)
+        .split(',')
+        .next()
+        .map(str::trim);
     Some(NewFood {
         source: FoodSource::OpenFoodFacts,
         source_id: Some(code.to_string()),
@@ -216,7 +232,8 @@ fn product(record: &ByteRecord, columns: &Columns) -> Option<NewFood> {
 /// EAN-8 check are UPC-E stored as-is (see `barcode::lookup_candidates`).
 fn stored_gtin(code: &str) -> Option<String> {
     barcode::normalize(code).or_else(|| {
-        (code.len() == 8 && code.bytes().all(|b| b.is_ascii_digit())).then(|| format!("{code:0>14}"))
+        (code.len() == 8 && code.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| format!("{code:0>14}"))
     })
 }
 
@@ -231,7 +248,9 @@ fn energy_kcal(record: &ByteRecord, columns: &Columns) -> Option<f64> {
 fn label_serving(record: &ByteRecord, columns: &Columns) -> Option<NewPortion> {
     let grams = number(record, columns.serving_quantity).filter(|g| *g > 0.0)?;
     let text = text(record, columns.serving_size);
-    if tracker_core::portions::mentions_millilitres(text) { return None; }
+    if tracker_core::portions::mentions_millilitres(text) {
+        return None;
+    }
     let name = if text.is_empty() || text.parse::<f64>().is_ok() {
         "1 serving".to_string()
     } else {
@@ -258,7 +277,10 @@ mod tests {
     fn imported() -> Connection {
         let mut conn = tracker_db::open_in_memory().unwrap();
         let stats = import(&mut conn, &fixture(), NORTH_AMERICA).unwrap();
-        assert_eq!(stats.added, 3, "French, nameless and energy-less rows skipped");
+        assert_eq!(
+            stats.added, 3,
+            "French, nameless and energy-less rows skipped"
+        );
         conn
     }
 
@@ -279,22 +301,33 @@ mod tests {
         assert_eq!(nutrient(&conn, &flakes.id, "sodium"), Some(655.0), "g → mg");
         assert_eq!(nutrient(&conn, &flakes.id, "protein"), Some(6.9));
         let serving = &foods::portions(&conn, &flakes.id).unwrap()[0];
-        assert_eq!((serving.name.as_str(), serving.grams), ("1 serving (29 g)", 29.0));
+        assert_eq!(
+            (serving.name.as_str(), serving.grams),
+            ("1 serving (29 g)", 29.0)
+        );
     }
 
     #[test]
     fn derives_kcal_from_kj() {
         let conn = imported();
         let soda = &foods_by_barcode(&conn, "00012000001086").unwrap()[0];
-        assert_eq!(nutrient(&conn, &soda.id, "energy"), Some(41.84 / KJ_PER_KCAL));
+        assert_eq!(
+            nutrient(&conn, &soda.id, "energy"),
+            Some(41.84 / KJ_PER_KCAL)
+        );
         let serving = &foods::portions(&conn, &soda.id).unwrap()[0];
-        assert_eq!(serving.name, "1 serving", "numeric-only serving text replaced");
+        assert_eq!(
+            serving.name, "1 serving",
+            "numeric-only serving text replaced"
+        );
     }
 
     #[test]
     fn ignores_volume_servings_without_density() {
         let data = "code\tproduct_name\tbrands\tcountries_tags\tserving_size\tserving_quantity\tenergy-kcal_100g\tenergy-kj_100g\tenergy_100g\n0064100144521\tDrink\tBrand\ten:canada\t1 bottle (250 ml)\t250\t50\t\t\n";
-        let mut reader = csv::ReaderBuilder::new().delimiter(b'\t').from_reader(data.as_bytes());
+        let mut reader = csv::ReaderBuilder::new()
+            .delimiter(b'\t')
+            .from_reader(data.as_bytes());
         let columns = Columns::resolve(&reader.byte_headers().unwrap().clone()).unwrap();
         let row = reader.byte_records().next().unwrap().unwrap();
         let food = product(&row, &columns).unwrap();
@@ -320,21 +353,40 @@ mod tests {
         let data = crate::spike::data_dir();
         let mut conn = tracker_db::open(&data.join("spike.sqlite")).unwrap();
         let csv = data.join("off/en.openfoodfacts.org.products.csv");
-        let path = if csv.exists() { csv } else { csv.with_extension("csv.gz") };
+        let path = if csv.exists() {
+            csv
+        } else {
+            csv.with_extension("csv.gz")
+        };
         let started = std::time::Instant::now();
         let stats = import(&mut conn, &path, NORTH_AMERICA).unwrap();
         println!("off: {stats:?} in {:?}", started.elapsed());
-        for scanned in ["06407014", "064100144521", "059749898782", "8720182046987", "065684118045"] {
+        for scanned in [
+            "06407014",
+            "064100144521",
+            "059749898782",
+            "8720182046987",
+            "065684118045",
+        ] {
             let found: Vec<_> = barcode::lookup_candidates(scanned)
                 .iter()
                 .flat_map(|gtin| foods_by_barcode(&conn, gtin).unwrap())
                 .map(|f| {
                     let serving = foods::portions(&conn, &f.id).unwrap().into_iter().next();
-                    format!("[{}] {} ({:?}) {:?}", f.source, f.name, f.brand, serving.map(|p| (p.name, p.grams)))
+                    format!(
+                        "[{}] {} ({:?}) {:?}",
+                        f.source,
+                        f.name,
+                        f.brand,
+                        serving.map(|p| (p.name, p.grams))
+                    )
                 })
                 .collect();
             println!("{scanned}: {found:?}");
         }
-        crate::spike::print_searches(&conn, &["liberte greek", "corn flakes", "president's choice"]);
+        crate::spike::print_searches(
+            &conn,
+            &["liberte greek", "corn flakes", "president's choice"],
+        );
     }
 }

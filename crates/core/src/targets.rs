@@ -12,7 +12,11 @@ pub struct MacroStrategy {
 
 impl Default for MacroStrategy {
     fn default() -> Self {
-        Self { protein_g_per_kg: 1.5, fat_g_per_kg: 0.8, minimum_fat_calorie_fraction: 0.2 }
+        Self {
+            protein_g_per_kg: 1.5,
+            fat_g_per_kg: 0.8,
+            minimum_fat_calorie_fraction: 0.2,
+        }
     }
 }
 
@@ -27,12 +31,27 @@ pub struct Targets {
 
 /// `rate_kg_per_week` is signed: negative for loss, positive for gain.
 /// Reject impossible targets rather than silently producing negative carbs.
-pub fn weekly_targets(expenditure_kcal: f64, rate_kg_per_week: f64, trend_kg: f64, strategy: MacroStrategy) -> Option<Targets> {
-    let inputs = [expenditure_kcal, rate_kg_per_week, trend_kg, strategy.protein_g_per_kg,
-        strategy.fat_g_per_kg, strategy.minimum_fat_calorie_fraction];
-    if inputs.iter().any(|x| !x.is_finite()) || expenditure_kcal <= 0.0 || trend_kg <= 0.0
-        || strategy.protein_g_per_kg < 0.0 || strategy.fat_g_per_kg < 0.0
-        || !(0.0..=1.0).contains(&strategy.minimum_fat_calorie_fraction) {
+pub fn weekly_targets(
+    expenditure_kcal: f64,
+    rate_kg_per_week: f64,
+    trend_kg: f64,
+    strategy: MacroStrategy,
+) -> Option<Targets> {
+    let inputs = [
+        expenditure_kcal,
+        rate_kg_per_week,
+        trend_kg,
+        strategy.protein_g_per_kg,
+        strategy.fat_g_per_kg,
+        strategy.minimum_fat_calorie_fraction,
+    ];
+    if inputs.iter().any(|x| !x.is_finite())
+        || expenditure_kcal <= 0.0
+        || trend_kg <= 0.0
+        || strategy.protein_g_per_kg < 0.0
+        || strategy.fat_g_per_kg < 0.0
+        || !(0.0..=1.0).contains(&strategy.minimum_fat_calorie_fraction)
+    {
         return None;
     }
     let calories = expenditure_kcal + rate_kg_per_week * KCAL_PER_KG / 7.0;
@@ -43,7 +62,13 @@ pub fn weekly_targets(expenditure_kcal: f64, rate_kg_per_week: f64, trend_kg: f6
     if !carbohydrate_g.is_finite() || carbohydrate_g < 0.0 || calories <= 0.0 {
         return None;
     }
-    Some(Targets { calories, protein_g, fat_g, carbohydrate_g, fibre_g: calories * 14.0 / 1000.0 })
+    Some(Targets {
+        calories,
+        protein_g,
+        fat_g,
+        carbohydrate_g,
+        fibre_g: calories * 14.0 / 1000.0,
+    })
 }
 
 #[cfg(test)]
