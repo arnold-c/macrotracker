@@ -47,6 +47,7 @@
       const matches = await api<Food[]>(`/foods/barcode/${encodeURIComponent(code)}`);
       const preferred = preferredBarcodeMatch(matches);
       if (preferred) await choose(preferred);
+      else if (!matches.length) await goto(`/custom-food?date=${encodeURIComponent(date)}&barcode=${encodeURIComponent(code)}`);
       else results = { custom: matches, common: [], branded: [] };
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Barcode lookup failed'; }
   }

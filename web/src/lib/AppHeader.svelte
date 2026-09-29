@@ -26,6 +26,7 @@
       <a href="/weight/new">Add weigh-in</a>
       <a href={dated('/scan')}>Scan barcode</a>
       <a href={dated('/describe')}>Describe food</a>
+      <a href={dated('/custom-food')}>Create custom food</a>
       <a href="/recipe">Create recipe</a>
     </div>
   </details>

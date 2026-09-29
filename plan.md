@@ -413,7 +413,7 @@ week**; support that as well as kg/week.
 - [x] The line plots have a date selector that defaults to "today" and sets the endpoint shown in the plot to the selected date
 - [x] When you select a time frame in one of the line plots, this is remembered for the next line plot you open, and for the next time you come back to the plots (any of them)
 - [x] In the progress reports, the line plots shown in the boxes use the same colours as the underlying plots
-- [ ] The "create a custom food" should be possible to access via the + icon
-    - If a barcode is scanned and not recognized then it should switch to the page to create a custom food
+- [x] The "create a custom food" should be possible to access via the + icon
+    - [x] If a barcode is scanned and not recognized then it should switch to the page to create a custom food
 - It should be possible to use the camera app directly for the nutrition label, rather than importing a picture, like the barcode scanner
 - [ ] When a weight is edited, it should occur in-place, rather than in a section at the top of the page
