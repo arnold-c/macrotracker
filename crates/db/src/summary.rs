@@ -26,16 +26,29 @@ pub fn set_complete(conn: &Connection, user_id: &str, date: &str, complete: bool
 }
 
 pub fn clear_override(conn: &Connection, user_id: &str, date: &str) -> Result<()> {
-    conn.execute("DELETE FROM logged_days WHERE user_id=?1 AND local_date=?2", params![user_id, date])?;
+    conn.execute(
+        "DELETE FROM logged_days WHERE user_id=?1 AND local_date=?2",
+        params![user_id, date],
+    )?;
     Ok(())
 }
 
 pub fn for_day(conn: &Connection, user_id: &str, date: &str) -> Result<DailySummary> {
-    for_day_at(conn, user_id, date, &chrono::Utc::now().date_naive().to_string())
+    for_day_at(
+        conn,
+        user_id,
+        date,
+        &chrono::Utc::now().date_naive().to_string(),
+    )
 }
 
 /// `today` is the phone's local date when available.
-pub fn for_day_at(conn: &Connection, user_id: &str, date: &str, today: &str) -> Result<DailySummary> {
+pub fn for_day_at(
+    conn: &Connection,
+    user_id: &str,
+    date: &str,
+    today: &str,
+) -> Result<DailySummary> {
     let entry_count: u32 = conn.query_row(
         "SELECT count(*) FROM log_entries
         WHERE user_id = ?1 AND local_date = ?2 AND deleted_at IS NULL",
@@ -120,8 +133,16 @@ mod tests {
             for_day(&conn, "user", "2026-01-01").unwrap().nutrients,
             vec![("energy".into(), 300.0)]
         );
-        assert!(for_day_at(&conn, "user", "2026-01-01", "2026-01-02").unwrap().logged);
-        assert!(!for_day_at(&conn, "user", "2026-01-01", "2026-01-01").unwrap().logged);
+        assert!(
+            for_day_at(&conn, "user", "2026-01-01", "2026-01-02")
+                .unwrap()
+                .logged
+        );
+        assert!(
+            !for_day_at(&conn, "user", "2026-01-01", "2026-01-01")
+                .unwrap()
+                .logged
+        );
         set_complete(&conn, "user", "2026-01-01", false).unwrap();
         assert!(!for_day(&conn, "user", "2026-01-01").unwrap().logged);
         conn.execute(

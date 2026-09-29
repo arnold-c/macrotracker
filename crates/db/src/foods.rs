@@ -218,12 +218,18 @@ pub fn remap_logged_portions(conn: &Connection, user_id: &str, food_id: &str) ->
 /// Logged mass stays fixed; changing the recipe or label changes nutrient
 /// values, not how much food the user recorded eating.
 pub fn refresh_history(conn: &Connection, user_id: &str, food_id: &str) -> Result<()> {
-    conn.execute("DELETE FROM log_nutrients WHERE entry_id IN
-        (SELECT id FROM log_entries WHERE user_id=?1 AND food_id=?2 AND deleted_at IS NULL)", params![user_id, food_id])?;
-    conn.execute("INSERT INTO log_nutrients(entry_id,nutrient_key,amount)
+    conn.execute(
+        "DELETE FROM log_nutrients WHERE entry_id IN
+        (SELECT id FROM log_entries WHERE user_id=?1 AND food_id=?2 AND deleted_at IS NULL)",
+        params![user_id, food_id],
+    )?;
+    conn.execute(
+        "INSERT INTO log_nutrients(entry_id,nutrient_key,amount)
         SELECT e.id, n.nutrient_key, n.amount_per_100g * e.grams / 100.0
         FROM log_entries e JOIN food_nutrients n ON n.food_id=e.food_id
-        WHERE e.user_id=?1 AND e.food_id=?2 AND e.deleted_at IS NULL", params![user_id, food_id])?;
+        WHERE e.user_id=?1 AND e.food_id=?2 AND e.deleted_at IS NULL",
+        params![user_id, food_id],
+    )?;
     Ok(())
 }
 
@@ -279,13 +285,24 @@ pub fn favorite_ids(conn: &Connection, user_id: &str) -> Result<Vec<String>> {
         .query_map([user_id], |row| row.get(0))?.collect()
 }
 
-pub fn set_favorite(conn: &Connection, user_id: &str, food_id: &str, favorite: bool) -> Result<bool> {
+pub fn set_favorite(
+    conn: &Connection,
+    user_id: &str,
+    food_id: &str,
+    favorite: bool,
+) -> Result<bool> {
     if !conn.query_row("SELECT EXISTS(SELECT 1 FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2))",
         params![food_id,user_id], |row| row.get::<_, bool>(0))? { return Ok(false); }
     if favorite {
-        conn.execute("INSERT OR IGNORE INTO favorite_foods(user_id,food_id) VALUES (?1,?2)", params![user_id,food_id])?;
+        conn.execute(
+            "INSERT OR IGNORE INTO favorite_foods(user_id,food_id) VALUES (?1,?2)",
+            params![user_id, food_id],
+        )?;
     } else {
-        conn.execute("DELETE FROM favorite_foods WHERE user_id=?1 AND food_id=?2", params![user_id,food_id])?;
+        conn.execute(
+            "DELETE FROM favorite_foods WHERE user_id=?1 AND food_id=?2",
+            params![user_id, food_id],
+        )?;
     }
     Ok(true)
 }
@@ -311,7 +328,13 @@ pub fn search_groups(
 }
 
 /// Filter before applying each group's result limit.
-pub fn search_groups_filtered(conn: &Connection, user_id: &str, input: &str, limit_per_group: usize, sources: &[&str]) -> Result<SearchGroups> {
+pub fn search_groups_filtered(
+    conn: &Connection,
+    user_id: &str,
+    input: &str,
+    limit_per_group: usize,
+    sources: &[&str],
+) -> Result<SearchGroups> {
     let Some(query) = fts_query(input) else {
         return Ok(SearchGroups::default());
     };
@@ -708,12 +731,37 @@ mod tests {
     #[test]
     fn favorites_are_user_scoped_and_rank_before_history() {
         let conn = open_in_memory().unwrap();
-        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other')").unwrap();
-        let a = insert_food(&conn, &NewFood { source_id: Some("favorite-a".into()), name: "Banana long name".into(), ..banana() }).unwrap().unwrap();
-        let b = insert_food(&conn, &NewFood { source_id: Some("favorite-b".into()), name: "Banana".into(), ..banana() }).unwrap().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other')")
+            .unwrap();
+        let a = insert_food(
+            &conn,
+            &NewFood {
+                source_id: Some("favorite-a".into()),
+                name: "Banana long name".into(),
+                ..banana()
+            },
+        )
+        .unwrap()
+        .unwrap();
+        let b = insert_food(
+            &conn,
+            &NewFood {
+                source_id: Some("favorite-b".into()),
+                name: "Banana".into(),
+                ..banana()
+            },
+        )
+        .unwrap()
+        .unwrap();
         assert!(set_favorite(&conn, "user", &a, true).unwrap());
-        assert_eq!(search_groups(&conn, "user", "banana", 1).unwrap().common[0].id, a);
-        assert_eq!(search_groups(&conn, "other", "banana", 1).unwrap().common[0].id, b);
+        assert_eq!(
+            search_groups(&conn, "user", "banana", 1).unwrap().common[0].id,
+            a
+        );
+        assert_eq!(
+            search_groups(&conn, "other", "banana", 1).unwrap().common[0].id,
+            b
+        );
         assert_eq!(favorite_ids(&conn, "user").unwrap(), vec![a.clone()]);
         set_favorite(&conn, "user", &a, false).unwrap();
         assert!(favorite_ids(&conn, "user").unwrap().is_empty());
@@ -723,10 +771,26 @@ mod tests {
     fn source_filter_applies_before_group_limit() {
         let conn = open_in_memory().unwrap();
         for i in 0..3 {
-            insert_food(&conn, &NewFood { name: format!("Banana {i}"), source_id: Some(format!("usda-{i}")), ..banana() }).unwrap();
+            insert_food(
+                &conn,
+                &NewFood {
+                    name: format!("Banana {i}"),
+                    source_id: Some(format!("usda-{i}")),
+                    ..banana()
+                },
+            )
+            .unwrap();
         }
-        insert_food(&conn, &NewFood { source: FoodSource::Cnf,
-            source_id: Some("cnf-1".into()), name: "Banana CNF".into(), ..banana() }).unwrap();
+        insert_food(
+            &conn,
+            &NewFood {
+                source: FoodSource::Cnf,
+                source_id: Some("cnf-1".into()),
+                name: "Banana CNF".into(),
+                ..banana()
+            },
+        )
+        .unwrap();
         let found = search_groups_filtered(&conn, "user", "banana", 1, &["cnf"]).unwrap();
         assert_eq!(found.common.len(), 1);
         assert_eq!(found.common[0].source, "cnf");

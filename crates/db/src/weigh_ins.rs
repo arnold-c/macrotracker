@@ -63,16 +63,26 @@ pub fn list(conn: &Connection, user_id: &str) -> Result<Vec<WeighIn>> {
 }
 
 pub fn update(conn: &Connection, id: &str, weigh_in: &NewWeighIn<'_>) -> Result<bool> {
-    if !weigh_in.kg.is_finite() || weigh_in.kg <= 0.0 || weigh_in.measured_at.is_empty()
-        || weigh_in.local_date.is_empty() || weigh_in.time_zone.is_empty() {
+    if !weigh_in.kg.is_finite()
+        || weigh_in.kg <= 0.0
+        || weigh_in.measured_at.is_empty()
+        || weigh_in.local_date.is_empty()
+        || weigh_in.time_zone.is_empty()
+    {
         return Err(Error::InvalidParameterName("weigh-in".into()));
     }
     Ok(conn.execute(
         "UPDATE weigh_ins SET measured_at = ?1, local_date = ?2, time_zone = ?3, kg = ?4,
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          WHERE id = ?5 AND user_id = ?6 AND deleted_at IS NULL",
-        params![weigh_in.measured_at, weigh_in.local_date, weigh_in.time_zone,
-                weigh_in.kg, id, weigh_in.user_id],
+        params![
+            weigh_in.measured_at,
+            weigh_in.local_date,
+            weigh_in.time_zone,
+            weigh_in.kg,
+            id,
+            weigh_in.user_id
+        ],
     )? != 0)
 }
 

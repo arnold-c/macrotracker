@@ -424,11 +424,17 @@ pub fn compare_expenditure(
             ))
         })
         .collect();
-    let days: Vec<_> = (first..=last).map(|day| tracker_core::expenditure::Day {
-        day, weight_kg: weights_by_day.get(&day).map(|(sum, count)| sum / *count as f64),
-        intake_kcal: intake.get(&day).copied(),
-    }).collect();
-    let initial_kg = weights_by_day.get(&first).unwrap().0 / weights_by_day.get(&first).unwrap().1 as f64;
+    let days: Vec<_> = (first..=last)
+        .map(|day| tracker_core::expenditure::Day {
+            day,
+            weight_kg: weights_by_day
+                .get(&day)
+                .map(|(sum, count)| sum / *count as f64),
+            intake_kcal: intake.get(&day).copied(),
+        })
+        .collect();
+    let initial_kg =
+        weights_by_day.get(&first).unwrap().0 / weights_by_day.get(&first).unwrap().1 as f64;
     let posterior = tracker_core::expenditure::infer(&days, prior, initial_kg)
         .ok_or("invalid inference inputs")?;
     let errors: Vec<_> = days

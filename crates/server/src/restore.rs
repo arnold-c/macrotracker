@@ -133,7 +133,13 @@ const SPECS: &[Spec] = &[
         false,
         &[("recipe_id", "recipes"), ("food_id", "foods")],
     ),
-    spec("favorite_foods", &["user_id", "food_id"], &[], false, &[("food_id", "foods")]),
+    spec(
+        "favorite_foods",
+        &["user_id", "food_id"],
+        &[],
+        false,
+        &[("food_id", "foods")],
+    ),
     spec(
         "log_entries",
         &["id"],
@@ -600,7 +606,9 @@ fn add_conflict(report: &mut Report, conflict: Conflict) {
 fn with_legacy_favorites(backup: &Value) -> Value {
     let mut normalized = backup.clone();
     if let Some(tables) = normalized.get_mut("tables").and_then(Value::as_object_mut)
-        && tables.len() + 1 == SPECS.len() && !tables.contains_key("favorite_foods") {
+        && tables.len() + 1 == SPECS.len()
+        && !tables.contains_key("favorite_foods")
+    {
         tables.insert("favorite_foods".into(), Value::Array(vec![]));
     }
     normalized

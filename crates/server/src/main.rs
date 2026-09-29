@@ -22,7 +22,10 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Weekday};
 use serde::{Deserialize, Serialize};
-use tracker_db::{foods, rusqlite::{Connection, OptionalExtension}};
+use tracker_db::{
+    foods,
+    rusqlite::{Connection, OptionalExtension},
+};
 
 #[derive(Clone)]
 struct AppState {
@@ -124,9 +127,14 @@ async fn search(
     Query(params): Query<SearchParams>,
 ) -> Result<Json<SearchResponse>, StatusCode> {
     let limit = params.limit.unwrap_or(20).clamp(1, 50);
-    let sources = params.sources.unwrap_or_else(|| "usda,cnf,off,custom,recipe,import".into());
+    let sources = params
+        .sources
+        .unwrap_or_else(|| "usda,cnf,off,custom,recipe,import".into());
     let selected: Vec<_> = sources.split(',').filter(|s| !s.is_empty()).collect();
-    if selected.iter().any(|source| !["custom", "recipe", "import", "usda", "cnf", "off"].contains(source)) {
+    if selected
+        .iter()
+        .any(|source| !["custom", "recipe", "import", "usda", "cnf", "off"].contains(source))
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
     let user_id = state.user_id.clone();
@@ -150,20 +158,34 @@ async fn search(
 
 async fn list_favorites(State(state): State<AppState>) -> Result<Json<Vec<String>>, StatusCode> {
     let user_id = state.user_id.clone();
-    Ok(Json(with_db(state, move |conn| foods::favorite_ids(conn, &user_id)).await?))
+    Ok(Json(
+        with_db(state, move |conn| foods::favorite_ids(conn, &user_id)).await?,
+    ))
 }
 
-async fn add_favorite(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
+async fn add_favorite(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, StatusCode> {
     favorite(state, id, true).await
 }
-async fn remove_favorite(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
+async fn remove_favorite(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, StatusCode> {
     favorite(state, id, false).await
 }
 async fn favorite(state: AppState, id: String, value: bool) -> Result<StatusCode, StatusCode> {
     let user_id = state.user_id.clone();
-    if with_db(state, move |conn| foods::set_favorite(conn, &user_id, &id, value)).await? {
+    if with_db(state, move |conn| {
+        foods::set_favorite(conn, &user_id, &id, value)
+    })
+    .await?
+    {
         Ok(StatusCode::NO_CONTENT)
-    } else { Err(StatusCode::NOT_FOUND) }
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
 }
 
 async fn barcode(
@@ -297,7 +319,7 @@ async fn food_detail(
             tracker_db::rusqlite::params![id, user_id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         ).optional()?;
-        let Some((name, brand)) = food else { return Ok(None); }; 
+        let Some((name, brand)) = food else { return Ok(None); };
         let mut portions: Vec<_> = foods::portions(conn, &id)?
             .into_iter()
             .map(|p| Portion {
@@ -584,16 +606,28 @@ async fn update_weight(
     Path(id): Path<String>,
     Json(weight): Json<NewWeight>,
 ) -> Result<StatusCode, StatusCode> {
-    if !weight.kg.is_finite() || weight.kg <= 0.0
-        || !valid_local_day(&weight.measured_at, &weight.local_date, &weight.time_zone) {
+    if !weight.kg.is_finite()
+        || weight.kg <= 0.0
+        || !valid_local_day(&weight.measured_at, &weight.local_date, &weight.time_zone)
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
     let user_id = state.user_id.clone();
-    if with_db(state, move |conn| tracker_db::weigh_ins::update(conn, &id,
-        &tracker_db::weigh_ins::NewWeighIn {
-            user_id: &user_id, measured_at: &weight.measured_at,
-            local_date: &weight.local_date, time_zone: &weight.time_zone, kg: weight.kg,
-        })).await? {
+    if with_db(state, move |conn| {
+        tracker_db::weigh_ins::update(
+            conn,
+            &id,
+            &tracker_db::weigh_ins::NewWeighIn {
+                user_id: &user_id,
+                measured_at: &weight.measured_at,
+                local_date: &weight.local_date,
+                time_zone: &weight.time_zone,
+                kg: weight.kg,
+            },
+        )
+    })
+    .await?
+    {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(StatusCode::NOT_FOUND)
@@ -666,7 +700,9 @@ async fn today_summary(
 ) -> Result<Json<TodaySummary>, StatusCode> {
     let day =
         NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let today = params.today.unwrap_or_else(|| chrono::Utc::now().date_naive().to_string());
+    let today = params
+        .today
+        .unwrap_or_else(|| chrono::Utc::now().date_naive().to_string());
     NaiveDate::parse_from_str(&today, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     let user_id = state.user_id.clone();
     let (summary, target, weights, inferred_trend) = with_db(state, move |conn| {
@@ -674,7 +710,9 @@ async fn today_summary(
             tracker_db::summary::for_day_at(conn, &user_id, &params.date, &today)?,
             target_for_day(conn, &user_id, day)?,
             tracker_db::weigh_ins::list(conn, &user_id)?,
-            expenditure_history_at(conn, &user_id, day, &today)?.last().and_then(|p| p.trend_kg),
+            expenditure_history_at(conn, &user_id, day, &today)?
+                .last()
+                .and_then(|p| p.trend_kg),
         ))
     })
     .await?;
@@ -688,8 +726,10 @@ async fn today_summary(
             })
         })
         .collect();
-    let trend_kg = inferred_trend.or_else(|| tracker_core::trend::causal_trend_weights(&measurements, 0.1)
-        .and_then(|points| points.last().map(|p| p.kg)));
+    let trend_kg = inferred_trend.or_else(|| {
+        tracker_core::trend::causal_trend_weights(&measurements, 0.1)
+            .and_then(|points| points.last().map(|p| p.kg))
+    });
     Ok(Json(TodaySummary {
         date: day.to_string(),
         diary: DailySummary {
@@ -718,7 +758,10 @@ async fn clear_day(
 ) -> Result<StatusCode, StatusCode> {
     NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     let user_id = state.user_id.clone();
-    with_db(state, move |conn| tracker_db::summary::clear_override(conn, &user_id, &date)).await?;
+    with_db(state, move |conn| {
+        tracker_db::summary::clear_override(conn, &user_id, &date)
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -809,11 +852,25 @@ fn program_prior(
     }
 }
 
-fn expenditure_history(conn: &Connection, user_id: &str, end: NaiveDate) -> tracker_db::rusqlite::Result<Vec<ExpenditurePoint>> {
-    expenditure_history_at(conn, user_id, end, &chrono::Utc::now().date_naive().to_string())
+fn expenditure_history(
+    conn: &Connection,
+    user_id: &str,
+    end: NaiveDate,
+) -> tracker_db::rusqlite::Result<Vec<ExpenditurePoint>> {
+    expenditure_history_at(
+        conn,
+        user_id,
+        end,
+        &chrono::Utc::now().date_naive().to_string(),
+    )
 }
 
-fn expenditure_history_at(conn: &Connection, user_id: &str, end: NaiveDate, today: &str) -> tracker_db::rusqlite::Result<Vec<ExpenditurePoint>> {
+fn expenditure_history_at(
+    conn: &Connection,
+    user_id: &str,
+    end: NaiveDate,
+    today: &str,
+) -> tracker_db::rusqlite::Result<Vec<ExpenditurePoint>> {
     use std::collections::BTreeMap;
     let reference: BTreeMap<_, _> =
         tracker_db::reference_expenditure::through(conn, user_id, &end.to_string())?
@@ -834,12 +891,23 @@ fn expenditure_history_at(conn: &Connection, user_id: &str, end: NaiveDate, toda
     let start = goal
         .as_ref()
         .and_then(|g| NaiveDate::parse_from_str(&g.started_on, "%Y-%m-%d").ok());
-    let observations: Vec<_> = measured.iter().map(|(&day, &(sum, count))| {
-        tracker_core::trend::WeighIn { day, kg: sum / count as f64 }
-    }).collect();
+    let observations: Vec<_> = measured
+        .iter()
+        .map(|(&day, &(sum, count))| tracker_core::trend::WeighIn {
+            day,
+            kg: sum / count as f64,
+        })
+        .collect();
     let trend: BTreeMap<_, _> = tracker_core::trend::causal_trend_weights(&observations, 0.1)
-        .ok_or_else(bad_estimate)?.into_iter().map(|p| (p.day, p.kg)).collect();
-    let first = measured.keys().next().copied().or_else(|| start.map(|d| d.num_days_from_ce()));
+        .ok_or_else(bad_estimate)?
+        .into_iter()
+        .map(|p| (p.day, p.kg))
+        .collect();
+    let first = measured
+        .keys()
+        .next()
+        .copied()
+        .or_else(|| start.map(|d| d.num_days_from_ce()));
     let mut days = Vec::new();
     let mut last_trend = None;
     if let Some(first) = first {
@@ -863,17 +931,23 @@ fn expenditure_history_at(conn: &Connection, user_id: &str, end: NaiveDate, toda
             };
             days.push(tracker_core::expenditure::Day {
                 day: number,
-                weight_kg: measured.get(&number).map(|(sum, count)| sum / *count as f64),
+                weight_kg: measured
+                    .get(&number)
+                    .map(|(sum, count)| sum / *count as f64),
                 intake_kcal: intake,
             });
         }
     }
-    let initial_kg = days.first().and_then(|first| measured.range(..=first.day).next_back())
+    let initial_kg = days
+        .first()
+        .and_then(|first| measured.range(..=first.day).next_back())
         .map(|(_, (sum, count))| sum / *count as f64);
     let estimates = goal
         .as_ref()
         .and_then(|g| program_prior(conn, user_id, g, end).ok())
-        .and_then(|prior| initial_kg.and_then(|kg| tracker_core::expenditure::infer(&days, prior, kg)));
+        .and_then(|prior| {
+            initial_kg.and_then(|kg| tracker_core::expenditure::infer(&days, prior, kg))
+        });
     let mut output = BTreeMap::new();
     for (index, day) in days.iter().enumerate() {
         let date = NaiveDate::from_num_days_from_ce_opt(day.day)
@@ -920,27 +994,47 @@ async fn expenditure_series(
     let day =
         NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     let user_id = state.user_id.clone();
-    let today = params.today.unwrap_or_else(|| chrono::Utc::now().date_naive().to_string());
+    let today = params
+        .today
+        .unwrap_or_else(|| chrono::Utc::now().date_naive().to_string());
     NaiveDate::parse_from_str(&today, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     Ok(Json(
-        with_db(state, move |conn| expenditure_history_at(conn, &user_id, day, &today)).await?,
+        with_db(state, move |conn| {
+            expenditure_history_at(conn, &user_id, day, &today)
+        })
+        .await?,
     ))
 }
 
 #[derive(Deserialize)]
-struct OptionalDate { date: Option<String> }
+struct OptionalDate {
+    date: Option<String>,
+}
 
-async fn weight_trend(State(state): State<AppState>, Query(params): Query<OptionalDate>)
-    -> Result<Json<Vec<TrendPoint>>, StatusCode> {
-    let end = params.date.as_deref().map(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d"))
-        .transpose().map_err(|_| StatusCode::BAD_REQUEST)?;
+async fn weight_trend(
+    State(state): State<AppState>,
+    Query(params): Query<OptionalDate>,
+) -> Result<Json<Vec<TrendPoint>>, StatusCode> {
+    let end = params
+        .date
+        .as_deref()
+        .map(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d"))
+        .transpose()
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
     let user_id = state.user_id.clone();
     let (weights, model) = with_db(state, move |conn| {
         let weights = tracker_db::weigh_ins::list(conn, &user_id)?;
-        let end = end.or_else(|| weights.last().and_then(|w| NaiveDate::parse_from_str(&w.local_date, "%Y-%m-%d").ok()));
-        let model = end.map(|day| expenditure_history(conn, &user_id, day)).transpose()?;
+        let end = end.or_else(|| {
+            weights
+                .last()
+                .and_then(|w| NaiveDate::parse_from_str(&w.local_date, "%Y-%m-%d").ok())
+        });
+        let model = end
+            .map(|day| expenditure_history(conn, &user_id, day))
+            .transpose()?;
         Ok((weights, model.unwrap_or_default()))
-    }).await?;
+    })
+    .await?;
     let measurements: Vec<_> = weights
         .into_iter()
         .map(|weight| {
@@ -952,14 +1046,26 @@ async fn weight_trend(State(state): State<AppState>, Query(params): Query<Option
         .collect::<Result<_, StatusCode>>()?;
     let trend = tracker_core::trend::causal_trend_weights(&measurements, 0.1)
         .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-    let mut points: std::collections::BTreeMap<String, f64> = trend.into_iter().map(|point| {
-        let date = NaiveDate::from_num_days_from_ce_opt(point.day).expect("valid day").to_string();
-        (date, point.kg)
-    }).collect();
+    let mut points: std::collections::BTreeMap<String, f64> = trend
+        .into_iter()
+        .map(|point| {
+            let date = NaiveDate::from_num_days_from_ce_opt(point.day)
+                .expect("valid day")
+                .to_string();
+            (date, point.kg)
+        })
+        .collect();
     for point in model {
-        if let Some(kg) = point.trend_kg { points.insert(point.date, kg); }
+        if let Some(kg) = point.trend_kg {
+            points.insert(point.date, kg);
+        }
     }
-    Ok(Json(points.into_iter().map(|(date, kg)| TrendPoint { date, kg }).collect()))
+    Ok(Json(
+        points
+            .into_iter()
+            .map(|(date, kg)| TrendPoint { date, kg })
+            .collect(),
+    ))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1268,25 +1374,60 @@ struct NewRecipe {
     ingredients: Vec<RecipeItem>,
 }
 
-async fn get_recipe(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<tracker_db::recipes::RecipeDetail>, StatusCode> {
+async fn get_recipe(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<tracker_db::recipes::RecipeDetail>, StatusCode> {
     let user_id = state.user_id.clone();
-    with_db(state, move |conn| tracker_db::recipes::get(conn, &user_id, &id)).await?
-        .map(Json).ok_or(StatusCode::NOT_FOUND)
+    with_db(state, move |conn| {
+        tracker_db::recipes::get(conn, &user_id, &id)
+    })
+    .await?
+    .map(Json)
+    .ok_or(StatusCode::NOT_FOUND)
 }
 
 #[derive(Deserialize)]
 struct EditRecipe {
-    #[serde(flatten)] recipe: NewRecipe,
+    #[serde(flatten)]
+    recipe: NewRecipe,
     revise_history: bool,
 }
 
-async fn edit_recipe(State(state): State<AppState>, Path(id): Path<String>, Json(payload): Json<EditRecipe>) -> Result<StatusCode, StatusCode> {
+async fn edit_recipe(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(payload): Json<EditRecipe>,
+) -> Result<StatusCode, StatusCode> {
     let user_id = state.user_id.clone();
     let found = with_db(state, move |conn| {
-        let items: Vec<_> = payload.recipe.ingredients.iter().map(|item| tracker_db::recipes::RecipeIngredient { food_id: &item.food_id, portion_id: &item.portion_id, quantity: item.quantity }).collect();
-        tracker_db::recipes::update(conn, &user_id, &id, &payload.recipe.name, payload.recipe.cooked_grams, payload.recipe.servings, &items, payload.revise_history)
-    }).await?;
-    if found { Ok(StatusCode::NO_CONTENT) } else { Err(StatusCode::NOT_FOUND) }
+        let items: Vec<_> = payload
+            .recipe
+            .ingredients
+            .iter()
+            .map(|item| tracker_db::recipes::RecipeIngredient {
+                food_id: &item.food_id,
+                portion_id: &item.portion_id,
+                quantity: item.quantity,
+            })
+            .collect();
+        tracker_db::recipes::update(
+            conn,
+            &user_id,
+            &id,
+            &payload.recipe.name,
+            payload.recipe.cooked_grams,
+            payload.recipe.servings,
+            &items,
+            payload.revise_history,
+        )
+    })
+    .await?;
+    if found {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
 }
 
 async fn list_recipes(State(state): State<AppState>) -> Result<Json<Vec<Food>>, StatusCode> {
@@ -1341,7 +1482,10 @@ struct CustomFoodPayload {
 
 async fn list_custom_foods(State(state): State<AppState>) -> Result<Json<Vec<Food>>, StatusCode> {
     let user_id = state.user_id.clone();
-    let foods = with_db(state, move |conn| tracker_db::custom_foods::list(conn, &user_id)).await?;
+    let foods = with_db(state, move |conn| {
+        tracker_db::custom_foods::list(conn, &user_id)
+    })
+    .await?;
     Ok(Json(foods.into_iter().map(Food::from).collect()))
 }
 
@@ -1352,18 +1496,49 @@ struct EditCustomFood {
     revise_history: bool,
 }
 
-async fn edit_custom_food(State(state): State<AppState>, Path(id): Path<String>, Json(payload): Json<EditCustomFood>) -> Result<StatusCode, StatusCode> {
+async fn edit_custom_food(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(payload): Json<EditCustomFood>,
+) -> Result<StatusCode, StatusCode> {
     let user_id = state.user_id.clone();
     let found = with_db(state, move |conn| {
         let food = payload.food;
-        let nutrients: Vec<_> = food.nutrients.iter().map(|(k,v)| (k.as_str(), *v)).collect();
-        let portions: Vec<_> = food.portions.iter().map(|p| foods::NewPortion { name: p.name.clone(), grams: p.grams, is_label_serving: p.is_label_serving }).collect();
+        let nutrients: Vec<_> = food
+            .nutrients
+            .iter()
+            .map(|(k, v)| (k.as_str(), *v))
+            .collect();
+        let portions: Vec<_> = food
+            .portions
+            .iter()
+            .map(|p| foods::NewPortion {
+                name: p.name.clone(),
+                grams: p.grams,
+                is_label_serving: p.is_label_serving,
+            })
+            .collect();
         let barcodes: Vec<_> = food.barcodes.iter().map(String::as_str).collect();
-        tracker_db::custom_foods::update(conn, &user_id, &id, &tracker_db::custom_foods::CustomFood {
-            name: &food.name, brand: food.brand.as_deref(), nutrients: &nutrients, portions: &portions, barcodes: &barcodes,
-        }, payload.revise_history)
-    }).await?;
-    if found { Ok(StatusCode::NO_CONTENT) } else { Err(StatusCode::NOT_FOUND) }
+        tracker_db::custom_foods::update(
+            conn,
+            &user_id,
+            &id,
+            &tracker_db::custom_foods::CustomFood {
+                name: &food.name,
+                brand: food.brand.as_deref(),
+                nutrients: &nutrients,
+                portions: &portions,
+                barcodes: &barcodes,
+            },
+            payload.revise_history,
+        )
+    })
+    .await?;
+    if found {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
 }
 
 async fn create_custom_food(
@@ -1472,7 +1647,10 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/ai/selection", axum::routing::put(ai_key::select))
         .route("/api/v1/foods/search", get(search))
         .route("/api/v1/favorites", get(list_favorites))
-        .route("/api/v1/favorites/{id}", axum::routing::put(add_favorite).delete(remove_favorite))
+        .route(
+            "/api/v1/favorites/{id}",
+            axum::routing::put(add_favorite).delete(remove_favorite),
+        )
         .route("/api/v1/foods/barcode/{code}", get(barcode))
         .route("/api/v1/foods/{id}", get(food_detail))
         .route("/api/v1/diary", get(diary_for_day).post(add_diary_entry))
@@ -1489,7 +1667,10 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/expenditure", get(expenditure_series))
         .route("/api/v1/summary/{date}", get(day_summary))
         .route("/api/v1/summary/today", get(today_summary))
-        .route("/api/v1/logged-days/{date}", axum::routing::put(mark_day).delete(clear_day))
+        .route(
+            "/api/v1/logged-days/{date}",
+            axum::routing::put(mark_day).delete(clear_day),
+        )
         .route("/api/v1/profile", get(get_profile).put(put_profile))
         .route(
             "/api/v1/preferences",
@@ -1503,7 +1684,10 @@ fn app(state: AppState) -> Router {
             "/api/v1/custom-foods",
             get(list_custom_foods).post(create_custom_food),
         )
-        .route("/api/v1/custom-foods/{id}", axum::routing::put(edit_custom_food))
+        .route(
+            "/api/v1/custom-foods/{id}",
+            axum::routing::put(edit_custom_food),
+        )
         .route("/api/v1/targets/{date}", get(week_target))
         .route("/api/v1/check-ins/{date}", axum::routing::post(check_in))
         .with_state(state);
@@ -1731,23 +1915,49 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let mut conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
-        tracker_db::goals::start_program(&mut conn, "test-user", Some(0.0), None, 1.5, 0.8,
-            "2026-01-01", tracker_core::expenditure::Prior::new(2000.0, 400.0).unwrap()).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
+        tracker_db::goals::start_program(
+            &mut conn,
+            "test-user",
+            Some(0.0),
+            None,
+            1.5,
+            0.8,
+            "2026-01-01",
+            tracker_core::expenditure::Prior::new(2000.0, 400.0).unwrap(),
+        )
+        .unwrap();
         for (date, kg) in [("2026-01-01", 80.0), ("2026-01-03", 81.0)] {
             let instant = format!("{date}T12:00:00Z");
-            tracker_db::weigh_ins::add(&conn, &tracker_db::weigh_ins::NewWeighIn {
-                user_id: "test-user", measured_at: &instant, local_date: date,
-                time_zone: "UTC", kg,
-            }).unwrap();
+            tracker_db::weigh_ins::add(
+                &conn,
+                &tracker_db::weigh_ins::NewWeighIn {
+                    user_id: "test-user",
+                    measured_at: &instant,
+                    local_date: date,
+                    time_zone: "UTC",
+                    kg,
+                },
+            )
+            .unwrap();
         }
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
         let fetch = |path: &'static str| {
             let router = router.clone();
             async move {
-                let response = router.oneshot(Request::builder().uri(path).body(Body::empty()).unwrap()).await.unwrap();
-                serde_json::from_slice::<serde_json::Value>(&to_bytes(response.into_body(), 20000).await.unwrap()).unwrap()
+                let response = router
+                    .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+                    .await
+                    .unwrap();
+                serde_json::from_slice::<serde_json::Value>(
+                    &to_bytes(response.into_body(), 20000).await.unwrap(),
+                )
+                .unwrap()
             }
         };
         let weights = fetch("/api/v1/weight-trend?date=2026-01-03").await;
@@ -1756,7 +1966,10 @@ mod tests {
         assert_eq!(weights[2]["kg"], expenditure[2]["trend_kg"]);
         assert_eq!(summary["trend_kg"], weights[2]["kg"]);
         assert!(weights[1]["kg"].as_f64().unwrap() > 0.0);
-        assert!(expenditure[2]["lower50"].as_f64().unwrap() > expenditure[2]["lower80"].as_f64().unwrap());
+        assert!(
+            expenditure[2]["lower50"].as_f64().unwrap()
+                > expenditure[2]["lower80"].as_f64().unwrap()
+        );
     }
 
     #[tokio::test]

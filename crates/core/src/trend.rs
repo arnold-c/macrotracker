@@ -61,8 +61,12 @@ pub fn trend_weights(weigh_ins: &[WeighIn], alpha: f64) -> Option<Vec<WeighIn>> 
 /// through the last measurement are returned; callers may extend the last
 /// value to today without inventing an observation.
 pub fn causal_trend_weights(weigh_ins: &[WeighIn], alpha: f64) -> Option<Vec<WeighIn>> {
-    if !(0.0 < alpha && alpha <= 1.0) || !alpha.is_finite()
-        || weigh_ins.iter().any(|w| !w.kg.is_finite() || w.kg <= 0.0) { return None; }
+    if !(0.0 < alpha && alpha <= 1.0)
+        || !alpha.is_finite()
+        || weigh_ins.iter().any(|w| !w.kg.is_finite() || w.kg <= 0.0)
+    {
+        return None;
+    }
     let mut sorted = weigh_ins.to_vec();
     sorted.sort_by_key(|w| w.day);
     let mut daily: Vec<(i32, f64, usize)> = Vec::new();
@@ -81,7 +85,10 @@ pub fn causal_trend_weights(weigh_ins: &[WeighIn], alpha: f64) -> Option<Vec<Wei
     for (day, kg, _) in daily {
         if let Some(last) = output.last() {
             for missing in last.day + 1..day {
-                output.push(WeighIn { day: missing, kg: trend.unwrap() });
+                output.push(WeighIn {
+                    day: missing,
+                    kg: trend.unwrap(),
+                });
             }
         }
         let next = trend.map_or(kg, |old| old + alpha * (kg - old));
@@ -99,12 +106,20 @@ mod tests {
     fn causal_trend_holds_gaps_and_never_changes_earlier_days() {
         let first = WeighIn { day: 0, kg: 80.0 };
         let later = WeighIn { day: 3, kg: 82.0 };
-        assert_eq!(causal_trend_weights(&[first, later], 0.5).unwrap(), vec![
-            first, WeighIn { day: 1, kg: 80.0 }, WeighIn { day: 2, kg: 80.0 },
-            WeighIn { day: 3, kg: 81.0 },
-        ]);
+        assert_eq!(
+            causal_trend_weights(&[first, later], 0.5).unwrap(),
+            vec![
+                first,
+                WeighIn { day: 1, kg: 80.0 },
+                WeighIn { day: 2, kg: 80.0 },
+                WeighIn { day: 3, kg: 81.0 },
+            ]
+        );
         assert_eq!(causal_trend_weights(&[first], 0.5).unwrap()[0], first);
-        assert_eq!(causal_trend_weights(&[first, WeighIn { day: 0, kg: 82.0 }], 0.5).unwrap()[0].kg, 81.0);
+        assert_eq!(
+            causal_trend_weights(&[first, WeighIn { day: 0, kg: 82.0 }], 0.5).unwrap()[0].kg,
+            81.0
+        );
     }
 
     #[test]
