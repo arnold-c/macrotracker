@@ -15,6 +15,7 @@
   let id = $state('');
   let name = $state('');
   let cookedGrams = $state(0);
+  let yieldEdited = $state(false);
   let servings = $state(1);
   let ingredients = $state<Ingredient[]>([]);
   let query = $state('');
@@ -46,6 +47,9 @@
     finally { pendingNutrition.delete(foodId); }
   }
   $effect(() => {
+    if (!yieldEdited) cookedGrams = ingredients.reduce((total, item) => total + (Number(item.grams) || 0), 0);
+  });
+  $effect(() => {
     if (showIngredientNutrition) {
       for (const ingredient of ingredients) if (ingredient.food_id) void loadNutrition(ingredient.food_id);
     }
@@ -60,14 +64,14 @@
         try {
           const items = JSON.parse(draft) as { food_id: string; name: string; grams: number }[];
           ingredients = items.map((item) => ({ ...item, matches: [], lookup: '', results: null }));
-          cookedGrams = 0; // Logged ingredient masses do not establish the cooked yield.
-          importNotice = 'Review ingredient weights and set the cooked yield before saving.';
+          importNotice = 'Review ingredient weights and adjust the cooked yield if needed.';
         } catch { error = 'Could not read the selected diary items'; }
       }
       return;
     }
     try {
       const detail = await api<{ name: string; cooked_grams: number; servings: number; ingredients: Ingredient[] }>(`/recipes/${encodeURIComponent(id)}`);
+      yieldEdited = true;
       name = detail.name; cookedGrams = detail.cooked_grams;
       servings = detail.servings; ingredients = detail.ingredients.map((item) =>
         ({ ...item, matches: [], lookup: '', results: null }));
@@ -77,12 +81,11 @@
   function applyProposal(proposal: Proposal) {
     name = proposal.name;
     servings = proposal.servings || 1;
-    cookedGrams = 0; // A cooked yield cannot be inferred from raw ingredients.
     ingredients = proposal.ingredients.map((item) => ({
       food_id: item.matches[0]?.id || '', name: item.matches[0]?.name || '', grams: item.grams,
       text: item.text, matches: item.matches, lookup: item.search, results: null
     }));
-    importNotice = 'Review each catalogue match and weight. Supply cooked yield in grams before saving.';
+    importNotice = 'Review each catalogue match and weight. Adjust the cooked yield if needed.';
   }
 
   async function importUrl(event: SubmitEvent) {
@@ -152,7 +155,8 @@
   <form onsubmit={save}>
     <section class="card">
       <label>Recipe name <input required bind:value={name} /></label>
-      <label>Cooked yield (g) <input required type="number" min="0.01" step="any" bind:value={cookedGrams} /></label>
+      <label>Cooked yield (g) <input required type="number" min="0.01" step="any" bind:value={cookedGrams} oninput={() => yieldEdited = true} /></label>
+      <p>Defaults to the sum of ingredient weights; adjust for cooking losses or gains.</p>
       <label>Number of servings <input required type="number" min="0.01" step="any" bind:value={servings} /></label>
     </section>
     <section class="card"><h2>Ingredients</h2>
