@@ -16,6 +16,7 @@ pub struct RecipeDetail {
     pub cooked_grams: f64,
     pub servings: f64,
     pub ingredients: Vec<StoredIngredient>,
+    pub export_notes: String,
 }
 
 #[derive(serde::Serialize)]
@@ -33,12 +34,13 @@ pub fn get(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<Rec
         return Ok(None);
     };
     let ingredients = conn.prepare_cached("SELECT i.food_id,f.name,i.grams FROM recipe_ingredients i JOIN foods f ON f.id=i.food_id WHERE i.recipe_id=?1 AND i.deleted_at IS NULL ORDER BY i.position")?
-        .query_map([id], |row| Ok(StoredIngredient { food_id: row.get(0)?, name: row.get(1)?, grams: row.get(2)? }))?.collect::<Result<Vec<_>>>()?;
+        .query_map([&id], |row| Ok(StoredIngredient { food_id: row.get(0)?, name: row.get(1)?, grams: row.get(2)? }))?.collect::<Result<Vec<_>>>()?;
     Ok(Some(RecipeDetail {
         name,
         cooked_grams,
         servings,
         ingredients,
+        export_notes: conn.query_row("SELECT export_notes FROM recipes WHERE id=?1", [id], |row| row.get(0))?,
     }))
 }
 

@@ -49,6 +49,8 @@ struct Preview {
     // The workbook is included so its profile, goal, targets and partial-day
     // flags are imported only after confirmation, never during preview.
     workbook: Option<Vec<u8>>,
+    #[serde(default)]
+    library: Vec<tracker_import::macrofactor_library::LibraryRow>,
 }
 
 #[derive(Serialize, Default)]
@@ -61,6 +63,7 @@ struct ImportResult {
     entries: usize,
     foods: usize,
     skipped: usize,
+    library_foods: usize,
 }
 
 fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -214,7 +217,14 @@ async fn preview(mut form: Multipart) -> Result<Json<Preview>, (StatusCode, Stri
             .map(parse_weights)
             .transpose()?
             .unwrap_or_default();
+        let library = if let Some(bytes) = workbook.as_deref() {
+            let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+            let path = dir.path().join("library.xlsx");
+            write_file(&path, bytes)?;
+            tracker_import::macrofactor_library::parse(&path).map_err(|e| e.to_string())?
+        } else { Vec::new() };
         Ok(Json(Preview {
+            library,
             zone,
             rows,
             weights,
@@ -291,6 +301,7 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
     } else {
         Some(csv_from_preview(&preview.rows)?)
     };
+    tracker_import::macrofactor_library::validate(&preview.library).map_err(|e| e.to_string())?;
     // Validate every editable value before any write.
     for row in &preview.rows {
         let time = format!("{} {}", row.date, row.time);
@@ -364,6 +375,7 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
         result.foods = stats.foods;
         result.skipped += stats.skipped;
     }
+    result.library_foods = tracker_import::macrofactor_library::save(conn, user_id, &preview.library).map_err(|e| e.to_string())?;
     Ok(result)
 }
 

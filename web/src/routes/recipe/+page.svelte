@@ -21,6 +21,7 @@
   let yieldEdited = $state(false);
   let servings = $state(1);
   let ingredients = $state<Ingredient[]>([]);
+  let exportNotes = $state('');
   let query = $state('');
   let results = $state<Results | null>(null);
   let reviseHistory = $state(false);
@@ -117,9 +118,9 @@
       return;
     }
     try {
-      const detail = await api<{ name: string; cooked_grams: number; servings: number; ingredients: Ingredient[] }>(`/recipes/${encodeURIComponent(id)}`);
+      const detail = await api<{ name: string; cooked_grams: number; servings: number; ingredients: Ingredient[]; export_notes: string }>(`/recipes/${encodeURIComponent(id)}`);
       yieldEdited = true;
-      name = detail.name; cookedGrams = detail.cooked_grams;
+      name = detail.name; cookedGrams = detail.cooked_grams; exportNotes = detail.export_notes;
       servings = detail.servings; ingredients = detail.ingredients.map((item) =>
         ({ ...item, portionId: '1g', quantity: item.grams, portions: [], showNutrition: true,
           matches: [], lookup: '', results: null }));
@@ -222,6 +223,10 @@
       <p>Defaults to the sum of ingredient weights; adjust for cooking losses or gains.</p>
       <label>Number of servings <input required type="number" min="0.01" step="any" bind:value={servings} /></label>
     </section>
+    {#if exportNotes}<section class="card"><h2>Original MacroFactor recipe</h2>
+      <p>Nutrition was imported as a snapshot ingredient. Original ingredient text and instructions are preserved below; replace the snapshot with matched ingredients to recalculate nutrition.</p>
+      <pre style="white-space: pre-wrap">{exportNotes}</pre>
+    </section>{/if}
     <section class="card"><h2>Ingredients</h2>
       <label><input type="checkbox" checked={ingredients.every((item) => item.showNutrition)}
         onchange={(event) => ingredients = ingredients.map((item) => ({ ...item, showNutrition: event.currentTarget.checked }))} /> Show all ingredient nutrition</label>

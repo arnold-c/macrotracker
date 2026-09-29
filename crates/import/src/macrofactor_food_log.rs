@@ -9,7 +9,7 @@ use tracker_db::{
 };
 
 /// MacroFactor export header → stable nutrient registry key.
-fn nutrient_key(header: &str) -> Option<&'static str> {
+pub fn nutrient_key(header: &str) -> Option<&'static str> {
     Some(match header {
         "Calories (kcal)" => "energy",
         "Fat (g)" => "fat",

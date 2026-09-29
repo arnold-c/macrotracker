@@ -20,12 +20,14 @@
     quantity: number; grams_per_serving: number; nutrients: Record<string, number>;
   }
   interface WeightRow { date: string; kg: number }
+  interface LibraryRow { name: string; recipe: boolean; grams: number | null; servings: number; serving: string; notes: string; nutrients: Record<string, number> }
   interface Preview {
     zone: string; rows: FoodRow[]; weights: WeightRow[]; skipped: number; workbook: number[] | null;
+    library: LibraryRow[];
   }
   interface ImportResult {
     profile: boolean; goal: boolean; weigh_ins: number; incomplete_days: number;
-    targets: number; entries: number; foods: number; skipped: number;
+    targets: number; entries: number; foods: number; skipped: number; library_foods: number;
   }
   type Choice = 'keep' | 'replace';
   interface TableStats { new: number; identical: number; replaced: number; kept: number; skipped: number }
@@ -382,6 +384,21 @@
       <h2>Review before importing</h2>
       <p>{preview.rows.length} food entries, {preview.weights.length} weigh-ins, {preview.skipped} invalid food rows skipped. Workbook profile, goal, day flags and targets will also be imported if present.</p>
       <p>Review and edit the table below. Remove any rows you do not want to import. Changes are only saved when you press Confirm import.</p>
+      {#if preview.library.length}
+        <h3>Recipes & custom foods ({preview.library.length})</h3>
+        <p>Enter missing masses and quantities or remove incomplete rows before confirming. Custom-food nutrients refer to the exported serving weight; recipe nutrients refer to the whole recipe. Recipes retain original instructions and ingredient text, with an explicit nutrient-snapshot ingredient (the export has no food IDs).</p>
+        <button onclick={() => { if (preview) preview.library = []; }}>Skip library import</button>
+        {#each preview.library as food, i}
+          <div class="card">
+            <label>Name <input bind:value={food.name} /></label>
+            <small>{food.recipe ? 'Recipe' : 'Custom food'} · {food.nutrients.energy ?? '—'} kcal exported</small>
+            <label>{food.recipe ? 'Total cooked weight (g)' : 'Exported serving weight (g)'} <input type="number" min="0.01" step="any" bind:value={food.grams} /></label>
+            <label>{food.recipe ? 'Number of servings' : 'Exported serving quantity'} <input type="number" min="0.01" step="any" bind:value={food.servings} /></label>
+            {#if food.notes}<details><summary>Ingredients & instructions</summary><pre style="white-space: pre-wrap">{food.notes}</pre></details>{/if}
+            <button onclick={() => { if (preview) preview.library = preview.library.filter((_, index) => index !== i); }}>Remove {food.name}</button>
+          </div>
+        {/each}
+      {/if}
       {#if preview.weights.length}
         <h3>Weigh-ins</h3>
         <div class="table-scroll"><table><thead><tr><th>Date</th><th>kg</th><th></th></tr></thead><tbody>
@@ -420,6 +437,7 @@
   {#if result}
     <section class="card" role="status">
       <h2>Import finished</h2>
+      <p>{result.library_foods} recipes/custom foods added (existing imports preserved).</p>
       <p>{result.entries} food entries, {result.foods} foods, {result.weigh_ins} weigh-ins and {result.targets} historical targets processed. {result.skipped} food rows skipped.</p>
       <p>Profile {result.profile ? 'added' : 'unchanged'} · Goal {result.goal ? 'added' : 'unchanged'} · {result.incomplete_days} incomplete-day flags processed.</p>
       <p><a href="/diary">View diary</a> · <a href="/weight">View weight history</a></p>

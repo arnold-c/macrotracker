@@ -425,7 +425,8 @@ week**; support that as well as kg/week.
     - [x] Should display the hour's calories and macros at the top of each hour's entries
 - [x] In the diary view at the top there should be information displayed about calories/macros remaining for the day
     - Consumed should be the 2nd view in the tabset
-- [ ] Should be able to import recipes and custom foods that have been exported by macrofactor
+- [x] Should be able to import recipes and custom foods that have been exported by macrofactor
+    - Workbook library sheets are previewed before confirmation. Missing masses must be supplied or rows removed. Recipe ingredient text/instructions are preserved; exported nutrients are represented by an explicit snapshot ingredient, since the workbook does not contain ingredient food IDs.
 - [x] At the top of the diary, show each day in the week and highlight the current day
     - [x] Be able to click on a different day to switch quickly within the week
     - [x] Be able to change the first day of the week in the settings (Sunday or Monday)

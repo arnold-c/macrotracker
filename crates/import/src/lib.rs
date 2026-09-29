@@ -4,6 +4,7 @@ pub mod cnf;
 pub mod fdc;
 pub mod macrofactor;
 pub mod macrofactor_food_log;
+pub mod macrofactor_library;
 pub mod off;
 
 /// Importer errors: I/O, CSV parsing or database failures.

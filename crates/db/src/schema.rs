@@ -254,6 +254,7 @@ CREATE TABLE favorite_foods (
 ALTER TABLE preferences ADD COLUMN week_start TEXT NOT NULL DEFAULT 'monday'
   CHECK (week_start IN ('monday', 'sunday'));
 "#,
+    "ALTER TABLE recipes ADD COLUMN export_notes TEXT NOT NULL DEFAULT '';",
 ];
 
 /// Applies every migration newer than the database's `user_version`.
