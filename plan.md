@@ -438,3 +438,4 @@ week**; support that as well as kg/week.
     - [x] It should be possible to use the describe ai feature to add multiple items to the recipe quickly
     - [x] Each time an ingredient is added its macros should be displayed in the list by 100g and chosen quantity, just like when adding it to the diary
 - [x] When adding foods to the diary and also to a recipe, the macros should be present when selecting which item is the one to add - use a toggle to see/hide them when in the main list
+- [ ] When searching for food items in the various search mechanisms (ai describe, manually, in a recipe etc) it should show when the last time that item was used (if at all)

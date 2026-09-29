@@ -7,8 +7,11 @@
   import type { Food, Results } from '$lib/food-search';
   import { readPhoto } from '$lib/photo';
   import { forPortion, type NutrientPer100g } from '$lib/nutrition';
+  import PortionPicker from '$lib/PortionPicker.svelte';
+  import { initialPortion, type Portion } from '$lib/portions';
 
   type Ingredient = { food_id: string; name: string; grams: number; text?: string;
+    portionId: string; quantity: number; portions: Portion[];
     matches: Food[]; lookup: string; results: Results | null };
   type Proposal = { name: string; servings: number; ingredients: { text: string; search: string;
     grams: number; matches: Food[] }[] };
@@ -25,14 +28,16 @@
   let error = $state('');
   let url = $state('');
   let importNotice = $state('');
-  let showIngredientNutrition = $state(false);
+  let showIngredientNutrition = $state(true);
   let nutrition = $state<Record<string, NutrientPer100g[]>>({});
   const pendingNutrition = new Set<string>();
   const macros = [
     { key: 'energy', label: 'Calories', unit: 'kcal' },
     { key: 'protein', label: 'Protein', unit: 'g' },
     { key: 'carbohydrate', label: 'Carbs', unit: 'g' },
-    { key: 'fat', label: 'Fat', unit: 'g' }
+    { key: 'fat', label: 'Fat', unit: 'g' },
+    { key: 'fibre', label: 'Fibre', unit: 'g' },
+    { key: 'sugars', label: 'Sugars', unit: 'g' }
   ];
   function display(value: number | undefined) {
     return value === undefined ? '—' : Number(value.toFixed(1)).toString();
@@ -47,13 +52,36 @@
     finally { pendingNutrition.delete(foodId); }
   }
   $effect(() => {
-    if (!yieldEdited) cookedGrams = ingredients.reduce((total, item) => total + (Number(item.grams) || 0), 0);
+    if (!yieldEdited) cookedGrams = ingredients.reduce((total, item) => total + (ingredientGrams(item) || 0), 0);
   });
   $effect(() => {
     if (showIngredientNutrition) {
       for (const ingredient of ingredients) if (ingredient.food_id) void loadNutrition(ingredient.food_id);
     }
   });
+
+  function ingredientGrams(item: Ingredient) {
+    const portion = item.portions.find((p) => p.id === item.portionId);
+    return portion ? portion.grams * Number(item.quantity) : Number(item.grams);
+  }
+
+  async function loadPortions(item: Ingredient, useDefault = false) {
+    if (!item.food_id) return;
+    const foodId = item.food_id;
+    try {
+      const detail = await api<{ portions: Portion[]; default_portion_id: string }>(`/foods/${encodeURIComponent(foodId)}`);
+      if (item.food_id !== foodId) return;
+      item.portions = detail.portions;
+      if (useDefault) {
+        const initial = initialPortion(detail.portions, detail.default_portion_id);
+        item.portionId = initial.id;
+        item.quantity = initial.quantity;
+      } else {
+        item.portionId = '1g';
+        item.quantity = item.grams;
+      }
+    } catch { error = `Could not load portions for ${item.name}`; }
+  }
 
   onMount(async () => {
     id = new URLSearchParams(window.location.search).get('edit') || '';
@@ -66,7 +94,9 @@
         name = draft.name || '';
         servings = draft.servings || 1;
         ingredients = [...(draft.ingredients || []), ...JSON.parse(described)].map((item: Ingredient) =>
-          ({ ...item, matches: [], lookup: '', results: null }));
+          ({ ...item, portions: item.portions || [], portionId: item.portionId || '1g',
+            quantity: item.quantity ?? item.grams, matches: [], lookup: '', results: null }));
+        for (const item of ingredients) if (!item.portions.length) void loadPortions(item);
         if (draft.yieldEdited) { yieldEdited = true; cookedGrams = draft.cookedGrams; }
       } catch { error = 'Could not read described ingredients'; }
       return;
@@ -77,7 +107,9 @@
         sessionStorage.removeItem('recipe-from-diary');
         try {
           const items = JSON.parse(draft) as { food_id: string; name: string; grams: number }[];
-          ingredients = items.map((item) => ({ ...item, matches: [], lookup: '', results: null }));
+          ingredients = items.map((item) => ({ ...item, portionId: '1g', quantity: item.grams,
+            portions: [], matches: [], lookup: '', results: null }));
+          for (const item of ingredients) void loadPortions(item);
           importNotice = 'Review ingredient weights and adjust the cooked yield if needed.';
         } catch { error = 'Could not read the selected diary items'; }
       }
@@ -88,7 +120,8 @@
       yieldEdited = true;
       name = detail.name; cookedGrams = detail.cooked_grams;
       servings = detail.servings; ingredients = detail.ingredients.map((item) =>
-        ({ ...item, matches: [], lookup: '', results: null }));
+        ({ ...item, portionId: '1g', quantity: item.grams, portions: [], matches: [], lookup: '', results: null }));
+      for (const item of ingredients) void loadPortions(item);
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not load recipe'; }
   });
 
@@ -97,8 +130,10 @@
     servings = proposal.servings || 1;
     ingredients = proposal.ingredients.map((item) => ({
       food_id: item.matches[0]?.id || '', name: item.matches[0]?.name || '', grams: item.grams,
+      portionId: '1g', quantity: item.grams, portions: [],
       text: item.text, matches: item.matches, lookup: item.search, results: null
     }));
+    for (const item of ingredients) void loadPortions(item);
     importNotice = 'Review each catalogue match and weight. Adjust the cooked yield if needed.';
   }
 
@@ -127,7 +162,9 @@
   }
 
   function selectIngredient(index: number, food: Food) {
-    ingredients = ingredients.map((item, i) => i === index ? { ...item, food_id: food.id, name: food.name, results: null } : item);
+    ingredients = ingredients.map((item, i) => i === index ? { ...item, food_id: food.id, name: food.name,
+      grams: ingredientGrams(item), portions: [], portionId: '1g', quantity: ingredientGrams(item), results: null } : item);
+    void loadPortions(ingredients[index]);
   }
 
   async function describeIngredients() {
@@ -136,8 +173,10 @@
   }
 
   function add(food: Food) {
-    ingredients = [...ingredients, { food_id: food.id, name: food.name, grams: 100,
-      matches: [], lookup: '', results: null }];
+    const item: Ingredient = { food_id: food.id, name: food.name, grams: 100,
+      portionId: '1g', quantity: 100, portions: [], matches: [], lookup: '', results: null };
+    ingredients = [...ingredients, item];
+    void loadPortions(ingredients[ingredients.length - 1], true);
     query = ''; results = null;
   }
 
@@ -145,7 +184,7 @@
     event.preventDefault(); busy = true; error = '';
     try {
       const recipe = { name: name.trim(), cooked_grams: cookedGrams, servings,
-        ingredients: ingredients.map(({ food_id, grams }) => ({ food_id, portion_id: '1g', quantity: grams })) };
+        ingredients: ingredients.map((item) => ({ food_id: item.food_id, portion_id: '1g', quantity: ingredientGrams(item) })) };
       if (id) {
         await api<void>(`/recipes/${encodeURIComponent(id)}`, { method: 'PUT',
           headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...recipe, revise_history: reviseHistory }) });
@@ -187,13 +226,18 @@
           <span>{ingredient.name || 'No catalogue match — search below'}</span>
           {#if showIngredientNutrition && ingredient.food_id}
             {#if nutrition[ingredient.food_id]}
-              <table class="nutrition"><thead><tr><th>Nutrient</th><th>Per 100 g</th><th>For {display(ingredient.grams)} g</th></tr></thead>
+              <table class="nutrition"><thead><tr><th>Nutrient</th><th>Per 100 g</th><th>For {display(ingredientGrams(ingredient))} g</th></tr></thead>
                 <tbody>{#each macros as macro}
                   <tr><th>{macro.label}</th>
                     <td>{display(forPortion(nutrition[ingredient.food_id], macro.key, 100))} {macro.unit}</td>
-                    <td>{display(forPortion(nutrition[ingredient.food_id], macro.key, ingredient.grams))} {macro.unit}</td></tr>
+                    <td>{display(forPortion(nutrition[ingredient.food_id], macro.key, ingredientGrams(ingredient)))} {macro.unit}</td></tr>
                 {/each}</tbody>
               </table>
+              <details><summary>All reported nutrients</summary><ul>
+                {#each nutrition[ingredient.food_id] as nutrient}
+                  <li>{nutrient.key}: {display(nutrient.amount_per_100g)} per 100 g · {display(forPortion(nutrition[ingredient.food_id], nutrient.key, ingredientGrams(ingredient)))} for {display(ingredientGrams(ingredient))} g</li>
+                {/each}
+              </ul></details>
             {:else}<p>Loading nutrition…</p>{/if}
           {/if}
           {#if ingredient.matches?.length}
@@ -208,8 +252,10 @@
             <FoodSearch bind:query={ingredient.lookup} bind:results={ingredient.results}
               label="Find a different ingredient" onSelect={(food) => selectIngredient(index, food)} />
           {/if}</div>
-          <label>Amount (g) <input type="number" min="0.01" step="any" required value={ingredient.grams}
-            oninput={(event) => ingredients = ingredients.map((item, i) => i === index ? { ...item, grams: Number(event.currentTarget.value) } : item)} /></label>
+          {#if ingredient.portions.length}
+            <PortionPicker portions={ingredient.portions} group={`recipe-${index}`}
+              bind:portionId={ingredient.portionId} bind:quantity={ingredient.quantity} />
+          {:else}<p>Loading portions…</p>{/if}
           <button class="quiet" type="button" onclick={() => ingredients = ingredients.filter((_, i) => i !== index)}>Remove</button>
         </div>
       {/each}
@@ -218,7 +264,7 @@
     {#if id}<section class="card"><p><strong>History warning:</strong> editing a recipe normally affects only future logs. Recalculating past entries also updates historical expenditure estimates. Prior servings use the revised yield; direct gram logs stay unchanged.</p>
       <label><input type="checkbox" bind:checked={reviseHistory} /> Edit prior entries</label>
     </section>{/if}
-    <button class="action" type="submit" disabled={busy || !ingredients.length || ingredients.some((item) => !item.food_id || !Number.isFinite(item.grams) || item.grams <= 0)}>Save recipe</button>
+    <button class="action" type="submit" disabled={busy || !ingredients.length || ingredients.some((item) => !item.food_id || !item.portions.some((p) => p.id === item.portionId) || !Number.isFinite(ingredientGrams(item)) || ingredientGrams(item) <= 0)}>Save recipe</button>
   </form>
 </main>
 <style>
