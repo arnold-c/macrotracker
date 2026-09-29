@@ -17,6 +17,29 @@
   let enabled = $state<Source[]>([...sources]);
   let dragging = $state<Source | null>(null);
   let favorites = $state<string[]>([]);
+  let showMacros = $state(false);
+  let nutrition = $state<Record<string, { key: string; amount_per_100g: number }[]>>({});
+  const macroKeys = [
+    { key: 'energy', label: 'Calories', unit: 'kcal' },
+    { key: 'protein', label: 'Protein', unit: 'g' },
+    { key: 'carbohydrate', label: 'Carbs', unit: 'g' },
+    { key: 'fat', label: 'Fat', unit: 'g' }
+  ];
+  const pendingNutrition = new Set<string>();
+  async function loadMacros(food: Food) {
+    if (nutrition[food.id] || pendingNutrition.has(food.id)) return;
+    pendingNutrition.add(food.id);
+    try {
+      const detail = await api<{ nutrients: { key: string; amount_per_100g: number }[] }>(`/foods/${encodeURIComponent(food.id)}`);
+      nutrition = { ...nutrition, [food.id]: detail.nutrients };
+    } catch { error = 'Could not load nutrition for some foods'; }
+    finally { pendingNutrition.delete(food.id); }
+  }
+  $effect(() => {
+    if (showMacros && showResults && results) {
+      for (const food of [...results.custom, ...results.common, ...results.branded]) void loadMacros(food);
+    }
+  });
   onMount(() => {
     const preference = readSources(); order = preference.order; enabled = preference.enabled;
     api<string[]>('/favorites').then((ids) => favorites = ids).catch(() => { error = 'Could not load favourites'; });
@@ -73,6 +96,7 @@
 {/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if showResults && results}
+  <label><input type="checkbox" bind:checked={showMacros} /> Show macros per 100 g</label>
   {#each barcode ? ['barcode'] : ['favorites', ...order] as group}
     {@const foods = barcode ? [...results.custom, ...results.common, ...results.branded] :
       [...results.custom, ...results.common, ...results.branded].filter((food) =>
@@ -83,6 +107,14 @@
         <ul>{#each foods as food (food.id)}
           <li class="card food-search-row"><button type="button" class="food-result" onclick={() => onSelect(food)}>
             <strong>{food.name}</strong><small>{food.brand || food.source}</small>
+            {#if showMacros}
+              {#if nutrition[food.id]}
+                <small>{macroKeys.map((macro) => {
+                  const value = nutrition[food.id].find((item) => item.key === macro.key)?.amount_per_100g;
+                  return `${macro.label}: ${value === undefined ? '—' : Number(value.toFixed(1))} ${macro.unit}`;
+                }).join(' · ')}</small>
+              {:else}<small>Loading nutrition…</small>{/if}
+            {/if}
           </button>
           <button type="button" class="quiet" aria-label={`${favorites.includes(food.id) ? 'Remove' : 'Add'} ${food.name} ${favorites.includes(food.id) ? 'from' : 'to'} favourites`}
             aria-pressed={favorites.includes(food.id)} onclick={() => toggleFavorite(food)}>{favorites.includes(food.id) ? '★' : '☆'}</button></li>
