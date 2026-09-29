@@ -188,8 +188,8 @@ configurable):
       optional expiry, active credential and editable model. Key metadata
       includes creation and last-use timestamps. When
       `TRACKER_AI_VAULT_KEY` is configured, encrypted credentials and
-      selection survive restarts in a separate AES-256-GCM vault under
-      `./env/` (not SQLite). Without it, Proton Pass CLI can inject one
+      selection survive restarts in an age-encrypted file under
+      `./.env/` (not SQLite). Without it, Proton Pass CLI can inject one
       provider token on each launch; website-added keys remain in memory. Neither backups nor
       API responses include secret values. Configure `TRACKER_AI_URL` only
       to override the provider endpoint (e.g. for a local test). No entries

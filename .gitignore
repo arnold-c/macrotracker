@@ -3,6 +3,7 @@
 # Raw data downloads, exports, local databases and private settings
 /data/
 /env/
+/.env/
 *.sqlite
 *.sqlite-*
 *.ai-vault

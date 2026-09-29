@@ -210,8 +210,8 @@ mod tests {
     #[test]
     fn encrypted_vault_restores_all_credentials_and_active_selection() {
         let dir = tempfile::tempdir().unwrap();
-        let vault = Vault::new(dir.path().join("keys.ai-vault"),
-            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef").unwrap();
+        let vault = Vault::new(dir.path().join("keys.age"),
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", None).unwrap();
         let state = Store {
             keys: vec![Credential { meta: Metadata { id: "17".into(), provider: Provider::Openrouter,
                 created_at: "2026-01-01T00:00:00Z".into(), last_used: Some("2026-01-02T00:00:00Z".into()),

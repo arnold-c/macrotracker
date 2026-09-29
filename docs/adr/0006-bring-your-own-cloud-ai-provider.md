@@ -17,7 +17,7 @@ credential and model. Only redacted metadata is returned to the browser.
 
 To supply **one provider token** on every restart without writing its
 value to disk, use Proton Pass CLI's `run` command. Create
-`env/server.env` with a *reference*, not a secret (vault identifier and
+`.env/server.env` with a *reference*, not a secret (vault identifier and
 field name must match the item):
 
 ```dotenv
@@ -27,7 +27,7 @@ TRACKER_AI_MODEL=deepseek/deepseek-v4.1-flash
 ```
 
 Then launch from outside the coding agent with
-`pass-cli run --env-file ./env/server.env -- cargo run-web`. The
+`pass-cli run --env-file ./.env/server.env -- cargo run-web`. The
 injected token appears in Settings as the active credential. Changing
 its model or selecting another in-memory credential does not persist
 unless an encrypted vault is configured. Do not use `pass-cli inject
@@ -36,20 +36,25 @@ unless an encrypted vault is configured. Do not use `pass-cli inject
 To persist **multiple credentials entered through Settings** and their
 active selection, set `TRACKER_AI_VAULT_KEY` to a *separate*, randomly
 generated 64-character hex value (32 bytes) when starting the server.
-The AES-256-GCM vault defaults to `./env/ai-keys.ai-vault` (relative to
-the server working directory); `TRACKER_AI_VAULT_PATH` overrides this.
-The folder is created on first save. An existing vault without its key
-(or with the wrong key) stops startup rather than silently ignoring it.
-The vault is not included in JSON or CSV backups; back it up together
-with its separate encryption key for recovery. Pre-existing ephemeral
-credentials must be entered once more after enabling the vault.
+The server uses the `age` Rust crate to write an age passphrase-encrypted
+file at `./.env/ai-keys.age` (relative to the server working directory).
+`TRACKER_AI_VAULT_PATH` overrides this. The directory is created on
+first save. An existing age file without its key (or with the wrong key)
+stops startup rather than silently ignoring it. The file is not included
+in JSON or CSV backups; back it up together with its separate key for
+recovery. Pre-existing ephemeral credentials must be entered once more
+after enabling the vault.
 
 The Proton Pass item containing an API token is **not** suitable as
 the vault encryption key: the latter must be separate and survive token
 rotation. With a vault configured, credentials come from the vault;
-`TRACKER_AI_API_KEY` is only read in the no-vault mode. A vault created
-using an older version next to SQLite can still be used via
-`TRACKER_AI_VAULT_PATH`, or moved manually to the new location.
+`TRACKER_AI_API_KEY` is only read in the no-vault mode. On first startup
+with the same key, an old `env/ai-keys.ai-vault` or
+`.env/ai-keys.ai-vault` AES-GCM vault is automatically decrypted,
+written in age format under `.env/`, verified, and then removed. If a
+custom old `.ai-vault` path was configured, keep that
+`TRACKER_AI_VAULT_PATH` for migration; the `.age` file is created beside
+it. Do not change or lose the master key during migration.
 
 Neither encrypted files nor process environment variables isolate
 secrets from an agent with the same OS user or access to the running
