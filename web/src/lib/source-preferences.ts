@@ -1,4 +1,4 @@
-export const sources = ['usda', 'cnf', 'off', 'custom', 'recipe', 'import'] as const;
+export const sources = ['custom', 'recipe', 'import', 'usda', 'cnf', 'off'] as const;
 export type Source = typeof sources[number];
 export const sourceLabels: Record<Source, string> = {
   usda: 'USDA', cnf: 'CNF', off: 'Open Food Facts', custom: 'Custom', recipe: 'Recipes', import: 'Imported'
@@ -18,6 +18,14 @@ export function readSources(): { order: Source[]; enabled: Source[] } {
 }
 export function saveSources(order: Source[], enabled: Source[]) {
   localStorage.setItem(key, JSON.stringify({ order, enabled }));
+}
+export function moveSource(order: Source[], source: Source, direction: -1 | 1): Source[] {
+  const index = order.indexOf(source);
+  const target = index + direction;
+  if (index < 0 || target < 0 || target >= order.length) return order;
+  const next = [...order];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
 }
 export function sortFoods<T extends { source: string }>(foods: T[], order: Source[]): T[] {
   return [...foods].sort((a, b) => order.indexOf(a.source as Source) - order.indexOf(b.source as Source));

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { sources, sourceLabels, readSources, saveSources, type Source } from './source-preferences';
+  import { sources, sourceLabels, readSources, saveSources, moveSource, type Source } from './source-preferences';
   import { api } from './api';
   import type { Food, Results } from './food-search';
   import LastUsed from './LastUsed.svelte';
@@ -16,7 +16,6 @@
   let request = 0;
   let order = $state<Source[]>([...sources]);
   let enabled = $state<Source[]>([...sources]);
-  let dragging = $state<Source | null>(null);
   let favorites = $state<string[]>([]);
   let showMacros = $state(false);
   let nutrition = $state<Record<string, { key: string; amount_per_100g: number }[]>>({});
@@ -57,13 +56,9 @@
     enabled = enabled.includes(source) ? enabled.filter((s) => s !== source) : [...enabled, source];
     saveSources(order, enabled); search();
   }
-  function drop(target: Source) {
-    if (dragging && dragging !== target) {
-      const next = order.filter((source) => source !== dragging);
-      next.splice(next.indexOf(target), 0, dragging);
-      order = next; saveSources(order, enabled);
-    }
-    dragging = null;
+  function move(source: Source, direction: -1 | 1) {
+    order = moveSource(order, source, direction);
+    saveSources(order, enabled);
   }
   onDestroy(() => { clearTimeout(timer); request++; });
 
@@ -86,11 +81,12 @@
 <label>{label} <input type="search" placeholder="Banana, eggs, protein bar…" bind:value={query} oninput={search} /></label>
 {#if !barcode}
   <details><summary>Food sources</summary>
-    <p>Choose sources and drag to change their display priority. Saved on this device.</p>
-    <ul>{#each order as source (source)}
-      <li draggable="true" ondragstart={() => dragging = source} ondragover={(event) => event.preventDefault()} ondrop={() => drop(source)} ondragend={() => dragging = null}>
-        <span aria-label={`Drag ${sourceLabels[source]} to reorder`} title="Drag to reorder">☰</span>
+    <p>Choose sources and use the arrows to change their display priority. Saved on this device.</p>
+    <ul class="source-order">{#each order as source, index (source)}
+      <li>
         <label><input type="checkbox" checked={enabled.includes(source)} onchange={() => toggle(source)} /> {sourceLabels[source]}</label>
+        <button type="button" aria-label={`Move ${sourceLabels[source]} up`} disabled={index === 0} onclick={() => move(source, -1)}>↑</button>
+        <button type="button" aria-label={`Move ${sourceLabels[source]} down`} disabled={index === order.length - 1} onclick={() => move(source, 1)}>↓</button>
       </li>
     {/each}</ul>
   </details>
@@ -128,3 +124,9 @@
     <p>{barcode ? 'No barcode match. Try a name search or create a custom food.' : 'No matches. Try a different name.'}</p>
   {/if}
 {/if}
+
+<style>
+  .source-order li { display: flex; align-items: center; gap: .5rem; margin: .25rem 0; }
+  .source-order label { flex: 1; }
+  .source-order button { min-width: 2.75rem; min-height: 2.75rem; }
+</style>

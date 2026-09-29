@@ -386,7 +386,7 @@ week**; support that as well as kg/week.
             - This updates all prior expenditure calculations
             - The default is different to custom foods as it's more likely that a custom food was incorrectly input, but a recipe is updated moving forwards
 - [x] Should be able to filter food sources when searching
-    - [x] Should also be able to use a drag and drop to re-order the preferences so by default it shows USDA -> CNF etc, and this should persist between sessions
+    - [x] Should also be able to use up/down buttons to re-order the preferences so by default it shows USDA -> CNF etc, and this should persist between sessions
 - [x] Should be able to favourite food items so they are prioritized in searches
 - [x] There should be plot views for scale weight and estimatķed weight
     - Trend weight should show the scale weight in the background with less opacity
@@ -452,6 +452,6 @@ week**; support that as well as kg/week.
     - [x] Each time an ingredient is added its macros should be displayed in the list by 100g and chosen quantity, just like when adding it to the diary
 - [x] When adding foods to the diary and also to a recipe, the macros should be present when selecting which item is the one to add - use a toggle to see/hide them when in the main list
 - [x] When searching for food items in the various search mechanisms (ai describe, manually, in a recipe etc) it should show when the last time that item was used (if at all)
-- [ ] Need to make it easier to reorder food sources, particularly on a phone where the phone select and drag idn't working (it is on desktop), and unify it between devices
+- [x] Make food sources easy to reorder on phones and desktop using the same up/down buttons; preserve saved preferences.
     - The default order should be "Custom", "recipes", "imported", "USDA", "CNF", "OFF"
 - [ ] The displayed week at the top the diary is overlapping when viewed in the mobile browser - the font should be scaled down so it fits
