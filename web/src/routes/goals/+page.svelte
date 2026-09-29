@@ -8,7 +8,6 @@
   interface Goal { rate_kg_week: number | null; rate_percent_week: number | null; protein_g_kg: number; fat_g_kg: number; started_on: string; prior_mean: number | null; prior_sd: number | null }
   interface Prior { mean: number; sd: number; lower80: number; upper80: number }
   interface Target { week_start: string; calories: number; protein_g: number; fat_g: number; carbohydrate_g: number }
-  let profile = $state<Profile>({ formula_sex: 'female', birth_date: '', height_cm: 170, activity_factor: 1.4 });
   let rateKind = $state<'kg' | 'percent'>('percent');
   let rate = $state(-0.5);
   let protein = $state(1.5);
@@ -45,7 +44,7 @@
       .catch(() => error = 'Could not load check-in day');
     Promise.all([apiOptional<Profile>('/profile'), apiOptional<Goal>('/goal'), apiOptional<Target>(`/targets/${localDay(today)}`)])
       .then(([savedProfile, savedGoal, savedTarget]) => {
-        if (savedProfile) { profile = savedProfile; hasProfile = true; }
+        hasProfile = savedProfile !== null;
         if (savedGoal) {
           rateKind = savedGoal.rate_percent_week === null ? 'kg' : 'percent';
           rate = savedGoal.rate_percent_week ?? savedGoal.rate_kg_week ?? 0;
@@ -57,15 +56,6 @@
         void suggestPrior();
       }).catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load settings'; });
   });
-
-  async function saveProfile(event: SubmitEvent) {
-    event.preventDefault(); error = ''; message = '';
-    try {
-      await api<void>('/profile', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(profile) });
-      hasProfile = true; message = 'Profile saved.';
-      await suggestPrior();
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save profile'; }
-  }
 
   async function saveGoal(event: SubmitEvent) {
     event.preventDefault(); error = ''; message = '';
@@ -93,17 +83,7 @@
   <AppHeader title="Goals & check-ins" />
   {#if error}<p role="alert" class="error">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
-  <form class="card" onsubmit={saveProfile}>
-    <h2>Profile</h2>
-    <p>These fields seed a cold-start expenditure estimate. You can revise them later.</p>
-    <label>Formula sex <select bind:value={profile.formula_sex}>
-      <option value="female">Female coefficient</option><option value="male">Male coefficient</option>
-    </select></label>
-    <label>Birth date <input type="date" required bind:value={profile.birth_date} /></label>
-    <label>Height (cm) <input type="number" min="50" max="250" step="0.1" required bind:value={profile.height_cm} /></label>
-    <label>Activity factor <input type="number" min="1" max="3" step="0.05" required bind:value={profile.activity_factor} /></label>
-    <button class="action" type="submit">Save profile</button>
-  </form>
+  <p><a href="/settings/user">Edit your user profile and first day of the week in Settings → User.</a></p>
   <form class="card" onsubmit={saveGoal}>
     <h2>Start a new program</h2>
     <p>Starting a new program closes the current one on the previous day and resets inference only from the selected start date. Earlier estimates, programs and check-ins remain available in <a href="/programs">program dashboards</a> and the main reports. The start must be after the current program’s start. Use a negative weekly rate for weight loss, 0 for maintenance, or positive for gain.</p>

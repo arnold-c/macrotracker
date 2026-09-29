@@ -1,6 +1,7 @@
 <script lang="ts">
   let { current }: { current: string } = $props();
   const tabs = [
+    { id: 'user', label: 'User' },
     { id: 'ai', label: 'AI' },
     { id: 'export', label: 'Export' },
     { id: 'restore', label: 'Restore' },

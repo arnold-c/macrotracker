@@ -444,6 +444,7 @@ week**; support that as well as kg/week.
     - Edit should show buttons to quickly navigate to those options that would then directly replace that particular food item with the selected one
 - [x] Preserve prior program estimates when starting a new program; provide a default maintenance interval and dated program dashboards with weight/expenditure changes and bounded plots.
 - [x] Highlight program start/end spans with coloured bars at the bottom of progress plots.
+- [x] Move user profile and first-day-of-week preferences to Settings → User, the first/default settings tab.
 - [x] When creating a recipe
     - [x] It should be possible to use the describe ai feature to add multiple items to the recipe quickly
     - [x] Each time an ingredient is added its macros should be displayed in the list by 100g and chosen quantity, just like when adding it to the diary
