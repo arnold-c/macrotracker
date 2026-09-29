@@ -96,8 +96,11 @@ data/                 raw downloads and exports (gitignored)
 
 ## Expenditure model (first version)
 
-- **Trend weight**: exponentially weighted moving average of weigh-ins
-  (tuneable smoothing), interpolating missing days.
+- **Trend weight**: causal exponentially weighted moving average of
+  measured weigh-ins (alpha 0.1), carrying across missing days. The weight
+  chart, expenditure input and check-in use the same trend. No future
+  weigh-in rewrites an earlier day. Replace with a shared latent tissue
+  weight estimate when the state-space expenditure model is ready.
 - **Expenditure (experimental)**: normal prior over kcal/day, seeded
   by Mifflin–St Jeor × activity (default standard deviation 20% of the
   mean), editable and frozen when starting a program. A new program
@@ -375,8 +378,6 @@ week**; support that as well as kg/week.
 - [ ] Should be able to filter food sources when searching
     - [ ] Should also be able to use a drag and drop to re-order the preferences so by default it shows USDA -> CNF etc, and this should persist between sessions
 - [ ] Should be able to favourite food items so they are prioritized in searches
-- [ ] Should be able to update the scale that the trend weight is calculated with e.g., go from 7-day to X-day moving average
-    - This should update the expenditure estimates and prompt recalculation of the future week's macro targets appropriately
 - [x] There should be plot views for scale weight and estimated weight
     - Trend weight should show the scale weight in the background with less opacity
 - [x] Estimated expenditure should include credible intervals (80%, model-conditional; calibration pending)

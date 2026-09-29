@@ -623,7 +623,7 @@ async fn today_summary(
             })
         })
         .collect();
-    let trend_kg = tracker_core::trend::trend_weights(&measurements, 0.1)
+    let trend_kg = tracker_core::trend::causal_trend_weights(&measurements, 0.1)
         .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?
         .last()
         .map(|p| p.kg);
@@ -756,23 +756,19 @@ fn expenditure_history(
     let start = goal
         .as_ref()
         .and_then(|g| NaiveDate::parse_from_str(&g.started_on, "%Y-%m-%d").ok());
-    let first = measured
-        .keys()
-        .next()
-        .copied()
-        .or_else(|| start.map(|d| d.num_days_from_ce()));
+    let observations: Vec<_> = measured.iter().map(|(&day, &(sum, count))| {
+        tracker_core::trend::WeighIn { day, kg: sum / count as f64 }
+    }).collect();
+    let trend: BTreeMap<_, _> = tracker_core::trend::causal_trend_weights(&observations, 0.1)
+        .ok_or_else(bad_estimate)?.into_iter().map(|p| (p.day, p.kg)).collect();
+    let first = measured.keys().next().copied().or_else(|| start.map(|d| d.num_days_from_ce()));
     let mut days = Vec::new();
-    let mut trend = None;
+    let mut last_trend = None;
     if let Some(first) = first {
         for number in first..=end.num_days_from_ce() {
             let day = NaiveDate::from_num_days_from_ce_opt(number).ok_or_else(bad_estimate)?;
-            let observed = measured
-                .get(&number)
-                .map(|(sum, count)| sum / *count as f64);
-            if let Some(kg) = observed {
-                trend = Some(trend.map_or(kg, |old| old + 0.1 * (kg - old)));
-            }
-            if Some(day) < start || trend.is_none() {
+            last_trend = trend.get(&number).copied().or(last_trend);
+            if Some(day) < start || last_trend.is_none() {
                 continue;
             }
             let summary = tracker_db::summary::for_day(conn, user_id, &day.to_string())?;
@@ -789,8 +785,8 @@ fn expenditure_history(
             };
             days.push(tracker_core::expenditure::Day {
                 day: number,
-                trend_kg: trend.unwrap(),
-                measured: observed.is_some(),
+                trend_kg: last_trend.unwrap(),
+                measured: measured.contains_key(&number),
                 intake_kcal: intake,
             });
         }
@@ -859,7 +855,7 @@ async fn weight_trend(State(state): State<AppState>) -> Result<Json<Vec<TrendPoi
             Ok(tracker_core::trend::WeighIn { day, kg: weight.kg })
         })
         .collect::<Result<_, StatusCode>>()?;
-    let trend = tracker_core::trend::trend_weights(&measurements, 0.1)
+    let trend = tracker_core::trend::causal_trend_weights(&measurements, 0.1)
         .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(
         trend
@@ -1114,7 +1110,7 @@ async fn check_in(
                 kg: *kg,
             })
             .collect();
-        let trend_kg = tracker_core::trend::trend_weights(&measurements, 0.1)
+        let trend_kg = tracker_core::trend::causal_trend_weights(&measurements, 0.1)
             .and_then(|points| points.last().map(|p| p.kg))
             .unwrap_or(*last_kg);
         tracker_db::goals::check_in(conn, &user_id, &date, estimate, trend_kg)
