@@ -605,11 +605,12 @@ async fn today_summary(
     let day =
         NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     let user_id = state.user_id.clone();
-    let (summary, target, weights) = with_db(state, move |conn| {
+    let (summary, target, weights, inferred_trend) = with_db(state, move |conn| {
         Ok((
             tracker_db::summary::for_day(conn, &user_id, &params.date)?,
             target_for_day(conn, &user_id, day)?,
             tracker_db::weigh_ins::list(conn, &user_id)?,
+            expenditure_history(conn, &user_id, day)?.last().and_then(|p| p.trend_kg),
         ))
     })
     .await?;
@@ -623,10 +624,8 @@ async fn today_summary(
             })
         })
         .collect();
-    let trend_kg = tracker_core::trend::causal_trend_weights(&measurements, 0.1)
-        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?
-        .last()
-        .map(|p| p.kg);
+    let trend_kg = inferred_trend.or_else(|| tracker_core::trend::causal_trend_weights(&measurements, 0.1)
+        .and_then(|points| points.last().map(|p| p.kg)));
     Ok(Json(TodaySummary {
         date: day.to_string(),
         diary: DailySummary {
@@ -673,6 +672,9 @@ struct ExpenditurePoint {
     kcal: Option<f64>,
     lower80: Option<f64>,
     upper80: Option<f64>,
+    lower50: Option<f64>,
+    upper50: Option<f64>,
+    trend_kg: Option<f64>,
     updated: bool,
     intake_kcal: Option<f64>,
     reference_kcal: Option<f64>,
@@ -785,16 +787,17 @@ fn expenditure_history(
             };
             days.push(tracker_core::expenditure::Day {
                 day: number,
-                trend_kg: last_trend.unwrap(),
-                measured: measured.contains_key(&number),
+                weight_kg: measured.get(&number).map(|(sum, count)| sum / *count as f64),
                 intake_kcal: intake,
             });
         }
     }
+    let initial_kg = days.first().and_then(|first| measured.range(..=first.day).next_back())
+        .map(|(_, (sum, count))| sum / *count as f64);
     let estimates = goal
         .as_ref()
         .and_then(|g| program_prior(conn, user_id, g, end).ok())
-        .and_then(|prior| tracker_core::expenditure::infer(&days, prior));
+        .and_then(|prior| initial_kg.and_then(|kg| tracker_core::expenditure::infer(&days, prior, kg)));
     let mut output = BTreeMap::new();
     for (index, day) in days.iter().enumerate() {
         let date = NaiveDate::from_num_days_from_ce_opt(day.day)
@@ -808,6 +811,9 @@ fn expenditure_history(
                 kcal: estimate.map(|p| p.mean),
                 lower80: estimate.map(|p| p.lower80),
                 upper80: estimate.map(|p| p.upper80),
+                lower50: estimate.map(|p| p.lower50),
+                upper50: estimate.map(|p| p.upper50),
+                trend_kg: estimate.map(|p| p.tissue_kg),
                 updated: estimate.is_some_and(|p| p.updated),
                 intake_kcal: day.intake_kcal,
                 reference_kcal: reference.get(&date).copied(),
@@ -820,6 +826,9 @@ fn expenditure_history(
             kcal: None,
             lower80: None,
             upper80: None,
+            lower50: None,
+            upper50: None,
+            trend_kg: None,
             updated: false,
             intake_kcal: None,
             reference_kcal: Some(kcal),
@@ -840,12 +849,20 @@ async fn expenditure_series(
     ))
 }
 
-async fn weight_trend(State(state): State<AppState>) -> Result<Json<Vec<TrendPoint>>, StatusCode> {
+#[derive(Deserialize)]
+struct OptionalDate { date: Option<String> }
+
+async fn weight_trend(State(state): State<AppState>, Query(params): Query<OptionalDate>)
+    -> Result<Json<Vec<TrendPoint>>, StatusCode> {
+    let end = params.date.as_deref().map(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d"))
+        .transpose().map_err(|_| StatusCode::BAD_REQUEST)?;
     let user_id = state.user_id.clone();
-    let weights = with_db(state, move |conn| {
-        tracker_db::weigh_ins::list(conn, &user_id)
-    })
-    .await?;
+    let (weights, model) = with_db(state, move |conn| {
+        let weights = tracker_db::weigh_ins::list(conn, &user_id)?;
+        let end = end.or_else(|| weights.last().and_then(|w| NaiveDate::parse_from_str(&w.local_date, "%Y-%m-%d").ok()));
+        let model = end.map(|day| expenditure_history(conn, &user_id, day)).transpose()?;
+        Ok((weights, model.unwrap_or_default()))
+    }).await?;
     let measurements: Vec<_> = weights
         .into_iter()
         .map(|weight| {
@@ -857,17 +874,14 @@ async fn weight_trend(State(state): State<AppState>) -> Result<Json<Vec<TrendPoi
         .collect::<Result<_, StatusCode>>()?;
     let trend = tracker_core::trend::causal_trend_weights(&measurements, 0.1)
         .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(Json(
-        trend
-            .into_iter()
-            .map(|point| {
-                let date = NaiveDate::from_num_days_from_ce_opt(point.day)
-                    .expect("day was interpolated between valid dates")
-                    .to_string();
-                TrendPoint { date, kg: point.kg }
-            })
-            .collect(),
-    ))
+    let mut points: std::collections::BTreeMap<String, f64> = trend.into_iter().map(|point| {
+        let date = NaiveDate::from_num_days_from_ce_opt(point.day).expect("valid day").to_string();
+        (date, point.kg)
+    }).collect();
+    for point in model {
+        if let Some(kg) = point.trend_kg { points.insert(point.date, kg); }
+    }
+    Ok(Json(points.into_iter().map(|(date, kg)| TrendPoint { date, kg }).collect()))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1103,16 +1117,7 @@ async fn check_in(
             .last()
             .and_then(|point| point.kcal)
             .ok_or_else(bad_input)?;
-        let measurements: Vec<_> = weights
-            .iter()
-            .map(|(date, kg)| tracker_core::trend::WeighIn {
-                day: date.num_days_from_ce(),
-                kg: *kg,
-            })
-            .collect();
-        let trend_kg = tracker_core::trend::causal_trend_weights(&measurements, 0.1)
-            .and_then(|points| points.last().map(|p| p.kg))
-            .unwrap_or(*last_kg);
+        let trend_kg = history.last().and_then(|p| p.trend_kg).unwrap_or(*last_kg);
         tracker_db::goals::check_in(conn, &user_id, &date, estimate, trend_kg)
     })
     .await?;
@@ -1572,17 +1577,50 @@ mod tests {
         let end = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
         let points = expenditure_history(&conn, "test", end).unwrap();
         assert!(
-            points[..10]
+            points[..9]
                 .iter()
                 .all(|point| point.kcal == Some(2000.0) && !point.updated)
         );
-        assert!(points[10].updated);
+        assert!(points[9].updated);
         assert!(points[13].kcal.unwrap() > 2000.0 && points[13].kcal.unwrap() < 2400.0);
         assert_eq!(points[14].intake_kcal, None);
         assert!(!points[14].updated);
         assert_eq!(points[14].kcal, points[13].kcal);
         assert!(points[14].upper80.unwrap() > points[13].upper80.unwrap());
         assert_eq!(points[14].reference_kcal, Some(9999.0));
+    }
+
+    #[tokio::test]
+    async fn weight_chart_summary_and_expenditure_share_latent_weight() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let mut conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        tracker_db::goals::start_program(&mut conn, "test-user", Some(0.0), None, 1.5, 0.8,
+            "2026-01-01", tracker_core::expenditure::Prior::new(2000.0, 400.0).unwrap()).unwrap();
+        for (date, kg) in [("2026-01-01", 80.0), ("2026-01-03", 81.0)] {
+            let instant = format!("{date}T12:00:00Z");
+            tracker_db::weigh_ins::add(&conn, &tracker_db::weigh_ins::NewWeighIn {
+                user_id: "test-user", measured_at: &instant, local_date: date,
+                time_zone: "UTC", kg,
+            }).unwrap();
+        }
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let fetch = |path: &'static str| {
+            let router = router.clone();
+            async move {
+                let response = router.oneshot(Request::builder().uri(path).body(Body::empty()).unwrap()).await.unwrap();
+                serde_json::from_slice::<serde_json::Value>(&to_bytes(response.into_body(), 20000).await.unwrap()).unwrap()
+            }
+        };
+        let weights = fetch("/api/v1/weight-trend?date=2026-01-03").await;
+        let expenditure = fetch("/api/v1/expenditure?date=2026-01-03").await;
+        let summary = fetch("/api/v1/summary/today?date=2026-01-03").await;
+        assert_eq!(weights[2]["kg"], expenditure[2]["trend_kg"]);
+        assert_eq!(summary["trend_kg"], weights[2]["kg"]);
+        assert!(weights[1]["kg"].as_f64().unwrap() > 0.0);
+        assert!(expenditure[2]["lower50"].as_f64().unwrap() > expenditure[2]["lower80"].as_f64().unwrap());
     }
 
     #[tokio::test]

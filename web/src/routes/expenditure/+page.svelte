@@ -5,7 +5,7 @@
   import TimeChart from '$lib/TimeChart.svelte';
   import { api, localDay } from '$lib/api';
 
-  interface Point { date: string; kcal: number | null; lower80: number | null; upper80: number | null; updated: boolean; intake_kcal: number | null; reference_kcal: number | null }
+  interface Point { date: string; kcal: number | null; lower50: number | null; upper50: number | null; lower80: number | null; upper80: number | null; updated: boolean; intake_kcal: number | null; reference_kcal: number | null }
   let points = $state<Point[]>([]);
   let error = $state('');
   let loading = $state(true);
@@ -25,9 +25,10 @@
   });
   let chartSeries = $derived([
     { label: 'Logged calories', color: '#7951a8', intake: true, points: points.map(p => ({ date: p.date, value: p.intake_kcal })) },
-    { label: 'Inferred expenditure (80% interval)', color: '#db742b',
+    { label: 'Inferred expenditure (50% and 80% intervals)', color: '#db742b',
       points: points.map(p => ({ date: p.date, value: p.updated ? p.kcal : null })),
-      band: points.map(p => ({ date: p.date, lower: p.lower80, upper: p.upper80 })) },
+      band: points.map(p => ({ date: p.date, lower: p.lower80, upper: p.upper80 })),
+      innerBand: points.map(p => ({ date: p.date, lower: p.lower50, upper: p.upper50 })) },
     { label: 'Prior / carried estimate', color: '#db742b', dashed: true, points: carried },
     { label: 'MacroFactor export (reference only)', color: '#45719a', background: true,
       points: points.map(p => ({ date: p.date, value: p.reference_kcal })) }
@@ -39,11 +40,11 @@
 <main>
   <AppHeader title="Expenditure" />
   <ProgressTabs current="expenditure" />
-  <p>Bayesian estimate from complete calorie logs and measured weight changes (10 paired days in 14 to begin updating). Orange shading shows an 80% credible interval, conditional on the model's assumed noise. When data is sparse the mean is held (dashed), while uncertainty widens. The blue MacroFactor export is shown only as a reference and never influences the estimate or targets.</p>
+  <p>Latent tissue weight, water fluctuation and expenditure are inferred from complete calorie logs and raw weigh-ins (10 days with both in 14 to begin updating). Darker orange shading is the 50% credible interval; lighter shading is the 80% interval. Both are conditional on provisional noise assumptions. When data is sparse the mean is held (dashed), while uncertainty widens. The blue MacroFactor export is shown only as a reference and never influences the estimate or targets.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loading}<p>Loading…</p>{:else if !points.length}<p>Log weigh-ins to see your expenditure.</p>{:else}
     <section class="card" aria-label="Expenditure and calorie intake chart">
-      {#if latest}<p>Latest {latest.updated ? 'inferred' : 'prior/carried'} estimate: <strong>{Math.round(latest.kcal!)} kcal/day</strong> (80%: {Math.round(latest.lower80!)}–{Math.round(latest.upper80!)}), {latest.date}</p>
+      {#if latest}<p>Latest {latest.updated ? 'inferred' : 'prior/carried'} estimate: <strong>{Math.round(latest.kcal!)} kcal/day</strong> (50%: {Math.round(latest.lower50!)}–{Math.round(latest.upper50!)}; 80%: {Math.round(latest.lower80!)}–{Math.round(latest.upper80!)}), {latest.date}</p>
       {:else}<p>Start a program to see an expenditure estimate.</p>{/if}
       <TimeChart series={chartSeries} unit="kcal" />
     </section>

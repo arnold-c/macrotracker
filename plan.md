@@ -96,34 +96,36 @@ data/                 raw downloads and exports (gitignored)
 
 ## Expenditure model (first version)
 
-- **Trend weight**: causal exponentially weighted moving average of
-  measured weigh-ins (alpha 0.1), carrying across missing days. The weight
-  chart, expenditure input and check-in use the same trend. No future
-  weigh-in rewrites an earlier day. Replace with a shared latent tissue
-  weight estimate when the state-space expenditure model is ready.
+- **Trend weight**: the online filter's latent tissue-weight estimate
+  during the active program, shared by the weight chart, today's summary,
+  expenditure and check-ins. Before a program exists, the weight chart
+  uses a causal measured-day EWMA (alpha 0.1) as a fallback. Future
+  weigh-ins never rewrite earlier chart points.
 - **Expenditure (experimental)**: normal prior over kcal/day, seeded
   by Mifflin–St Jeor × activity (default standard deviation 20% of the
   mean), editable and frozen when starting a program. A new program
   discards previous expenditure evidence; check-ins use the posterior
-  mean. Observation: complete intake minus 7700 kcal/kg times the
-  *causal* daily change in weight trend. Requires measured weights on
-  both consecutive days; 10 such paired data points in 14 days before
-  updating. Normal-normal sequential update with assumed observation
-  SD 900 kcal/day and daily random-walk drift SD 25 kcal/day. During
-  sparse periods the mean carries forward and the 80% interval widens.
-  Intervals are conditional on assumed noise and **not calibrated**;
-  the smoothed-weight errors are correlated, so this is a first model
-  to test, not a clinically reliable expenditure estimate. There is no
-  MCMC step; compare with the imported MacroFactor daily reference.
+  mean. A linear-Gaussian Kalman filter tracks tissue mass, short-term
+  water fluctuation and daily expenditure. Tissue mass changes by
+  `(logged intake − expenditure) / 7700`; water is AR(1); expenditure
+  is a random walk. Scale weights observe tissue + water + noise.
+  A day with complete intake and measured weight counts as one point;
+  expenditure is updated after at least 10 such days in the last 14.
+  Missing intake is unknown rather than zero; without joint evidence
+  expenditure carries forward and uncertainty widens. The chart shows
+  nested 50% and 80% credible bands. Process and observation noise are
+  **provisional and not calibrated**; neither band is a validated
+  probability statement. No MCMC step; the MacroFactor daily reference
+  remains independent of the filter.
 - **Missing data**: unlogged days are excluded from intake, never zero.
-- Validation: trend weight at alpha 0.1 differs from MacroFactor by
-  ~0.0096 kg MAE over 741 overlapping days in the local export.
-  The old rolling-window estimate differed by ~172 kcal/day MAE over
-  375 overlapping days. The new Gaussian comparison is ~196 kcal/day
-  MAE on 174 overlapping update days in the XLSX test with a 2400 ±
-  480 kcal/day prior. Compare matched dates and calibrate both the
-  noise assumptions and credible-interval coverage before relying on
-  targets.
+- Validation: the former interpolated EWMA differed from MacroFactor by
+  ~0.0096 kg MAE over 741 overlapping days. The old rolling-window
+  expenditure differed by ~172 kcal/day MAE over 375 overlapping days.
+  The new latent filter differs by ~269 kcal/day MAE on 227 update days
+  in the XLSX test with a 2400 ± 480 kcal/day prior. Compare matched
+  dates to assess changes. MacroFactor expenditure is itself an estimate,
+  not truth; validate interval coverage using held-out raw weigh-ins
+  (posterior predictive checks) before relying on targets.
 
 ## Weekly targets
 
@@ -158,9 +160,9 @@ configurable):
 ### 1. Core domain (pure, fully tested)
 - [x] Units (kg/lb, g/oz/mL), nutrient registry, portion math.
 - [x] Recipe derivation from ingredients and yield.
-- [ ] Trend weight, expenditure, weekly targets (Bayesian daily estimate,
-      80% intervals, goal reset and Monday check-in wired up; calibrate
-      against MacroFactor and test credible-interval coverage).
+- [ ] Trend weight, expenditure, weekly targets (shared latent weight,
+      Gaussian filter, 50% and 80% bands, goal reset and Monday check-in
+      wired up; validate and calibrate the model).
 
 ### 2. Server and schema
 - [x] Migrations: users, preferences, nutrients, foods, portions,
@@ -380,7 +382,7 @@ week**; support that as well as kg/week.
 - [ ] Should be able to favourite food items so they are prioritized in searches
 - [x] There should be plot views for scale weight and estimated weight
     - Trend weight should show the scale weight in the background with less opacity
-- [x] Estimated expenditure should include credible intervals (80%, model-conditional; calibration pending)
+- [x] Estimated expenditure should include credible intervals (50% and 80%, model-conditional; calibration pending)
     - Should show a summary for each check-in (i.e., each Monday) of whether the estimate has increased, decreased, or stayed flat from the prior week to the one relevant to the estimate
 - All plots should:
     - [x] Show the dates on the horizontal ticks

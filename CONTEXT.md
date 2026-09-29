@@ -66,12 +66,14 @@ macro targets weekly.
 ### Body and energy
 
 - **Weigh-in** — a body weight measurement at a timestamp.
-- **Trend weight** — smoothed weight that filters out day-to-day water
-  noise.
+- **Trend weight** — the filter's latent tissue-weight estimate during
+  an active program, excluding short-term water fluctuations. It is the
+  same state used by expenditure and check-ins; before a program exists,
+  a causal EWMA is shown as a fallback.
 - **Intake** — energy eaten on a logged day.
-- **Expenditure** — estimated average daily energy burned, inferred from
-  complete intake and observed changes in weight trend. A Gaussian
-  posterior gives a mean and an 80% model-conditional credible interval.
+- **Expenditure** — latent daily energy burned, estimated jointly with
+  tissue and water weight from complete intake and raw weigh-ins. A
+  linear-Gaussian filter gives 50% and 80% model-conditional intervals.
 - **Energy density** — kcal per kg of body-weight change used to convert
   weight change to energy (about 7700 kcal/kg).
 - **Profile** — sex, birth date, height and activity level. Editable at
@@ -85,10 +87,9 @@ macro targets weekly.
 - **Program** — a goal and a dated, confirmed expenditure prior. Starting
   a new one resets inference from that date; old check-ins are retained.
   MacroFactor's exported expenditure is reference data, never evidence.
-- **Sufficient evidence** — 10 days with complete intake and two
-  consecutive measured weigh-ins per day within the preceding 14 days.
-  Without sufficient evidence the posterior mean carries forward and
-  uncertainty grows.
+- **Sufficient evidence** — 10 days with both complete intake and a
+  measured weigh-in within the preceding 14 days. Without sufficient
+  evidence the expenditure mean carries forward and uncertainty grows.
 
 ### Goals
 

@@ -2,7 +2,7 @@
   import { localDay } from '$lib/api';
   type Point = { date: string; value: number | null };
   type Band = { date: string; lower: number | null; upper: number | null };
-  type Series = { label: string; color: string; points: Point[]; band?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean };
+  type Series = { label: string; color: string; points: Point[]; band?: Band[]; innerBand?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean };
   let { series, unit = '' }: { series: Series[]; unit?: string } = $props();
   const ranges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
   let range = $state<(typeof ranges)[number]>('3M');
@@ -39,7 +39,8 @@
   let dates = $derived([...new Set(series.flatMap(s => s.points.map(p => p.date)))].filter(d => d >= start && d <= end).sort());
   let shown = $derived(series.map(s => ({ ...s,
     points: s.points.filter(p => p.date >= start && p.date <= end).sort((a, b) => a.date.localeCompare(b.date)),
-    band: s.band?.filter(p => p.date >= start && p.date <= end).sort((a, b) => a.date.localeCompare(b.date))
+    band: s.band?.filter(p => p.date >= start && p.date <= end).sort((a, b) => a.date.localeCompare(b.date)),
+    innerBand: s.innerBand?.filter(p => p.date >= start && p.date <= end).sort((a, b) => a.date.localeCompare(b.date))
   })));
   let values = $derived(shown.flatMap(s => [
     ...s.points.flatMap(p => p.value === null ? [] : [p.value]),
@@ -131,6 +132,7 @@
         {/each}
         {#each shown as s}
           {#if s.band}{#each bandPolygons(s.band) as polygon}<polygon points={polygon} fill={s.color} fill-opacity="0.16" />{/each}{/if}
+          {#if s.innerBand}{#each bandPolygons(s.innerBand) as polygon}<polygon points={polygon} fill={s.color} fill-opacity="0.28" />{/each}{/if}
           {#each segments(s.points) as segment}<polyline points={segment} fill="none" stroke={s.color} stroke-opacity={s.intake ? 0.5 : s.background ? 0.35 : 1} stroke-width={s.intake && (range === '3M' || range === '6M' || range === '1Y' || range === 'All time') ? 3 : s.background ? 5 : 9} stroke-dasharray={s.dashed ? '12 9' : undefined} />{/each}
           {#if !s.background && !s.dashed && (range === '1W' || range === '2W' || range === '1M')}
             {#each s.points as p}{#if p.value !== null}<circle cx={x(p.date)} cy={y(p.value)} r="7" fill="white" stroke={s.color} stroke-width="3" />{/if}{/each}
@@ -140,7 +142,7 @@
         {#if hovered !== null}<line x1={x(dates[hovered])} x2={x(dates[hovered])} y1={top} y2={height - bottom} stroke="#333" stroke-dasharray="4 4" />{/if}
       </svg>
     </div>
-    {#if hovered !== null}<p class="chart-hover">{dates[hovered]} · {shown.map(s => { const p = s.points.find(p => p.date === dates[hovered ?? 0]); const b = s.band?.find(p => p.date === dates[hovered ?? 0]); return `${s.label}: ${p?.value == null ? '—' : `${p.value.toFixed(1)} ${unit}${b?.lower != null && b.upper != null ? ` (80%: ${b.lower.toFixed(0)}–${b.upper.toFixed(0)})` : ''}`}`; }).join(' · ')}</p>{/if}
+    {#if hovered !== null}<p class="chart-hover">{dates[hovered]} · {shown.map(s => { const p = s.points.find(p => p.date === dates[hovered ?? 0]); const b = s.band?.find(p => p.date === dates[hovered ?? 0]); const inner = s.innerBand?.find(p => p.date === dates[hovered ?? 0]); return `${s.label}: ${p?.value == null ? '—' : `${p.value.toFixed(1)} ${unit}${inner?.lower != null && inner.upper != null ? ` (50%: ${inner.lower.toFixed(0)}–${inner.upper.toFixed(0)})` : ''}${b?.lower != null && b.upper != null ? ` (80%: ${b.lower.toFixed(0)}–${b.upper.toFixed(0)})` : ''}`}`; }).join(' · ')}</p>{/if}
     <p class="chart-legend">{#each series as s}<span style={`color: ${s.color}`}>● {s.label} </span>{/each}</p>
   {:else}<p>No data in this range.</p>{/if}
 </div>

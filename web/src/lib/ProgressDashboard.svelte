@@ -21,7 +21,7 @@
     const day = localDay(new Date());
     Promise.all([
       api<TodaySummary>(`/summary/today?date=${day}`),
-      api<TrendPoint[]>('/weight-trend'),
+      api<TrendPoint[]>(`/weight-trend?date=${day}`),
       api<ExpenditurePoint[]>(`/expenditure?date=${day}`)
     ]).then(([today, weightPoints, expenditurePoints]) => {
       summary = today;

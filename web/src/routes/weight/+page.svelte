@@ -21,7 +21,7 @@
 
   async function load() {
     const [measurements, points] = await Promise.all([
-      api<WeighIn[]>('/weigh-ins'), api<Trend[]>('/weight-trend')
+      api<WeighIn[]>('/weigh-ins'), api<Trend[]>(`/weight-trend?date=${localDay(new Date())}`)
     ]);
     weighIns = measurements;
     trend = points;

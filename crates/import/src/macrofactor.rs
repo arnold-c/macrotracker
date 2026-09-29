@@ -405,9 +405,14 @@ pub fn compare_expenditure(
             })
         })
         .collect();
-    let trend =
-        tracker_core::trend::trend_weights(&measured, 0.1).ok_or("invalid scale weights")?;
-    let observed: HashSet<_> = measured.iter().map(|point| point.day).collect();
+    let mut weights_by_day = std::collections::BTreeMap::<i32, (f64, usize)>::new();
+    for weight in &measured {
+        let entry = weights_by_day.entry(weight.day).or_insert((0.0, 0));
+        entry.0 += weight.kg;
+        entry.1 += 1;
+    }
+    let first = *weights_by_day.keys().next().ok_or("no scale weight")?;
+    let last = *weights_by_day.keys().next_back().unwrap();
     let reference = workbook.worksheet_range("Expenditure")?;
     let reference: HashMap<_, _> = reference
         .rows()
@@ -419,17 +424,13 @@ pub fn compare_expenditure(
             ))
         })
         .collect();
-    let days: Vec<_> = trend
-        .iter()
-        .map(|point| tracker_core::expenditure::Day {
-            day: point.day,
-            trend_kg: point.kg,
-            intake_kcal: intake.get(&point.day).copied(),
-            measured: observed.contains(&point.day),
-        })
-        .collect();
-    let posterior =
-        tracker_core::expenditure::infer(&days, prior).ok_or("invalid inference inputs")?;
+    let days: Vec<_> = (first..=last).map(|day| tracker_core::expenditure::Day {
+        day, weight_kg: weights_by_day.get(&day).map(|(sum, count)| sum / *count as f64),
+        intake_kcal: intake.get(&day).copied(),
+    }).collect();
+    let initial_kg = weights_by_day.get(&first).unwrap().0 / weights_by_day.get(&first).unwrap().1 as f64;
+    let posterior = tracker_core::expenditure::infer(&days, prior, initial_kg)
+        .ok_or("invalid inference inputs")?;
     let errors: Vec<_> = days
         .iter()
         .zip(posterior)
