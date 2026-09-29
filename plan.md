@@ -406,9 +406,9 @@ week**; support that as well as kg/week.
 - [x] The line colour of the estimated expenditure should be orange, not green, to differentiate it from the weight trend
 - [x] The estimated calories should be the last estimate when there is an absence of data - turn the line dotted in the figure to demonstrate this
 - [x] In the figures, use banded vertical sections to show the months and change the x axis ticks to use "1st Aug" formatting
-- [ ] Add line plot showing estimated calorie deficit/surplus
-    - Should contain the 50% and 80% CrIs just like the expenditure plots (with dotted lines where there's insufficient data)
-    - The line should be blue in colour
-- [ ] The line plots should have a date selector button that defaults to "today" and sets the endpoint shown in the plot to the selected date
-- [ ] When you select a time frame in one of the line plots, this should be remembered for the next line plot you open, and for the next time you come back to the plots (any of them)
-- [ ] In the progress reports, the line pots shown in the boxes should use the same colours as the underlying plots
+- [x] Add line plot showing estimated calorie deficit/surplus
+    - Contains the 50% and 80% CrIs just like the expenditure plots (with dotted lines where there's insufficient data)
+    - The line is blue in colour
+- [x] The line plots have a date selector that defaults to "today" and sets the endpoint shown in the plot to the selected date
+- [x] When you select a time frame in one of the line plots, this is remembered for the next line plot you open, and for the next time you come back to the plots (any of them)
+- [x] In the progress reports, the line plots shown in the boxes use the same colours as the underlying plots

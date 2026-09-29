@@ -4,25 +4,29 @@
   import ProgressTabs from '$lib/ProgressTabs.svelte';
   import { api, amount, localDay, type TodaySummary } from '$lib/api';
   import { sparklineSegments } from '$lib/sparkline';
+  import { deficitPoints, type ExpenditureDay } from '$lib/deficit';
+  import { reportColors } from '$lib/report-colors';
 
-  interface ExpenditurePoint { date: string; kcal: number | null }
   interface TrendPoint { date: string; kg: number }
   let summary = $state<TodaySummary | null>(null);
   let weights = $state<TrendPoint[]>([]);
-  let expenditure = $state<ExpenditurePoint[]>([]);
+  let expenditure = $state<ExpenditureDay[]>([]);
   let error = $state('');
   let loading = $state(true);
   let latestWeight = $derived(weights.at(-1));
   let latestExpenditure = $derived(expenditure.findLast((point) => point.kcal !== null));
   let weightLines = $derived(sparklineSegments(weights.map((point) => point.kg)));
   let expenditureLines = $derived(sparklineSegments(expenditure.map((point) => point.kcal)));
+  let balance = $derived(deficitPoints(expenditure));
+  let latestBalance = $derived(balance.findLast(point => point.value !== null));
+  let balanceLines = $derived(sparklineSegments(balance.map(point => point.value)));
 
   onMount(() => {
     const day = localDay(new Date());
     Promise.all([
       api<TodaySummary>(`/summary/today?date=${day}`),
       api<TrendPoint[]>(`/weight-trend?date=${day}`),
-      api<ExpenditurePoint[]>(`/expenditure?date=${day}`)
+      api<ExpenditureDay[]>(`/expenditure?date=${day}`)
     ]).then(([today, weightPoints, expenditurePoints]) => {
       summary = today;
       weights = weightPoints.slice(-90);
@@ -43,7 +47,7 @@
         <h2>Weight trend · last 90 days</h2>
         {#if latestWeight}
           <strong>{latestWeight.kg.toFixed(1)} kg</strong>
-          <svg viewBox="0 0 300 90" role="img" aria-label="Weight trend" class="report-chart" preserveAspectRatio="none">
+          <svg viewBox="0 0 300 90" role="img" aria-label="Weight trend" class="report-chart" style:color={reportColors.weight} preserveAspectRatio="none">
             {#each weightLines as line}
               {#if line.includes(' ')}<polyline fill="none" stroke="currentColor" stroke-width="2" points={line} />
               {:else}<circle cx={Number(line.split(',')[0])} cy={Number(line.split(',')[1])} r="3" fill="currentColor" />{/if}
@@ -57,13 +61,27 @@
         {#if latestExpenditure}<strong>{Math.round(latestExpenditure.kcal!)} kcal/day</strong>
         {:else}<span>Start a program to estimate expenditure.</span>{/if}
         {#if expenditureLines.length}
-          <svg viewBox="0 0 300 90" role="img" aria-label="Inferred expenditure estimate" class="report-chart" preserveAspectRatio="none">
+          <svg viewBox="0 0 300 90" role="img" aria-label="Inferred expenditure estimate" class="report-chart" style:color={reportColors.expenditure} preserveAspectRatio="none">
             {#each expenditureLines as line}
               {#if line.includes(' ')}<polyline fill="none" stroke="currentColor" stroke-width="2" points={line} />
               {:else}<circle cx={Number(line.split(',')[0])} cy={Number(line.split(',')[1])} r="3" fill="currentColor" />{/if}
             {/each}
           </svg>
           <small>{expenditure[0].date} – {expenditure.at(-1)?.date} · Bayesian estimate</small>
+        {/if}
+      </a>
+      <a class="card report-card" href="/balance" aria-label="View calorie balance report">
+        <h2>Calorie balance · last 90 days</h2>
+        {#if latestBalance}<strong>{Math.round(latestBalance.value!)} kcal/day</strong>
+        {:else}<span>Log food and start a program to see your balance.</span>{/if}
+        {#if balanceLines.length}
+          <svg viewBox="0 0 300 90" role="img" aria-label="Estimated calorie surplus or deficit" class="report-chart" style:color={reportColors.balance} preserveAspectRatio="none">
+            {#each balanceLines as line}
+              {#if line.includes(' ')}<polyline fill="none" stroke="currentColor" stroke-width="2" points={line} />
+              {:else}<circle cx={Number(line.split(',')[0])} cy={Number(line.split(',')[1])} r="3" fill="currentColor" />{/if}
+            {/each}
+          </svg>
+          <small>{expenditure[0].date} – {expenditure.at(-1)?.date} · Intake minus expenditure</small>
         {/if}
       </a>
       <a class="card report-card" href={`/diary?date=${summary.date}`}>

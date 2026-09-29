@@ -1,24 +1,52 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { localDay } from '$lib/api';
   type Point = { date: string; value: number | null };
   type Band = { date: string; lower: number | null; upper: number | null };
   type Series = { label: string; color: string; points: Point[]; band?: Band[]; innerBand?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean };
   let { series, unit = '' }: { series: Series[]; unit?: string } = $props();
   const ranges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
-  let range = $state<(typeof ranges)[number]>('3M');
+  type Range = (typeof ranges)[number];
+  let range = $state<Range>('3M');
+  const rangeStorageKey = 'progress-chart-range';
+  const endStorageKey = 'progress-chart-end-date';
+  const today = localDay(new Date());
+  let selectedEnd = $state(today);
+  const validEnd = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) &&
+    new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date && date <= today;
+  onMount(() => {
+    try {
+      const savedRange = localStorage.getItem(rangeStorageKey);
+      if (ranges.some(option => option === savedRange)) range = savedRange as Range;
+      const savedEnd = localStorage.getItem(endStorageKey);
+      if (savedEnd && validEnd(savedEnd)) selectedEnd = savedEnd;
+    } catch { /* Private browsing may disable storage. */ }
+  });
+  function setEnd(date: string) {
+    selectedEnd = validEnd(date) ? date : today;
+    offset = 0;
+    hovered = null;
+    try { localStorage.setItem(endStorageKey, selectedEnd); } catch { /* Chart still works without storage. */ }
+  }
+  function setRange(option: Range) {
+    range = option;
+    offset = 0;
+    hovered = null;
+    try { localStorage.setItem(rangeStorageKey, option); } catch { /* Chart still works without storage. */ }
+  }
   let hovered = $state<number | null>(null);
   const dayMs = 86400000;
   const days: Record<string, number> = { '1W': 7, '2W': 14, '1M': 30, '3M': 90, '6M': 180, '1Y': 365 };
-  const today = localDay(new Date());
   let offset = $state(0);
   let available = $derived(series.flatMap(s => s.points.map(p => p.date)).sort());
   let earliest = $derived(available[0] ?? today);
-  let latest = $derived(available.at(-1) ?? today);
+  let endpoint = $derived(selectedEnd < earliest ? earliest : selectedEnd);
   const timestamp = (date: string) => Date.parse(`${date}T00:00:00Z`);
   const format = (time: number) => new Date(time).toISOString().slice(0, 10);
-  let duration = $derived(range === 'All time' ? Math.max(1, (timestamp(latest) - timestamp(earliest)) / dayMs + 1) : days[range]);
-  let maxOffset = $derived(Math.max(0, (timestamp(latest) - timestamp(earliest)) / dayMs - duration + 1));
-  let windowEnd = $derived(timestamp(latest) - Math.min(offset, maxOffset) * dayMs);
+  let duration = $derived(range === 'All time' ? Math.max(1, (timestamp(endpoint) - timestamp(earliest)) / dayMs + 1) : days[range]);
+  let maxOffset = $derived(Math.max(0, (timestamp(endpoint) - timestamp(earliest)) / dayMs - duration + 1));
+  let windowEnd = $derived(timestamp(endpoint) - Math.min(offset, maxOffset) * dayMs);
   let windowStart = $derived(range === 'All time' ? timestamp(earliest) : windowEnd - (duration - 1) * dayMs);
   let end = $derived(format(windowEnd));
   let start = $derived(format(windowStart));
@@ -108,7 +136,8 @@
   }));
 </script>
 <div class="time-chart">
-  <div class="range-controls" aria-label="Chart date range">{#each ranges as option}<button type="button" class:active={range === option} onclick={() => { range = option; offset = 0; hovered = null; }}>{option}</button>{/each}</div>
+  <div class="range-controls" aria-label="Chart date range">{#each ranges as option}<button type="button" class:active={range === option} onclick={() => setRange(option)}>{option}</button>{/each}</div>
+  <div class="range-controls"><label>End date <input type="date" min={earliest} max={today} value={selectedEnd} onchange={(event) => setEnd(event.currentTarget.value)} /></label><button type="button" onclick={() => setEnd(today)}>Today</button></div>
   {#if range !== 'All time'}
     <div class="range-controls" aria-label="Navigate chart timeline">
       <button type="button" disabled={!canGoBack} onclick={() => navigate(1)} aria-label="Earlier dates">← Earlier</button>

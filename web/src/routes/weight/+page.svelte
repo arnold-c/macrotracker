@@ -4,6 +4,8 @@
   import ProgressTabs from '$lib/ProgressTabs.svelte';
   import TimeChart from '$lib/TimeChart.svelte';
   import { api, localDay } from '$lib/api';
+  import { weightTrendLines } from '$lib/weight-trend-lines';
+  import { reportColors } from '$lib/report-colors';
 
   interface WeighIn { id: string; measured_at: string; local_date: string; kg: number }
   interface Trend { date: string; kg: number }
@@ -70,9 +72,14 @@
     catch (cause) { error = cause instanceof Error ? cause.message : 'Could not delete weight'; }
   }
 
+  let trendLines = $derived(weightTrendLines(
+    trend.map(p => ({ date: p.date, value: inUnit(p.kg, unit) })),
+    weighIns.map(p => p.local_date)
+  ));
   let chartSeries = $derived([
     { label: 'Scale weight', color: '#607f99', background: true, points: weighIns.map(p => ({ date: p.local_date, value: inUnit(p.kg, unit) })) },
-    { label: 'Trend weight', color: '#2c633a', points: trend.map(p => ({ date: p.date, value: inUnit(p.kg, unit) })) }
+    { label: 'Weight trend (10+ weigh-in days / 14)', color: reportColors.weight, points: trendLines.solid },
+    { label: 'Weight trend (sparse weigh-ins)', color: reportColors.weight, dashed: true, points: trendLines.sparse }
   ]);
 </script>
 
@@ -92,6 +99,7 @@
   </form>
   <section aria-label="Weight trend">
     <h2>Weight over time</h2>
+    <p>The trend is dotted when more than four of the previous 14 days have no weigh-in. It is still estimated from the available data.</p>
     {#if trend.length}
       <TimeChart series={chartSeries} {unit} />
     {:else}<p>Log a weigh-in to see your trend.</p>{/if}

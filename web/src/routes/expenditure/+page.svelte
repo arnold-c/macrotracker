@@ -4,6 +4,7 @@
   import ProgressTabs from '$lib/ProgressTabs.svelte';
   import TimeChart from '$lib/TimeChart.svelte';
   import { api, localDay } from '$lib/api';
+  import { reportColors } from '$lib/report-colors';
 
   interface Point { date: string; kcal: number | null; lower50: number | null; upper50: number | null; lower80: number | null; upper80: number | null; updated: boolean; intake_kcal: number | null; reference_kcal: number | null }
   let points = $state<Point[]>([]);
@@ -25,11 +26,11 @@
   });
   let chartSeries = $derived([
     { label: 'Logged calories', color: '#7951a8', intake: true, points: points.map(p => ({ date: p.date, value: p.intake_kcal })) },
-    { label: 'Inferred expenditure (50% and 80% intervals)', color: '#db742b',
+    { label: 'Inferred expenditure (50% and 80% intervals)', color: reportColors.expenditure,
       points: points.map(p => ({ date: p.date, value: p.updated ? p.kcal : null })),
       band: points.map(p => ({ date: p.date, lower: p.lower80, upper: p.upper80 })),
       innerBand: points.map(p => ({ date: p.date, lower: p.lower50, upper: p.upper50 })) },
-    { label: 'Prior / carried estimate', color: '#db742b', dashed: true, points: carried },
+    { label: 'Prior / carried estimate', color: reportColors.expenditure, dashed: true, points: carried },
     { label: 'MacroFactor export (reference only)', color: '#45719a', background: true,
       points: points.map(p => ({ date: p.date, value: p.reference_kcal })) }
   ]);
