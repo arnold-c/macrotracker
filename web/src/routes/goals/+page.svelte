@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import AppHeader from '$lib/AppHeader.svelte';
+  import ProgramList from '$lib/ProgramList.svelte';
+  let programsVersion = $state(0);
   import { api, apiOptional, localDay } from '$lib/api';
   import { weekOf, type WeekStart } from '$lib/diary-calendar';
 
@@ -65,6 +67,7 @@
           rate_percent_week: rateKind === 'percent' ? rate : null,
           protein_g_kg: protein, fat_g_kg: fat,
           started_on: startedOn, prior_mean: priorMean, prior_sd: priorSd }) });
+      programsVersion++;
       hasGoal = true; message = 'New program started. Inference resets from its start date; earlier programs and estimates remain available in Progress Reports. Diary targets use this program’s estimate until check-in.';
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save goal'; }
   }
@@ -78,15 +81,15 @@
   }
 </script>
 
-<svelte:head><title>Goals · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Goals & Programs · Fitness Tracker</title></svelte:head>
 <main>
-  <AppHeader title="Goals & check-ins" />
+  <AppHeader title="Goals & Programs" />
   {#if error}<p role="alert" class="error">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
   <p><a href="/settings/user">Edit your user profile and first day of the week in Settings → User.</a></p>
   <form class="card" onsubmit={saveGoal}>
     <h2>Start a new program</h2>
-    <p>Starting a new program closes the current one on the previous day and resets inference only from the selected start date. Earlier estimates, programs and check-ins remain available in <a href="/programs">program dashboards</a> and the main reports. The start must be after the current program’s start. Use a negative weekly rate for weight loss, 0 for maintenance, or positive for gain.</p>
+    <p>Starting a new program closes the current one on the previous day and resets inference only from the selected start date. Earlier estimates, programs and check-ins remain available in <a href="#programs">program dashboards</a> and the main reports. The start must be after the current program’s start. Use a negative weekly rate for weight loss, 0 for maintenance, or positive for gain.</p>
     <label>Program start date <input type="date" max={localDay(new Date())} required bind:value={startedOn} onchange={suggestPrior} /></label>
     <label>Rate unit <select bind:value={rateKind}>
       <option value="percent">% of body weight per week</option><option value="kg">kg per week</option>
@@ -112,4 +115,5 @@
       <p>Protein {Math.round(target.protein_g)} g · Carbs {Math.round(target.carbohydrate_g)} g · Fat {Math.round(target.fat_g)} g</p>
     {/if}
   </section>
+  <div id="programs"><ProgramList refresh={programsVersion} /></div>
 </main>

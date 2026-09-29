@@ -34,7 +34,7 @@
 <svelte:head><title>Program dashboard · Fitness Tracker</title></svelte:head>
 <main>
   <AppHeader title="Program dashboard" />
-  <a href="/programs">← All programs</a> · <a href="/progress">Main progress reports</a>
+  <a href="/goals#programs">← Goals & Programs</a> · <a href="/progress">Main progress reports</a>
   {#if error}<p role="alert" class="error">{error}</p>{:else if !report}<p>Loading program…</p>{:else}
     {@const summary = report.summary}
     <h2>{programLabel(summary)}</h2>
