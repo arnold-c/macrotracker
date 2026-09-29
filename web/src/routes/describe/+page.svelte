@@ -25,8 +25,10 @@
   let proposing = $state(false);
   let error = $state('');
   let logged = $state(0);
+  let recipeMode = $state(false);
 
   onMount(() => {
+    recipeMode = new URLSearchParams(location.search).has('recipe');
     date = new URLSearchParams(location.search).get('date') || localDay(new Date());
     const now = new Date();
     time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -74,11 +76,28 @@
     finally { proposing = false; busy = false; }
   }
 
-  async function confirm() {
+  function selectedRows() {
     const selected = rows.filter((row) => row.include);
-    if (!selected.length || selected.some((row) => !row.foodId || !row.portionId || !Number.isFinite(row.quantity) || row.quantity <= 0)) {
-      error = 'Choose a food and a valid amount for each included item.'; return;
+    if (!selected.length || selected.some((row) => !row.foodId || !row.portions.some((portion) => portion.id === row.portionId) || !Number.isFinite(row.quantity) || row.quantity <= 0)) {
+      error = 'Choose a food and a valid amount for each included item.';
+      return null;
     }
+    return selected;
+  }
+
+  async function createRecipe() {
+    const selected = selectedRows();
+    if (!selected) return;
+    sessionStorage.setItem('recipe-described', JSON.stringify(selected.map((row) => ({
+      food_id: row.foodId, name: row.selectedFood?.name || row.search,
+      grams: row.quantity * row.portions.find((portion) => portion.id === row.portionId)!.grams
+    }))));
+    await goto('/recipe');
+  }
+
+  async function confirm() {
+    const selected = selectedRows();
+    if (!selected) return;
     const [year, month, day] = date.split('-').map(Number);
     const [hour, minute] = time.split(':').map(Number);
     const eaten = new Date(year, month - 1, day, hour, minute);
@@ -102,7 +121,7 @@
 <svelte:head><title>Describe food · Fitness Tracker</title></svelte:head>
 <main>
   <AppHeader title="Describe food" {date} />
-  <p>Describe what you ate. AI suggests matches; check every food and portion before logging.</p>
+  <p>{recipeMode ? 'Describe recipe ingredients. Review each match and amount before adding them to your recipe.' : 'Describe what you ate. AI suggests matches; check every food and portion before logging.'}</p>
   <form onsubmit={propose}>
     <label class="description-field">What did you eat?
       <textarea bind:value={text} rows="8" maxlength="2000" required placeholder="Two eggs, a slice of sourdough with butter…"></textarea>
@@ -150,12 +169,19 @@
         {/if}
       </section>
     {/each}
-    <label>Time <input type="time" required bind:value={time} /></label>
-    <button class="action" disabled={busy} onclick={confirm}>Confirm and log selected</button>
+    {#if !recipeMode}<label>Time <input type="time" required bind:value={time} /></label>{/if}
+    {#if recipeMode}
+      <button class="action" disabled={busy} onclick={createRecipe}>Add selected to recipe</button>
+    {:else}
+      <button class="action" disabled={busy} onclick={confirm}>Confirm and log selected</button>
+      <button class="recipe-option" disabled={busy} onclick={createRecipe}>Create recipe from selected items</button>
+    {/if}
   {/if}
 </main>
 
 <style>
+  .recipe-option { display: block; width: 100%; margin-top: .75rem; padding: .75rem 1rem; border: 1px solid #2c633a; border-radius: 999px; background: white; color: #285e39; font-weight: 700; }
+  .recipe-option:hover:not(:disabled), .recipe-option:focus-visible { background: #edf4eb; }
   .description-field { display: block; }
   .description-field textarea {
     display: block;

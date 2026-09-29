@@ -57,6 +57,20 @@
 
   onMount(async () => {
     id = new URLSearchParams(window.location.search).get('edit') || '';
+    const described = sessionStorage.getItem('recipe-described');
+    if (described) {
+      sessionStorage.removeItem('recipe-described');
+      try {
+        const draft = JSON.parse(sessionStorage.getItem('recipe-draft') || '{}');
+        sessionStorage.removeItem('recipe-draft');
+        name = draft.name || '';
+        servings = draft.servings || 1;
+        ingredients = [...(draft.ingredients || []), ...JSON.parse(described)].map((item: Ingredient) =>
+          ({ ...item, matches: [], lookup: '', results: null }));
+        if (draft.yieldEdited) { yieldEdited = true; cookedGrams = draft.cookedGrams; }
+      } catch { error = 'Could not read described ingredients'; }
+      return;
+    }
     if (!id) {
       const draft = sessionStorage.getItem('recipe-from-diary');
       if (draft) {
@@ -116,6 +130,11 @@
     ingredients = ingredients.map((item, i) => i === index ? { ...item, food_id: food.id, name: food.name, results: null } : item);
   }
 
+  async function describeIngredients() {
+    sessionStorage.setItem('recipe-draft', JSON.stringify({ name, servings, cookedGrams, yieldEdited, ingredients }));
+    await goto('/describe?recipe=1');
+  }
+
   function add(food: Food) {
     ingredients = [...ingredients, { food_id: food.id, name: food.name, grams: 100,
       matches: [], lookup: '', results: null }];
@@ -142,6 +161,7 @@
 <svelte:head><title>{id ? 'Edit' : 'Create'} recipe · Fitness Tracker</title></svelte:head>
 <main><AppHeader title={id ? 'Edit recipe' : 'Create recipe'} />
   <p><a href="/library">Back to library</a></p>
+  {#if !id}<button type="button" class="recipe-describe" onclick={describeIngredients}>Describe ingredients with AI</button>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if !id}<form class="card" onsubmit={importUrl}>
     <label>Import recipe URL (HTTPS) <input type="url" required bind:value={url} placeholder="https://example.com/recipe" /></label>
@@ -201,3 +221,7 @@
     <button class="action" type="submit" disabled={busy || !ingredients.length || ingredients.some((item) => !item.food_id || !Number.isFinite(item.grams) || item.grams <= 0)}>Save recipe</button>
   </form>
 </main>
+<style>
+  .recipe-describe { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .75rem 1.5rem; border: 1px solid #2c633a; border-radius: 999px; background: #2c633a; color: white; font-weight: 700; }
+  .recipe-describe:hover, .recipe-describe:focus-visible { background: #204d2d; }
+</style>
