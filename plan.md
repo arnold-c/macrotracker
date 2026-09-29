@@ -206,12 +206,15 @@ configurable):
       serving's calories and macros can be expanded for review. Settings
       accepts multiple keys per provider (OpenAI, OpenRouter, Anthropic, Google Gemini) with an
       optional expiry, active credential and editable model. Task-specific
-      credential/model assignments cover label parsing, food classification,
+      provider/model assignments cover label parsing, food classification,
       describe and URL/photo recipe imports, with an optional shared fallback
-      tried once on provider or proposal failures. Food classification is
-      opt-in via OpenRouter: manual search requests a recommendation explicitly;
-      describe promotes the recommended candidate without replacing stated
-      amounts. Classifier failure leaves catalogue matches usable. Key metadata
+      tried once on provider or proposal failures. Task models accept manual
+      model IDs, can be saved without tokens and survive token removal/rotation;
+      matching credentials are resolved when a request runs. Food classification
+      is opt-in for any supported provider: manual search requests a
+      recommendation explicitly; describe parses the text, searches each item
+      in the catalogue, and asks the classifier to choose from that item's
+      options without replacing stated amounts. Classifier failure leaves catalogue matches usable. Key metadata
       includes creation and last-use timestamps. When
       `TRACKER_AI_VAULT_KEY` is configured, encrypted credentials and
       selection survive restarts in an age-encrypted file under
@@ -467,6 +470,7 @@ week**; support that as well as kg/week.
 - [x] Scale down the diary week fonts on mobile and allow all seven day columns to shrink without overlapping.
 - [x] Show the latest diary quantity/measure beside last-used timestamps and
       restore both when selecting a food for manual diary addition.
-- [x] Assign AI models by task and configure a shared fallback; optionally
-      recommend catalogue food matches using an OpenRouter decision classifier.
-      The requested “JEV” model's exact provider ID still needs confirmation.
+- [x] Assign provider/model pairs by task independently of tokens and configure
+      a shared fallback; optionally recommend catalogue food matches using a
+      decision classifier on any supported provider. Describe supplies a
+      separate list of database options for each parsed food item.

@@ -1,54 +1,65 @@
 <script lang="ts">
   import { api } from './api';
-  import { aiTasks, type AiRoutingConfig, type ModelSelection } from './ai-routing';
+  import { aiTasks, aiProviders, withTaskProvider, normalizedRouting,
+    type AiRoutingConfig, type ModelSelection, type Provider } from './ai-routing';
   let { routing, keys, onSaved }: {
     routing: AiRoutingConfig;
-    keys: { id: string; provider: string; expires_on: string | null }[];
+    keys: { id: string; provider: Provider; expires_on: string | null }[];
     onSaved: () => Promise<void>;
   } = $props();
   let draft = $state<AiRoutingConfig>({ tasks: {}, fallback: null });
   let busy = $state(false);
   let error = $state('');
   let message = $state('');
-  $effect(() => { draft = structuredClone($state.snapshot(routing)); });
+  let lastSaved = '';
+  // Reloading credential metadata must not discard unsaved model edits.
+  $effect(() => {
+    const saved = $state.snapshot(routing);
+    const serialized = JSON.stringify(saved);
+    if (serialized !== lastSaved) {
+      draft = structuredClone(saved);
+      lastSaved = serialized;
+    }
+  });
   const rows = [...aiTasks, { id: 'fallback', label: 'Fallback AI model' }];
   function selection(task: string): ModelSelection | undefined | null {
     return task === 'fallback' ? draft.fallback : draft.tasks[task];
   }
-  function choose(task: string, id: string) {
-    const value = id ? { id, model: selection(task)?.model || '' } : null;
-    if (task === 'fallback') draft.fallback = value;
-    else if (value) draft.tasks[task] = value;
-    else delete draft.tasks[task];
+  function hasCredential(provider: Provider) {
+    const today = new Date().toISOString().slice(0, 10);
+    return keys.some((key) => key.provider === provider && (!key.expires_on || key.expires_on >= today));
   }
   async function save() {
     busy = true; error = ''; message = '';
     try {
-      await api('/ai/routing', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(draft) });
+      await api('/ai/routing', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(normalizedRouting(draft)) });
       await onSaved();
-      message = 'Task models and fallback saved.';
-    } catch { error = 'Could not save routing. Check model IDs, credentials and expiry dates. The classifier requires OpenRouter.'; }
+      message = 'Task models and fallback saved independently of credentials.';
+    } catch { error = 'Could not save routing. Enter a valid model ID for each assigned task. OpenRouter IDs need the OpenRouter provider.'; }
     finally { busy = false; }
   }
 </script>
 
 <section aria-label="AI task models">
   <h3>Models by task</h3>
-  <p>Choose a credential and model for each task. Unassigned tasks use the active AI configuration above. The food classifier is off until assigned; enter the exact OpenRouter model ID you want to use.</p>
-  <p>The fallback is tried once when a primary model fails or returns an invalid proposal. It must support images if you want it to handle label or cookbook photos. It may incur another provider charge.</p>
+  <p>Enter a provider and model ID for each task, including new models not listed anywhere else. You can save models before adding tokens. At request time, the server uses the active, unexpired token for that provider, or its newest unexpired token. Rotating or removing tokens does not change these model choices.</p>
+  <p>Unassigned tasks use the active AI configuration above. The food classifier is off until assigned. For describe, the text-parsing model splits your description into items; each item is searched in the food database, then the decision classifier chooses from those catalogue options. You review the chosen foods and amounts before saving.</p>
+  <p>The fallback is tried once when a primary model is unavailable or returns an invalid proposal. It must support images if you want it to handle label or cookbook photos. It may incur another provider charge.</p>
   {#each rows as task (task.id)}
     {@const selected = selection(task.id)}
     <fieldset disabled={busy}>
       <legend>{task.label}</legend>
-      <label>Credential <select value={selected?.id || ''} onchange={(event) => choose(task.id, event.currentTarget.value)}>
+      <label>Provider <select value={selected?.provider || ''}
+        onchange={(event) => draft = withTaskProvider(draft, task.id, event.currentTarget.value as Provider | '')}>
         <option value="">{task.id === 'fallback' ? 'No fallback' : task.id === 'food_classifier' ? 'Disabled' : 'Use active configuration'}</option>
-        {#each keys.filter((key) => task.id !== 'food_classifier' || key.provider === 'openrouter') as key (key.id)}
-          <option value={key.id}>{key.provider} · token {key.id}{key.expires_on ? ` · expires ${key.expires_on}` : ''}</option>
+        {#each aiProviders as provider (provider.id)}
+          <option value={provider.id}>{provider.label}</option>
         {/each}
       </select></label>
-      {#if selected}
-        <label>Model ID <input value={selected.model} maxlength="120" placeholder="Exact provider model ID"
-          oninput={(event) => selected.model = event.currentTarget.value} /></label>
+      <label>Model ID <input value={selected?.model || ''} maxlength="120" placeholder="Enter any model ID supported by this provider"
+        disabled={!selected} oninput={(event) => { if (selected) selected.model = event.currentTarget.value; }} /></label>
+      {#if selected && !hasCredential(selected.provider)}
+        <p><small>No unexpired token for this provider. You can save the model now; add a token before using it, or configure an available fallback.</small></p>
       {/if}
     </fieldset>
   {/each}

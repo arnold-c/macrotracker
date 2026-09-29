@@ -6,7 +6,7 @@
   import { api } from '$lib/api';
   import UserSettings from '$lib/UserSettings.svelte';
   import AiRouting from '$lib/AiRouting.svelte';
-  import type { AiRoutingConfig } from '$lib/ai-routing';
+  import type { AiRoutingConfig, Provider } from '$lib/ai-routing';
 
   interface FoodRow {
     date: string; time: string; name: string; serving: string;
@@ -31,7 +31,6 @@
   interface RestoreReport {
     tables: Record<string, TableStats>; conflicts: Conflict[]; conflict_total: number; unresolved: number;
   }
-  type Provider = 'openai' | 'openrouter' | 'anthropic' | 'gemini';
   interface AiKey { id: string; provider: Provider; created_at: string; last_used: string | null; expires_on: string | null }
   interface AiStatus { keys: AiKey[]; active_id: string | null; model: string; persistent: boolean; routing: AiRoutingConfig }
   const defaultModels: Record<Provider, string> = {

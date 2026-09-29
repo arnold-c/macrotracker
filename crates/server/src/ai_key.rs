@@ -64,9 +64,12 @@ pub struct Routing {
     pub fallback: Option<ModelSelection>,
 }
 
+/// Model configuration is independent of credentials and can be saved before
+/// adding any tokens. A usable credential is resolved only at request time.
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ModelSelection {
-    pub id: String,
+    pub provider: Provider,
     pub model: String,
 }
 
@@ -74,8 +77,7 @@ pub fn initialize() -> io::Result<()> {
     let vault = Vault::from_env()?;
     let state = if let Some(ref vault) = vault {
         match vault.load()? {
-            Some(data) => serde_json::from_slice::<Store>(&data)
-                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "Invalid AI vault data"))?,
+            Some(data) => restore_store(&data)?,
             None => Store::default(),
         }
     } else {
@@ -96,6 +98,35 @@ pub fn initialize() -> io::Result<()> {
             .map_err(|_| io::Error::other("AI vault already initialized"))?;
     }
     Ok(())
+}
+
+/// Upgrade token-bound task selections in existing vaults without changing
+/// their models or provider. The next save writes only provider/model pairs.
+fn restore_store(data: &[u8]) -> io::Result<Store> {
+    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "Invalid AI vault data");
+    let mut value: serde_json::Value = serde_json::from_slice(data).map_err(|_| invalid())?;
+    let providers: std::collections::BTreeMap<String, serde_json::Value> = value["keys"]
+        .as_array().ok_or_else(invalid)?.iter().filter_map(|key| {
+            Some((key["meta"]["id"].as_str()?.into(), key["meta"]["provider"].clone()))
+        }).collect();
+    let migrate = |selection: &mut serde_json::Value| -> io::Result<()> {
+        if let Some(id) = selection.get("id").and_then(|id| id.as_str()) {
+            let provider = providers.get(id).ok_or_else(invalid)?.clone();
+            let fields = selection.as_object_mut().ok_or_else(invalid)?;
+            fields.remove("id");
+            fields.insert("provider".into(), provider);
+        }
+        Ok(())
+    };
+    if let Some(routing) = value.get_mut("routing") {
+        if let Some(tasks) = routing.get_mut("tasks").and_then(|tasks| tasks.as_object_mut()) {
+            for selection in tasks.values_mut() { migrate(selection)?; }
+        }
+        if let Some(fallback) = routing.get_mut("fallback").filter(|fallback| !fallback.is_null()) {
+            migrate(fallback)?;
+        }
+    }
+    serde_json::from_value(value).map_err(|_| invalid())
 }
 
 fn env_credential(provider: &str, key: &str, model: Option<&str>) -> io::Result<Store> {
@@ -270,10 +301,6 @@ pub async fn remove(Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
         .ok_or(StatusCode::NOT_FOUND)?;
     let mut next = s.clone();
     next.keys.remove(position);
-    next.routing.tasks.retain(|_, selection| selection.id != id);
-    if next.routing.fallback.as_ref().is_some_and(|selection| selection.id == id) {
-        next.routing.fallback = None;
-    }
     if next.active_id.as_deref() == Some(&id) {
         next.active_id = None;
         next.model.clear();
@@ -298,17 +325,23 @@ pub struct Active {
 #[cfg(test)]
 pub fn current() -> Option<Active> {
     let s = store().lock().ok()?;
-    resolve(&s, &ModelSelection { id: s.active_id.clone()?, model: s.model.clone() })
+    default_selection(&s).and_then(|selection| resolve(&s, &selection))
+}
+
+fn default_selection(s: &Store) -> Option<ModelSelection> {
+    let key = s.keys.iter().find(|key| Some(&key.meta.id) == s.active_id.as_ref())?;
+    Some(ModelSelection { provider: key.meta.provider, model: s.model.clone() })
 }
 
 fn resolve(s: &Store, selection: &ModelSelection) -> Option<Active> {
-    let key = s.keys.iter().find(|key| key.meta.id == selection.id)?;
-    if expired(key.meta.expires_on) { return None; }
-    Some(Active { id: selection.id.clone(), model: selection.model.clone(),
-        provider: key.meta.provider, secret: key.secret.clone() })
+    let usable = |key: &&Credential| key.meta.provider == selection.provider && !expired(key.meta.expires_on);
+    let key = s.keys.iter().filter(usable).find(|key| Some(&key.meta.id) == s.active_id.as_ref())
+        .or_else(|| s.keys.iter().rev().find(usable))?;
+    Some(Active { id: key.meta.id.clone(), model: selection.model.clone(),
+        provider: selection.provider, secret: key.secret.clone() })
 }
 
-fn validate_routing(s: &Store, routing: &Routing) -> Result<(), StatusCode> {
+fn validate_routing(routing: &Routing) -> Result<(), StatusCode> {
     if routing.tasks.len() > 32 { return Err(StatusCode::BAD_REQUEST); }
     for task in routing.tasks.keys() {
         if task.is_empty() || task.len() > 64 || !task.bytes().all(|c| c.is_ascii_lowercase() || c == b'_') {
@@ -316,15 +349,9 @@ fn validate_routing(s: &Store, routing: &Routing) -> Result<(), StatusCode> {
         }
     }
     for selection in routing.tasks.values().chain(routing.fallback.iter()) {
-        let active = resolve(s, selection).ok_or(StatusCode::BAD_REQUEST)?;
         if selection.model.trim().is_empty() || selection.model.len() > 120
-            || selection.model != selection.model.trim()
-            || (active.provider != Provider::Openrouter && selection.model.contains('/')) {
-            return Err(StatusCode::BAD_REQUEST);
-        }
-    }
-    if let Some(classifier) = routing.tasks.get("food_classifier") {
-        if resolve(s, classifier).is_none_or(|active| active.provider != Provider::Openrouter) {
+            || selection.model != selection.model.trim() || selection.model.chars().any(char::is_control)
+            || (selection.provider != Provider::Openrouter && selection.model.contains('/')) {
             return Err(StatusCode::BAD_REQUEST);
         }
     }
@@ -333,7 +360,7 @@ fn validate_routing(s: &Store, routing: &Routing) -> Result<(), StatusCode> {
 
 pub async fn set_routing(Json(routing): Json<Routing>) -> Result<Json<Status>, StatusCode> {
     let mut s = store().lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    validate_routing(&s, &routing)?;
+    validate_routing(&routing)?;
     let mut next = s.clone();
     next.routing = routing;
     save(&next)?;
@@ -353,7 +380,7 @@ pub fn attempts(task: &str) -> Vec<Active> {
 }
 
 fn attempts_from(s: &Store, task: &str) -> Vec<Active> {
-    let default = s.active_id.as_ref().map(|id| ModelSelection { id: id.clone(), model: s.model.clone() });
+    let default = default_selection(s);
     let primary = s.routing.tasks.get(task).or(default.as_ref());
     let mut attempts: Vec<Active> = primary.and_then(|selection| resolve(s, selection)).into_iter().collect();
     if let Some(fallback) = s.routing.fallback.as_ref().and_then(|selection| resolve(s, selection)) {
@@ -417,8 +444,8 @@ mod tests {
         ));
         assert_eq!(current().unwrap().model, "gpt-4o");
         set_routing(Json(Routing {
-            tasks: [("label_scan".into(), ModelSelection { id: id.clone(), model: "vision-model".into() })].into(),
-            fallback: Some(ModelSelection { id: id.clone(), model: "backup-model".into() }),
+            tasks: [("label_scan".into(), ModelSelection { provider: Provider::Openai, model: "vision-model".into() })].into(),
+            fallback: Some(ModelSelection { provider: Provider::Openai, model: "backup-model".into() }),
         })).await.unwrap();
         assert_eq!(attempts("label_scan")[0].model, "vision-model");
         used(&id);
@@ -433,43 +460,99 @@ mod tests {
                 .last_used
                 .is_some()
         );
-        remove(Path(id)).await.unwrap();
+        remove(Path(id.clone())).await.unwrap();
         assert!(current().is_none());
         let routing = status().await.unwrap().0.routing;
-        assert!(routing.tasks.is_empty());
-        assert!(routing.fallback.is_none());
+        assert_eq!(routing.tasks["label_scan"].model, "vision-model");
+        assert_eq!(routing.fallback.unwrap().model, "backup-model");
+        assert_ne!(attempts("label_scan")[0].id, id);
+        set_routing(Json(Routing::default())).await.unwrap();
     }
 
     #[test]
     fn task_routing_is_explicit_validated_and_backward_compatible() {
         let mut s = env_credential("openrouter", "test-token", Some("default/model")).unwrap();
-        let classifier = ModelSelection { id:"environment".into(), model:"classifier/model".into() };
+        let classifier = ModelSelection { provider: Provider::Openrouter, model: "classifier/model".into() };
         s.routing.tasks.insert("food_classifier".into(), classifier.clone());
-        s.routing.fallback = Some(ModelSelection { model:"fallback/model".into(), ..classifier.clone() });
-        assert!(validate_routing(&s, &s.routing).is_ok());
+        s.routing.fallback = Some(ModelSelection { model: "fallback/model".into(), ..classifier.clone() });
+        assert!(validate_routing(&s.routing).is_ok());
         let attempts = attempts_from(&s, "food_classifier");
         assert_eq!(attempts.iter().map(|active| active.model.as_str()).collect::<Vec<_>>(), ["classifier/model", "fallback/model"]);
         assert_eq!(attempts_from(&s, "future_task")[0].model, "default/model");
         let json = serde_json::to_string(&snapshot(&s)).unwrap();
         assert!(!json.contains("test-token"));
-        let restored: Store = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+        assert!(serde_json::to_value(&s.routing).unwrap()["tasks"]["food_classifier"].get("id").is_none());
+        let restored = restore_store(&serde_json::to_vec(&s).unwrap()).unwrap();
         assert_eq!(restored.routing.tasks["food_classifier"].model, "classifier/model");
         let mut legacy = serde_json::to_value(&s).unwrap();
         legacy.as_object_mut().unwrap().remove("routing");
-        let legacy: Store = serde_json::from_value(legacy).unwrap();
+        let legacy = restore_store(&serde_json::to_vec(&legacy).unwrap()).unwrap();
         assert!(legacy.routing.tasks.is_empty());
         assert_eq!(attempts_from(&legacy, "describe")[0].model, "default/model");
-        s.routing.fallback = Some(classifier.clone());
+        s.routing.fallback = Some(classifier);
         assert_eq!(attempts_from(&s, "food_classifier").len(), 1);
-        s.keys[0].meta.provider = Provider::Openai;
-        assert!(validate_routing(&s, &s.routing).is_err());
-        s.keys[0].meta.provider = Provider::Openrouter;
-        s.routing.tasks.get_mut("food_classifier").unwrap().id = "missing".into();
-        assert!(validate_routing(&s, &s.routing).is_err());
-        s.routing.tasks.insert("food_classifier".into(), classifier);
         s.keys[0].meta.expires_on = Some(NaiveDate::from_ymd_opt(2000, 1, 1).unwrap());
-        assert!(validate_routing(&s, &s.routing).is_err());
+        assert!(validate_routing(&s.routing).is_ok());
         assert!(attempts_from(&s, "food_classifier").is_empty());
+    }
+
+    #[test]
+    fn all_task_models_can_be_saved_without_tokens_including_the_classifier() {
+        for provider in [Provider::Openai, Provider::Anthropic, Provider::Gemini, Provider::Openrouter] {
+            let routing = Routing {
+                tasks: ["describe", "label_scan", "food_classifier", "recipe_url", "recipe_photo"]
+                    .map(|task| (task.into(), ModelSelection { provider, model: "my-new-model".into() })).into(),
+                fallback: Some(ModelSelection { provider, model: "backup-model".into() }),
+            };
+            assert!(validate_routing(&routing).is_ok());
+            let mut s = Store { routing, ..Store::default() };
+            assert!(attempts_from(&s, "food_classifier").is_empty());
+            s.keys = env_credential(match provider {
+                Provider::Openai => "openai", Provider::Anthropic => "anthropic",
+                Provider::Gemini => "gemini", Provider::Openrouter => "openrouter",
+            }, "new-token", None).unwrap().keys;
+            assert_eq!(attempts_from(&s, "food_classifier")[0].model, "my-new-model");
+            s.routing.tasks.get_mut("food_classifier").unwrap().model.clear();
+            assert!(validate_routing(&s.routing).is_err());
+        }
+    }
+
+    #[test]
+    fn legacy_token_bound_routing_migrates_to_provider_models() {
+        let s = env_credential("openrouter", "secret", None).unwrap();
+        let mut legacy = serde_json::to_value(s).unwrap();
+        legacy["routing"] = serde_json::json!({
+            "tasks": {"food_classifier": {"id":"environment", "model":"old/classifier"}},
+            "fallback": {"id":"environment", "model":"old/backup"}
+        });
+        let restored = restore_store(&serde_json::to_vec(&legacy).unwrap()).unwrap();
+        assert_eq!(restored.routing.tasks["food_classifier"].provider, Provider::Openrouter);
+        assert_eq!(restored.routing.tasks["food_classifier"].model, "old/classifier");
+        assert_eq!(restored.routing.fallback.unwrap().model, "old/backup");
+        legacy["routing"]["tasks"]["food_classifier"]["id"] = "missing".into();
+        assert!(restore_store(&serde_json::to_vec(&legacy).unwrap()).is_err());
+    }
+
+    #[test]
+    fn task_models_survive_token_rotation_and_use_matching_live_credentials() {
+        let mut s = env_credential("openai", "first-token", None).unwrap();
+        s.routing.tasks.insert("describe".into(), ModelSelection { provider: Provider::Openai, model: "description-model".into() });
+        let mut newest = s.keys[0].clone();
+        newest.meta.id = "newest".into();
+        newest.secret = "replacement-token".into();
+        s.keys.push(newest);
+        let mut wrong_provider = s.keys[0].clone();
+        wrong_provider.meta.id = "other".into();
+        wrong_provider.meta.provider = Provider::Gemini;
+        s.keys.push(wrong_provider);
+        assert_eq!(attempts_from(&s, "describe")[0].secret, "first-token");
+        s.keys[0].meta.expires_on = Some(NaiveDate::from_ymd_opt(2000, 1, 1).unwrap());
+        assert_eq!(attempts_from(&s, "describe")[0].secret, "replacement-token");
+        s.keys.remove(0);
+        assert_eq!(attempts_from(&s, "describe")[0].model, "description-model");
+        s.keys.retain(|key| key.meta.provider != Provider::Openai);
+        assert!(attempts_from(&s, "describe").is_empty());
+        assert_eq!(s.routing.tasks["describe"].model, "description-model");
     }
 
     #[test]
@@ -477,9 +560,10 @@ mod tests {
         let mut s = env_credential("openrouter", "first", None).unwrap();
         let mut backup = s.keys[0].clone();
         backup.meta.id = "backup".into();
+        backup.meta.provider = Provider::Openai;
         s.keys.push(backup);
         s.keys[0].meta.expires_on = Some(NaiveDate::from_ymd_opt(2000, 1, 1).unwrap());
-        s.routing.fallback = Some(ModelSelection { id:"backup".into(), model:"fallback/model".into() });
+        s.routing.fallback = Some(ModelSelection { provider: Provider::Openai, model: "fallback-model".into() });
         assert_eq!(attempts_from(&s, "label_scan").len(), 1);
         assert_eq!(attempts_from(&s, "label_scan")[0].id, "backup");
     }
@@ -518,12 +602,12 @@ mod tests {
             model: "deepseek/deepseek-v4.1-flash".into(),
             next_id: 17,
             routing: Routing {
-                tasks: [("label_scan".into(), ModelSelection { id:"17".into(), model:"vision/model".into() })].into(),
-                fallback: Some(ModelSelection { id:"17".into(), model:"fallback/model".into() }),
+                tasks: [("label_scan".into(), ModelSelection { provider: Provider::Openrouter, model: "vision/model".into() })].into(),
+                fallback: Some(ModelSelection { provider: Provider::Openrouter, model: "fallback/model".into() }),
             },
         };
         vault.save(&serde_json::to_vec(&state).unwrap()).unwrap();
-        let restored: Store = serde_json::from_slice(&vault.load().unwrap().unwrap()).unwrap();
+        let restored = restore_store(&vault.load().unwrap().unwrap()).unwrap();
         assert_eq!(restored.keys[0].secret, "api-token");
         assert_eq!(
             restored.keys[0].meta.last_used.as_deref(),

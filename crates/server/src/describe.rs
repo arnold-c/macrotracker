@@ -60,6 +60,22 @@ pub async fn describe(
                 && !item.unit.trim().is_empty() && item.unit.len() <= 40
         })
     }).await?;
+    let proposals = match_items(state, result, |state, query, candidates| async move {
+        crate::food_classifier::recommend(state, &query, &candidates).await
+    }).await?;
+    Ok(Json(proposals))
+}
+
+/// Each parsed item gets its own database candidate list and independent
+/// classifier decision. Only ranking changes; stated amounts are preserved.
+async fn match_items<Fut>(
+    state: AppState,
+    result: ModelResult,
+    mut recommend: impl FnMut(AppState, String, Vec<Food>) -> Fut,
+) -> Result<Vec<Proposal>, StatusCode>
+where
+    Fut: std::future::Future<Output = Result<Option<String>, StatusCode>>,
+{
     let user_id = state.user_id.clone();
     let mut proposals: Vec<Proposal> = with_db(state.clone(), move |conn| {
         result
@@ -85,20 +101,72 @@ pub async fn describe(
     })
     .await?;
     for proposal in &mut proposals {
-        if let Ok(Some(id)) = crate::food_classifier::recommend(state.clone(), &proposal.search, &proposal.matches).await {
+        if proposal.matches.is_empty() { continue; }
+        if let Ok(Some(id)) = recommend(state.clone(), proposal.search.clone(), proposal.matches.clone()).await {
             if let Some(index) = proposal.matches.iter().position(|food| food.id == id) {
                 let food = proposal.matches.remove(index);
                 proposal.matches.insert(0, food);
             }
         }
     }
-    Ok(Json(proposals))
+    Ok(proposals)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use axum::{Router, http::HeaderMap, routing::post};
+
+    #[tokio::test]
+    async fn each_parsed_food_is_searched_then_classified_without_logging_or_changing_amounts() {
+        use std::sync::{Arc, Mutex};
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        let food = |name: &str| foods::insert_food(&conn, &foods::NewFood {
+            source: tracker_core::food::FoodSource::Cnf, source_id: Some(name.into()),
+            name: name.into(), brand: None, aliases: None, nutrients: vec![], portions: vec![], barcodes: vec![],
+        }).unwrap().unwrap();
+        let egg_raw = food("Egg raw");
+        let egg_boiled = food("Egg boiled");
+        let banana_raw = food("Banana raw");
+        let banana_dried = food("Banana dried");
+        let state = AppState { database: Arc::new(database), user_id: "user".into() };
+        let parsed = || ModelResult { items: vec![
+            ModelItem { search: "egg".into(), amount: 2.0, unit: "large".into() },
+            ModelItem { search: "banana".into(), amount: 175.0, unit: "g".into() },
+            ModelItem { search: "nonexistent".into(), amount: 1.0, unit: "serving".into() },
+        ] };
+        let seen = Arc::new(Mutex::new(vec![]));
+        let calls = seen.clone();
+        let chosen_egg = egg_boiled.clone();
+        let chosen_banana = banana_dried.clone();
+        let proposals = match_items(state.clone(), parsed(), move |_, query, candidates| {
+            let chosen = if query == "egg" { chosen_egg.clone() } else { chosen_banana.clone() };
+            // The decision model receives only that food's catalogue options.
+            assert_eq!(candidates.len(), 2);
+            assert!(candidates.iter().all(|food| food.name.to_lowercase().contains(&query)));
+            assert!(candidates.iter().any(|food| food.id == chosen));
+            calls.lock().unwrap().push(query);
+            async move { Ok(Some(chosen)) }
+        }).await.unwrap();
+        assert_eq!(*seen.lock().unwrap(), ["egg", "banana"]);
+        assert_eq!(proposals[0].matches[0].id, egg_boiled);
+        assert_eq!(proposals[1].matches[0].id, banana_dried);
+        assert_eq!((proposals[0].amount, proposals[0].unit.as_str()), (2.0, "large"));
+        assert_eq!((proposals[1].amount, proposals[1].unit.as_str()), (175.0, "g"));
+        assert!(proposals[2].matches.is_empty());
+        for decision in [Err(StatusCode::BAD_GATEWAY), Ok(None), Ok(Some("invented-id".into()))] {
+            let proposals = match_items(state.clone(), parsed(), move |_, _, _| {
+                let decision = decision.clone();
+                async move { decision }
+            }).await.unwrap();
+            assert_eq!(proposals[0].matches[0].id, egg_raw);
+            assert_eq!(proposals[1].matches[0].id, banana_raw);
+        }
+        assert_eq!(conn.query_row("SELECT count(*) FROM log_entries", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+    }
 
     #[tokio::test]
     async fn parses_completion_from_mock_provider() {

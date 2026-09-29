@@ -38,7 +38,7 @@ struct AppState {
     user_id: Arc<str>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct Food {
     id: String,
     name: String,

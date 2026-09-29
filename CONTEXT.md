@@ -73,17 +73,23 @@ macro targets weekly.
   sourdough with butter, a medium banana") by text or voice. The AI
   proposes matched foods, portions and quantities; the user confirms
   before anything is logged. Works for the diary and for recipes.
-- **Food classifier** — an optional OpenRouter-backed decision model that
-  recommends an existing catalogue candidate for a manual search or a
-  described ingredient. It may abstain; all proposals remain reviewable.
-  Described amounts are not replaced by a food's remembered diary amount.
-- **AI task model** — a credential and model assigned to a particular
-  feature (label parsing, classification, describe or recipe import).
-  Unassigned features use the active AI configuration; classification
-  stays disabled until explicitly assigned.
-- **Fallback AI model** — an optional shared credential and model retried
+- **Food classifier** — an optional decision model using any supported AI
+  provider. For each parsed describe item, the database supplies a list of
+  catalogue options and the classifier chooses the best existing option.
+  It also recommends matches for manual searches. It may abstain; all
+  proposals remain reviewable. Classification changes candidate ranking,
+  not the parsed amounts or diary entries.
+- **AI task model** — a provider and freely entered model ID assigned to a
+  feature (label parsing, classification, describe or recipe import),
+  independent of tokens. Model choices can be saved before credentials
+  exist and survive token expiry, removal and rotation. At request time,
+  the server uses a matching, unexpired active credential, otherwise the
+  newest unexpired credential for that provider. Unassigned features use
+  the active AI configuration; classification stays disabled until assigned.
+- **Fallback AI model** — an optional shared provider/model pair retried
   once when a task's primary model is unavailable or produces an invalid
-  proposal. This is separate from non-AI catalogue search ranking.
+  proposal. Its credential is also resolved at request time. This is
+  separate from non-AI catalogue search ranking.
 
 ### Body and energy
 
