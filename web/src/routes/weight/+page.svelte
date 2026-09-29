@@ -15,6 +15,7 @@
   let unit = $state<Unit>('kg');
   let weighIns = $state<WeighIn[]>([]);
   let trend = $state<Trend[]>([]);
+  let editing = $state<string | null>(null);
   let day = $state('');
   let time = $state('12:00');
   let value = $state<number | undefined>();
@@ -29,9 +30,6 @@
     trend = points;
   }
   onMount(() => {
-    const now = new Date();
-    day = localDay(now);
-    time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     Promise.all([load(), api<{ weight_unit: Unit }>('/preferences')]).then(([, preference]) => {
       unit = preference.weight_unit;
     }).catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load weights'; });
@@ -42,8 +40,16 @@
       await api<void>('/preferences', { method: 'PUT', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ weight_unit: newUnit }) });
       unit = newUnit;
-      value = undefined;
+      if (editing) value = inUnit(weighIns.find(w => w.id === editing)!.kg, newUnit);
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save preference'; }
+  }
+
+  function editWeight(measurement: WeighIn) {
+    editing = measurement.id;
+    day = measurement.local_date;
+    const measured = new Date(measurement.measured_at);
+    time = `${String(measured.getHours()).padStart(2, '0')}:${String(measured.getMinutes()).padStart(2, '0')}`;
+    value = inUnit(measurement.kg, unit);
   }
 
   async function save(event: SubmitEvent) {
@@ -56,10 +62,11 @@
     busy = true;
     error = '';
     try {
-      await api('/weigh-ins', { method: 'POST', headers: { 'content-type': 'application/json' },
+      await api(`/weigh-ins/${editing}`, { method: 'PUT', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ measured_at: measured.toISOString(), local_date: day,
           time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           kg: unit === 'lb' ? value / poundsPerKg : value }) });
+      editing = null;
       value = undefined;
       await load();
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save weight'; }
@@ -88,15 +95,16 @@
   <AppHeader title="Weight" />
   <ProgressTabs current="weight" />
   {#if error}<p role="alert" class="error">{error}</p>{/if}
-  <form class="card" onsubmit={save}>
+  {#if editing}<form class="card" onsubmit={save}>
     <label>Unit <select value={unit} onchange={(event) => changeUnit(event.currentTarget.value as Unit)}>
       <option value="kg">kg</option><option value="lb">lb</option>
     </select></label>
     <label>Weight ({unit}) <input type="number" step="0.01" min="1" required bind:value={value} /></label>
     <label>Date <input type="date" required bind:value={day} /></label>
     <label>Time <input type="time" required bind:value={time} /></label>
-    <button class="action" disabled={busy} type="submit">Save weigh-in</button>
-  </form>
+    <button class="action" disabled={busy} type="submit">Save changes</button>
+    <button type="button" onclick={() => editing = null}>Cancel</button>
+  </form>{/if}
   <section aria-label="Weight trend">
     <h2>Weight over time</h2>
     <p>The trend is dotted when more than four of the previous 14 days have no weigh-in. It is still estimated from the available data.</p>
@@ -108,6 +116,7 @@
     <h2>Weigh-ins</h2>
     <ul>{#each weighIns.slice(-30).reverse() as measurement (measurement.id)}
       <li class="card entry"><span>{measurement.local_date} · {inUnit(measurement.kg, unit).toFixed(1)} {unit}</span>
+        <button class="quiet" aria-label={`Edit weigh-in from ${measurement.local_date}`} onclick={() => editWeight(measurement)}>Edit</button>
         <button class="quiet" aria-label={`Delete weigh-in from ${measurement.local_date}`} onclick={() => remove(measurement.id)}>Delete</button></li>
     {/each}</ul>
   </section>

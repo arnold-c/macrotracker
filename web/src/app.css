@@ -54,10 +54,11 @@ button:disabled { opacity: .5; cursor: default; }
 .chart-caption { display: flex; justify-content: space-between; font-size: .8rem; }
 .range-controls { display: flex; flex-wrap: wrap; gap: .35rem; margin: .75rem 0; }
 .range-controls button.active { background: #2c633a; color: white; }
-.chart-scroll { overflow-x: auto; }
-.chart-scroll svg { display: block; min-width: 1300px; width: 100%; height: auto; background: white; border: 1px solid #dce5d9; border-radius: .5rem; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.custom-range { padding: .15rem .4rem; color: #285e39; font-weight: 700; }
+.time-chart { min-width: 0; }
+.chart-scroll { width: 100%; }
+.chart-scroll svg { display: block; width: 100%; height: auto; background: white; border: 1px solid #dce5d9; border-radius: .5rem; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
 .chart-scroll svg.dragging { cursor: grabbing; }
-.chart-scroll polyline { vector-effect: non-scaling-stroke; }
 .chart-hover, .chart-legend { font-size: .85rem; }
 video { width: 100%; max-height: 65vh; border-radius: 1rem; background: #172519; margin: 1rem 0; }
 .swatch { display: inline-block; width: .8rem; height: .8rem; border-radius: .2rem; }

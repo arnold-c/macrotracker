@@ -380,7 +380,7 @@ week**; support that as well as kg/week.
 - [ ] Should be able to filter food sources when searching
     - [ ] Should also be able to use a drag and drop to re-order the preferences so by default it shows USDA -> CNF etc, and this should persist between sessions
 - [ ] Should be able to favourite food items so they are prioritized in searches
-- [x] There should be plot views for scale weight and estimated weight
+- [x] There should be plot views for scale weight and estimatķed weight
     - Trend weight should show the scale weight in the background with less opacity
 - [x] Estimated expenditure should include credible intervals (50% and 80%, model-conditional; calibration pending)
     - Should show a summary for each check-in (i.e., each Monday) of whether the estimate has increased, decreased, or stayed flat from the prior week to the one relevant to the estimate
@@ -399,8 +399,8 @@ week**; support that as well as kg/week.
     - [X] It should bring up options to "add food items to diary", "barcode scan", "add food items via describe", "create recipe" (first three work; recipe creation is disabled until implemented)
 - [x] The "Weight" and "Expenditure" tabs should be shown as tabsets under a "Progress Reports" page
     - [x] This "Progress Reports" page should be a landing page dashboard
-- [ ] Should be able to edit previous weigh-ins
-- [ ] Adding a weight should be done through the + icon, not on the weigh-in progress page
+- [x] Should be able to edit previous weigh-ins
+- [x] Adding a weight should be done through the + icon, not on the weigh-in progress page
 - [x] The line width of the logged calories should be thinner when at the longer time scales (3M + ) and the line should generally be more transparent
 - [x] The logged calories should be a purple colour
 - [x] The line colour of the estimated expenditure should be orange, not green, to differentiate it from the weight trend

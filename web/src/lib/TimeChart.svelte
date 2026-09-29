@@ -1,39 +1,78 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { localDay } from '$lib/api';
+  import { shiftWindow, zoomWindow } from '$lib/chart-window';
   type Point = { date: string; value: number | null };
   type Band = { date: string; lower: number | null; upper: number | null };
   type Series = { label: string; color: string; points: Point[]; band?: Band[]; innerBand?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean };
   let { series, unit = '' }: { series: Series[]; unit?: string } = $props();
   const ranges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
   type Range = (typeof ranges)[number];
-  let range = $state<Range>('3M');
+  let range = $state<Range | 'Custom'>('3M');
+  let customWindow = $state<{ start: number; end: number } | null>(null);
+  let chartElement: HTMLDivElement;
+  let width = $state(720);
+  let viewportHeight = $state(800);
+  let compact = $derived(width < 600);
+  let height = $derived(Math.min(compact ? 300 : 440, Math.max(220, Math.min(width * 0.7, viewportHeight * 0.48))));
+  let left = $derived(compact ? 48 : 72);
+  let right = $derived(compact ? 12 : 24);
+  let top = $derived(compact ? 20 : 25);
+  let bottom = $derived(compact ? 38 : 48);
+  let fontSize = $derived(compact ? 11 : 14);
   const rangeStorageKey = 'progress-chart-range';
   const endStorageKey = 'progress-chart-end-date';
+  const customStorageKey = 'progress-chart-custom-window';
   const today = localDay(new Date());
   let selectedEnd = $state(today);
   const validEnd = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) &&
     !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) &&
     new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date && date <= today;
   onMount(() => {
+    const observer = new ResizeObserver(() => { width = chartElement.clientWidth; });
+    observer.observe(chartElement);
+    width = chartElement.clientWidth;
+    const resize = () => { viewportHeight = window.innerHeight; };
+    resize();
+    window.addEventListener('resize', resize);
     try {
       const savedRange = localStorage.getItem(rangeStorageKey);
       if (ranges.some(option => option === savedRange)) range = savedRange as Range;
       const savedEnd = localStorage.getItem(endStorageKey);
       if (savedEnd && validEnd(savedEnd)) selectedEnd = savedEnd;
+      if (savedRange === 'Custom') {
+        const saved = JSON.parse(localStorage.getItem(customStorageKey) ?? 'null');
+        if (saved && typeof saved.start === 'string' && typeof saved.end === 'string' &&
+          validEnd(saved.start) && validEnd(saved.end) && saved.start >= earliest &&
+          saved.start < saved.end && saved.end <= selectedEnd) {
+          customWindow = { start: timestamp(saved.start), end: timestamp(saved.end) };
+          range = 'Custom';
+        }
+      }
     } catch { /* Private browsing may disable storage. */ }
+    return () => { observer.disconnect(); window.removeEventListener('resize', resize); };
   });
+  function saveCustomWindow() {
+    if (!customWindow) return;
+    try {
+      localStorage.setItem(rangeStorageKey, 'Custom');
+      localStorage.setItem(customStorageKey, JSON.stringify({ start: format(customWindow.start), end: format(customWindow.end) }));
+    } catch { /* Chart still works without storage. */ }
+  }
   function setEnd(date: string) {
     selectedEnd = validEnd(date) ? date : today;
     offset = 0;
+    if (customWindow) customWindow = { start: Math.max(timestamp(earliest), Math.min(customWindow.start, timestamp(selectedEnd) - dayMs)), end: timestamp(selectedEnd) };
     hovered = null;
     try { localStorage.setItem(endStorageKey, selectedEnd); } catch { /* Chart still works without storage. */ }
+    saveCustomWindow();
   }
   function setRange(option: Range) {
     range = option;
+    customWindow = null;
     offset = 0;
     hovered = null;
-    try { localStorage.setItem(rangeStorageKey, option); } catch { /* Chart still works without storage. */ }
+    try { localStorage.setItem(rangeStorageKey, option); localStorage.removeItem(customStorageKey); } catch { /* Chart still works without storage. */ }
   }
   let hovered = $state<number | null>(null);
   const dayMs = 86400000;
@@ -44,25 +83,71 @@
   let endpoint = $derived(selectedEnd < earliest ? earliest : selectedEnd);
   const timestamp = (date: string) => Date.parse(`${date}T00:00:00Z`);
   const format = (time: number) => new Date(time).toISOString().slice(0, 10);
-  let duration = $derived(range === 'All time' ? Math.max(1, (timestamp(endpoint) - timestamp(earliest)) / dayMs + 1) : days[range]);
+  let duration = $derived(range === 'Custom' && customWindow ? (customWindow.end - customWindow.start) / dayMs + 1 : range === 'All time' ? Math.max(1, (timestamp(endpoint) - timestamp(earliest)) / dayMs + 1) : (days[range as Exclude<Range, 'All time'>] ?? 90));
   let maxOffset = $derived(Math.max(0, (timestamp(endpoint) - timestamp(earliest)) / dayMs - duration + 1));
-  let windowEnd = $derived(timestamp(endpoint) - Math.min(offset, maxOffset) * dayMs);
-  let windowStart = $derived(range === 'All time' ? timestamp(earliest) : windowEnd - (duration - 1) * dayMs);
+  let windowEnd = $derived(customWindow ? customWindow.end : timestamp(endpoint) - Math.min(offset, maxOffset) * dayMs);
+  let windowStart = $derived(customWindow ? customWindow.start : range === 'All time' ? timestamp(earliest) : windowEnd - (duration - 1) * dayMs);
   let end = $derived(format(windowEnd));
   let start = $derived(format(windowStart));
-  let canGoBack = $derived(range !== 'All time' && offset < maxOffset);
-  let canGoForward = $derived(offset > 0);
+  let canGoBack = $derived(range !== 'All time' && windowStart > timestamp(earliest));
+  let canGoForward = $derived(range !== 'All time' && windowEnd < timestamp(endpoint));
   function navigate(direction: -1 | 1) {
-    offset = Math.max(0, Math.min(maxOffset, offset + direction * Math.max(1, Math.floor(duration / 2))));
+    if (customWindow) {
+      const next = shiftWindow(customWindow.start / dayMs, customWindow.end / dayMs,
+        -direction * Math.max(1, Math.floor(duration / 2)), timestamp(earliest) / dayMs, timestamp(endpoint) / dayMs);
+      customWindow = { start: next.start * dayMs, end: next.end * dayMs };
+      saveCustomWindow();
+    } else offset = Math.max(0, Math.min(maxOffset, offset + direction * Math.max(1, Math.floor(duration / 2))));
     hovered = null;
   }
-  let drag = $state<{ x: number; offset: number } | null>(null);
-  function dragMove(event: PointerEvent) {
-    if (!drag) return;
-    const rect = event.currentTarget instanceof SVGElement ? event.currentTarget.getBoundingClientRect() : null;
-    if (!rect) return;
-    offset = Math.max(0, Math.min(maxOffset, drag.offset + (event.clientX - drag.x) / rect.width * duration));
+  function setStart(date: string) {
+    if (!validEnd(date) || date < earliest || date >= end) return;
+    customWindow = { start: timestamp(date), end: windowEnd };
+    range = 'Custom';
     hovered = null;
+    saveCustomWindow();
+  }
+  const pointers = new Map<number, number>();
+  let gesture: { positions: Map<number, number>; start: number; end: number } | null = null;
+  let dragging = $state(false);
+  function beginGesture() {
+    gesture = { positions: new Map(pointers), start: windowStart, end: windowEnd };
+  }
+  function pointerDown(event: PointerEvent) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointers.set(event.pointerId, event.clientX);
+    beginGesture();
+    dragging = true;
+    hovered = null;
+  }
+  function pointerMove(event: PointerEvent) {
+    if (!pointers.has(event.pointerId) || !gesture) return;
+    pointers.set(event.pointerId, event.clientX);
+    const before = [...gesture.positions.values()];
+    const now = [...pointers.values()];
+    if (now.length >= 2 && before.length >= 2) {
+      const originalDistance = Math.abs(before[0] - before[1]);
+      if (originalDistance < 5) return;
+      const zoomed = zoomWindow(gesture.start / dayMs, gesture.end / dayMs,
+        Math.abs(now[0] - now[1]) / originalDistance, timestamp(earliest) / dayMs, timestamp(endpoint) / dayMs);
+      customWindow = { start: zoomed.start * dayMs, end: zoomed.end * dayMs };
+      range = 'Custom';
+    } else if (now.length === 1) {
+      const shift = Math.round((before[0] - now[0]) / (event.currentTarget as SVGElement).getBoundingClientRect().width * duration);
+      if (gesture.end - gesture.start <= timestamp(endpoint) - timestamp(earliest)) {
+        const moved = shiftWindow(gesture.start / dayMs, gesture.end / dayMs, shift,
+          timestamp(earliest) / dayMs, timestamp(endpoint) / dayMs);
+        customWindow = { start: moved.start * dayMs, end: moved.end * dayMs };
+        range = 'Custom';
+      }
+    }
+    hovered = null;
+  }
+  function pointerUp(event: PointerEvent) {
+    pointers.delete(event.pointerId);
+    if (pointers.size) beginGesture();
+    else { gesture = null; dragging = false; if (range === 'Custom') saveCustomWindow(); }
   }
   let dates = $derived([...new Set(series.flatMap(s => s.points.map(p => p.date)))].filter(d => d >= start && d <= end).sort());
   let shown = $derived(series.map(s => ({ ...s,
@@ -79,7 +164,6 @@
   let pad = $derived(Math.max((high - low) * 0.1, 1));
   let min = $derived(low - pad);
   let max = $derived(high + pad);
-  const width = 1440, height = 480, left = 80, right = 30, top = 25, bottom = 55;
   let span = $derived(Math.max(1, (windowEnd - windowStart) / dayMs));
   const x = (date: string) => left + (timestamp(date) - windowStart) / dayMs / span * (width - left - right);
   const y = (value: number) => top + (max - value) / (max - min) * (height - top - bottom);
@@ -113,11 +197,11 @@
   function move(event: MouseEvent) {
     const rect = event.currentTarget instanceof SVGElement ? event.currentTarget.getBoundingClientRect() : null;
     if (!rect || !dates.length) return;
-    if (drag) return;
+    if (dragging) return;
     const position = (event.clientX - rect.left) / rect.width * width;
     hovered = dates.reduce((best, date, index) => Math.abs(x(date) - position) < Math.abs(x(dates[best]) - position) ? index : best, 0);
   }
-  let ticks = $derived(Array.from({ length: 4 }, (_, i) => format(windowStart + (windowEnd - windowStart) * i / 3)));
+  let ticks = $derived(Array.from({ length: windowStart === windowEnd ? 1 : compact ? 2 : 4 }, (_, i) => format(windowStart + (windowEnd - windowStart) * i / (compact ? 1 : 3))));
   const tickLabel = (date: string) => {
     const day = Number(date.slice(8));
     const suffix = day % 100 >= 11 && day % 100 <= 13 ? 'th' : day % 10 === 1 ? 'st' : day % 10 === 2 ? 'nd' : day % 10 === 3 ? 'rd' : 'th';
@@ -135,39 +219,38 @@
     return { year, from, until };
   }));
 </script>
-<div class="time-chart">
-  <div class="range-controls" aria-label="Chart date range">{#each ranges as option}<button type="button" class:active={range === option} onclick={() => setRange(option)}>{option}</button>{/each}</div>
-  <div class="range-controls"><label>End date <input type="date" min={earliest} max={today} value={selectedEnd} onchange={(event) => setEnd(event.currentTarget.value)} /></label><button type="button" onclick={() => setEnd(today)}>Today</button></div>
+<div class="time-chart" bind:this={chartElement}>
+  <div class="range-controls" aria-label="Chart date range">{#each ranges as option}<button type="button" class:active={range === option} onclick={() => setRange(option)}>{option}</button>{/each}{#if range === 'Custom'}<span class="custom-range">Custom</span>{/if}</div>
+  <div class="range-controls"><label>Start date <input type="date" min={earliest} max={format(windowEnd - dayMs)} disabled={earliest >= end} value={start < earliest ? earliest : start} onchange={(event) => setStart(event.currentTarget.value)} /></label><label>End date <input type="date" min={earliest} max={today} value={end} onchange={(event) => setEnd(event.currentTarget.value)} /></label><button type="button" onclick={() => setEnd(today)}>Today</button></div>
   {#if range !== 'All time'}
     <div class="range-controls" aria-label="Navigate chart timeline">
       <button type="button" disabled={!canGoBack} onclick={() => navigate(1)} aria-label="Earlier dates">← Earlier</button>
-      <span>{start} – {end}</span>
       <button type="button" disabled={!canGoForward} onclick={() => navigate(-1)} aria-label="Later dates">Later →</button>
     </div>
   {/if}
   {#if dates.length}
     <div class="chart-scroll">
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Time series chart; drag horizontally to browse dates" class:dragging={drag !== null} onpointerdown={(event) => { if (range === 'All time') return; event.preventDefault(); drag = { x: event.clientX, offset }; event.currentTarget.setPointerCapture(event.pointerId); }} onpointermove={dragMove} onpointerup={() => drag = null} onpointercancel={() => drag = null} onmousemove={move} onmouseleave={() => hovered = null}>
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Time series chart; drag to browse dates, pinch to zoom" class:dragging onpointerdown={pointerDown} onpointermove={pointerMove} onpointerup={pointerUp} onpointercancel={pointerUp} onmousemove={move} onmouseleave={() => hovered = null}>
         {#each months as month}
           {#if month.alternate}<rect x={left + (month.from - windowStart) / dayMs / span * (width - left - right)} y={top} width={(month.until - month.from) / dayMs / span * (width - left - right)} height={height - top - bottom} fill="#f2f5f0" />{/if}
         {/each}
         {#each years as year}
           {#if year.from > windowStart}<line x1={left + (year.from - windowStart) / dayMs / span * (width - left - right)} x2={left + (year.from - windowStart) / dayMs / span * (width - left - right)} y1={top} y2={height - bottom} stroke="#aebca9" stroke-dasharray="3 5" />{/if}
-          <text x={left + ((year.from + year.until) / 2 - windowStart) / dayMs / span * (width - left - right)} y={top + 22} text-anchor="middle" font-size="16" font-weight="bold">{year.year}</text>
+          {#if (year.until - year.from) / dayMs / span * (width - left - right) > 50}<text x={left + ((year.from + year.until) / 2 - windowStart) / dayMs / span * (width - left - right)} y={top + 18} text-anchor="middle" font-size={fontSize} font-weight="bold">{year.year}</text>{/if}
         {/each}
         {#each [0, 1, 2, 3, 4] as step}
           <line x1={left} x2={width - right} y1={top + step * (height - top - bottom) / 4} y2={top + step * (height - top - bottom) / 4} stroke="#cbd5c8" stroke-dasharray="4 4" />
-          <text x={left - 5} y={top + step * (height - top - bottom) / 4 + 4} text-anchor="end" font-size="16">{Math.round(max - step * (max - min) / 4)}</text>
+          <text x={left - 5} y={top + step * (height - top - bottom) / 4 + 4} text-anchor="end" font-size={fontSize}>{Math.round(max - step * (max - min) / 4)}</text>
         {/each}
         {#each shown as s}
           {#if s.band}{#each bandPolygons(s.band) as polygon}<polygon points={polygon} fill={s.color} fill-opacity="0.16" />{/each}{/if}
           {#if s.innerBand}{#each bandPolygons(s.innerBand) as polygon}<polygon points={polygon} fill={s.color} fill-opacity="0.28" />{/each}{/if}
-          {#each segments(s.points) as segment}<polyline points={segment} fill="none" stroke={s.color} stroke-opacity={s.intake ? 0.5 : s.background ? 0.35 : 1} stroke-width={s.intake && (range === '3M' || range === '6M' || range === '1Y' || range === 'All time') ? 3 : s.background ? 5 : 9} stroke-dasharray={s.dashed ? '12 9' : undefined} />{/each}
-          {#if !s.background && !s.dashed && (range === '1W' || range === '2W' || range === '1M')}
-            {#each s.points as p}{#if p.value !== null}<circle cx={x(p.date)} cy={y(p.value)} r="7" fill="white" stroke={s.color} stroke-width="3" />{/if}{/each}
+          {#each segments(s.points) as segment}<polyline points={segment} fill="none" stroke={s.color} stroke-opacity={s.intake ? 0.5 : s.background ? 0.35 : 1} stroke-width={s.intake && duration >= 90 ? (compact ? 1 : 2) : s.background ? (compact ? 1.5 : 2.5) : (compact ? 2 : 3.5)} stroke-dasharray={s.dashed ? '5 4' : undefined} />{/each}
+          {#if !s.background && !s.dashed && duration <= 30}
+            {#each s.points as p}{#if p.value !== null}<circle cx={x(p.date)} cy={y(p.value)} r={compact ? 2.5 : 4} fill="white" stroke={s.color} stroke-width={compact ? 1.2 : 2} />{/if}{/each}
           {/if}
         {/each}
-        {#each ticks as date}<text x={x(date)} y={height - 8} text-anchor={date === ticks[0] ? 'start' : date === ticks.at(-1) ? 'end' : 'middle'} font-size="16">{tickLabel(date)}</text>{/each}
+        {#each ticks as date}<text x={x(date)} y={height - 8} text-anchor={date === ticks[0] ? 'start' : date === ticks.at(-1) ? 'end' : 'middle'} font-size={fontSize}>{tickLabel(date)}</text>{/each}
         {#if hovered !== null}<line x1={x(dates[hovered])} x2={x(dates[hovered])} y1={top} y2={height - bottom} stroke="#333" stroke-dasharray="4 4" />{/if}
       </svg>
     </div>

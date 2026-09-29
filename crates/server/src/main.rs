@@ -540,6 +540,27 @@ async fn list_weights(State(state): State<AppState>) -> Result<Json<Vec<Weight>>
     Ok(Json(weights.into_iter().map(Weight::from).collect()))
 }
 
+async fn update_weight(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(weight): Json<NewWeight>,
+) -> Result<StatusCode, StatusCode> {
+    if !weight.kg.is_finite() || weight.kg <= 0.0
+        || !valid_local_day(&weight.measured_at, &weight.local_date, &weight.time_zone) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let user_id = state.user_id.clone();
+    if with_db(state, move |conn| tracker_db::weigh_ins::update(conn, &id,
+        &tracker_db::weigh_ins::NewWeighIn {
+            user_id: &user_id, measured_at: &weight.measured_at,
+            local_date: &weight.local_date, time_zone: &weight.time_zone, kg: weight.kg,
+        })).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
+}
+
 async fn delete_weight(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -1349,7 +1370,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/weigh-ins", get(list_weights).post(add_weight))
         .route(
             "/api/v1/weigh-ins/{id}",
-            axum::routing::delete(delete_weight),
+            axum::routing::delete(delete_weight).put(update_weight),
         )
         .route("/api/v1/weight-trend", get(weight_trend))
         .route("/api/v1/expenditure", get(expenditure_series))

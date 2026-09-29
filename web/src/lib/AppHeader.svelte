@@ -22,6 +22,7 @@
     <summary class="action" aria-label="Add items" title="Add items">+</summary>
     <div class="add-options">
       <a href={dated('/foods')}>Add food to diary</a>
+      <a href="/weight/new">Add weigh-in</a>
       <a href={dated('/scan')}>Scan barcode</a>
       <a href={dated('/describe')}>Describe food</a>
       <span aria-disabled="true" title="Recipe creation is not available yet">Create recipe · coming soon</span>
