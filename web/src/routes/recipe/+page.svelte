@@ -6,6 +6,7 @@
   import { api } from '$lib/api';
   import type { Food, Results } from '$lib/food-search';
   import { readPhoto } from '$lib/photo';
+  import { forPortion, type NutrientPer100g } from '$lib/nutrition';
 
   type Ingredient = { food_id: string; name: string; grams: number; text?: string;
     matches: Food[]; lookup: string; results: Results | null };
@@ -23,6 +24,32 @@
   let error = $state('');
   let url = $state('');
   let importNotice = $state('');
+  let showIngredientNutrition = $state(false);
+  let nutrition = $state<Record<string, NutrientPer100g[]>>({});
+  const pendingNutrition = new Set<string>();
+  const macros = [
+    { key: 'energy', label: 'Calories', unit: 'kcal' },
+    { key: 'protein', label: 'Protein', unit: 'g' },
+    { key: 'carbohydrate', label: 'Carbs', unit: 'g' },
+    { key: 'fat', label: 'Fat', unit: 'g' }
+  ];
+  function display(value: number | undefined) {
+    return value === undefined ? '—' : Number(value.toFixed(1)).toString();
+  }
+  async function loadNutrition(foodId: string) {
+    if (nutrition[foodId] || pendingNutrition.has(foodId)) return;
+    pendingNutrition.add(foodId);
+    try {
+      const detail = await api<{ nutrients: NutrientPer100g[] }>(`/foods/${encodeURIComponent(foodId)}`);
+      nutrition = { ...nutrition, [foodId]: detail.nutrients };
+    } catch { error = 'Could not load ingredient nutrition'; }
+    finally { pendingNutrition.delete(foodId); }
+  }
+  $effect(() => {
+    if (showIngredientNutrition) {
+      for (const ingredient of ingredients) if (ingredient.food_id) void loadNutrition(ingredient.food_id);
+    }
+  });
 
   onMount(async () => {
     id = new URLSearchParams(window.location.search).get('edit') || '';
@@ -129,10 +156,22 @@
       <label>Number of servings <input required type="number" min="0.01" step="any" bind:value={servings} /></label>
     </section>
     <section class="card"><h2>Ingredients</h2>
+      <label><input type="checkbox" bind:checked={showIngredientNutrition} /> Show ingredient nutrition</label>
       {#each ingredients as ingredient, index (index)}
         <div class="measure-row"><div>
           {#if ingredient.text}<p>From recipe: {ingredient.text}</p>{/if}
           <span>{ingredient.name || 'No catalogue match — search below'}</span>
+          {#if showIngredientNutrition && ingredient.food_id}
+            {#if nutrition[ingredient.food_id]}
+              <table class="nutrition"><thead><tr><th>Nutrient</th><th>Per 100 g</th><th>For {display(ingredient.grams)} g</th></tr></thead>
+                <tbody>{#each macros as macro}
+                  <tr><th>{macro.label}</th>
+                    <td>{display(forPortion(nutrition[ingredient.food_id], macro.key, 100))} {macro.unit}</td>
+                    <td>{display(forPortion(nutrition[ingredient.food_id], macro.key, ingredient.grams))} {macro.unit}</td></tr>
+                {/each}</tbody>
+              </table>
+            {:else}<p>Loading nutrition…</p>{/if}
+          {/if}
           {#if ingredient.matches?.length}
             <label>Matched food <select value={ingredient.food_id} onchange={(event) => {
               const food = ingredient.matches?.find((match) => match.id === event.currentTarget.value);
