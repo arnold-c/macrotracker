@@ -90,6 +90,7 @@
     if (!selected) return;
     sessionStorage.setItem('recipe-described', JSON.stringify(selected.map((row) => ({
       food_id: row.foodId, name: row.selectedFood?.name || row.search,
+      brand: row.selectedFood?.brand,
       grams: row.quantity * row.portions.find((portion) => portion.id === row.portionId)!.grams
     }))));
     await goto('/recipe');

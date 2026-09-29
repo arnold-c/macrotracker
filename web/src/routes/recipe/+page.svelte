@@ -10,7 +10,7 @@
   import PortionPicker from '$lib/PortionPicker.svelte';
   import { initialPortion, type Portion } from '$lib/portions';
 
-  type Ingredient = { food_id: string; name: string; grams: number; text?: string;
+  type Ingredient = { food_id: string; name: string; brand?: string | null; grams: number; text?: string;
     portionId: string; quantity: number; portions: Portion[];
     matches: Food[]; lookup: string; results: Results | null };
   type Proposal = { name: string; servings: number; ingredients: { text: string; search: string;
@@ -69,8 +69,9 @@
     if (!item.food_id) return;
     const foodId = item.food_id;
     try {
-      const detail = await api<{ portions: Portion[]; default_portion_id: string }>(`/foods/${encodeURIComponent(foodId)}`);
+      const detail = await api<{ brand: string | null; portions: Portion[]; default_portion_id: string }>(`/foods/${encodeURIComponent(foodId)}`);
       if (item.food_id !== foodId) return;
+      item.brand = detail.brand;
       item.portions = detail.portions;
       if (useDefault) {
         const initial = initialPortion(detail.portions, detail.default_portion_id);
@@ -129,7 +130,8 @@
     name = proposal.name;
     servings = proposal.servings || 1;
     ingredients = proposal.ingredients.map((item) => ({
-      food_id: item.matches[0]?.id || '', name: item.matches[0]?.name || '', grams: item.grams,
+      food_id: item.matches[0]?.id || '', name: item.matches[0]?.name || '',
+      brand: item.matches[0]?.brand, grams: item.grams,
       portionId: '1g', quantity: item.grams, portions: [],
       text: item.text, matches: item.matches, lookup: item.search, results: null
     }));
@@ -162,7 +164,7 @@
   }
 
   function selectIngredient(index: number, food: Food) {
-    ingredients = ingredients.map((item, i) => i === index ? { ...item, food_id: food.id, name: food.name,
+    ingredients = ingredients.map((item, i) => i === index ? { ...item, food_id: food.id, name: food.name, brand: food.brand,
       grams: ingredientGrams(item), portions: [], portionId: '1g', quantity: ingredientGrams(item), results: null } : item);
     void loadPortions(ingredients[index]);
   }
@@ -173,7 +175,7 @@
   }
 
   function add(food: Food) {
-    const item: Ingredient = { food_id: food.id, name: food.name, grams: 100,
+    const item: Ingredient = { food_id: food.id, name: food.name, brand: food.brand, grams: 100,
       portionId: '1g', quantity: 100, portions: [], matches: [], lookup: '', results: null };
     ingredients = [...ingredients, item];
     void loadPortions(ingredients[ingredients.length - 1], true);
@@ -221,9 +223,10 @@
     <section class="card"><h2>Ingredients</h2>
       <label><input type="checkbox" bind:checked={showIngredientNutrition} /> Show ingredient nutrition</label>
       {#each ingredients as ingredient, index (index)}
-        <div class="measure-row"><div>
+        <div class="measure-row ingredient-card"><div>
           {#if ingredient.text}<p>From recipe: {ingredient.text}</p>{/if}
-          <span>{ingredient.name || 'No catalogue match — search below'}</span>
+          <strong>{ingredient.name || 'No catalogue match — search below'}</strong>
+          {#if ingredient.brand}<span class="ingredient-brand">{ingredient.brand}</span>{/if}
           {#if showIngredientNutrition && ingredient.food_id}
             {#if nutrition[ingredient.food_id]}
               <table class="nutrition"><thead><tr><th>Nutrient</th><th>Per 100 g</th><th>For {display(ingredientGrams(ingredient))} g</th></tr></thead>
@@ -270,4 +273,7 @@
 <style>
   .recipe-describe { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .75rem 1.5rem; border: 1px solid #2c633a; border-radius: 999px; background: #2c633a; color: white; font-weight: 700; }
   .recipe-describe:hover, .recipe-describe:focus-visible { background: #204d2d; }
+  .ingredient-card { border: 1px solid #d0decf; border-radius: .75rem; padding: 1rem; margin: .75rem 0; background: #f5f9f2; }
+  .ingredient-card:nth-of-type(even) { background: #edf4eb; }
+  .ingredient-brand { display: block; font-style: italic; color: #526555; }
 </style>

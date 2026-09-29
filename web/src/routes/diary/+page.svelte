@@ -53,7 +53,7 @@
   async function createRecipe() {
     const items = entries.filter((entry) => selected.includes(entry.id));
     sessionStorage.setItem('recipe-from-diary', JSON.stringify(items.map((entry) => ({
-      food_id: entry.food_id, name: entry.food_name, grams: entry.grams
+      food_id: entry.food_id, name: entry.food_name, brand: entry.brand, grams: entry.grams
     }))));
     await goto('/recipe');
   }
