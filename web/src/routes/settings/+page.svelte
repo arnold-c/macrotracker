@@ -25,7 +25,7 @@
   }
   type Provider = 'openai' | 'openrouter' | 'anthropic' | 'gemini';
   interface AiKey { id: string; provider: Provider; created_at: string; last_used: string | null; expires_on: string | null }
-  interface AiStatus { keys: AiKey[]; active_id: string | null; model: string }
+  interface AiStatus { keys: AiKey[]; active_id: string | null; model: string; persistent: boolean }
   const defaultModels: Record<Provider, string> = {
     openai: 'gpt-4o-mini', openrouter: 'deepseek/deepseek-v4.1-flash',
     anthropic: 'claude-3-5-haiku-latest', gemini: 'gemini-2.0-flash'
@@ -33,7 +33,7 @@
   let aiKey = $state('');
   let aiProvider = $state<Provider>('openai');
   let aiExpiry = $state('');
-  let aiStatus = $state<AiStatus>({ keys: [], active_id: null, model: 'gpt-4o-mini' });
+  let aiStatus = $state<AiStatus>({ keys: [], active_id: null, model: 'gpt-4o-mini', persistent: false });
   let selectedKey = $state('');
   let selectedProvider = $state<Provider>('openai');
   let selectedModel = $state('gpt-4o-mini');
@@ -81,7 +81,7 @@
         body: JSON.stringify({ provider: aiProvider, key: aiKey, expires_on: aiExpiry || null }) });
       aiKey = ''; aiExpiry = '';
       await loadAiStatus();
-      aiMessage = 'Credential saved until the server restarts.';
+      aiMessage = aiStatus.persistent ? 'Credential saved in the encrypted vault.' : 'Credential saved until the server restarts.';
     } catch { aiError = 'Could not save credential. Check the expiry date.'; }
     finally { aiBusy = false; }
   }
@@ -220,7 +220,7 @@
   <header><h1>Settings</h1><a href="/">Diary</a></header>
   <section class="card" aria-label="AI credentials">
     <h2>AI describe credentials</h2>
-    <p>Credentials are held in server memory only; they are not included in backups and are forgotten on restart. The key values are never returned by the server. Anyone with access to this server can manage them.</p>
+    <p>{aiStatus.persistent ? 'Credentials and selection are saved in an encrypted vault and survive restarts.' : 'Website-added credentials are held in memory only and forgotten on restart. Tokens injected at startup by Proton Pass CLI are reloaded on each restart. Configure a server-side vault key to persist website-added credentials.'} Keys are never included in backups or returned by the server. Anyone with access to this server can manage them.</p>
     {#if aiError}<p class="error" role="alert">{aiError}</p>{/if}
     {#if aiMessage}<p role="status">{aiMessage}</p>{/if}
     <form onsubmit={saveAiKey} autocomplete="off">

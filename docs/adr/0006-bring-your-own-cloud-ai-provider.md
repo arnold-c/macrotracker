@@ -13,7 +13,46 @@ proposals the user confirms. Local models were considered and deferred.
 The initial text-describe implementation supports these four providers
 with server-side catalogue matching after the model splits the text.
 Settings accepts multiple credentials per provider and selects one
-credential and model. For now credentials and selection are process-local
-and lost on restart; only redacted metadata is returned to the browser.
-Persistent encrypted storage, model-driven tool calls, image input and
-schema-enforced provider responses remain future work.
+credential and model. Only redacted metadata is returned to the browser.
+
+To supply **one provider token** on every restart without writing its
+value to disk, use Proton Pass CLI's `run` command. Create
+`env/server.env` with a *reference*, not a secret (vault identifier and
+field name must match the item):
+
+```dotenv
+TRACKER_AI_PROVIDER=openrouter
+TRACKER_AI_API_KEY=pass://<vault-share-id>/<item-id>/<field-name>
+TRACKER_AI_MODEL=deepseek/deepseek-v4.1-flash
+```
+
+Then launch from outside the coding agent with
+`pass-cli run --env-file ./env/server.env -- cargo run-web`. The
+injected token appears in Settings as the active credential. Changing
+its model or selecting another in-memory credential does not persist
+unless an encrypted vault is configured. Do not use `pass-cli inject
+--out-file` for this: it would write a plaintext secret to disk.
+
+To persist **multiple credentials entered through Settings** and their
+active selection, set `TRACKER_AI_VAULT_KEY` to a *separate*, randomly
+generated 64-character hex value (32 bytes) when starting the server.
+The AES-256-GCM vault defaults to `./env/ai-keys.ai-vault` (relative to
+the server working directory); `TRACKER_AI_VAULT_PATH` overrides this.
+The folder is created on first save. An existing vault without its key
+(or with the wrong key) stops startup rather than silently ignoring it.
+The vault is not included in JSON or CSV backups; back it up together
+with its separate encryption key for recovery. Pre-existing ephemeral
+credentials must be entered once more after enabling the vault.
+
+The Proton Pass item containing an API token is **not** suitable as
+the vault encryption key: the latter must be separate and survive token
+rotation. With a vault configured, credentials come from the vault;
+`TRACKER_AI_API_KEY` is only read in the no-vault mode. A vault created
+using an older version next to SQLite can still be used via
+`TRACKER_AI_VAULT_PATH`, or moved manually to the new location.
+
+Neither encrypted files nor process environment variables isolate
+secrets from an agent with the same OS user or access to the running
+server; that requires a separate process/user boundary. Model-driven
+tool calls, image input and schema-enforced provider responses remain
+future work.

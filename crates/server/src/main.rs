@@ -3,6 +3,7 @@
 mod off;
 mod describe;
 mod ai_key;
+mod ai_vault;
 mod import;
 mod restore;
 
@@ -824,6 +825,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let conn = tracker_db::open(&database)?;
     conn.execute("INSERT OR IGNORE INTO users(id) VALUES (?1)", [&user_id])?;
     drop(conn);
+    ai_key::initialize()?;
     let listener = tokio::net::TcpListener::bind(address).await?;
     axum::serve(listener, app(AppState { database: Arc::new(database), user_id: user_id.into() })).await?;
     Ok(())

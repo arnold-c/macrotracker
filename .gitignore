@@ -1,9 +1,11 @@
 **/.pi/
 
-# Raw data downloads, exports and local databases
+# Raw data downloads, exports, local databases and private settings
 /data/
+/env/
 *.sqlite
 *.sqlite-*
+*.ai-vault
 *.db
 *.db-*
 
