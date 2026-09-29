@@ -454,4 +454,4 @@ week**; support that as well as kg/week.
 - [x] When searching for food items in the various search mechanisms (ai describe, manually, in a recipe etc) it should show when the last time that item was used (if at all)
 - [x] Make food sources easy to reorder on phones and desktop using the same up/down buttons; preserve saved preferences.
     - The default order should be "Custom", "recipes", "imported", "USDA", "CNF", "OFF"
-- [ ] The displayed week at the top the diary is overlapping when viewed in the mobile browser - the font should be scaled down so it fits
+- [x] Scale down the diary week fonts on mobile and allow all seven day columns to shrink without overlapping.

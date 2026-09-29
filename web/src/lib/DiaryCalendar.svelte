@@ -49,9 +49,16 @@
 {/if}
 <style>
   nav, header { display: flex; align-items: center; gap: .25rem; }
-  .week { display: grid; grid-template-columns: repeat(7, 1fr); flex: 1; }
-  .week button { padding: .4rem .15rem; }
-  .week small { display: block; }
+  nav > button { flex: none; padding: .4rem .15rem; }
+  .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); flex: 1; min-width: 0; }
+  .week button { min-width: 0; padding: .4rem .1rem; font-size: 1.5rem; }
+  .week small { display: block; font-size: .875rem; overflow-wrap: anywhere; }
+  @media (max-width: 480px) {
+    nav { gap: .1rem; }
+    nav > button { font-size: 1.5rem; }
+    .week button { font-size: 1rem; min-height: 2.75rem; }
+    .week small { font-size: .75rem; }
+  }
   .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: .2rem; text-align: center; }
   .logged { background: #d7edff; }
   .selected { outline: 2px solid #2563eb; outline-offset: -2px; }
