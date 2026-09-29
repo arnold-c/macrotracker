@@ -243,6 +243,13 @@ CREATE TABLE reference_expenditure (
   PRIMARY KEY(user_id, local_date)
 ) WITHOUT ROWID;
 "#,
+    r#"
+CREATE TABLE favorite_foods (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  food_id TEXT NOT NULL REFERENCES foods(id),
+  PRIMARY KEY(user_id, food_id)
+) WITHOUT ROWID;
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

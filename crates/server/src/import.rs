@@ -394,6 +394,7 @@ const USER_TABLES: &[(&str, &str)] = &[
     ("targets", "user_id"),
     ("historical_targets", "user_id"),
     ("reference_expenditure", "user_id"),
+    ("favorite_foods", "user_id"),
     ("recipes", "user_id"),
     ("log_entries", "user_id"),
     ("foods", "user_id"),
@@ -571,6 +572,7 @@ fn clear_user(conn: &mut Connection, user_id: &str) -> tracker_db::rusqlite::Res
     // Remove this user's logs first; other users may still log the shared
     // reference foods, which must remain untouched.
     for sql in [
+        "DELETE FROM favorite_foods WHERE user_id=?1",
         "DELETE FROM log_entries WHERE user_id=?1",
         "DELETE FROM recipe_ingredients WHERE recipe_id IN (SELECT id FROM recipes WHERE user_id=?1)",
         "DELETE FROM recipes WHERE user_id=?1",

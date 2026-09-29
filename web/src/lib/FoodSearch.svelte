@@ -16,7 +16,19 @@
   let order = $state<Source[]>([...sources]);
   let enabled = $state<Source[]>([...sources]);
   let dragging = $state<Source | null>(null);
-  onMount(() => { const preference = readSources(); order = preference.order; enabled = preference.enabled; });
+  let favorites = $state<string[]>([]);
+  onMount(() => {
+    const preference = readSources(); order = preference.order; enabled = preference.enabled;
+    api<string[]>('/favorites').then((ids) => favorites = ids).catch(() => { error = 'Could not load favourites'; });
+  });
+  async function toggleFavorite(food: Food) {
+    const isFavorite = favorites.includes(food.id);
+    try {
+      await api<void>(`/favorites/${encodeURIComponent(food.id)}`, { method: isFavorite ? 'DELETE' : 'PUT' });
+      favorites = isFavorite ? favorites.filter((id) => id !== food.id) : [...favorites, food.id];
+      if (query.trim()) search();
+    } catch { error = 'Could not update favourite'; }
+  }
   function toggle(source: Source) {
     enabled = enabled.includes(source) ? enabled.filter((s) => s !== source) : [...enabled, source];
     saveSources(order, enabled); search();
@@ -61,15 +73,19 @@
 {/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if showResults && results}
-  {#each barcode ? ['barcode'] : order as group}
+  {#each barcode ? ['barcode'] : ['favorites', ...order] as group}
     {@const foods = barcode ? [...results.custom, ...results.common, ...results.branded] :
-      [...results.custom, ...results.common, ...results.branded].filter((food) => food.source === group && enabled.includes(group as Source))}
+      [...results.custom, ...results.common, ...results.branded].filter((food) =>
+        group === 'favorites' ? favorites.includes(food.id) && enabled.includes(food.source as Source) :
+        food.source === group && enabled.includes(group as Source) && !favorites.includes(food.id))}
     {#if foods.length}
-      <section><h2>{barcode ? 'Barcode matches' : sourceLabels[group as Source]}</h2>
+      <section><h2>{barcode ? 'Barcode matches' : group === 'favorites' ? 'Favourites' : sourceLabels[group as Source]}</h2>
         <ul>{#each foods as food (food.id)}
-          <li><button type="button" class="food-result card" onclick={() => onSelect(food)}>
+          <li class="card"><button type="button" class="food-result" onclick={() => onSelect(food)}>
             <strong>{food.name}</strong><small>{food.brand || food.source}</small>
-          </button></li>
+          </button>
+          <button type="button" class="quiet" aria-label={`${favorites.includes(food.id) ? 'Remove' : 'Add'} ${food.name} ${favorites.includes(food.id) ? 'from' : 'to'} favourites`}
+            aria-pressed={favorites.includes(food.id)} onclick={() => toggleFavorite(food)}>{favorites.includes(food.id) ? '★' : '☆'}</button></li>
         {/each}</ul>
       </section>
     {/if}

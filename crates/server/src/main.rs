@@ -148,6 +148,24 @@ async fn search(
     }))
 }
 
+async fn list_favorites(State(state): State<AppState>) -> Result<Json<Vec<String>>, StatusCode> {
+    let user_id = state.user_id.clone();
+    Ok(Json(with_db(state, move |conn| foods::favorite_ids(conn, &user_id)).await?))
+}
+
+async fn add_favorite(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
+    favorite(state, id, true).await
+}
+async fn remove_favorite(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
+    favorite(state, id, false).await
+}
+async fn favorite(state: AppState, id: String, value: bool) -> Result<StatusCode, StatusCode> {
+    let user_id = state.user_id.clone();
+    if with_db(state, move |conn| foods::set_favorite(conn, &user_id, &id, value)).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else { Err(StatusCode::NOT_FOUND) }
+}
+
 async fn barcode(
     State(state): State<AppState>,
     Path(code): Path<String>,
@@ -1449,6 +1467,8 @@ fn app(state: AppState) -> Router {
         )
         .route("/api/v1/ai/selection", axum::routing::put(ai_key::select))
         .route("/api/v1/foods/search", get(search))
+        .route("/api/v1/favorites", get(list_favorites))
+        .route("/api/v1/favorites/{id}", axum::routing::put(add_favorite).delete(remove_favorite))
         .route("/api/v1/foods/barcode/{code}", get(barcode))
         .route("/api/v1/foods/{id}", get(food_detail))
         .route("/api/v1/diary", get(diary_for_day).post(add_diary_entry))

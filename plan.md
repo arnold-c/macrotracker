@@ -379,7 +379,7 @@ week**; support that as well as kg/week.
             - The default is different to custom foods as it's more likely that a custom food was incorrectly input, but a recipe is updated moving forwards
 - [x] Should be able to filter food sources when searching
     - [x] Should also be able to use a drag and drop to re-order the preferences so by default it shows USDA -> CNF etc, and this should persist between sessions
-- [ ] Should be able to favourite food items so they are prioritized in searches
+- [x] Should be able to favourite food items so they are prioritized in searches
 - [x] There should be plot views for scale weight and estimatķed weight
     - Trend weight should show the scale weight in the background with less opacity
 - [x] Estimated expenditure should include credible intervals (50% and 80%, model-conditional; calibration pending)

@@ -133,6 +133,7 @@ const SPECS: &[Spec] = &[
         false,
         &[("recipe_id", "recipes"), ("food_id", "foods")],
     ),
+    spec("favorite_foods", &["user_id", "food_id"], &[], false, &[("food_id", "foods")]),
     spec(
         "log_entries",
         &["id"],
@@ -157,6 +158,7 @@ const USER_TABLES: &[&str] = &[
     "targets",
     "historical_targets",
     "reference_expenditure",
+    "favorite_foods",
     "foods",
     "recipes",
     "log_entries",
