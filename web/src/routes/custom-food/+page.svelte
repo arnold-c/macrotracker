@@ -7,6 +7,7 @@
   import { buildPortions, parseServingName, type MeasureInput } from '$lib/custom-portions';
   import { isMassOnly } from '$lib/portions';
   import ServingUnitPicker from '$lib/ServingUnitPicker.svelte';
+  import { readPhoto } from '$lib/photo';
 
   interface Definition { key: string; name: string; unit: string }
   const common = new Set(['energy', 'fat', 'saturated_fat', 'trans_fat', 'carbohydrate',
@@ -33,6 +34,29 @@
   let busy = $state(false);
   let editId = $state('');
   let reviseHistory = $state(true);
+  let scanNotice = $state('');
+
+  async function scanLabel(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    busy = true; error = ''; scanNotice = '';
+    try {
+      const image = await readPhoto(file);
+      const draft = await api<{ name: string; brand: string | null; serving_quantity: number;
+        serving_unit: string; serving_grams: number; nutrients: Record<string, number> }>('/label-scan', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image })
+      });
+      name = draft.name || name;
+      brand = draft.brand || brand;
+      serving = { quantity: draft.serving_quantity, label: draft.serving_unit };
+      equivalents = ['g', 'oz'].includes(draft.serving_unit.toLowerCase()) ? []
+        : [{ quantity: draft.serving_grams, label: 'g' }];
+      values = Object.fromEntries(Object.entries(draft.nutrients).map(([key, value]) => [key, String(value)]));
+      scanNotice = 'Draft extracted. Check every field against the photo, add the serving weight if missing, then save.';
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not read label'; }
+    finally { busy = false; input.value = ''; }
+  }
 
   onMount(() => {
     const params = new URLSearchParams(window.location.search);
@@ -100,6 +124,10 @@
   <AppHeader title={editId ? 'Edit food' : 'Create food'} {date} />
   <p><a href={editId ? '/library' : date ? `/foods?date=${date}` : '/foods'}>Cancel</a></p>
   <p>Copy amounts from the Nutrition Facts label <strong>per serving</strong>. Leave an unknown nutrient blank; enter 0 only when the label says zero.</p>
+  <section class="card"><label>Scan a Nutrition Facts photo (JPEG, PNG or WebP)
+    <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onchange={scanLabel} disabled={busy} />
+  </label><p>The AI drafts the fields below; nothing is saved until you review and submit. Keep the barcode you scanned separately.</p></section>
+  {#if scanNotice}<p role="status">{scanNotice}</p>{/if}
   <p>If correcting an existing listing, its values and serving are prefilled as a starting point. Check every field against the product label; changing the serving weight does not automatically rescale the amounts you enter below.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <form onsubmit={save}>

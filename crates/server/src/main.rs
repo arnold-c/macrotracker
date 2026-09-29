@@ -1,9 +1,11 @@
 //! Food and diary API; every SQLite operation runs off the async executor.
 
+mod ai;
 mod ai_key;
 mod ai_vault;
 mod describe;
 mod import;
+mod label_scan;
 mod off;
 mod restore;
 
@@ -1636,6 +1638,7 @@ async fn frontend(uri: axum::http::Uri) -> axum::response::Response {
 fn app(state: AppState) -> Router {
     let router = Router::new()
         .merge(import::route())
+        .merge(label_scan::route())
         .merge(restore::route())
         .route("/api/v1/nutrients", get(nutrient_definitions))
         .route("/api/v1/describe", axum::routing::post(describe::describe))
