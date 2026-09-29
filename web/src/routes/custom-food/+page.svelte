@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppHeader from '$lib/AppHeader.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, localDay } from '$lib/api';
@@ -75,7 +76,8 @@
 
 <svelte:head><title>Create food · Fitness Tracker</title></svelte:head>
 <main>
-  <header><h1>Create food</h1><a href={date ? `/foods?date=${date}` : '/foods'}>Cancel</a></header>
+  <AppHeader title="Create food" {date} />
+  <p><a href={date ? `/foods?date=${date}` : '/foods'}>Cancel and return to search</a></p>
   <p>Copy amounts from the Nutrition Facts label <strong>per serving</strong>. Leave an unknown nutrient blank; enter 0 only when the label says zero.</p>
   <p>If correcting an existing listing, its values and serving are prefilled as a starting point. Check every field against the product label; changing the serving weight does not automatically rescale the amounts you enter below.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}

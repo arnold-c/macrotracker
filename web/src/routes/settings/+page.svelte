@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppHeader from '$lib/AppHeader.svelte';
   import { onMount } from 'svelte';
   import { api } from '$lib/api';
 
@@ -217,7 +218,7 @@
 
 <svelte:head><title>Settings · Fitness Tracker</title></svelte:head>
 <main>
-  <header><h1>Settings</h1><a href="/">Diary</a></header>
+  <AppHeader title="Settings" />
   <section class="card" aria-label="AI credentials">
     <h2>AI describe credentials</h2>
     <p>{aiStatus.persistent ? 'Credentials and selection are saved in an encrypted vault and survive restarts.' : 'Website-added credentials are held in memory only and forgotten on restart. Tokens injected at startup by Proton Pass CLI are reloaded on each restart. Configure a server-side vault key to persist website-added credentials.'} Keys are never included in backups or returned by the server. Anyone with access to this server can manage them.</p>

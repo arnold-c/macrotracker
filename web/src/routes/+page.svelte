@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, amount, localDay, moveDay, type DiaryEntry, type TodaySummary } from '$lib/api';
+  import AppHeader from '$lib/AppHeader.svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import { isMassOnly, isVolumeOnly, millilitrePortion, portionChoices } from '$lib/portions';
 
@@ -89,7 +90,7 @@
 
 <svelte:head><title>Diary · Fitness Tracker</title></svelte:head>
 <main>
-  <header><h1>Diary</h1><div class="links"><a href="/weight">Weight</a><a href="/expenditure">Expenditure</a><a href="/goals">Goals</a><a href="/settings">Settings</a><a href={date ? `/describe?date=${date}` : '/describe'}>Describe food</a><a class="action" href={date ? `/foods?date=${date}` : '/foods'}>Add food</a></div></header>
+  <AppHeader title="Diary" {date} />
   {#if date}
     <nav aria-label="Diary date">
       <button aria-label="Previous day" onclick={() => selectDay(moveDay(date, -1))}>‹</button>

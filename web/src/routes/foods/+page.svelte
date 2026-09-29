@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppHeader from '$lib/AppHeader.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, localDay } from '$lib/api';
@@ -104,7 +105,7 @@
 
 <svelte:head><title>Add food · Fitness Tracker</title></svelte:head>
 <main>
-  <header><h1>Add food</h1><div class="links"><a href={date ? `/scan?date=${date}` : '/scan'}>Scan barcode</a><a href={date ? `/?date=${date}` : '/'}>Diary</a></div></header>
+  <AppHeader title="Add food" {date} />
   <FoodSearch bind:query bind:results onSelect={choose} onInput={searchInput} showResults={!selected} barcode={!!scannedBarcode} />
   {#if error}<p class="error" role="alert">{error}</p>
     {#if scannedBarcode && !selected}<p><a href={`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`}>Create food manually</a></p>{/if}

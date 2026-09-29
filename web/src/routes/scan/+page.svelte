@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppHeader from '$lib/AppHeader.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { readBarcodes, prepareZXingModule } from 'zxing-wasm/reader';
@@ -84,7 +85,8 @@
 
 <svelte:head><title>Scan barcode · Fitness Tracker</title></svelte:head>
 <main>
-  <header><h1>Scan barcode</h1><a href={date ? `/foods?date=${date}` : '/foods'}>Search</a></header>
+  <AppHeader title="Scan barcode" {date} />
+  <p><a href={date ? `/foods?date=${date}` : '/foods'}>Search foods instead</a></p>
   <p>Point the camera at a food's barcode. Scanning works on HTTPS or localhost.</p>
   {#if error}<p role="alert" class="error">{error}</p>{/if}
   <video bind:this={video} playsinline muted aria-label="Barcode camera preview"></video>

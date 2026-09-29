@@ -382,3 +382,11 @@ week**; support that as well as kg/week.
         - [ ] When plots are below 3M, show main line with scatter plots as well (e.g., the trend weight, but not the scale weight)
     - [ ] Be scrollable
     - [ ] Be hoverable so a cursor will highlight the values at the cursor position (move a vertical dashed line to highlight which date is being highlighted)
+- [x] Each of the pages should have links to each of the main headers - it should be consistent.
+    - [x] The Settings page should be opened by a cog icon in the top left of the page.
+- [ ] Each of the settings sections should be in its own sub-page via tabsets.
+- [x] The "Describe food" page should be entered from within the "Add food" section
+- [x] The "Add food" button should be replaced by a + symbol
+    - [ ] It should bring up options to "add food items to diary", "barcode scan", "add food items via describe", "create recipe" (first three work; recipe creation is disabled until implemented)
+- [x] The "Weight" and "Expenditure" tabs should be shown as tabsets under a "Progress Reports" page
+    - [x] This "Progress Reports" page should be a landing page dashboard

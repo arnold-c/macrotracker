@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppHeader from '$lib/AppHeader.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, localDay } from '$lib/api';
@@ -98,7 +99,7 @@
 
 <svelte:head><title>Describe food · Fitness Tracker</title></svelte:head>
 <main>
-  <header><h1>Describe food</h1><a href={`/?date=${date}`}>Diary</a></header>
+  <AppHeader title="Describe food" {date} />
   <p>Describe what you ate. AI suggests matches; check every food and portion before logging.</p>
   <form onsubmit={propose}>
     <label>What did you eat? <textarea bind:value={text} maxlength="2000" required placeholder="Two eggs, a slice of sourdough with butter…"></textarea></label>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AppHeader from '$lib/AppHeader.svelte';
   import { api, apiOptional, localDay } from '$lib/api';
 
   interface Profile { formula_sex: 'male' | 'female'; birth_date: string; height_cm: number; activity_factor: number }
@@ -65,7 +66,7 @@
 
 <svelte:head><title>Goals · Fitness Tracker</title></svelte:head>
 <main>
-  <header><h1>Goals &amp; check-ins</h1><a href="/">Diary</a></header>
+  <AppHeader title="Goals & check-ins" />
   {#if error}<p role="alert" class="error">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
   <form class="card" onsubmit={saveProfile}>

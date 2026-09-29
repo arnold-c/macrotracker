@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AppHeader from '$lib/AppHeader.svelte';
+  import ProgressTabs from '$lib/ProgressTabs.svelte';
   import { api, localDay } from '$lib/api';
 
   interface WeighIn { id: string; measured_at: string; local_date: string; kg: number }
@@ -77,7 +79,8 @@
 
 <svelte:head><title>Weight · Fitness Tracker</title></svelte:head>
 <main>
-  <header><h1>Weight</h1><a href="/">Diary</a></header>
+  <AppHeader title="Weight" />
+  <ProgressTabs current="weight" />
   {#if error}<p role="alert" class="error">{error}</p>{/if}
   <form class="card" onsubmit={save}>
     <label>Unit <select value={unit} onchange={(event) => changeUnit(event.currentTarget.value as Unit)}>

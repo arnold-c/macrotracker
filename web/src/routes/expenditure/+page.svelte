@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AppHeader from '$lib/AppHeader.svelte';
+  import ProgressTabs from '$lib/ProgressTabs.svelte';
   import { api, localDay } from '$lib/api';
 
   interface Point { date: string; kcal: number | null; intake_kcal: number | null }
@@ -39,7 +41,8 @@
 
 <svelte:head><title>Expenditure · Fitness Tracker</title></svelte:head>
 <main>
-  <header><h1>Expenditure</h1><a href="/">Diary</a></header>
+  <AppHeader title="Expenditure" />
+  <ProgressTabs current="expenditure" />
   <p>Experimental data estimate from complete calorie logs and weight trend. It needs at least 14 complete intake days in 28 days; gaps remain missing, not zero. Check-in targets also use a cold-start formula when needed.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loading}<p>Loading…</p>{:else if !points.length}<p>Log weigh-ins to see your expenditure.</p>{:else}
