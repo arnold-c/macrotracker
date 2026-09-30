@@ -320,6 +320,9 @@ ALTER TABLE recipes ADD COLUMN import_source TEXT;
 ALTER TABLE recipe_ingredients ADD COLUMN source_text TEXT NOT NULL DEFAULT '';
 ALTER TABLE recipe_ingredients ADD COLUMN source_grams REAL CHECK (source_grams >= 0);
 "#,
+    r#"
+ALTER TABLE recipes ADD COLUMN reference_url TEXT;
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

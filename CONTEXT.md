@@ -69,7 +69,10 @@ macro targets weekly.
   and measure labels) and any explicitly supplied source mass, separately
   from its editable catalogue food and selected ingredient mass. Replacing foods or
   editing their amounts does not rewrite that source reference. Older
-  recipes without saved provenance cannot recover it automatically.
+  recipes without saved provenance cannot recover it automatically. A saved
+  recipe can also have a manually editable reference URL, independent of
+  its import URL/photo; saving that link never changes ingredients, nutrition
+  or historical logs.
 - **Library** — user-owned recipes, custom foods and reconstructed
   imported foods, not editable reference catalogues. Workbook rows belong
   to `recipe` or `custom`; diary-only reconstructions remain `import`.

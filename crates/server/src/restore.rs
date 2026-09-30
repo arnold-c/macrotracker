@@ -635,7 +635,7 @@ fn with_legacy_favorites(backup: &Value) -> Value {
                 if let Some(recipe) = recipe.as_object_mut() {
                     let basis = if recipe.get("id").and_then(Value::as_str).is_some_and(|id| exported_recipes.contains(id)) { "exported" } else { "ingredients" };
                     recipe.entry("nutrition_basis").or_insert(Value::from(basis));
-                    for column in ["item_label", "item_count", "import_source"] {
+                    for column in ["item_label", "item_count", "import_source", "reference_url"] {
                         recipe.entry(column).or_insert(Value::Null);
                     }
                 }

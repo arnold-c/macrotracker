@@ -1558,15 +1558,18 @@ struct NewRecipe {
     ingredients: Vec<RecipeItem>,
 }
 
+fn validate_recipe_url(url: &str) -> Result<(), StatusCode> {
+    let parsed = reqwest::Url::parse(url).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if parsed.scheme() != "https" || parsed.host_str().is_none() || !parsed.username().is_empty() || parsed.password().is_some() || url.len() > 2048 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok(())
+}
+
 fn validate_recipe_source(recipe: &NewRecipe) -> Result<(), StatusCode> {
     use tracker_db::recipes::RecipeSource;
     match &recipe.import_source {
-        Some(RecipeSource::Url { url }) => {
-            let parsed = reqwest::Url::parse(url).map_err(|_| StatusCode::BAD_REQUEST)?;
-            if parsed.scheme() != "https" || parsed.host_str().is_none() || !parsed.username().is_empty() || parsed.password().is_some() || url.len() > 2048 {
-                return Err(StatusCode::BAD_REQUEST);
-            }
-        }
+        Some(RecipeSource::Url { url }) => { validate_recipe_url(url)?; }
         Some(RecipeSource::Photo { image }) => { ai::image_parts(image)?; }
         None => {}
     }
@@ -1574,6 +1577,20 @@ fn validate_recipe_source(recipe: &NewRecipe) -> Result<(), StatusCode> {
         source.text.len() > 2000 || source.grams.is_some_and(|grams| !grams.is_finite() || grams < 0.0)
     )) { return Err(StatusCode::BAD_REQUEST); }
     Ok(())
+}
+
+#[derive(Deserialize)]
+struct RecipeReferenceUrl { url: String }
+
+async fn set_recipe_reference_url(
+    State(state): State<AppState>, Path(id): Path<String>, Json(payload): Json<RecipeReferenceUrl>,
+) -> Result<StatusCode, StatusCode> {
+    let url = payload.url.trim().to_string();
+    if !url.is_empty() { validate_recipe_url(&url)?; }
+    let user_id = state.user_id.clone();
+    let found = with_db(state, move |conn| tracker_db::recipes::set_reference_url(conn, &user_id, &id,
+        if url.is_empty() { None } else { Some(&url) })).await?;
+    Ok(if found { StatusCode::NO_CONTENT } else { StatusCode::NOT_FOUND })
 }
 
 async fn get_recipe(
@@ -1902,6 +1919,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/goal-prior", get(preview_prior))
         .route("/api/v1/recipes", get(list_recipes).post(create_recipe).layer(axum::extract::DefaultBodyLimit::max(8_200_000)))
         .route("/api/v1/recipes/{id}", get(get_recipe).put(edit_recipe).layer(axum::extract::DefaultBodyLimit::max(8_200_000)))
+        .route("/api/v1/recipes/{id}/reference-url", axum::routing::put(set_recipe_reference_url))
         .route(
             "/api/v1/custom-foods",
             get(list_custom_foods).post(create_custom_food),
@@ -3163,6 +3181,14 @@ mod tests {
         assert_eq!(recipe["import_source"]["url"], "https://example.com/carrot-soup");
         assert_eq!(recipe["ingredients"][0]["source"]["text"], "2 medium carrots (200 g)");
         assert_eq!(recipe["ingredients"][0]["source"]["grams"], 200.0);
+        for (url, expected) in [("javascript:alert(1)",StatusCode::BAD_REQUEST),
+            (" https://example.com/manual-reference ",StatusCode::NO_CONTENT)] {
+            let response = router.clone().oneshot(Request::builder().method("PUT")
+                .uri(format!("/api/v1/recipes/{id}/reference-url"))
+                .header("content-type","application/json")
+                .body(Body::from(serde_json::json!({"url":url}).to_string())).unwrap()).await.unwrap();
+            assert_eq!(response.status(),expected);
+        }
         // Cookbook provenance can exceed Axum's default 2 MiB body limit.
         use base64::Engine;
         let mut bytes = vec![0; 1_600_000];
@@ -3180,6 +3206,7 @@ mod tests {
             .body(Body::empty()).unwrap()).await.unwrap();
         let photo: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 3_000_000).await.unwrap()).unwrap();
         assert_eq!(photo["import_source"]["image"], image);
+        assert_eq!(photo["reference_url"], "https://example.com/manual-reference");
         assert_eq!(photo["ingredients"][0]["source"]["text"], "2 medium carrots (200 g)");
         let response = router
             .oneshot(

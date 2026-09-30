@@ -45,6 +45,10 @@
   let url = $state('');
   let importNotice = $state('');
   let importSource = $state<RecipeSource | null>(null);
+  let referenceUrl = $state('');
+  let savedReferenceUrl = $state('');
+  let referenceBusy = $state(false);
+  let referenceNotice = $state('');
   let nutrition = $state<Record<string, NutrientPer100g[]>>({});
   const pendingNutrition = new Set<string>();
   let failedNutrition = $state<Record<string, boolean>>({});
@@ -163,11 +167,12 @@
       return;
     }
     try {
-      const detail = await api<{ name: string; cooked_grams: number; servings: number; item_yield: { label: string; count: number } | null; import_source: RecipeSource | null; ingredients: Ingredient[]; export_notes: string; nutrition_basis: string }>(`/recipes/${encodeURIComponent(id)}`);
+      const detail = await api<{ name: string; cooked_grams: number; servings: number; item_yield: { label: string; count: number } | null; import_source: RecipeSource | null; reference_url: string | null; ingredients: Ingredient[]; export_notes: string; nutrition_basis: string }>(`/recipes/${encodeURIComponent(id)}`);
       yieldEdited = true;
       name = detail.name; cookedGrams = detail.cooked_grams; exportNotes = detail.export_notes;
       nutritionBasis = detail.nutrition_basis;
       importSource = detail.import_source;
+      referenceUrl = savedReferenceUrl = detail.reference_url || '';
       itemLabel = detail.item_yield?.label || '';
       itemCount = detail.item_yield?.count ?? 12;
       itemsPerServing = itemCount / detail.servings;
@@ -247,6 +252,18 @@
     query = ''; results = null;
   }
 
+  async function saveReferenceUrl(event: SubmitEvent) {
+    event.preventDefault(); referenceBusy = true; referenceNotice = ''; error = '';
+    try {
+      const value = referenceUrl.trim();
+      await api<void>(`/recipes/${encodeURIComponent(id)}/reference-url`, { method: 'PUT',
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: value }) });
+      referenceUrl = savedReferenceUrl = value;
+      referenceNotice = value ? 'Recipe URL saved.' : 'Recipe URL removed.';
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save recipe URL'; }
+    finally { referenceBusy = false; }
+  }
+
   async function save(event: SubmitEvent) {
     event.preventDefault(); busy = true; error = '';
     try {
@@ -315,6 +332,16 @@
         {:else}<p>The saved source photo has an unsupported format.</p>{/if}
       {/if}
     </section>
+  {/if}
+  {#if id}
+    <form class="card" onsubmit={saveReferenceUrl} aria-label="Recipe reference URL">
+      <h2>Recipe URL</h2>
+      <label>Reference URL (HTTPS) <input type="url" pattern="https://.*" maxlength="2048" bind:value={referenceUrl} placeholder="https://example.com/recipe" /></label>
+      <p>Add or change a source link without importing ingredients or changing nutrition. Leave blank to remove it. Any original import URL or cookbook photo is kept.</p>
+      {#if savedReferenceUrl.startsWith('https://')}<p><a href={savedReferenceUrl} target="_blank" rel="noopener noreferrer">Open saved recipe URL</a></p>{/if}
+      <button type="submit" disabled={referenceBusy}>{referenceBusy ? 'Saving…' : 'Save recipe URL'}</button>
+      {#if referenceNotice}<p role="status">{referenceNotice}</p>{/if}
+    </form>
   {/if}
   <form onsubmit={save}>
     <section class="card">

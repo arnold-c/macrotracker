@@ -262,6 +262,8 @@ configurable):
       original source text and explicit mass after saving and replacing
       catalogue matches. Include provenance in backups; old recipes without
       it remain valid but cannot reconstruct discarded source information.
+- [x] Add/change/remove a saved recipe's reference URL independently of its
+      original import source, ingredients, nutrition and diary history.
 
 ### 7. iOS
 - [ ] Tauri 2 iOS shell, native barcode scanner.

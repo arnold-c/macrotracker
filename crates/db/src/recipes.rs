@@ -17,6 +17,7 @@ pub struct RecipeDetail {
     pub servings: f64,
     pub item_yield: Option<ItemYield>,
     pub import_source: Option<RecipeSource>,
+    pub reference_url: Option<String>,
     pub ingredients: Vec<StoredIngredient>,
     pub export_notes: String,
     pub nutrition_basis: String,
@@ -48,6 +49,7 @@ pub fn get(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<Rec
         cooked_grams,
         servings,
         ingredients,
+        reference_url: conn.query_row("SELECT reference_url FROM recipes WHERE id=?1", [&id], |row| row.get(0))?,
         import_source: conn.query_row("SELECT import_source FROM recipes WHERE id=?1", [&id], |row| row.get::<_,Option<String>>(0))?
             .map(|json| serde_json::from_str(&json).map_err(|error| Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(error)))).transpose()?,
         item_yield: conn.query_row("SELECT item_label,item_count FROM recipes WHERE id=?1", [&id], |row| {
@@ -58,6 +60,13 @@ pub fn get(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<Rec
         export_notes: conn.query_row("SELECT export_notes FROM recipes WHERE id=?1", [&id], |row| row.get(0))?,
         nutrition_basis: conn.query_row("SELECT nutrition_basis FROM recipes WHERE id=?1", [id], |row| row.get(0))?,
     }))
+}
+
+/// Reference-only edits do not change ingredients, nutrition or diary snapshots.
+pub fn set_reference_url(conn: &Connection, user_id: &str, food_id: &str, url: Option<&str>) -> Result<bool> {
+    Ok(conn.execute("UPDATE recipes SET reference_url=?1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        WHERE user_id=?2 AND food_id=?3 AND deleted_at IS NULL
+        AND EXISTS(SELECT 1 FROM foods WHERE id=?3 AND deleted_at IS NULL)", params![url,user_id,food_id])? > 0)
 }
 
 /// A countable yield alongside the full serving (e.g. 12 tacos / 4 servings).
@@ -335,14 +344,19 @@ mod tests {
             assert_eq!(detail.ingredients[0].source.as_ref().unwrap().text,amount.text);
             assert_eq!(detail.ingredients[0].source.as_ref().unwrap().grams,Some(250.0));
             assert_eq!(detail.ingredients[1].source.as_ref().unwrap().grams,None);
+            assert!(!set_reference_url(&conn,"other",&id,Some("https://example.com/reference")).unwrap());
+            assert!(set_reference_url(&conn,"user",&id,Some("https://example.com/reference")).unwrap());
             let changed = [RecipeIngredient { food_id: &replacement, portion_id: foods::GRAMS_1_ID, quantity: 300.0, source: Some(&amount) }];
             update_with_items(&mut conn,"user",&id,"Recipe",300.0,2.0,&changed,false,false,None,Some(&source)).unwrap();
             let detail = get(&conn,"user",&id).unwrap().unwrap();
+            assert_eq!(detail.reference_url.as_deref(),Some("https://example.com/reference"));
             assert_eq!(detail.ingredients[0].food_id,replacement);
             assert_eq!(detail.ingredients[0].grams,300.0);
             assert_eq!(detail.ingredients[0].source.as_ref().unwrap().grams,Some(250.0));
             assert_eq!(detail.ingredients[0].source.as_ref().unwrap().text,"2 cups flour (250 g)");
             assert!(get(&conn,"other",&id).unwrap().is_none());
+            set_reference_url(&conn,"user",&id,None).unwrap();
+            assert!(get(&conn,"user",&id).unwrap().unwrap().reference_url.is_none());
         }
     }
 

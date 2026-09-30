@@ -45,6 +45,7 @@ fn recipe_provenance_round_trips_and_legacy_backups_default_to_unknown_source() 
     let provenance = serde_json::json!({"kind":"photo","image":"data:image/png;base64,iVBORw0KGgo="}).to_string();
     source.execute("INSERT INTO recipes(id,user_id,food_id,cooked_grams,servings,import_source) VALUES ('recipe','test','mine',100,1,?1)",[&provenance]).unwrap();
     source.execute("INSERT INTO recipe_ingredients(id,recipe_id,food_id,grams,position,source_text,source_grams) VALUES ('ingredient','recipe','reference',100,0,'1 banana (118 g)',118)",[]).unwrap();
+    tracker_db::recipes::set_reference_url(&source,"test","mine",Some("https://example.com/reference")).unwrap();
     let backup = crate::import::backup(&source,"test").unwrap();
     let mut target = tracker_db::open_in_memory().unwrap();
     target.execute_batch("INSERT INTO users(id) VALUES ('test');
@@ -52,11 +53,12 @@ fn recipe_provenance_round_trips_and_legacy_backups_default_to_unknown_source() 
     restore(&mut target,"test",&backup,&keep_all()).unwrap();
     let detail = tracker_db::recipes::get(&target,"test","mine").unwrap().unwrap();
     assert_eq!(serde_json::to_value(detail.import_source).unwrap(),serde_json::from_str::<Value>(&provenance).unwrap());
+    assert_eq!(detail.reference_url.as_deref(),Some("https://example.com/reference"));
     assert_eq!(detail.ingredients[0].source.as_ref().unwrap().text,"1 banana (118 g)");
     assert_eq!(detail.ingredients[0].source.as_ref().unwrap().grams,Some(118.0));
     let mut legacy = backup;
     for row in legacy["tables"]["recipes"].as_array_mut().unwrap() {
-        for column in ["import_source","item_label","item_count"] { row.as_object_mut().unwrap().remove(column); }
+        for column in ["import_source","item_label","item_count","reference_url"] { row.as_object_mut().unwrap().remove(column); }
     }
     for row in legacy["tables"]["recipe_ingredients"].as_array_mut().unwrap() {
         for column in ["source_text","source_grams"] { row.as_object_mut().unwrap().remove(column); }
@@ -67,6 +69,7 @@ fn recipe_provenance_round_trips_and_legacy_backups_default_to_unknown_source() 
     restore(&mut old_target,"test",&legacy,&keep_all()).unwrap();
     let detail = tracker_db::recipes::get(&old_target,"test","mine").unwrap().unwrap();
     assert!(detail.import_source.is_none());
+    assert!(detail.reference_url.is_none());
     assert!(detail.ingredients[0].source.is_none());
 }
 
