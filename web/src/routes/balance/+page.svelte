@@ -26,7 +26,7 @@
   <p>Logged intake minus estimated expenditure: positive is a surplus, negative is a deficit. Shading shows model-conditional 50% and 80% credible intervals; the estimate is provisional, not calibrated. Missing intake is not treated as zero. A dashed line indicates expenditure carried forward without enough evidence.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loading}<p>Loading…</p>{:else if !days.length}<p>Start a program and log food to see your calorie balance.</p>{:else}
-    <section class="card" aria-label="Estimated calorie balance chart">
+    <section aria-label="Estimated calorie balance chart">
       <TimeChart series={chartSeries} unit="kcal" />
     </section>
   {/if}
