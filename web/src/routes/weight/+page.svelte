@@ -6,6 +6,11 @@
   import { api, localDay } from '$lib/api';
   import { weightTrendLines } from '$lib/weight-trend-lines';
   import { reportColors } from '$lib/report-colors';
+  import WeightGoalSummary from '$lib/WeightGoalSummary.svelte';
+  import { currentProgramReport, type ProgramReport } from '$lib/progress-summary';
+  import type { WeekStart } from '$lib/diary-calendar';
+  let report = $state<ProgramReport | null>(null);
+  let weekStart = $state<WeekStart>('monday');
 
   interface WeighIn { id: string; measured_at: string; local_date: string; kg: number }
   interface Trend { date: string; kg: number }
@@ -23,15 +28,18 @@
   let busy = $state(false);
 
   async function load() {
-    const [measurements, points] = await Promise.all([
-      api<WeighIn[]>('/weigh-ins'), api<Trend[]>(`/weight-trend?date=${localDay(new Date())}`)
+    const today = localDay(new Date());
+    const [measurements, points, program] = await Promise.all([
+      api<WeighIn[]>('/weigh-ins'), api<Trend[]>(`/weight-trend?date=${today}`), currentProgramReport(today)
     ]);
     weighIns = measurements;
     trend = points;
+    report = program;
   }
   onMount(() => {
-    Promise.all([load(), api<{ weight_unit: Unit }>('/preferences')]).then(([, preference]) => {
+    Promise.all([load(), api<{ weight_unit: Unit; week_start: WeekStart }>('/preferences')]).then(([, preference]) => {
       unit = preference.weight_unit;
+      weekStart = preference.week_start;
     }).catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load weights'; });
   });
 
@@ -103,6 +111,7 @@
     {:else}<p>Log a weigh-in to see your trend.</p>{/if}
     <details class="chart-notes"><summary>About this chart</summary><p>The trend is dashed when more than four of the previous 14 days have no weigh-in. It is still estimated from the available data.</p></details>
   </section>
+  {#if report}<WeightGoalSummary {report} {unit} {weekStart} />{/if}
   <section aria-label="Recent weigh-ins">
     <h2>Weigh-ins</h2>
     <ul>{#each weighIns.slice(-30).reverse() as measurement (measurement.id)}

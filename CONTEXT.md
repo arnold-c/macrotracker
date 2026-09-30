@@ -214,6 +214,21 @@ macro targets weekly.
 - **Sufficient evidence** — 10 days with both complete intake and a
   measured weigh-in within the preceding 14 days. Without sufficient
   evidence the expenditure mean carries forward and uncertainty grows.
+- **Weight goal progress** — first and latest available scale and trend
+  weights within the program, with their dates, changes since the first
+  value and signed remaining change (target minus latest). Average weekly
+  trend change compares the first and last complete preferred-week-start
+  weekly mean trend weights, divided by elapsed weeks. Partial boundary
+  weeks and weeks missing daily trend estimates are excluded; at least
+  two complete weeks are required. Main weight reports show the current
+  program's progress; historical progress stays in program dashboards.
+- **Weekly expenditure direction** — compare the weekly mean estimates
+  for the latest two consecutive completed weeks, aligned to the preferred
+  week start and contained in one program. Both weeks must have an updated
+  estimate on all seven days; priors, carried estimates, missing days or
+  fewer than two completed weeks mean insufficient data. A change above
+  +3% is increasing, below −3% is decreasing, otherwise flat. The latest
+  expenditure estimate is shown separately, even if prior-only or carried.
 
 ### Goals
 

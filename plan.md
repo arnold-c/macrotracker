@@ -484,6 +484,13 @@ week**; support that as well as kg/week.
 - [x] When editing a food in the diary, it should be possible to search for a different food (including using the barcode and label scanner) to replace it with
     - Edit should show buttons to quickly navigate to those options that would then directly replace that particular food item with the selected one
 - [x] Preserve prior program estimates when starting a new program; provide a default maintenance interval and dated program dashboards with weight/expenditure changes and bounded plots.
+- [x] New programs record a target weight in the preferred unit. Program and
+      weight reports share dated starting/current scale and trend weights,
+      changes and signed distance to target, plus average trend change from
+      complete preferred-week-start weekly means. Expenditure reports show
+      the latest estimate immediately below the chart and classify weekly
+      mean change at strict ±3% thresholds only with two consecutive complete
+      weeks of updated estimates within the same program.
 - [x] Highlight program start/end spans with coloured bars at the bottom of progress plots.
 - [x] Move user profile and first-day-of-week preferences to Settings → User, the first/default settings tab.
 - [x] Move program history from Progress Reports to the renamed Goals & Programs page.
