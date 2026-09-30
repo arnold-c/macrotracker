@@ -24,6 +24,9 @@
   let ingredients = $state<Ingredient[]>([]);
   let exportNotes = $state('');
   let original: unknown = undefined;
+  let stagingId = '';
+  let wholeNutrition = $state<NutrientPer100g[]>([]);
+  let saved = $state({ grams: 0, servings: 1 });
   let nutritionBasis = $state('ingredients');
   let useIngredientNutrition = $state(false);
   let query = $state('');
@@ -99,6 +102,7 @@
         name = draft.name || '';
         importNotice = draft.notice || '';
         original = draft.original;
+        stagingId = draft.stagingId || '';
         servings = draft.servings || 1;
         ingredients = [...(draft.ingredients || []), ...JSON.parse(described)].map((item: Ingredient) =>
           ({ ...item, portions: item.portions || [], portionId: item.portionId || '1g',
@@ -132,6 +136,9 @@
         ({ ...item, portionId: '1g', quantity: item.grams, portions: [], showNutrition: true,
           matches: [], lookup: '', results: null }));
       for (const item of ingredients) void loadPortions(item);
+      const food = await api<{ nutrients: NutrientPer100g[] }>(`/foods/${encodeURIComponent(id)}`);
+      wholeNutrition = food.nutrients;
+      saved = { grams: detail.cooked_grams, servings: detail.servings };
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not load recipe'; }
   });
 
@@ -179,7 +186,7 @@
   }
 
   async function describeIngredients() {
-    sessionStorage.setItem('recipe-draft', JSON.stringify({ name, servings, cookedGrams, yieldEdited, ingredients, notice: importNotice, original }));
+    sessionStorage.setItem('recipe-draft', JSON.stringify({ name, servings, cookedGrams, yieldEdited, ingredients, notice: importNotice, original, stagingId }));
     await goto('/describe?recipe=1');
   }
 
@@ -203,6 +210,7 @@
       } else {
         await api<{ id: string }>('/recipes', { method: 'POST',
           headers: { 'content-type': 'application/json' }, body: JSON.stringify(recipe) });
+        if (stagingId) await api<void>(`/library/staging/${encodeURIComponent(stagingId)}`, { method: 'DELETE' });
       }
       await goto('/library/recipes');
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save recipe'; }
@@ -212,6 +220,14 @@
 <svelte:head><title>{id ? 'Edit' : 'Create'} recipe · Fitness Tracker</title></svelte:head>
 <main><AppHeader title={id ? 'Edit recipe' : 'Create recipe'} />
   <p><a href="/library/recipes">Back to recipes</a></p>
+  {#if id && wholeNutrition.length}
+    <section class="card" aria-label="Recipe nutrition"><h2>Nutrition</h2>
+      <div class="table-scroll"><table class="nutrition"><thead><tr><th>Nutrient</th><th>Whole recipe ({display(saved.grams)} g)</th><th>Per serving ({display(saved.grams / saved.servings)} g)</th></tr></thead>
+        <tbody>{#each macros as macro}<tr><th>{macro.label}</th>
+          <td>{display(forPortion(wholeNutrition, macro.key, saved.grams))} {macro.unit}</td>
+          <td>{display(forPortion(wholeNutrition, macro.key, saved.grams / saved.servings))} {macro.unit}</td></tr>{/each}</tbody></table></div>
+    </section>
+  {/if}
   {#if !id}<button type="button" class="recipe-describe" onclick={describeIngredients}>Describe ingredients with AI</button>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if !id}<form class="card" onsubmit={importUrl}>

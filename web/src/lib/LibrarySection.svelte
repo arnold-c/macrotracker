@@ -46,6 +46,7 @@
     sessionStorage.setItem('recipe-draft', JSON.stringify({ name: row.name, servings: row.servings,
       cookedGrams: row.grams ?? 0, yieldEdited: !!row.grams, ingredients: [],
       notice: `Exported ingredients to add (nutrition is not carried over):\n${row.ingredients}`,
+      stagingId: item.id,
       original: { ingredients: row.ingredients, grams: row.grams, servings: row.servings, nutrients: row.nutrients } }));
     sessionStorage.setItem('recipe-described', '[]');
     await goto('/recipe');

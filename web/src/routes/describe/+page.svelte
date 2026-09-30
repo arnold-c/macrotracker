@@ -32,14 +32,18 @@
   let logged = $state(0);
   let recipeMode = $state(false);
   let reference = $state<RecipeReference | null>(null);
+  let draft = $state({ name: '', servings: 1, cookedGrams: 0, yieldEdited: false, stagingId: '', ingredients: [] as { food_id: string; grams: number }[] });
   const lines = $derived(reference ? referenceLines(reference.ingredients) : []);
 
   onMount(() => {
     recipeMode = new URLSearchParams(location.search).has('recipe');
     if (recipeMode) {
       try {
-        const original = JSON.parse(sessionStorage.getItem('recipe-draft') || '{}').original as RecipeReference | undefined;
-        if (original?.ingredients) { reference = original; if (!text) text = referenceLines(original.ingredients).join('\n'); }
+        const stored = JSON.parse(sessionStorage.getItem('recipe-draft') || '{}');
+        const original = stored.original as RecipeReference | undefined;
+        if (original?.ingredients) {
+          draft = { name: stored.name || '', servings: stored.servings || 1, cookedGrams: stored.cookedGrams || 0,
+            yieldEdited: !!stored.yieldEdited, stagingId: stored.stagingId || '', ingredients: stored.ingredients || [] }; reference = original; if (!text) text = referenceLines(original.ingredients).join('\n'); }
       } catch { /* no reference available */ }
     }
     date = new URLSearchParams(location.search).get('date') || localDay(new Date());
@@ -122,6 +126,26 @@
     await goto('/recipe');
   }
 
+  /** Staged-recipe rebuilds are saved here, without another review page. */
+  async function saveRecipe() {
+    const selected = selectedRows();
+    if (!selected) return;
+    const added = selected.map((row) => ({ food_id: row.foodId, grams: rowGrams(row) }));
+    const all = [...draft.ingredients, ...added];
+    const yieldGrams = draft.yieldEdited && draft.cookedGrams > 0 ? draft.cookedGrams : all.reduce((sum, item) => sum + item.grams, 0);
+    if (!draft.name.trim() || !(draft.servings > 0) || !(yieldGrams > 0)) { error = 'Enter a recipe name, servings and cooked yield.'; return; }
+    busy = true; error = '';
+    try {
+      await api('/recipes', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: draft.name.trim(), cooked_grams: yieldGrams, servings: draft.servings,
+          ingredients: all.map((item) => ({ food_id: item.food_id, portion_id: '1g', quantity: item.grams })) }) });
+      sessionStorage.removeItem('recipe-draft');
+      if (draft.stagingId) await api<void>(`/library/staging/${encodeURIComponent(draft.stagingId)}`, { method: 'DELETE' });
+      await goto('/library/recipes');
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save recipe'; }
+    finally { busy = false; }
+  }
+
   async function confirm() {
     const selected = selectedRows();
     if (!selected) return;
@@ -170,8 +194,7 @@
             <p>Matched: <strong>{row.selectedFood.name}</strong> <small>{row.selectedFood.brand || row.selectedFood.source}</small></p>
             {#if reference}
               {@const line = matchingLine(lines, row.search, rows.indexOf(row), rows.length)}
-              <p class="called-for">Recipe called for: <strong>{line ?? 'no matching imported line found'}</strong><br />
-                Using: <strong>{row.quantity} {row.portions.find((item) => item.id === row.portionId)?.name ?? '…'}</strong> ({Number(rowGrams(row).toFixed(1))} g)</p>
+              <p class="called-for">Recipe called for: <strong>{line ?? 'no matching imported line found'}</strong></p>
             {/if}
             <LastUsed foodId={row.selectedFood.id} />
             <button type="button" class="quiet" onclick={() => { row.searching = !row.searching; row.results = null; }}>
@@ -213,6 +236,10 @@
     {#if reference}
       <section class="card" aria-label="Original versus updated nutrition">
         <h2>Original vs. updated nutrition</h2>
+        <label>Recipe name <input bind:value={draft.name} /></label>
+        <label>Number of servings <input type="number" min="0.01" step="any" bind:value={draft.servings} /></label>
+        <label>Cooked yield (g) <input type="number" min="0.01" step="any" bind:value={draft.cookedGrams}
+          oninput={() => draft.yieldEdited = true} /></label>
         <p>Original is the imported MacroFactor breakdown ({reference.servings} serving{reference.servings === 1 ? '' : 's'}). Updated is the sum of the included items above.</p>
         <div class="table-scroll"><table><thead><tr><th></th><th colspan="2">Whole dish</th><th colspan="2">Per serving</th></tr>
           <tr><th>Nutrient</th><th>Original</th><th>Updated</th><th>Original</th><th>Updated</th></tr></thead><tbody>
@@ -227,7 +254,9 @@
       </section>
     {/if}
     {#if !recipeMode}<label>Time <input type="time" required bind:value={time} /></label>{/if}
-    {#if recipeMode}
+    {#if reference}
+      <button class="action" disabled={busy} onclick={saveRecipe}>Save recipe</button>
+    {:else if recipeMode}
       <button class="action" disabled={busy} onclick={createRecipe}>Add selected to recipe</button>
     {:else}
       <button class="action" disabled={busy} onclick={confirm}>Confirm and log selected</button>
