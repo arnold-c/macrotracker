@@ -39,11 +39,15 @@
   let chartElement: HTMLDivElement;
   let width = $state(720);
   let viewportHeight = $state(800);
+  let viewportWidth = $state(1200);
+  // Phones in landscape: the usual height rule bottoms out at 220px there.
+  let shortLandscape = $derived(viewportHeight < 600 && viewportWidth > viewportHeight);
   let compact = $derived(width < 600);
   // Compact charts drop the y axis (values sit inside the plot) and grow
   // taller so the full-width plot stays readable on phones.
   let height = $derived(compact
     ? Math.min(520, Math.max(360, Math.min(width * 1.25, viewportHeight * 0.7)))
+    : shortLandscape ? Math.max(330, Math.min(370, viewportHeight * 0.9))
     : Math.min(440, Math.max(220, Math.min(width * 0.7, viewportHeight * 0.48))));
   // About a character of gutter on phones so edge date labels are not flush.
   let left = $derived(compact ? 10 : 72);
@@ -62,7 +66,7 @@
     const observer = new ResizeObserver(() => { width = chartElement.clientWidth; });
     observer.observe(chartElement);
     width = chartElement.clientWidth;
-    const resize = () => { viewportHeight = window.innerHeight; };
+    const resize = () => { viewportHeight = window.innerHeight; viewportWidth = window.innerWidth; };
     resize();
     window.addEventListener('resize', resize);
     if (!programs) void api<ProgramSpan[]>(`/programs?date=${today}`).then((result) => loadedPrograms = result)
