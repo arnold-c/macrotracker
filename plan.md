@@ -488,7 +488,9 @@ week**; support that as well as kg/week.
 - [x] Identify ingredients blocking recipe nutrition, distinguishing missing
       nutrients, unmatched foods and loading failures. Collapse ingredient
       editors by default into bordered, alternating-fill cards showing name,
-      selected quantity/measure and macros for that amount.
+      selected quantity/measure and macros for that amount. Missing any of
+      calories/protein/carbs/fat blocks the calculated totals table; missing
+      fibre/sugars contributes zero instead.
 - [x] When creating a recipe
     - [x] It should be possible to use the describe ai feature to add multiple items to the recipe quickly
     - [x] Each time an ingredient is added its macros should be displayed in the list by 100g and chosen quantity, just like when adding it to the diary

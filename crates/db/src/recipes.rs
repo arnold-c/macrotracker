@@ -446,7 +446,7 @@ mod tests {
         assert_eq!(foods::portions(&conn, &recipe).unwrap()[0].grams, 125.0);
         assert_eq!(
             foods::nutrients(&conn, &recipe).unwrap(),
-            vec![("energy".into(), 200.0)]
+            vec![("energy".into(), 200.0), ("fibre".into(), 0.0), ("sugars".into(), 0.0)]
         );
         let count: i64 = conn
             .query_row("SELECT count(*) FROM recipe_ingredients", [], |row| {

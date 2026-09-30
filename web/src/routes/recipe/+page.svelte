@@ -48,8 +48,7 @@
     ? wholeNutrition.map((nutrient) => ({ ...nutrient, amount_per_100g: nutrient.amount_per_100g * savedGrams / cookedGrams }))
     : recipeNutrition(ingredients.map((item) => ({ grams: ingredientGrams(item), nutrients: nutrition[item.food_id] })), cookedGrams));
   const previewReady = $derived(Number.isFinite(cookedGrams) && cookedGrams > 0 && Number.isFinite(recipeServings) && recipeServings > 0 &&
-    (nutritionBasis === 'exported' && !useIngredientNutrition ? wholeNutrition.length > 0 :
-      ingredients.length > 0 && ingredients.every((item) => item.food_id && nutrition[item.food_id] && Number.isFinite(ingredientGrams(item)) && ingredientGrams(item) > 0)));
+    (nutritionBasis === 'exported' && !useIngredientNutrition ? wholeNutrition.length > 0 : previewNutrition.length > 0));
   const macros = [
     { key: 'energy', label: 'Calories', unit: 'kcal' },
     { key: 'protein', label: 'Protein', unit: 'g' },
@@ -258,22 +257,22 @@
   <p><a href="/library/recipes">Back to recipes</a></p>
   {#if ingredients.length || wholeNutrition.length}
     <section class="card" aria-label="Recipe nutrition"><h2>Nutrition</h2>
-      <div class="table-scroll"><table class="nutrition"><thead><tr><th>Nutrient</th><th>Per 100 g</th><th>Per serving ({display(cookedGrams / recipeServings)} g)</th></tr></thead>
+      {#if previewReady}<div class="table-scroll"><table class="nutrition"><thead><tr><th>Nutrient</th><th>Per 100 g</th><th>Per serving ({display(cookedGrams / recipeServings)} g)</th></tr></thead>
         <tbody>{#each macros as macro}<tr><th>{macro.label}</th>
           <td>{display(previewReady ? forPortion(previewNutrition, macro.key, 100) : undefined)} {macro.unit}</td>
-          <td>{display(previewReady ? forPortion(previewNutrition, macro.key, cookedGrams / recipeServings) : undefined)} {macro.unit}</td></tr>{/each}</tbody></table></div>
+          <td>{display(previewReady ? forPortion(previewNutrition, macro.key, cookedGrams / recipeServings) : undefined)} {macro.unit}</td></tr>{/each}</tbody></table></div>{/if}
       {#if !previewReady}<p>Match every ingredient and enter a valid yield to calculate nutrition. Ingredient nutrition may still be loading.</p>{/if}
       {#if nutritionIssues.length}
-        <div class="nutrition-warning" role="status">
-          <strong>Incomplete ingredient nutrition</strong>
+        <div class="nutrition-warning" role="alert">
+          <strong>Cannot calculate recipe nutrition: required macros are missing</strong>
           {#if nutritionBasis === 'exported' && !useIngredientNutrition}
             <p>Exported recipe totals are still used. The following issues prevent complete ingredient-calculated totals:</p>
-          {:else}<p>Recipe totals shown as — cannot be calculated because of these ingredients:</p>{/if}
+          {:else}<p>Calories, protein, carbs and fat must be reported for every ingredient. Check:</p>{/if}
           <ul>{#each nutritionIssues as issue}<li><strong>{issue.name}:</strong> {issue.message}</li>{/each}</ul>
           <p>Expand the ingredient below to replace its catalogue match.</p>
         </div>
       {/if}
-      <p>Unreported nutrients are shown as —, not zero.</p>
+      <p>Missing fibre and sugars are assumed to be 0 in calculated recipe totals. Calories, protein, carbs and fat are never assumed to be 0.</p>
     </section>
   {/if}
   {#if !id}<button type="button" class="recipe-describe" onclick={describeIngredients}>Describe ingredients with AI</button>{/if}

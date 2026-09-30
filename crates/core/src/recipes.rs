@@ -9,7 +9,9 @@ pub struct Ingredient<'a> {
 }
 
 /// Nutrients per 100 g of cooked recipe. A nutrient is known only when
-/// every ingredient supplies it; missing data must not become zero.
+/// every ingredient supplies it, except fibre and sugars: these optional
+/// macros contribute zero when absent. The UI requires all four main macros
+/// before displaying totals; incomplete recipes can still be saved for repair.
 pub fn derive_profile(
     ingredients: &[Ingredient<'_>],
     cooked_grams: f64,
@@ -29,6 +31,12 @@ pub fn derive_profile(
                 false
             }
         });
+    }
+    for key in ["fibre", "sugars"] {
+        let amount = ingredients.iter().map(|ingredient|
+            ingredient.profile.get(key).copied().unwrap_or(0.0) * ingredient.grams / 100.0
+        ).sum();
+        total.insert(key.into(), amount);
     }
     let scale = 100.0 / cooked_grams;
     Some(
@@ -72,7 +80,22 @@ mod tests {
         .unwrap();
         assert_eq!(result.get("energy"), Some(&200.0));
         assert!(!result.contains_key("sodium"));
+        assert_eq!(result.get("fibre"), Some(&0.0));
+        assert_eq!(result.get("sugars"), Some(&0.0));
         assert_eq!(serving_grams(250.0, 2.0), Some(125.0));
+    }
+
+    #[test]
+    fn optional_macros_sum_reported_amounts_and_default_missing_to_zero() {
+        let a = NutrientProfile::from([("fibre".into(), 5.0)]);
+        let b = NutrientProfile::from([("sugars".into(), 10.0)]);
+        let profile = derive_profile(&[
+            Ingredient { profile: &a, grams: 200.0 },
+            Ingredient { profile: &b, grams: 100.0 },
+        ], 250.0).unwrap();
+        assert_eq!(profile.get("fibre"), Some(&4.0));
+        assert_eq!(profile.get("sugars"), Some(&4.0));
+        assert!(!profile.contains_key("energy"));
     }
 
     #[test]
