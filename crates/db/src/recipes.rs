@@ -28,7 +28,21 @@ pub struct StoredIngredient {
     pub food_id: String,
     pub name: String,
     pub grams: f64,
+    pub nutrients: NutrientProfile,
     pub source: Option<IngredientSource>,
+}
+
+fn stored_ingredient(conn: &Connection, row: &rusqlite::Row<'_>) -> Result<StoredIngredient> {
+    let food_id: String = row.get(0)?;
+    let text: String = row.get(3)?;
+    let grams: Option<f64> = row.get(4)?;
+    Ok(StoredIngredient {
+        nutrients: foods::nutrients(conn, &food_id)?.into_iter().collect(),
+        food_id,
+        name: row.get(1)?,
+        grams: row.get(2)?,
+        source: if text.is_empty() && grams.is_none() { None } else { Some(IngredientSource { text, grams }) },
+    })
 }
 
 pub fn get(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<RecipeDetail>> {
@@ -39,11 +53,7 @@ pub fn get(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<Rec
         return Ok(None);
     };
     let ingredients = conn.prepare_cached("SELECT i.food_id,f.name,i.grams,i.source_text,i.source_grams FROM recipe_ingredients i JOIN foods f ON f.id=i.food_id WHERE i.recipe_id=?1 AND i.deleted_at IS NULL ORDER BY i.position")?
-        .query_map([&id], |row| Ok(StoredIngredient { food_id: row.get(0)?, name: row.get(1)?, grams: row.get(2)?, source: {
-            let text: String = row.get(3)?;
-            let grams: Option<f64> = row.get(4)?;
-            if text.is_empty() && grams.is_none() { None } else { Some(IngredientSource { text, grams }) }
-        } }))?.collect::<Result<Vec<_>>>()?;
+        .query_map([&id], |row| stored_ingredient(conn, row))?.collect::<Result<Vec<_>>>()?;
     Ok(Some(RecipeDetail {
         name,
         cooked_grams,

@@ -13,8 +13,24 @@ export interface LibraryRecipeDetail {
   export_notes: string;
   reference_url: string | null;
   import_source: { kind: 'url'; url: string } | { kind: 'photo'; image: string } | null;
-  ingredients: { food_id: string; name: string; grams: number;
+  ingredients: { food_id: string; name: string; grams: number; nutrients: Record<string, number>;
     source: { text: string; grams: number | null } | null }[];
+}
+
+/** Ingredient macros describe the actual added mass, not the original source mass. */
+export function ingredientMacroText(nutrients: Record<string, number>, grams: number): string {
+  const macros = [
+    { key: 'energy', label: 'Calories', unit: 'kcal' },
+    { key: 'protein', label: 'Protein', unit: 'g' },
+    { key: 'carbohydrate', label: 'Carbs', unit: 'g' },
+    { key: 'fat', label: 'Fat', unit: 'g' }
+  ];
+  return macros.map(({ key, label, unit }) => {
+    const amount = nutrients[key];
+    const value = amount === undefined ? undefined : amount * grams / 100;
+    const shown = value === undefined || !Number.isFinite(value) ? '—' : String(Number(value.toFixed(1)));
+    return `${label}: ${shown} ${unit}`;
+  }).join(' · ');
 }
 
 /** A recipe serving uses its yield, never the user's last logged portion. */

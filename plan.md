@@ -508,7 +508,9 @@ week**; support that as well as kg/week.
       unknown values explicit and label a 100 g fallback when no serving exists.
 - [x] Toggle read-only Library food/recipe details inline by clicking the
       item name: nutrition per 100 g/per serving, ingredients and original
-      source amounts. Keep Edit as a separate navigation action.
+      source amounts. Inline ingredients also show textual calories/protein/
+      carbs/fat for their added mass beside the name, without shrinking the
+      weight text. Keep Edit as a separate navigation action.
 - [x] Put Library food/recipe Delete actions at the far right in a deep
       burgundy danger button, retaining confirmation and preserved history.
 - [x] Make food sources easy to reorder on phones and desktop using the same up/down buttons; preserve saved preferences.

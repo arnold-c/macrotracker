@@ -3,7 +3,7 @@
   import { api } from './api';
   import type { Food } from './food-search';
   import { forPortion } from './nutrition';
-  import { libraryServing, missingRecipeMacros, type LibraryFoodDetail, type LibraryRecipeDetail } from './library-view';
+  import { ingredientMacroText, libraryServing, missingRecipeMacros, type LibraryFoodDetail, type LibraryRecipeDetail } from './library-view';
 
   let { food }: { food: Food } = $props();
   let detail = $state<LibraryFoodDetail | null>(null);
@@ -59,7 +59,11 @@
       <h3>Ingredients</h3>
       {#if recipe.ingredients.length}
         <ul class="view-ingredients">{#each recipe.ingredients as ingredient, index}
-          <li class:alternate={index % 2 === 1}><strong>{ingredient.name}</strong> · {shown(ingredient.grams)} g added
+          <li class:alternate={index % 2 === 1}>
+            <div class="ingredient-summary">
+              <span><strong>{ingredient.name}</strong> · {shown(ingredient.grams)} g added</span>
+              <span class="ingredient-macros">{ingredientMacroText(ingredient.nutrients, ingredient.grams)}</span>
+            </div>
             {#if ingredient.source}<p>Source: {ingredient.source.text}{ingredient.source.grams !== null ? ` · ${shown(ingredient.source.grams)} g originally` : ''}</p>{/if}
           </li>
         {/each}</ul>
@@ -76,6 +80,8 @@
   .view-ingredients { list-style: none; padding: 0; }
   .view-ingredients li { padding: .75rem; margin: .5rem 0; border: 1px solid var(--hairline); overflow-wrap: anywhere; }
   .view-ingredients li.alternate { background: var(--tint); }
+  .ingredient-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; }
+  .ingredient-macros { font-size: .85rem; }
   .view-ingredients p { margin: .35rem 0 0; font-size: .85rem; }
   img { display: block; width: 100%; height: auto; max-height: 32rem; object-fit: contain; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; }

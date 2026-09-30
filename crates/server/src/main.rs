@@ -3181,6 +3181,8 @@ mod tests {
         assert_eq!(recipe["import_source"]["url"], "https://example.com/carrot-soup");
         assert_eq!(recipe["ingredients"][0]["source"]["text"], "2 medium carrots (200 g)");
         assert_eq!(recipe["ingredients"][0]["source"]["grams"], 200.0);
+        assert_eq!(recipe["ingredients"][0]["nutrients"]["energy"], 40.0);
+        assert!(recipe["ingredients"][0]["nutrients"]["fat"].is_null());
         for (url, expected) in [("javascript:alert(1)",StatusCode::BAD_REQUEST),
             (" https://example.com/manual-reference ",StatusCode::NO_CONTENT)] {
             let response = router.clone().oneshot(Request::builder().method("PUT")
