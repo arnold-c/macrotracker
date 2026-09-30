@@ -29,8 +29,7 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loading}<p>Loading…</p>{:else if !points.length}<p>Log weigh-ins to see your expenditure.</p>{:else}
     <section class="card" aria-label="Expenditure and calorie intake chart">
-      {#if latest}<p>Latest {latest.updated ? 'inferred' : 'prior/carried'} estimate: <strong>{Math.round(latest.kcal!)} kcal/day</strong> (50%: {Math.round(latest.lower50!)}–{Math.round(latest.upper50!)}; 80%: {Math.round(latest.lower80!)}–{Math.round(latest.upper80!)}), {latest.date}</p>
-      {:else}<p>Add a profile and weigh-in, or confirm a program prior, to seed expenditure.</p>{/if}
+      {#if !latest}<p>Add a profile and weigh-in, or confirm a program prior, to seed expenditure.</p>{/if}
       <TimeChart series={chartSeries} unit="kcal" />
     </section>
   {/if}

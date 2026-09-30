@@ -4,7 +4,7 @@
   import ProgressTabs from '$lib/ProgressTabs.svelte';
   import TimeChart from '$lib/TimeChart.svelte';
   import { api, localDay } from '$lib/api';
-  import { deficitPoints, type ExpenditureDay } from '$lib/deficit';
+  import type { ExpenditureDay } from '$lib/deficit';
   import { balanceSeries } from '$lib/report-series';
 
   let days = $state<ExpenditureDay[]>([]);
@@ -16,9 +16,7 @@
       .catch(cause => { error = cause instanceof Error ? cause.message : 'Could not load calorie balance'; })
       .finally(() => { loading = false; });
   });
-  let balance = $derived(deficitPoints(days));
   let chartSeries = $derived(balanceSeries(days));
-  let latest = $derived(balance.findLast(p => p.value !== null));
 </script>
 
 <svelte:head><title>Calorie Balance · Fitness Tracker</title></svelte:head>
@@ -29,7 +27,6 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loading}<p>Loading…</p>{:else if !days.length}<p>Start a program and log food to see your calorie balance.</p>{:else}
     <section class="card" aria-label="Estimated calorie balance chart">
-      {#if latest}<p>Latest estimated balance: <strong>{Math.round(latest.value!)} kcal/day</strong>, {latest.date}</p>{/if}
       <TimeChart series={chartSeries} unit="kcal" />
     </section>
   {/if}
