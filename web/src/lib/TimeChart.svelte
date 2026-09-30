@@ -276,7 +276,7 @@
     hoverY = Math.max(top, Math.min(height - bottom, (event.clientY - rect.top) / rect.height * height));
     hovered = dates.reduce((best, date, index) => Math.abs(x(date) - position) < Math.abs(x(dates[best]) - position) ? index : best, 0);
   }
-  let ticks = $derived(Array.from({ length: windowStart === windowEnd ? 1 : compact ? 2 : 4 }, (_, i) => format(windowStart + (windowEnd - windowStart) * i / (compact ? 1 : 3))));
+  let ticks = $derived(Array.from({ length: windowStart === windowEnd ? 1 : 4 }, (_, i) => format(windowStart + (windowEnd - windowStart) * i / 3)));
   const tickLabel = (date: string) => {
     const day = Number(date.slice(8));
     const suffix = day % 100 >= 11 && day % 100 <= 13 ? 'th' : day % 10 === 1 ? 'st' : day % 10 === 2 ? 'nd' : day % 10 === 3 ? 'rd' : 'th';
