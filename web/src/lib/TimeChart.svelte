@@ -5,7 +5,7 @@
   import { visiblePrograms, type ProgramSpan } from '$lib/programs';
   let loadedPrograms = $state<ProgramSpan[]>([]);
   let programError = $state('');
-  import { shiftWindow, wheelZoomScale, zoomWindow } from '$lib/chart-window';
+  import { resizeWindow, shiftWindow, wheelZoomScale, zoomWindow } from '$lib/chart-window';
   type Point = { date: string; value: number | null };
   type Band = { date: string; lower: number | null; upper: number | null };
   type Series = { label: string; color: string; points: Point[]; band?: Band[]; innerBand?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean };
@@ -64,23 +64,23 @@
       if (ranges.some(option => option === savedRange)) range = savedRange as Range;
       const savedEnd = endDate ? null : localStorage.getItem(endStorageKey);
       if (savedEnd && validEnd(savedEnd)) selectedEnd = savedEnd;
-      if (savedRange === 'Custom') {
+      if (savedRange === 'Custom' || ranges.some(option => option === savedRange)) {
         const saved = JSON.parse(localStorage.getItem(customStorageKey) ?? 'null');
         if (saved && typeof saved.start === 'string' && typeof saved.end === 'string' &&
           validEnd(saved.start) && validEnd(saved.end) && saved.start >= earliest &&
           saved.start < saved.end && saved.end <= selectedEnd) {
           customWindow = { start: timestamp(saved.start), end: timestamp(saved.end) };
-          range = 'Custom';
+          range = savedRange === 'Custom' ? 'Custom' : savedRange as Range;
         }
       }
     } catch { /* Private browsing may disable storage. */ }
     return () => { observer.disconnect(); window.removeEventListener('resize', resize); };
   });
-  function saveCustomWindow() {
+  function saveCustomWindow(savedRange: Range | 'Custom' = 'Custom') {
     if (!customWindow) return;
     try {
       if (endDate) return;
-      localStorage.setItem(rangeStorageKey, 'Custom');
+      localStorage.setItem(rangeStorageKey, savedRange);
       localStorage.setItem(customStorageKey, JSON.stringify({ start: format(customWindow.start), end: format(customWindow.end) }));
     } catch { /* Chart still works without storage. */ }
   }
@@ -93,11 +93,15 @@
     saveCustomWindow();
   }
   function setRange(option: Range) {
+    const resized = option === 'All time' ? null : resizeWindow(
+      windowStart / dayMs, windowEnd / dayMs, days[option],
+      timestamp(earliest) / dayMs, timestamp(endpoint) / dayMs);
     range = option;
-    customWindow = null;
+    customWindow = resized ? { start: resized.start * dayMs, end: resized.end * dayMs } : null;
     offset = 0;
     hovered = null;
     try { if (!endDate) { localStorage.setItem(rangeStorageKey, option); localStorage.removeItem(customStorageKey); } } catch { /* Chart still works without storage. */ }
+    saveCustomWindow(option);
   }
   let hovered = $state<number | null>(null);
   const dayMs = 86400000;

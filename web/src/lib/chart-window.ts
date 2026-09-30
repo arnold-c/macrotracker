@@ -12,6 +12,12 @@ export function zoomWindow(start: number, end: number, scale: number, earliest: 
   return { start: from, end: from + span };
 }
 
+export function resizeWindow(start: number, end: number, days: number, earliest: number, latest: number) {
+  const span = Math.max(0, Math.min(latest - earliest, days - 1));
+  const from = Math.max(earliest, Math.min(latest - span, Math.round((start + end - span) / 2)));
+  return { start: from, end: from + span };
+}
+
 export function shiftWindow(start: number, end: number, shift: number, earliest: number, latest: number) {
   const span = end - start;
   const from = Math.max(earliest, Math.min(latest - span, Math.round(start + shift)));

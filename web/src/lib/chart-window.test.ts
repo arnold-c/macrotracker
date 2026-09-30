@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { shiftWindow, wheelZoomScale, zoomWindow } from './chart-window';
+import { resizeWindow, shiftWindow, wheelZoomScale, zoomWindow } from './chart-window';
 
 describe('chart window gestures', () => {
+  it('resizes presets around the visible center, not the latest date', () => {
+    expect(resizeWindow(20, 60, 7, 0, 200)).toEqual({ start: 37, end: 43 });
+    expect(resizeWindow(37, 43, 31, 0, 200)).toEqual({ start: 25, end: 55 });
+    expect(resizeWindow(20, 60, 14, 0, 200)).toEqual({ start: 34, end: 47 });
+  });
+
+  it('clamps preset windows at history and program boundaries', () => {
+    expect(resizeWindow(0, 6, 31, 0, 100)).toEqual({ start: 0, end: 30 });
+    expect(resizeWindow(94, 100, 31, 0, 100)).toEqual({ start: 70, end: 100 });
+    expect(resizeWindow(40, 60, 365, 30, 80)).toEqual({ start: 30, end: 80 });
+    expect(resizeWindow(50, 50, 7, 50, 50)).toEqual({ start: 50, end: 50 });
+  });
+
   it('zooms in when scrolling up and out when scrolling down, for pixels and lines', () => {
     expect(wheelZoomScale(-100, 0)).toBeGreaterThan(1);
     expect(wheelZoomScale(100, 0)).toBeLessThan(1);
