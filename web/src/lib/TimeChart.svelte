@@ -146,7 +146,7 @@
       const next = shiftWindow(customWindow.start / dayMs, customWindow.end / dayMs,
         -direction * Math.max(1, Math.floor(duration / 2)), timestamp(earliest) / dayMs, timestamp(endpoint) / dayMs);
       customWindow = { start: next.start * dayMs, end: next.end * dayMs };
-      saveCustomWindow();
+      saveCustomWindow(range);
     } else offset = Math.max(0, Math.min(maxOffset, offset + direction * Math.max(1, Math.floor(duration / 2))));
     hovered = null;
   }
@@ -198,7 +198,6 @@
         const moved = shiftWindow(gesture.start / dayMs, gesture.end / dayMs, shift,
           timestamp(earliest) / dayMs, timestamp(endpoint) / dayMs);
         customWindow = { start: moved.start * dayMs, end: moved.end * dayMs };
-        range = 'Custom';
       }
     }
     hovered = null;
@@ -206,7 +205,7 @@
   function pointerUp(event: PointerEvent) {
     pointers.delete(event.pointerId);
     if (pointers.size) beginGesture();
-    else { gesture = null; dragging = false; if (range === 'Custom') saveCustomWindow(); }
+    else { gesture = null; dragging = false; saveCustomWindow(range); }
   }
   function wheel(event: WheelEvent) {
     if (dragging || !event.deltaY) return;

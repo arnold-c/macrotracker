@@ -22,6 +22,17 @@ describe('chart window gestures', () => {
     expect(today.end - today.start).toBe(historical.end - historical.start);
   });
 
+  it('keeps a dragged preset identical to reselecting it at the new position', () => {
+    for (const days of [7, 14, 30, 90, 180, 365]) {
+      const preset = resizeWindow(400, 500, days, 0, 1000);
+      for (const shift of [-1000, -20, 20, 1000]) {
+        const moved = shiftWindow(preset.start, preset.end, shift, 0, 1000);
+        expect(moved.end - moved.start + 1).toBe(days);
+        expect(resizeWindow(moved.start, moved.end, days, 0, 1000)).toEqual(moved);
+      }
+    }
+  });
+
   it('moves custom and single-day windows to the latest date unchanged in length', () => {
     expect(shiftWindow(20, 65, 135, 0, 200)).toEqual({ start: 155, end: 200 });
     expect(shiftWindow(50, 50, 150, 50, 200)).toEqual({ start: 200, end: 200 });
