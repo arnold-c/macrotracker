@@ -78,7 +78,10 @@ macro targets weekly.
   to `recipe` or `custom`; diary-only reconstructions remain `import`.
   Internal exported nutrient snapshots are hidden from Library and search.
   Deletion removes a food from Library and future searches, preserving
-  diary entries, their portions and nutrient snapshots.
+  diary entries, their portions and nutrient snapshots. Clicking a Library
+  item name toggles a read-only inline view of its nutrition and, for
+  recipes, ingredients and source references. Edit remains a separate
+  action opening the editor.
 - **Import staging** — durable workbook rows needing correction or
   review, with attention totals by category visible on the Library page.
   Missing mass, ambiguous names, AI failures and automatically reconstructed

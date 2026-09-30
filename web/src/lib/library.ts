@@ -11,6 +11,9 @@ export function filterLibraryFoods<T extends Pick<Food, 'name' | 'brand'>>(foods
     return terms.every((term) => text.includes(term));
   });
 }
+export function toggleLibraryView(expandedIds: string[], id: string): string[] {
+  return expandedIds.includes(id) ? expandedIds.filter((value) => value !== id) : [...expandedIds, id];
+}
 export interface StagedItem {
   id: string; food_id: string | null; category: string; name: string;
   payload: string; state: 'pending' | 'running' | 'needs_review'; error: string;

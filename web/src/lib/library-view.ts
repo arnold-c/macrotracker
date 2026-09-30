@@ -1,0 +1,30 @@
+import type { NutrientPer100g } from './nutrition';
+import type { Portion } from './portions';
+import { requiredRecipeNutrients } from './recipe-nutrition';
+
+export interface LibraryFoodDetail {
+  nutrients: NutrientPer100g[];
+  portions: (Portion & { is_label_serving?: boolean })[];
+}
+export interface LibraryRecipeDetail {
+  cooked_grams: number;
+  servings: number;
+  nutrition_basis: string;
+  export_notes: string;
+  reference_url: string | null;
+  import_source: { kind: 'url'; url: string } | { kind: 'photo'; image: string } | null;
+  ingredients: { food_id: string; name: string; grams: number;
+    source: { text: string; grams: number | null } | null }[];
+}
+
+/** A recipe serving uses its yield, never the user's last logged portion. */
+export function libraryServing(food: LibraryFoodDetail, recipe: LibraryRecipeDetail | null) {
+  if (recipe) return { grams: recipe.cooked_grams / recipe.servings, label: 'Per serving' };
+  const portion = food.portions.find((p) => p.is_label_serving) || food.portions.find((p) => !['1g', '1oz', '100g'].includes(p.id));
+  return portion ? { grams: portion.grams, label: `Per ${portion.name}` } : { grams: 100, label: 'Per 100 g (no named serving)' };
+}
+
+export function missingRecipeMacros(food: LibraryFoodDetail, recipe: LibraryRecipeDetail | null) {
+  if (!recipe || recipe.nutrition_basis === 'exported') return [];
+  return requiredRecipeNutrients.filter((key) => !food.nutrients.some((nutrient) => nutrient.key === key));
+}
