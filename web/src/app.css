@@ -606,7 +606,6 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outli
 }
 .tooltip-row { display: flex; align-items: center; gap: 0.4rem; }
 .tooltip-key { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; }
-.tooltip-interval { padding-left: 1rem; color: var(--ink-soft); }
 .swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: var(--radius); }
 .swatch.expenditure { background: var(--ink); }
 .swatch.intake { background: #b5622b; }

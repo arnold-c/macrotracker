@@ -7,12 +7,12 @@
   let programError = $state('');
   import { resizeWindow, shiftWindow, wheelZoomScale, zoomWindow } from '$lib/chart-window';
   import { pointRuns, withNeighbours } from '$lib/chart-lines';
-  import { formatNumber, formatValue, tooltipRows, type TooltipSeries } from '$lib/chart-tooltip';
+  import { formatValue, tooltipRows, type TooltipSeries } from '$lib/chart-tooltip';
   const chartId = $props.id();
   const clipId = `time-chart-plot-${chartId}`;
   type Point = { date: string; value: number | null; marker?: boolean };
   type Band = { date: string; lower: number | null; upper: number | null };
-  type Series = Omit<TooltipSeries, 'points' | 'band' | 'innerBand'> & { points: Point[]; band?: Band[]; innerBand?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean; markers?: boolean };
+  type Series = Omit<TooltipSeries, 'points'> & { points: Point[]; band?: Band[]; innerBand?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean; markers?: boolean };
   type DateWindow = { start: number; end: number } | null;
   // Bind the same value across charts to link their zoom and navigation.
   let { series, unit = '', programs, startDate, endDate, sharedWindow = $bindable() }: { series: Series[]; unit?: string; programs?: ProgramSpan[]; startDate?: string; endDate?: string; sharedWindow?: DateWindow } = $props();
@@ -355,7 +355,6 @@
           <strong>{tickLabel(date)} {date.slice(0, 4)}</strong>
           {#each tooltipRows(shown, date) as row}
             <div class="tooltip-row"><span class="tooltip-key" style:background={row.color}></span>{row.label}: <strong>{row.value === null ? '—' : formatValue(row.value, unit, row.signed)}</strong></div>
-            {#if row.value !== null && (row.inner || row.outer)}<div class="tooltip-interval">{#if row.inner}50%: {formatNumber(row.inner.lower, unit, row.signed)}–{formatValue(row.inner.upper, unit, row.signed)}{/if}{#if row.inner && row.outer} · {/if}{#if row.outer}80%: {formatNumber(row.outer.lower, unit, row.signed)}–{formatValue(row.outer.upper, unit, row.signed)}{/if}</div>{/if}
           {/each}
         </div>
       {/if}

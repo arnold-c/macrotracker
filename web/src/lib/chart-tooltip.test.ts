@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatNumber, formatValue, tooltipRows } from './chart-tooltip';
+import { formatValue, tooltipRows } from './chart-tooltip';
 
 const date = '2026-01-02';
 describe('chart tooltip', () => {
   it('merges solid and dashed parts of one estimate into one row', () => {
     const rows = tooltipRows([
-      { label: 'Inferred', hoverLabel: 'Inferred expenditure', color: 'o', points: [{ date, value: null }],
-        band: [{ date, lower: 2000, upper: 2600 }], innerBand: [{ date, lower: 2200, upper: 2400 }] },
+      { label: 'Inferred', hoverLabel: 'Inferred expenditure', color: 'o', points: [{ date, value: null }] },
       { label: 'Carried', hoverLabel: 'Inferred expenditure', color: 'o', points: [{ date, value: 2300 }] }
     ], date);
-    expect(rows).toEqual([{ label: 'Inferred expenditure', color: 'o', value: 2300, signed: false,
-      inner: { lower: 2200, upper: 2400 }, outer: { lower: 2000, upper: 2600 } }]);
+    expect(rows).toEqual([{ label: 'Inferred expenditure', color: 'o', value: 2300, signed: false }]);
   });
 
   it('shows the inferred value of a step, not its carried corner', () => {
@@ -29,9 +27,8 @@ describe('chart tooltip', () => {
   it('formats kcal as whole numbers and signs balances', () => {
     expect(formatValue(2301.6, 'kcal')).toBe('2302 kcal');
     expect(formatValue(80.04, 'kg')).toBe('80.0 kg');
-    expect(formatValue(-412, 'kcal', true)).toBe('−412 kcal');
+    expect(formatValue(-412, 'kcal', true)).toBe('\u2212412 kcal');
     expect(formatValue(250, 'kcal', true)).toBe('+250 kcal');
     expect(formatValue(-0.2, 'kcal', true)).toBe('0 kcal');
-    expect(formatNumber(-600.4, 'kcal', true)).toBe('−600');
   });
 });
