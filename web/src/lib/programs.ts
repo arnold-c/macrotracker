@@ -1,6 +1,6 @@
 export interface ProgramSummary {
   id: string; started_on: string; ended_on: string | null; report_end: string; duration_days: number;
-  goal: { rate_kg_week: number; rate_percent_week: number | null; protein_g_kg: number; fat_g_kg: number; prior_mean: number | null; prior_sd: number | null } | null;
+  goal: { target_weight_kg: number | null; rate_kg_week: number; rate_percent_week: number | null; protein_g_kg: number; fat_g_kg: number; prior_mean: number | null; prior_sd: number | null } | null;
   starting_weight_kg: number | null; ending_weight_kg: number | null; weight_change_kg: number | null;
   starting_expenditure: number | null; ending_expenditure: number | null; expenditure_change: number | null; logged_days: number;
 }

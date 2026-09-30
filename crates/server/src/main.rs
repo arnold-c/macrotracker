@@ -1247,6 +1247,7 @@ struct NewGoal {
     started_on: String,
     prior_mean: f64,
     prior_sd: f64,
+    target_weight_kg: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -1259,6 +1260,7 @@ struct GoalPayload {
     started_on: String,
     prior_mean: Option<f64>,
     prior_sd: Option<f64>,
+    target_weight_kg: Option<f64>,
 }
 
 async fn get_goal(State(state): State<AppState>) -> Result<Json<GoalPayload>, StatusCode> {
@@ -1280,6 +1282,7 @@ async fn get_goal(State(state): State<AppState>) -> Result<Json<GoalPayload>, St
         started_on: goal.started_on,
         prior_mean: goal.prior_mean,
         prior_sd: goal.prior_sd,
+        target_weight_kg: goal.target_weight_kg,
     }))
 }
 
@@ -1292,11 +1295,12 @@ async fn set_goal(
         .ok_or(StatusCode::BAD_REQUEST)?;
     let start = NaiveDate::parse_from_str(&goal.started_on, "%Y-%m-%d")
         .map_err(|_| StatusCode::BAD_REQUEST)?;
-    if start > chrono::Utc::now().date_naive() {
+    if goal.target_weight_kg.is_some_and(|kg| !kg.is_finite() || kg <= 0.0)
+        || start > chrono::Utc::now().date_naive() {
         return Err(StatusCode::BAD_REQUEST);
     }
     let id = with_db(state, move |conn| {
-        tracker_db::goals::start_program(
+        tracker_db::goals::start_program_with_target(
             conn,
             &user_id,
             goal.rate_kg_week,
@@ -1305,6 +1309,7 @@ async fn set_goal(
             goal.fat_g_kg,
             &goal.started_on,
             prior,
+            goal.target_weight_kg,
         )
     })
     .await?;

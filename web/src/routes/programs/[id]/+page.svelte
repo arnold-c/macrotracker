@@ -49,7 +49,7 @@
       <p>Weight change: <strong>{show(summary.weight_change_kg === null ? null : weight(summary.weight_change_kg),unit)}</strong></p>
       <p>Expenditure: <strong>{show(summary.starting_expenditure,'kcal/day')} → {show(summary.ending_expenditure,'kcal/day')}</strong> · change {show(summary.expenditure_change,'kcal/day')}</p>
       <small>Start/end values are the first and last available estimates inside this program. When inference is unavailable, weight uses the causal measured-day fallback; missing expenditure remains unknown.</small>
-      {#if summary.goal}<p>Goal: {summary.goal.rate_percent_week === null ? `${summary.goal.rate_kg_week} kg/week` : `${summary.goal.rate_percent_week}%/week`} · prior {show(summary.goal.prior_mean,'kcal/day')} ± {show(summary.goal.prior_sd,'kcal/day')}</p>
+      {#if summary.goal}<p>Target weight: <strong>{summary.goal.target_weight_kg === null ? 'Not specified' : show(weight(summary.goal.target_weight_kg),unit)}</strong></p><p>Goal: {summary.goal.rate_percent_week === null ? `${summary.goal.rate_kg_week} kg/week` : `${summary.goal.rate_percent_week}%/week`} · prior {show(summary.goal.prior_mean,'kcal/day')} ± {show(summary.goal.prior_sd,'kcal/day')}</p>
       {:else}<p>Default maintenance program. Its expenditure estimate supplies diary targets when no saved targets exist. A profile and weigh-in are needed to seed inference.</p>{/if}
     </section>
     <section class="card"><h2>Weight</h2><TimeChart series={weightSeries} {unit} programs={[summary]} startDate={summary.started_on} endDate={summary.report_end} bind:sharedWindow /></section>

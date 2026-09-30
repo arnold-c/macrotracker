@@ -7,11 +7,15 @@
   import { weekOf, type WeekStart } from '$lib/diary-calendar';
 
   interface Profile { formula_sex: 'male' | 'female'; birth_date: string; height_cm: number; activity_factor: number }
-  interface Goal { rate_kg_week: number | null; rate_percent_week: number | null; protein_g_kg: number; fat_g_kg: number; started_on: string; prior_mean: number | null; prior_sd: number | null }
+  interface Goal { target_weight_kg: number | null; rate_kg_week: number | null; rate_percent_week: number | null; protein_g_kg: number; fat_g_kg: number; started_on: string; prior_mean: number | null; prior_sd: number | null }
   interface Prior { mean: number; sd: number; lower80: number; upper80: number }
   interface Target { week_start: string; calories: number; protein_g: number; fat_g: number; carbohydrate_g: number }
   let rateKind = $state<'kg' | 'percent'>('percent');
   let rate = $state(-0.5);
+  let weightUnit = $state<'kg' | 'lb'>('kg');
+  let targetWeightKg = $state<number | null>(null);
+  const poundsPerKg = 2.2046226218;
+  let targetWeight = $derived(targetWeightKg === null ? undefined : targetWeightKg * (weightUnit === 'lb' ? poundsPerKg : 1));
   let protein = $state(1.5);
   let fat = $state(0.8);
   let monday = $state('');
@@ -41,8 +45,8 @@
 
   onMount(() => {
     const today = new Date();
-    void api<{ week_start: WeekStart }>('/preferences')
-      .then((saved) => monday = weekOf(localDay(today), saved.week_start)[0])
+    void api<{ week_start: WeekStart; weight_unit: 'kg' | 'lb' }>('/preferences')
+      .then((saved) => { monday = weekOf(localDay(today), saved.week_start)[0]; weightUnit = saved.weight_unit; })
       .catch(() => error = 'Could not load check-in day');
     void loadGoalState().then(() => suggestPrior());
   });
@@ -55,6 +59,7 @@
         if (savedGoal) {
           rateKind = savedGoal.rate_percent_week === null ? 'kg' : 'percent';
           rate = savedGoal.rate_percent_week ?? savedGoal.rate_kg_week ?? 0;
+          targetWeightKg = savedGoal.target_weight_kg;
           protein = savedGoal.protein_g_kg;
           fat = savedGoal.fat_g_kg;
         }
@@ -74,7 +79,7 @@
       await api('/goal', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ rate_kg_week: rateKind === 'kg' ? rate : null,
           rate_percent_week: rateKind === 'percent' ? rate : null,
-          protein_g_kg: protein, fat_g_kg: fat,
+          protein_g_kg: protein, fat_g_kg: fat, target_weight_kg: targetWeightKg,
           started_on: startedOn, prior_mean: priorMean, prior_sd: priorSd }) });
       programsVersion++;
       await loadGoalState();
@@ -101,6 +106,7 @@
     <h2>Start a new program</h2>
     <p>Starting a new program closes the current one on the previous day and resets inference only from the selected start date. Earlier estimates, programs and check-ins remain available in <a href="#programs">program dashboards</a> and the main reports. The start must be after the current program’s start. Use a negative weekly rate for weight loss, 0 for maintenance, or positive for gain.</p>
     <label>Program start date <input type="date" max={localDay(new Date())} required bind:value={startedOn} onchange={suggestPrior} /></label>
+    <label>Target weight ({weightUnit}) <input type="number" min="0.1" step="0.1" required value={targetWeight} oninput={(event) => { const value = event.currentTarget.valueAsNumber; targetWeightKg = Number.isFinite(value) ? value / (weightUnit === 'lb' ? poundsPerKg : 1) : null; }} /></label>
     <label>Rate unit <select bind:value={rateKind}>
       <option value="percent">% of body weight per week</option><option value="kg">kg per week</option>
     </select></label>

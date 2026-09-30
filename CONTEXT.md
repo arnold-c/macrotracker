@@ -218,7 +218,10 @@ macro targets weekly.
 ### Goals
 
 - **Goal** — the user's objective: lose, maintain or gain, with a goal
-  rate (kg or lb per week) and a macro strategy.
+  rate (kg or lb per week), an absolute target weight and a macro strategy.
+  Target weight is stored in kg and displayed in the preferred weight unit;
+  legacy/imported goals and the default program may have no target. It is
+  a progress reference, not a change to weekly calorie calculations.
 - **Check-in** — on the preferred first day of the week (Monday by
   default, optionally Sunday), when targets for the coming week are
   recalculated from the current expenditure and goal.

@@ -11,9 +11,9 @@ pub struct Program {
 }
 
 pub fn timeline(conn: &Connection, user_id: &str, through: &str) -> Result<Vec<Program>> {
-    let mut programs = conn.prepare("SELECT id,rate_kg_week,protein_g_kg,fat_g_kg,rate_percent_week,started_on,prior_mean,prior_sd,ended_on FROM goals WHERE user_id=?1 AND deleted_at IS NULL AND started_on<=?2 ORDER BY started_on,id")?
+    let mut programs = conn.prepare("SELECT id,rate_kg_week,protein_g_kg,fat_g_kg,rate_percent_week,started_on,prior_mean,prior_sd,ended_on,target_weight_kg FROM goals WHERE user_id=?1 AND deleted_at IS NULL AND started_on<=?2 ORDER BY started_on,id")?
         .query_map(params![user_id,through], |row| {
-            let goal = Goal { id: row.get(0)?, rate_kg_week: row.get(1)?, protein_g_kg: row.get(2)?, fat_g_kg: row.get(3)?, rate_percent_week: row.get(4)?, started_on: row.get(5)?, prior_mean: row.get(6)?, prior_sd: row.get(7)? };
+            let goal = Goal { id: row.get(0)?, rate_kg_week: row.get(1)?, protein_g_kg: row.get(2)?, fat_g_kg: row.get(3)?, rate_percent_week: row.get(4)?, started_on: row.get(5)?, prior_mean: row.get(6)?, prior_sd: row.get(7)?, target_weight_kg: row.get(9)? };
             Ok(Program { id: goal.id.clone(), started_on: goal.started_on.clone(), ended_on: row.get(8)?, goal: Some(goal) })
         })?.collect::<Result<Vec<_>>>()?;
     let first: Option<String> = conn.query_row("SELECT MIN(day) FROM (
