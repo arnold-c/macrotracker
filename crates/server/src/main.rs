@@ -532,6 +532,61 @@ async fn diary_dates(State(state): State<AppState>) -> Result<Json<Vec<String>>,
 }
 
 #[derive(Deserialize)]
+struct BalanceParams {
+    from: String,
+    to: String,
+    #[serde(default)]
+    today: Option<String>,
+}
+
+#[derive(Serialize)]
+struct DayBalance {
+    date: String,
+    /// Absent when the day is marked incomplete or an entry lacks energy.
+    intake_kcal: Option<f64>,
+    /// Absent when no target applies to the day.
+    target_kcal: Option<f64>,
+}
+
+const MAX_BALANCE_DAYS: i64 = 100;
+
+/// Intake against the calorie target for each logged day in `from..=to`.
+async fn diary_balance(
+    State(state): State<AppState>,
+    Query(params): Query<BalanceParams>,
+) -> Result<Json<Vec<DayBalance>>, StatusCode> {
+    let parse = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST);
+    let (from, to) = (parse(&params.from)?, parse(&params.to)?);
+    if to < from || (to - from).num_days() > MAX_BALANCE_DAYS {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let today = params
+        .today
+        .unwrap_or_else(|| chrono::Utc::now().date_naive().to_string());
+    parse(&today)?;
+    let user_id = state.user_id.clone();
+    Ok(Json(with_db(state, move |conn| {
+        let dates = conn
+            .prepare("SELECT DISTINCT local_date FROM log_entries WHERE user_id=?1 AND deleted_at IS NULL AND local_date BETWEEN ?2 AND ?3 ORDER BY local_date")?
+            .query_map(tracker_db::rusqlite::params![user_id, from.to_string(), to.to_string()], |row| row.get::<_, String>(0))?
+            .collect::<tracker_db::rusqlite::Result<Vec<_>>>()?;
+        dates
+            .into_iter()
+            .map(|date| {
+                let day = NaiveDate::parse_from_str(&date, "%Y-%m-%d").unwrap_or(from);
+                let summary = tracker_db::summary::for_day_at(conn, &user_id, &date, &today)?;
+                let intake_kcal = (!summary.incomplete)
+                    .then(|| summary.nutrients.iter().find(|(key, _)| key == "energy").map(|(_, kcal)| *kcal))
+                    .flatten();
+                let target_kcal = target_for_day_at(conn, &user_id, day, &today)?.map(|t| t.calories);
+                Ok(DayBalance { date, intake_kcal, target_kcal })
+            })
+            .collect()
+    })
+    .await?))
+}
+
+#[derive(Deserialize)]
 struct DiaryAmount {
     portion_id: String,
     quantity: f64,
@@ -1821,6 +1876,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/targets/{date}", get(week_target))
         .route("/api/v1/foods/usage", get(food_usage))
         .route("/api/v1/diary/dates", get(diary_dates))
+        .route("/api/v1/diary/balance", get(diary_balance))
         .route("/api/v1/check-ins/{date}", axum::routing::post(check_in))
         .with_state(state);
     #[cfg(feature = "web")]
@@ -2102,6 +2158,38 @@ mod tests {
             expenditure[2]["lower50"].as_f64().unwrap()
                 > expenditure[2]["lower80"].as_f64().unwrap()
         );
+    }
+
+    #[tokio::test]
+    async fn diary_balance_reports_daily_intake_and_rejects_bad_ranges() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        let id = foods::insert_food(&conn, &foods::NewFood {
+            source: FoodSource::Cnf, source_id: Some("plain".into()), name: "Plain food".into(),
+            brand: None, aliases: None, nutrients: vec![("energy", 100.0)], portions: vec![], barcodes: vec![],
+        }).unwrap().unwrap();
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let entry = serde_json::json!({"food_id":id,"portion_id":"100g","quantity":1.25,
+            "eaten_at":"2026-01-01T12:00:00Z","local_date":"2026-01-01","time_zone":"UTC"});
+        let created = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/diary")
+            .header("content-type", "application/json").body(Body::from(entry.to_string())).unwrap()).await.unwrap();
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let get = |uri: &'static str| {
+            let router = router.clone();
+            async move { router.oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap() }
+        };
+        let ok = get("/api/v1/diary/balance?from=2026-01-01&to=2026-01-31&today=2026-02-01").await;
+        assert_eq!(ok.status(), StatusCode::OK);
+        let days: serde_json::Value = serde_json::from_slice(&to_bytes(ok.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(days[0]["date"], "2026-01-01");
+        assert_eq!(days[0]["intake_kcal"], 125.0);
+        assert!(days[0]["target_kcal"].is_null());
+        assert_eq!(days.as_array().unwrap().len(), 1);
+        assert_eq!(get("/api/v1/diary/balance?from=2026-02-01&to=2026-01-01").await.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(get("/api/v1/diary/balance?from=2026-01-01&to=2026-12-31").await.status(), StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

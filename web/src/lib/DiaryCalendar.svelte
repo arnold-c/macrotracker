@@ -2,9 +2,16 @@
   import { ChevronLeft, ChevronRight, CalendarDays } from '@lucide/svelte';
   import { localDay, moveDay } from './api';
   import { monthOf, weekOf, type WeekStart } from './diary-calendar';
-  let { date, start, loggedDates, onSelect }: {
-    date: string; start: WeekStart; loggedDates: string[]; onSelect: (date: string) => void;
+  import { monthWindow, type BalanceTone } from './calendar-balance';
+  let { date, start, loggedDates, tones = {}, onSelect, onRange }: {
+    date: string; start: WeekStart; loggedDates: string[]; tones?: Record<string, BalanceTone>;
+    onSelect: (date: string) => void; onRange?: (from: string, to: string) => void;
   } = $props();
+  const toneLabel: Record<BalanceTone, string> = {
+    deficit: 'well under target', 'on-target': 'on target', 'mild-surplus': 'slightly over target', surplus: 'well over target'
+  };
+  const describe = (day: string) => [loggedDates.includes(day) ? 'food logged' : '', tones[day] ? toneLabel[tones[day]] : '']
+    .filter(Boolean).join(', ');
   let open = $state(false);
   let month = $state('');
   const weekday = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString([], { weekday: 'short' });
@@ -12,20 +19,21 @@
     const value = new Date(`${month}T12:00:00`);
     value.setDate(1); value.setMonth(value.getMonth() + offset);
     month = localDay(value);
+    onRange?.(...monthWindow(month));
   }
 </script>
 <nav aria-label="Diary week">
   <button aria-label="Previous week" onclick={() => onSelect(moveDay(date, -7))}><ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" /></button>
   <div class="week">
     {#each weekOf(date, start) as day}
-      <button class:logged={loggedDates.includes(day)} class:selected={day === date} class:today={day === localDay(new Date())}
-        aria-pressed={day === date} aria-label={day} onclick={() => onSelect(day)}>
+      <button class:logged={loggedDates.includes(day) && !tones[day]} data-tone={tones[day]} class:selected={day === date} class:today={day === localDay(new Date())}
+        aria-pressed={day === date} aria-label={describe(day) ? `${day}, ${describe(day)}` : day} onclick={() => onSelect(day)}>
         <small>{weekday(day)}</small>{Number(day.slice(-2))}
       </button>
     {/each}
   </div>
   <button aria-label="Next week" onclick={() => onSelect(moveDay(date, 7))}><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></button>
-  <button aria-label="Open calendar" aria-expanded={open} onclick={() => { month = `${date.slice(0, 7)}-01`; open = !open; }}><CalendarDays size={20} strokeWidth={1.5} aria-hidden="true" /></button>
+  <button aria-label="Open calendar" aria-expanded={open} onclick={() => { month = `${date.slice(0, 7)}-01`; open = !open; if (open) onRange?.(...monthWindow(month)); }}><CalendarDays size={20} strokeWidth={1.5} aria-hidden="true" /></button>
 </nav>
 {#if open}
   <section class="card" aria-label="Diary calendar">
@@ -37,13 +45,18 @@
     <div class="grid">
       {#each weekOf(month, start) as day}<small>{weekday(day)}</small>{/each}
       {#each monthOf(month, start) as day}
-        {#if day}<button class:logged={loggedDates.includes(day)} class:selected={day === date} class:today={day === localDay(new Date())}
-          aria-label={`${day}${loggedDates.includes(day) ? ', food logged' : ''}`} aria-pressed={day === date}
+        {#if day}<button class:logged={loggedDates.includes(day) && !tones[day]} data-tone={tones[day]} class:selected={day === date} class:today={day === localDay(new Date())}
+          aria-label={describe(day) ? `${day}, ${describe(day)}` : day} aria-pressed={day === date}
           onclick={() => { onSelect(day); open = false; }}>{Number(day.slice(-2))}</button>
         {:else}<span></span>{/if}
       {/each}
     </div>
-    <p class="legend"><small><i class="key logged"></i> Diary entries <i class="key today"></i> Today</small></p>
+    <p class="legend"><small>
+      <i class="key" data-tone="deficit"></i> Under by 300+
+      <i class="key" data-tone="on-target"></i> On target
+      <i class="key" data-tone="mild-surplus"></i> Over by up to 500
+      <i class="key" data-tone="surplus"></i> Over by 500+
+      <i class="key logged"></i> Logged, no target <i class="key today"></i> Today</small></p>
     <div class="jump">
       <label>Jump to date <input type="date" value={date} onchange={(event) => { if (event.currentTarget.value) { onSelect(event.currentTarget.value); open = false; } }} /></label>
       <button class="jump-today" onclick={() => { onSelect(localDay(new Date())); open = false; }}>Jump to today</button>
@@ -71,13 +84,21 @@
   }
   .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: .2rem; text-align: center; }
   .week button, .grid button { font-weight: 700; }
-  .logged { background: #d5e4d8 !important; }
+  /* Days are coloured by calories against target; logged days without a target use neutral grey. */
+  [data-tone='deficit'] { --tone-color: #c4d9ef; }
+  [data-tone='on-target'] { --tone-color: #cfe3d3; }
+  [data-tone='mild-surplus'] { --tone-color: #f4e3a0; }
+  [data-tone='surplus'] { --tone-color: #eab3b3; }
+  [data-tone] { background: var(--tone-color) !important; }
+  .logged { background: #e4e1d8 !important; }
   .today { background: #f9dce4 !important; }
-  .logged.today { background: linear-gradient(135deg, #f9dce4 50%, #d5e4d8 50%) !important; }
+  /* Today stays pink; its band shows along the bottom edge. */
+  .today[data-tone] { box-shadow: inset 0 -5px 0 var(--tone-color); }
   .week button.selected, .grid button.selected { background: var(--ink) !important; color: var(--paper); }
   .selected small { color: var(--paper); }
   .key { display: inline-block; width: .8rem; height: .8rem; margin: 0 .25rem 0 .5rem; vertical-align: middle; }
-  .key.logged { background: #d5e4d8; }
+  .key[data-tone] { background: var(--tone-color); }
+  .key.logged { background: #e4e1d8; }
   .key.today { background: #f9dce4; }
   .jump { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; }
   .jump label { flex: 1; min-width: 10rem; }

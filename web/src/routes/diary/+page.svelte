@@ -8,9 +8,19 @@
   import { Flame, Drumstick, Wheat, Droplet, Pencil, Trash2, GripVertical } from '@lucide/svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import DiaryCalendar from '$lib/DiaryCalendar.svelte';
+  import { balanceTones, monthWindow, type BalanceTone, type DayBalance } from '$lib/calendar-balance';
   import type { WeekStart } from '$lib/diary-calendar';
   let weekStart = $state<WeekStart>('monday');
   let loggedDates = $state<string[]>([]);
+  let tones = $state<Record<string, BalanceTone>>({});
+  // Replace the tones within [from, to]; days outside it keep their colour. Colours are optional, so failures are ignored.
+  async function loadBalances(from: string, to: string) {
+    try {
+      const days = await api<DayBalance[]>(`/diary/balance?from=${from}&to=${to}&today=${localDay(new Date())}`);
+      const kept = Object.fromEntries(Object.entries(tones).filter(([day]) => day < from || day > to));
+      tones = { ...kept, ...balanceTones(days) };
+    } catch { /* calendar falls back to plain logged-day colouring */ }
+  }
   import { isMassOnly, isVolumeOnly, millilitrePortion, portionChoices } from '$lib/portions';
 
   let date = $state('');
@@ -150,7 +160,7 @@
         api<TodaySummary>(`/summary/today?date=${day}&today=${localDay(new Date())}`),
         api<string[]>('/diary/dates')
       ]);
-      if (current === request) { entries = diary; summary = today; loggedDates = dates; }
+      if (current === request) { entries = diary; summary = today; loggedDates = dates; void loadBalances(...monthWindow(day)); }
       if (quiet && current === request) selected = selected.filter((id) => diary.some((entry) => entry.id === id));
     } catch (cause) {
       if (current === request) error = cause instanceof Error ? cause.message : 'Could not load diary';
@@ -248,7 +258,7 @@
 <main>
   <AppHeader title="Diary" {date} />
   {#if date}
-    <DiaryCalendar {date} start={weekStart} {loggedDates} onSelect={selectDay} />
+    <DiaryCalendar {date} start={weekStart} {loggedDates} {tones} onSelect={selectDay} onRange={loadBalances} />
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if loading}<p aria-live="polite">Loading…</p>{/if}
     {#if summary}
