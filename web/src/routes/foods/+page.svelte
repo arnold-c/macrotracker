@@ -157,8 +157,10 @@
           {/each}
         </ul></details>
         {#if !replaceId}<label>Time <input type="time" required bind:value={time} /></label>{/if}
-        <button class="action" type="submit" value="log" disabled={busy || $diaryQueue.busy || !portion}>{replaceId ? 'Replace food' : 'Log'}</button>
-        {#if !replaceId}<button type="submit" value="queue" disabled={busy || $diaryQueue.busy || !portion}>Queue</button>{/if}
+        <div class="logging-actions">
+          <button class="action" type="submit" value="log" disabled={busy || $diaryQueue.busy || !portion}>{replaceId ? 'Replace food' : 'Log'}</button>
+          {#if !replaceId}<button class="action queue-action" type="submit" value="queue" disabled={busy || $diaryQueue.busy || !portion}>Queue</button>{/if}
+        </div>
       </form>
     {:else}<p>Loading food…</p>{/if}
   {/if}
@@ -166,3 +168,10 @@
     <DiaryQueue {date} onLogged={(complete) => { if (complete) return goto(`/diary?date=${date}`); }} />
   {/if}
 </main>
+
+<style>
+  .logging-actions { display: flex; gap: 0.75rem; }
+  .logging-actions .action { flex: 1; min-width: 0; width: auto; border-radius: 0; }
+  .queue-action { background: var(--paper); color: var(--ink); }
+  .queue-action:hover { background: var(--surface); }
+</style>
