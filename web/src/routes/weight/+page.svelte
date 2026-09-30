@@ -98,10 +98,10 @@
   {#if error && !editing}<p role="alert" class="error">{error}</p>{/if}
   <section aria-label="Weight trend">
     <h2>Weight over time</h2>
-    <p>The trend is dotted when more than four of the previous 14 days have no weigh-in. It is still estimated from the available data.</p>
     {#if trend.length}
       <TimeChart series={chartSeries} {unit} />
     {:else}<p>Log a weigh-in to see your trend.</p>{/if}
+    <details class="chart-notes"><summary>About this chart</summary><p>The trend is dashed when more than four of the previous 14 days have no weigh-in. It is still estimated from the available data.</p></details>
   </section>
   <section aria-label="Recent weigh-ins">
     <h2>Weigh-ins</h2>

@@ -587,6 +587,8 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outli
   list-style: none;
   font-size: 0.85rem;
 }
+.chart-notes { margin: 0.75rem 0 1.5rem; font-size: 0.9rem; color: var(--ink-soft); }
+.chart-notes summary { cursor: pointer; color: var(--ink); font-weight: 600; }
 .chart-legend li { display: flex; align-items: center; gap: 0.5rem; }
 .legend-swatch { flex: none; width: 2rem; height: 0.875rem; }
 .chart-tooltip {
