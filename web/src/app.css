@@ -386,6 +386,15 @@ input[type='date'] { padding: 0.5rem; max-width: 12rem; }
 .selection-bar input { margin: 0.25rem 0 0.5rem; max-width: 16rem; }
 .selection-bar .selected-actions { margin-top: 0; }
 .overview { max-height: 80vh; overflow-y: auto; }
+.overview-toggle { display: none; }
+@media (max-width: 899.98px) {
+  /* Keep foods visible below the sticky panel, including on short screens. */
+  .overview { max-height: 50vh; max-height: 50svh; padding: 0.75rem; }
+  .overview-toggle { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.85rem; }
+  .overview-toggle button { flex-shrink: 0; }
+  .overview.folded .overview-details { display: none; }
+  .overview.folded .selection-bar { margin-top: 0.5rem; padding-top: 0.5rem; }
+}
 .macros { flex-wrap: wrap; margin: 1rem 0; }
 .macro-bars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin: 1rem 0; }
 .macro { display: grid; gap: 0.35rem; min-width: 0; color: var(--macro-color); }

@@ -490,6 +490,9 @@ week**; support that as well as kg/week.
 - [x] Make food sources easy to reorder on phones and desktop using the same up/down buttons; preserve saved preferences.
     - The default order should be "Custom", "recipes", "imported", "USDA", "CNF", "OFF"
 - [x] Scale down the diary week fonts on mobile and allow all seven day columns to shrink without overlapping.
+- [x] Let mobile users fold the diary overview; fold automatically when
+      selection starts and restore when it ends. Keep selected-item actions
+      visible and cap the sticky panel at half the mobile viewport.
 - [x] Show the latest diary quantity/measure beside last-used timestamps and
       restore both when selecting a food for manual diary addition.
 - [x] Assign provider/model pairs by task independently of tokens and configure

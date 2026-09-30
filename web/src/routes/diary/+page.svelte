@@ -45,6 +45,10 @@
   let editPortion = $state('');
   let editQuantity = $state(1);
   let selected = $state<string[]>([]);
+  let overviewFolded = $state(false);
+  const hasSelection = $derived(selected.length > 0);
+  // Fold when selection starts, restore when it ends; allow manual expansion in between.
+  $effect(() => { overviewFolded = hasSelection; });
   let destination = $state('');
   let transferring = $state(false);
   const hourOf = (entry: DiaryEntry) => new Intl.DateTimeFormat('en-GB', {
@@ -262,42 +266,51 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if loading}<p aria-live="polite">Loading…</p>{/if}
     {#if summary}
-      <section class="card overview" aria-label="Daily totals">
-        <div class="tabs" role="tablist" aria-label="Daily nutrition">
-          <button role="tab" aria-selected={totalsView === 'remaining'} onclick={() => totalsView = 'remaining'}>Remaining</button>
-          <button role="tab" aria-selected={totalsView === 'consumed'} onclick={() => totalsView = 'consumed'}>Consumed</button>
-        </div>
-        <div role="tabpanel" aria-label={totalsView === 'remaining' ? 'Remaining nutrition' : 'Consumed nutrition'}>
-          <div class="calories energy" style:--tone={caloriesTone}>
-            <Flame size={28} strokeWidth={1.25} aria-hidden="true" />
-            <strong class="hero-number toned">{show(dailyValues[0])}</strong>
-            <span>kcal {totalsView}{summary.target ? ` / ${show(summary.target.calories)} target` : ''}</span>
-          </div>
-          {#if progress[0] !== undefined}<div class="energy">{@render meter(progress[0], 'Calories', caloriesTone)}</div>{/if}
-          <div class="macro-bars">
-            {#each macroRows as macro (macro.name)}
-              <div class={`macro ${macro.cls}`}>
-                <div class="macro-head">
-                  <macro.icon size={18} strokeWidth={1.5} aria-hidden="true" />
-                  <span class="label">{macro.name}</span>
-                </div>
-                <span class="macro-value">{show(dailyValues[macro.index], ' g')}{totalsView === 'remaining' && summary.target ? ' left' : ''}</span>
-                {#if progress[macro.index] !== undefined}
-                  {@render meter(progress[macro.index]!, macro.name)}
-                  <span class="macro-sub">{show(consumedValues[macro.index], ' g')} of {show(summary.target?.[['', 'protein_g', 'carbohydrate_g', 'fat_g'][macro.index] as 'protein_g'], ' g')}{progress[macro.index]! > 1 ? ` \u00b7 ${show((progress[macro.index]! - 1) * (summary.target?.[['', 'protein_g', 'carbohydrate_g', 'fat_g'][macro.index] as 'protein_g'] ?? 0), ' g')} over` : ''}</span>
-                {/if}
-              </div>
-            {/each}
-          </div>
-          {#if totalsView === 'remaining' && !summary.target}<small>Add a profile and weigh-in to estimate maintenance targets, or start a program with a confirmed prior.</small>{/if}
-        </div>
-        {#if summary.diary.entry_count > 0 && date < localDay(new Date())}
-          <button class="quiet" onclick={() => setIncomplete(!summary!.diary.incomplete)}>
-            {summary.diary.incomplete ? 'Marked incomplete · Undo' : 'Mark day incomplete'}
+      <section class="card overview" class:folded={overviewFolded} aria-label="Daily totals">
+        <div class="overview-toggle">
+          <span>{show(dailyValues[0])} kcal {totalsView}</span>
+          <button class="quiet" aria-expanded={!overviewFolded} aria-controls="daily-overview-details"
+            onclick={() => overviewFolded = !overviewFolded}>
+            {overviewFolded ? 'Show overview' : 'Fold overview'}
           </button>
-        {:else if date === localDay(new Date())}
-          <small>Today’s log is provisional; it will count after today.</small>
-        {/if}
+        </div>
+        <div id="daily-overview-details" class="overview-details">
+          <div class="tabs" role="tablist" aria-label="Daily nutrition">
+            <button role="tab" aria-selected={totalsView === 'remaining'} onclick={() => totalsView = 'remaining'}>Remaining</button>
+            <button role="tab" aria-selected={totalsView === 'consumed'} onclick={() => totalsView = 'consumed'}>Consumed</button>
+          </div>
+          <div role="tabpanel" aria-label={totalsView === 'remaining' ? 'Remaining nutrition' : 'Consumed nutrition'}>
+            <div class="calories energy" style:--tone={caloriesTone}>
+              <Flame size={28} strokeWidth={1.25} aria-hidden="true" />
+              <strong class="hero-number toned">{show(dailyValues[0])}</strong>
+              <span>kcal {totalsView}{summary.target ? ` / ${show(summary.target.calories)} target` : ''}</span>
+            </div>
+            {#if progress[0] !== undefined}<div class="energy">{@render meter(progress[0], 'Calories', caloriesTone)}</div>{/if}
+            <div class="macro-bars">
+              {#each macroRows as macro (macro.name)}
+                <div class={`macro ${macro.cls}`}>
+                  <div class="macro-head">
+                    <macro.icon size={18} strokeWidth={1.5} aria-hidden="true" />
+                    <span class="label">{macro.name}</span>
+                  </div>
+                  <span class="macro-value">{show(dailyValues[macro.index], ' g')}{totalsView === 'remaining' && summary.target ? ' left' : ''}</span>
+                  {#if progress[macro.index] !== undefined}
+                    {@render meter(progress[macro.index]!, macro.name)}
+                    <span class="macro-sub">{show(consumedValues[macro.index], ' g')} of {show(summary.target?.[['', 'protein_g', 'carbohydrate_g', 'fat_g'][macro.index] as 'protein_g'], ' g')}{progress[macro.index]! > 1 ? ` \u00b7 ${show((progress[macro.index]! - 1) * (summary.target?.[['', 'protein_g', 'carbohydrate_g', 'fat_g'][macro.index] as 'protein_g'] ?? 0), ' g')} over` : ''}</span>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+            {#if totalsView === 'remaining' && !summary.target}<small>Add a profile and weigh-in to estimate maintenance targets, or start a program with a confirmed prior.</small>{/if}
+          </div>
+          {#if summary.diary.entry_count > 0 && date < localDay(new Date())}
+            <button class="quiet" onclick={() => setIncomplete(!summary!.diary.incomplete)}>
+              {summary.diary.incomplete ? 'Marked incomplete · Undo' : 'Mark day incomplete'}
+            </button>
+          {:else if date === localDay(new Date())}
+            <small>Today’s log is provisional; it will count after today.</small>
+          {/if}
+        </div>
         {#if selected.length}
           <div class="selection-bar" role="group" aria-label="Selected food actions">
             <strong>{selected.length} selected</strong>
