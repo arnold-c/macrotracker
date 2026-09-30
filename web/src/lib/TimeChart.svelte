@@ -291,8 +291,8 @@
 </script>
 <svelte:window onkeydown={arrowKey} />
 <div class="time-chart" bind:this={chartElement}>
-  <div class="range-controls" aria-label="Chart date range">{#each ranges as option}<button type="button" class:active={range === option} onclick={() => setRange(option)}>{option}</button>{/each}{#if range === 'Custom'}<span class="custom-range">Custom</span>{/if}</div>
   <div class="range-controls"><label>Start date <input type="date" min={earliest} max={format(windowEnd - dayMs)} disabled={earliest >= end} value={start < earliest ? earliest : start} onchange={(event) => setStart(event.currentTarget.value)} /></label><label>End date <input type="date" min={earliest} max={endDate ?? today} value={end} onchange={(event) => setEnd(event.currentTarget.value)} /></label><button type="button" onclick={() => setEnd(endDate ?? today)}>{endDate ? 'Program end' : 'Today'}</button></div>
+  <div class="range-controls" aria-label="Chart date range">{#each ranges as option}<button type="button" class:active={range === option} onclick={() => setRange(option)}>{option}</button>{/each}{#if range === 'Custom'}<span class="custom-range">Custom</span>{/if}</div>
   {#if range !== 'All time'}
     <div class="range-controls" aria-label="Navigate chart timeline">
       <button type="button" disabled={!canGoBack} onclick={() => navigate(1)} aria-label="Earlier dates">← Earlier</button>
