@@ -113,7 +113,7 @@ pub fn update(
         })
         .collect::<Result<_>>()?;
     let tx = conn.transaction()?;
-    if tx.execute("UPDATE foods SET name=?1, brand=?2, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?3 AND user_id=?4 AND source='custom' AND deleted_at IS NULL",
+    if tx.execute("UPDATE foods SET name=?1, brand=?2, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?3 AND user_id=?4 AND source IN ('custom','import') AND library_hidden=0 AND deleted_at IS NULL",
         params![food.name.trim(), food.brand, id, user_id])? == 0 { return Ok(false); }
     // Retain old portion rows for the historical entry foreign keys.
     tx.execute("UPDATE portions SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE food_id=?1 AND deleted_at IS NULL", [id])?;
@@ -128,6 +128,7 @@ pub fn update(
         foods::remap_logged_portions(&tx, user_id, id)?;
         foods::refresh_history(&tx, user_id, id)?;
     }
+    crate::library::reviewed(&tx,user_id,id)?;
     tx.commit()?;
     Ok(true)
 }

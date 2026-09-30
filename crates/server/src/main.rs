@@ -9,6 +9,7 @@ mod food_classifier;
 mod import;
 mod programs;
 mod label_scan;
+mod library;
 mod off;
 mod recipe_import;
 mod restore;
@@ -1569,6 +1570,8 @@ struct EditRecipe {
     #[serde(flatten)]
     recipe: NewRecipe,
     revise_history: bool,
+    #[serde(default)]
+    use_ingredient_nutrition: bool,
 }
 
 async fn edit_recipe(
@@ -1588,7 +1591,7 @@ async fn edit_recipe(
                 quantity: item.quantity,
             })
             .collect();
-        tracker_db::recipes::update(
+        tracker_db::recipes::update_with_basis(
             conn,
             &user_id,
             &id,
@@ -1597,6 +1600,7 @@ async fn edit_recipe(
             payload.recipe.servings,
             &items,
             payload.revise_history,
+            payload.use_ingredient_nutrition,
         )
     })
     .await?;
@@ -1819,6 +1823,7 @@ fn app(state: AppState) -> Router {
         .merge(recipe_import::url_route())
         .merge(recipe_import::photo_route())
         .merge(restore::route())
+        .merge(library::route())
         .route("/api/v1/nutrients", get(nutrient_definitions))
         .route("/api/v1/describe", axum::routing::post(describe::describe))
         .route("/api/v1/ai/keys", get(ai_key::status).post(ai_key::add))
@@ -1924,13 +1929,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     drop(conn);
     ai_key::initialize()?;
     let listener = tokio::net::TcpListener::bind(address).await?;
-    axum::serve(
-        listener,
-        app(AppState {
-            database: Arc::new(database),
-            user_id: user_id.into(),
-        }),
-    )
+    let state = AppState { database: Arc::new(database), user_id: user_id.into() };
+    library::start(state.clone()).await.map_err(|code| format!("Could not resume library imports: {code}"))?;
+    axum::serve(listener, app(state))
     .await?;
     Ok(())
 }

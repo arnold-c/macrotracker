@@ -23,6 +23,8 @@
   let servings = $state(1);
   let ingredients = $state<Ingredient[]>([]);
   let exportNotes = $state('');
+  let nutritionBasis = $state('ingredients');
+  let useIngredientNutrition = $state(false);
   let query = $state('');
   let results = $state<Results | null>(null);
   let reviseHistory = $state(false);
@@ -119,9 +121,10 @@
       return;
     }
     try {
-      const detail = await api<{ name: string; cooked_grams: number; servings: number; ingredients: Ingredient[]; export_notes: string }>(`/recipes/${encodeURIComponent(id)}`);
+      const detail = await api<{ name: string; cooked_grams: number; servings: number; ingredients: Ingredient[]; export_notes: string; nutrition_basis: string }>(`/recipes/${encodeURIComponent(id)}`);
       yieldEdited = true;
       name = detail.name; cookedGrams = detail.cooked_grams; exportNotes = detail.export_notes;
+      nutritionBasis = detail.nutrition_basis;
       servings = detail.servings; ingredients = detail.ingredients.map((item) =>
         ({ ...item, portionId: '1g', quantity: item.grams, portions: [], showNutrition: true,
           matches: [], lookup: '', results: null }));
@@ -193,7 +196,7 @@
         ingredients: ingredients.map((item) => ({ food_id: item.food_id, portion_id: '1g', quantity: ingredientGrams(item) })) };
       if (id) {
         await api<void>(`/recipes/${encodeURIComponent(id)}`, { method: 'PUT',
-          headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...recipe, revise_history: reviseHistory }) });
+          headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...recipe, revise_history: reviseHistory, use_ingredient_nutrition: useIngredientNutrition }) });
       } else {
         await api<{ id: string }>('/recipes', { method: 'POST',
           headers: { 'content-type': 'application/json' }, body: JSON.stringify(recipe) });
@@ -225,7 +228,11 @@
       <label>Number of servings <input required type="number" min="0.01" step="any" bind:value={servings} /></label>
     </section>
     {#if exportNotes}<section class="card"><h2>Original MacroFactor recipe</h2>
-      <p>Nutrition was imported as a snapshot ingredient. Original ingredient text and instructions are preserved below; replace the snapshot with matched ingredients to recalculate nutrition.</p>
+      <p>Original exported ingredient text is preserved below (instructions are not imported). Ingredient matches may have been reconstructed automatically; check their identities and amounts.</p>
+      {#if nutritionBasis === 'exported'}
+        <p>Exported nutrition is authoritative. Saving ingredient corrections alone does not replace it.</p>
+        <label><input type="checkbox" bind:checked={useIngredientNutrition} /> Switch to ingredient-calculated nutrition when saving</label>
+      {:else}<p>Nutrition is calculated from ingredients.</p>{/if}
       <pre style="white-space: pre-wrap">{exportNotes}</pre>
     </section>{/if}
     <section class="card"><h2>Ingredients</h2>
@@ -263,10 +270,8 @@
               {/each}
             </details>
           {/if}
-          {#if ingredient.text}
-            <FoodSearch bind:query={ingredient.lookup} bind:results={ingredient.results}
-              label="Find a different ingredient" onSelect={(food) => selectIngredient(index, food)} />
-          {/if}</div>
+          <FoodSearch bind:query={ingredient.lookup} bind:results={ingredient.results}
+            label="Find a different ingredient" onSelect={(food) => selectIngredient(index, food)} /></div>
           {#if ingredient.portions.length}
             <PortionPicker portions={ingredient.portions} group={`recipe-${index}`}
               bind:portionId={ingredient.portionId} bind:quantity={ingredient.quantity} />

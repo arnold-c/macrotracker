@@ -261,7 +261,7 @@ pub fn search_foods(conn: &Connection, input: &str, limit: usize) -> Result<Vec<
         "SELECT f.id, f.name, f.brand, f.source
          FROM foods_fts
          JOIN foods f ON f.seq = foods_fts.rowid
-         WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL
+         WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL AND f.library_hidden=0
          ORDER BY (lower(f.name) = ?3
                    OR lower(f.name) LIKE ?3 || ',%'
                    OR lower(f.name) LIKE ?3 || ' %') DESC,
@@ -352,7 +352,7 @@ pub fn search_groups_filtered(
                     FROM log_entries WHERE user_id = ?5 AND deleted_at IS NULL
                     GROUP BY food_id) history ON history.food_id = f.id
          LEFT JOIN favorite_foods favorite ON favorite.food_id=f.id AND favorite.user_id=?5
-         WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL AND (f.user_id IS NULL OR f.user_id=?5)
+         WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL AND f.library_hidden=0 AND (f.user_id IS NULL OR f.user_id=?5)
            AND (?6 = '' OR instr(',' || ?6 || ',', ',' || f.source || ',') > 0)
            AND (CASE WHEN f.source IN ('custom', 'recipe', 'import') THEN 0
                      WHEN f.source = 'off' OR (f.source = 'usda' AND

@@ -357,7 +357,7 @@
   {#if section === 'import'}
   <form class="card import-form" onsubmit={inspect}>
     <h2>Import MacroFactor history</h2>
-    <p>Choose the workbook for weight, profile, goal and targets; choose the food-log CSV for diary entries. Files are parsed for review first, not imported automatically.</p>
+    <p>Choose the workbook for weight, profile, goal, targets, recipes and custom foods; choose the food-log CSV for diary entries. Files are parsed for review first, not imported automatically.</p>
     <label>MacroFactor workbook (.xlsx) <input type="file" accept=".xlsx" onchange={(e) => { workbook = e.currentTarget.files?.[0] ?? null; preview = null; }} /></label>
     <label>Food log (.csv) <input type="file" accept=".csv" onchange={(e) => { foodLog = e.currentTarget.files?.[0] ?? null; preview = null; }} /></label>
     <label>Time zone used for food log <input type="text" required={!!foodLog} bind:value={zone} placeholder="America/Toronto" /></label>
@@ -371,7 +371,7 @@
       <p>Review and edit the table below. Remove any rows you do not want to import. Changes are only saved when you press Confirm import.</p>
       {#if preview.library.length}
         <h3>Recipes & custom foods ({preview.library.length})</h3>
-        <p>Enter missing masses and quantities or remove incomplete rows before confirming. Custom-food nutrients refer to the exported serving weight; recipe nutrients refer to the whole recipe. Recipes retain original instructions and ingredient text, with an explicit nutrient-snapshot ingredient (the export has no food IDs).</p>
+        <p>Confirm the batch once; no per-recipe confirmation is needed. Missing masses, invalid rows and uncertain ingredient matches go to Library staging for later correction. Recipes are reconstructed asynchronously with Describe AI and its configured fallback. Exported nutrition remains authoritative until you explicitly switch to ingredient-calculated nutrition. Re-import repairs uniquely named legacy imports; completed library edits are preserved.</p>
         <button onclick={() => { if (preview) preview.library = []; }}>Skip library import</button>
         {#each preview.library as food, i}
           <div class="card">
@@ -379,7 +379,7 @@
             <small>{food.recipe ? 'Recipe' : 'Custom food'} · {food.nutrients.energy ?? '—'} kcal exported</small>
             <label>{food.recipe ? 'Total cooked weight (g)' : 'Exported serving weight (g)'} <input type="number" min="0.01" step="any" bind:value={food.grams} /></label>
             <label>{food.recipe ? 'Number of servings' : 'Exported serving quantity'} <input type="number" min="0.01" step="any" bind:value={food.servings} /></label>
-            {#if food.notes}<details><summary>Ingredients & instructions</summary><pre style="white-space: pre-wrap">{food.notes}</pre></details>{/if}
+            {#if food.notes}<details><summary>Ingredients</summary><pre style="white-space: pre-wrap">{food.notes}</pre></details>{/if}
             <button onclick={() => { if (preview) preview.library = preview.library.filter((_, index) => index !== i); }}>Remove {food.name}</button>
           </div>
         {/each}
@@ -422,10 +422,10 @@
   {#if result}
     <section class="card" role="status">
       <h2>Import finished</h2>
-      <p>{result.library_foods} recipes/custom foods added (existing imports preserved).</p>
+      <p>{result.library_foods} recipes/custom foods added or repaired (completed imports preserved). Recipe ingredient reconstruction continues in the background; check Library for progress and items needing attention.</p>
       <p>{result.entries} food entries, {result.foods} foods, {result.weigh_ins} weigh-ins and {result.targets} historical targets processed. {result.skipped} food rows skipped.</p>
       <p>Profile {result.profile ? 'added' : 'unchanged'} · Goal {result.goal ? 'added' : 'unchanged'} · {result.incomplete_days} incomplete-day flags processed.</p>
-      <p><a href="/diary">View diary</a> · <a href="/weight">View weight history</a></p>
+      <p><a href="/library">View Library / import staging</a> · <a href="/diary">View diary</a> · <a href="/weight">View weight history</a></p>
     </section>
   {/if}
   {/if}

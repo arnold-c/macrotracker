@@ -66,7 +66,9 @@ data/                 raw downloads and exports (gitignored)
   OpenAI-compatible, Anthropic and Gemini adapters (evaluate the
   `genai` crate before writing our own). The LLM gets read-only tools
   (`search_foods`, `get_portions`) and returns structured proposals;
-  nothing is saved without confirmation. Label scan and cookbook
+  diary/label/URL-photo proposals require confirmation. Batch workbook
+  recipe reconstruction saves ingredients asynchronously for later Library
+  review while preserving exported nutrition (ADR 0008). Label scan and cookbook
   photos use image input with a JSON schema.
 - **Recipe import from URL**: parse schema.org `Recipe` JSON-LD first
   (most recipe sites have it, no AI needed); fall back to the LLM.
@@ -463,8 +465,10 @@ week**; support that as well as kg/week.
 - [x] In the diary view at the top there should be information displayed about calories/macros remaining for the day
     - Consumed should be the 2nd view in the tabset
 - [x] Should be able to import recipes and custom foods that have been exported by macrofactor
-    - Workbook library sheets are previewed before confirmation. Missing masses must be supplied or rows removed. Recipe ingredient text/instructions are preserved; exported nutrients are represented by an explicit snapshot ingredient, since the workbook does not contain ingredient food IDs.
-    - [ ] Imported recipes and foods should appear in my library - there is no way to find and edit them
+    - Workbook library sheets are previewed before batch confirmation. Invalid rows go to Library staging; recipe ingredient text/instructions are preserved. Background reconstruction uses Describe AI while exported nutrition stays authoritative.
+    - [x] Repair workbook imports by user-scoped, unambiguous name matching on re-import; workbook recipes/custom foods belong to their actual source categories. Stable workbook identity preserves renamed canonical items; ambiguous matches go to staging.
+    - [x] Reconstruct workbook recipe ingredients asynchronously with Describe AI and its configured fallback; persist resumable work without per-recipe confirmation. Keep exported nutrition authoritative until an explicit switch to calculated nutrition (ADR 0008).
+    - [x] Library includes all user-imported foods, editing and history-preserving deletion, plus a staging area with visible attention totals per category, errors, correction and retry. Internal nutrient snapshots and reference catalogues are excluded.
 - [x] At the top of the diary, show each day in the week and highlight the current day
     - [x] Be able to click on a different day to switch quickly within the week
     - [x] Be able to change the first day of the week in the settings (Sunday or Monday)

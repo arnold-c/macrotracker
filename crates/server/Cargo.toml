@@ -11,6 +11,7 @@ web = ["dep:rust-embed"]
 
 [dependencies]
 tracker-core.workspace = true
+uuid.workspace = true
 tracker-db = { path = "../db" }
 tracker-import = { path = "../import" }
 axum = { version = "0.8", features = ["multipart"] }

@@ -21,6 +21,23 @@ fn seeded(conn: &Connection) {
           VALUES ('test','male','1990-01-01',180,1.2);").unwrap();
 }
 
+#[test]
+fn restores_library_queue_and_upgrades_pre_library_backups() {
+    let source = tracker_db::open_in_memory().unwrap();
+    seeded(&source);
+    source.execute("INSERT INTO library_imports(id,user_id,food_id,category,name,payload,state) VALUES ('job','test','mine','custom','My food','{}','running')",[]).unwrap();
+    let backup = crate::import::backup(&source,"test").unwrap();
+    let mut target = tracker_db::open_in_memory().unwrap();
+    target.execute("INSERT INTO users(id) VALUES ('test')",[]).unwrap();
+    restore(&mut target,"test",&backup,&keep_all()).unwrap();
+    assert_eq!(target.query_row("SELECT state FROM library_imports WHERE id='job'",[],|r| r.get::<_,String>(0)).unwrap(),"pending");
+    let mut legacy = backup;
+    let tables = legacy["tables"].as_object_mut().unwrap();
+    tables.remove("library_imports");
+    for food in tables["foods"].as_array_mut().unwrap() { food.as_object_mut().unwrap().remove("library_hidden"); }
+    assert_eq!(preview(&mut target,"test",&legacy).unwrap().unresolved,0);
+}
+
 fn keep_all() -> Resolutions {
     Resolutions {
         default: Some(Choice::Keep),

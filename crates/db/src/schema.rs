@@ -270,6 +270,47 @@ CREATE TABLE default_program_priors (
   sd REAL NOT NULL CHECK(sd > 0)
 );
 "#,
+    r#"
+ALTER TABLE foods ADD COLUMN library_hidden INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE recipes ADD COLUMN nutrition_basis TEXT NOT NULL DEFAULT 'ingredients'
+  CHECK(nutrition_basis IN ('exported','ingredients'));
+UPDATE recipes SET nutrition_basis='exported' WHERE EXISTS (
+  SELECT 1 FROM recipe_ingredients i JOIN foods f ON f.id=i.food_id
+  WHERE i.recipe_id=recipes.id AND i.deleted_at IS NULL
+    AND f.source='import' AND f.source_id IS NULL
+    AND f.name LIKE 'Exported nutrient snapshot:%'
+);
+UPDATE foods SET library_hidden=1 WHERE source='import' AND source_id IS NULL
+  AND name LIKE 'Exported nutrient snapshot:%';
+CREATE TABLE library_imports (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  food_id TEXT REFERENCES foods(id),
+  category TEXT NOT NULL CHECK(category IN ('recipe','custom','import')),
+  name TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  state TEXT NOT NULL CHECK(state IN ('pending','running','needs_review','ready','dismissed')),
+  error TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE(user_id,category,name)
+);
+CREATE INDEX library_imports_queue ON library_imports(state,updated_at);
+"#,
+    r#"
+-- Workbook instructions, descriptions and times are not kept; only ingredient text.
+UPDATE recipes SET export_notes=substr(export_notes,1,instr(export_notes,char(10)||'Step ')-1)
+  WHERE instr(export_notes,char(10)||'Step ')>0;
+UPDATE recipes SET export_notes=substr(export_notes,1,instr(export_notes,char(10)||'Description: ')-1)
+  WHERE instr(export_notes,char(10)||'Description: ')>0;
+UPDATE recipes SET export_notes=substr(export_notes,1,instr(export_notes,char(10)||'Preparation Time')-1)
+  WHERE instr(export_notes,char(10)||'Preparation Time')>0;
+UPDATE recipes SET export_notes=substr(export_notes,1,instr(export_notes,char(10)||'Cooking Time')-1)
+  WHERE instr(export_notes,char(10)||'Cooking Time')>0;
+UPDATE recipes SET export_notes='' WHERE export_notes LIKE 'Description: %' OR export_notes LIKE 'Step %';
+UPDATE library_imports SET payload=json_set(payload,'$.notes',
+  CASE WHEN json_extract(payload,'$.ingredients')<>'' THEN 'Ingredients: '||json_extract(payload,'$.ingredients') ELSE '' END)
+  WHERE json_valid(payload) AND json_type(payload,'$.notes') IS NOT NULL;
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.
@@ -290,8 +331,8 @@ mod tests {
     #[test]
     fn migration_recovers_previously_superseded_programs() {
         let mut conn = Connection::open_in_memory().unwrap();
-        for sql in MIGRATIONS.iter().take(MIGRATIONS.len()-1) { conn.execute_batch(sql).unwrap(); }
-        conn.pragma_update(None,"user_version",MIGRATIONS.len()-1).unwrap();
+        for sql in MIGRATIONS.iter().take(12) { conn.execute_batch(sql).unwrap(); }
+        conn.pragma_update(None,"user_version",12).unwrap();
         conn.execute_batch("INSERT INTO users(id) VALUES ('user');
             INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on,prior_mean,prior_sd,deleted_at)
             VALUES ('old','user',0,1.5,0.8,'2026-01-01',2400,480,'2026-02-01T12:00:00Z'),

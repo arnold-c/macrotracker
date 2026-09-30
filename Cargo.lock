@@ -2641,6 +2641,7 @@ dependencies = [
  "csv",
  "flate2",
  "serde",
+ "serde_json",
  "tracker-core",
  "tracker-db",
  "uuid",
@@ -2669,6 +2670,7 @@ dependencies = [
  "tracker-core",
  "tracker-db",
  "tracker-import",
+ "uuid",
  "zip 2.4.2",
 ]
 

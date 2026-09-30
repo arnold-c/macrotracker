@@ -31,12 +31,12 @@ struct ModelItem {
 
 #[derive(Serialize)]
 pub struct Proposal {
-    search: String,
-    amount: f64,
-    unit: String,
-    matches: Vec<Food>,
-    classifier: Recommendation,
-    parsing: Option<ai::RequestTrace>,
+    pub search: String,
+    pub amount: f64,
+    pub unit: String,
+    pub matches: Vec<Food>,
+    pub classifier: Recommendation,
+    pub parsing: Option<ai::RequestTrace>,
 }
 
 const INSTRUCTIONS: &str = "Split the described food into separate ingredients eaten. Return only JSON {\"items\":[{\"search\":string,\"amount\":number,\"unit\":string}]}. Every item needs a specific food name, a positive numeric amount and a NON-EMPTY unit. Preserve explicit units such as g, oz, slice, tbsp and cup. For counted foods without a stated size use piece; do not guess large or medium. Only when the amount is unspecified use 1 serving. Never use an empty unit. Do not invent foods, weights or sizes. Example: two eggs and a slice of sourdough bread -> {\"items\":[{\"search\":\"egg\",\"amount\":2,\"unit\":\"piece\"},{\"search\":\"sourdough bread\",\"amount\":1,\"unit\":\"slice\"}]}. No explanations.";
@@ -90,6 +90,11 @@ pub async fn describe(
             message: "Enter a non-empty, short food description.", parsing: None,
         })));
     }
+    proposals(state, text).await.map(Json)
+}
+
+/// Shared parser, catalogue matching, classifier and fallback for workbook jobs.
+pub async fn proposals(state: AppState, text: &str) -> Result<Vec<Proposal>, DescribeError> {
     let parsed = ai::request_checked("describe", INSTRUCTIONS, text, None, validate).await;
     let result = parsed.result.map_err(|code| parsing_error(code, parsed.trace.clone()))?;
     let mut proposals = match_items(state, result, |state, query, candidates| async move {
@@ -98,7 +103,7 @@ pub async fn describe(
         message: "Could not finish catalogue matching. No diary entries were saved.", parsing: Some(parsed.trace.clone()),
     })))?;
     for proposal in &mut proposals { proposal.parsing = Some(parsed.trace.clone()); }
-    Ok(Json(proposals))
+    Ok(proposals)
 }
 
 /// Each parsed item gets its own database candidate list and independent

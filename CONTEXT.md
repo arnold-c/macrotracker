@@ -42,13 +42,34 @@ macro targets weekly.
 ### Recipes
 
 - **Recipe** — a food made of ingredients. Its nutrient profile is
-  derived from its ingredients and its yield.
+  normally derived from its ingredients and its yield. Workbook recipes
+  retain authoritative exported nutrition until the user explicitly
+  switches to ingredient-calculated nutrition during review.
 - **Ingredient** — a food plus a quantity of one of its portions, inside
   a recipe.
 - **Yield** — the total cooked weight and/or number of servings a recipe
   makes. Defines the recipe's "1 serving" portion.
 - **Recipe import** — creating a recipe from a web page URL or a photo
-  of a cookbook page. Like every AI result, it is reviewed first.
+  of a cookbook page. These drafts are reviewed before saving. Batch
+  MacroFactor workbook imports are the exception: the user confirms the
+  batch once, and ingredient reconstruction is saved asynchronously for
+  later review without individual confirmation (ADR 0008).
+- **Library** — user-owned recipes, custom foods and reconstructed
+  imported foods, not editable reference catalogues. Workbook rows belong
+  to `recipe` or `custom`; diary-only reconstructions remain `import`.
+  Internal exported nutrient snapshots are hidden from Library and search.
+  Deletion removes a food from Library and future searches, preserving
+  diary entries, their portions and nutrient snapshots.
+- **Import staging** — durable workbook rows needing correction or
+  review, with attention totals by category visible on the Library page.
+  Missing mass, ambiguous names, AI failures and automatically reconstructed
+  recipes remain accessible here. Queued/processing counts are separate.
+  Original rows, ingredient text and instructions are retained.
+- **Workbook repair** — re-importing a workbook promotes a uniquely named,
+  user-owned legacy imported food in place, retaining its food ID and
+  historical snapshots. Ambiguous matches and collisions with independently
+  created library items require attention instead of an automatic merge.
+  Completed library edits and deletion tombstones are not overwritten.
 
 ### Logging
 

@@ -17,6 +17,7 @@ pub struct RecipeDetail {
     pub servings: f64,
     pub ingredients: Vec<StoredIngredient>,
     pub export_notes: String,
+    pub nutrition_basis: String,
 }
 
 #[derive(serde::Serialize)]
@@ -40,7 +41,8 @@ pub fn get(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<Rec
         cooked_grams,
         servings,
         ingredients,
-        export_notes: conn.query_row("SELECT export_notes FROM recipes WHERE id=?1", [id], |row| row.get(0))?,
+        export_notes: conn.query_row("SELECT export_notes FROM recipes WHERE id=?1", [&id], |row| row.get(0))?,
+        nutrition_basis: conn.query_row("SELECT nutrition_basis FROM recipes WHERE id=?1", [id], |row| row.get(0))?,
     }))
 }
 
@@ -111,6 +113,15 @@ pub fn update(
     ingredients: &[RecipeIngredient<'_>],
     revise_history: bool,
 ) -> Result<bool> {
+    update_with_basis(conn,user_id,food_id,name,cooked_grams,servings,ingredients,revise_history,false)
+}
+
+/// Workbook exports keep their known nutrition until the user opts into derivation.
+pub fn update_with_basis(
+    conn: &mut Connection, user_id: &str, food_id: &str, name: &str,
+    cooked_grams: f64, servings: f64, ingredients: &[RecipeIngredient<'_>],
+    revise_history: bool, use_ingredient_nutrition: bool,
+) -> Result<bool> {
     let bad = || Error::InvalidParameterName("recipe yield or ingredient".into());
     let serving_grams =
         tracker_core::recipes::serving_grams(cooked_grams, servings).ok_or_else(bad)?;
@@ -130,7 +141,13 @@ pub fn update(
     let Some(recipe_id) = recipe_id else {
         return Ok(false);
     };
-    let (nutrients, masses) = derive(&tx, cooked_grams, ingredients)?;
+    let (mut nutrients, masses) = derive(&tx, cooked_grams, ingredients)?;
+    let (basis, old_yield): (String,f64) = tx.query_row("SELECT nutrition_basis,cooked_grams FROM recipes WHERE id=?1", [&recipe_id], |r| Ok((r.get(0)?,r.get(1)?)))?;
+    if basis == "exported" && !use_ingredient_nutrition {
+        nutrients = foods::nutrients(&tx,food_id)?.into_iter().filter_map(|(key,value)|
+            tracker_core::nutrients::by_key(&key).map(|n| (n.key,value * old_yield / cooked_grams))).collect();
+    }
+    if use_ingredient_nutrition { tx.execute("UPDATE recipes SET nutrition_basis='ingredients' WHERE id=?1", [&recipe_id])?; }
     tx.execute(
         "UPDATE foods SET name=?1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?2",
         params![name.trim(), food_id],
@@ -156,6 +173,7 @@ pub fn update(
         foods::remap_logged_portions(&tx, user_id, food_id)?;
         foods::refresh_history(&tx, user_id, food_id)?;
     }
+    crate::library::reviewed(&tx,user_id,food_id)?;
     tx.commit()?;
     Ok(true)
 }

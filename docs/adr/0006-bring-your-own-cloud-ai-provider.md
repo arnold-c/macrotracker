@@ -8,7 +8,11 @@ three adapters — OpenAI-compatible (covers OpenAI and OpenRouter),
 Anthropic, and Gemini — each supporting tool calls, image input and
 JSON-schema output. The LLM never writes to the database directly: it
 calls read-only tools (`search_foods`, `get_portions`) and returns
-proposals the user confirms. Local models were considered and deferred.
+proposals the user confirms. Batch workbook reconstruction is an explicit
+exception: one batch authorization permits asynchronous ingredient saving,
+with later Library staging review and exported nutrition preserved (ADR
+[0008](0008-background-workbook-library-reconstruction.md)). Local models
+were considered and deferred.
 
 The initial text-describe implementation supports these four providers
 with server-side catalogue matching after the model splits the text.

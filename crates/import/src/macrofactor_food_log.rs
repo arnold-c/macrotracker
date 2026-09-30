@@ -171,8 +171,8 @@ pub fn import(
         let source_id = format!("{user_id}:{}", get(name));
         let existing: Option<String> = tx
             .query_row(
-                "SELECT id FROM foods WHERE source='import' AND source_id=?1",
-                [&source_id],
+                "SELECT id FROM foods WHERE user_id=?2 AND library_hidden=0 AND (source_id=?1 OR (name=?3 AND source_id LIKE 'mf-library:%')) ORDER BY CASE WHEN source_id=?1 THEN 0 ELSE 1 END LIMIT 1",
+                params![source_id,user_id,get(name)],
                 |r| r.get(0),
             )
             .optional()?;

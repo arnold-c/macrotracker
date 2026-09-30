@@ -301,7 +301,7 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
     } else {
         Some(csv_from_preview(&preview.rows)?)
     };
-    tracker_import::macrofactor_library::validate(&preview.library).map_err(|e| e.to_string())?;
+    if preview.library.len() > MAX_ROWS { return Err("Too many library rows".into()); }
     // Validate every editable value before any write.
     for row in &preview.rows {
         let time = format!("{} {}", row.date, row.time);
@@ -409,6 +409,7 @@ const USER_TABLES: &[(&str, &str)] = &[
     ("reference_expenditure", "user_id"),
     ("favorite_foods", "user_id"),
     ("recipes", "user_id"),
+    ("library_imports", "user_id"),
     ("log_entries", "user_id"),
     ("foods", "user_id"),
 ];
@@ -585,6 +586,7 @@ fn clear_user(conn: &mut Connection, user_id: &str) -> tracker_db::rusqlite::Res
     // Remove this user's logs first; other users may still log the shared
     // reference foods, which must remain untouched.
     for sql in [
+        "DELETE FROM library_imports WHERE user_id=?1",
         "DELETE FROM favorite_foods WHERE user_id=?1",
         "DELETE FROM log_entries WHERE user_id=?1",
         "DELETE FROM recipe_ingredients WHERE recipe_id IN (SELECT id FROM recipes WHERE user_id=?1)",

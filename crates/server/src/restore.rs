@@ -127,6 +127,7 @@ const SPECS: &[Spec] = &[
         false,
         &[("food_id", "foods")],
     ),
+    spec("library_imports", &["id"], &["user_id", "category", "name"], false, &[("food_id", "foods")]),
     spec(
         "recipe_ingredients",
         &["id"],
@@ -169,6 +170,7 @@ const USER_TABLES: &[&str] = &[
     "favorite_foods",
     "foods",
     "recipes",
+    "library_imports",
     "log_entries",
 ];
 
@@ -604,14 +606,45 @@ fn add_conflict(report: &mut Report, conflict: Conflict) {
     }
 }
 
-/// Backups written before favourites existed contain all other tables.
+/// Upgrade only known additive schema changes; other mismatches still fail.
 fn with_legacy_favorites(backup: &Value) -> Value {
     let mut normalized = backup.clone();
-    if let Some(tables) = normalized.get_mut("tables").and_then(Value::as_object_mut)
-        && tables.len() + 1 == SPECS.len()
-        && !tables.contains_key("favorite_foods")
-    {
-        tables.insert("favorite_foods".into(), Value::Array(vec![]));
+    if let Some(tables) = normalized.get_mut("tables").and_then(Value::as_object_mut) {
+        for table in ["favorite_foods", "library_imports"] {
+            tables.entry(table).or_insert_with(|| Value::Array(vec![]));
+        }
+        if let Some(foods) = tables.get_mut("foods").and_then(Value::as_array_mut) {
+            for food in foods {
+                if let Some(food) = food.as_object_mut() {
+                    let hidden = food.get("source").and_then(Value::as_str)==Some("import")
+                        && food.get("source_id").is_some_and(Value::is_null)
+                        && food.get("name").and_then(Value::as_str).is_some_and(|name| name.starts_with("Exported nutrient snapshot:"));
+                    food.entry("library_hidden").or_insert(Value::from(i64::from(hidden)));
+                }
+            }
+        }
+        let snapshots: BTreeSet<String> = tables.get("foods").and_then(Value::as_array).into_iter().flatten()
+            .filter(|food| food.get("library_hidden").and_then(Value::as_i64)==Some(1))
+            .filter_map(|food| food.get("id").and_then(Value::as_str).map(str::to_owned)).collect();
+        let exported_recipes: BTreeSet<String> = tables.get("recipe_ingredients").and_then(Value::as_array).into_iter().flatten()
+            .filter(|item| item.get("deleted_at").is_some_and(Value::is_null)
+                && item.get("food_id").and_then(Value::as_str).is_some_and(|id| snapshots.contains(id)))
+            .filter_map(|item| item.get("recipe_id").and_then(Value::as_str).map(str::to_owned)).collect();
+        if let Some(recipes) = tables.get_mut("recipes").and_then(Value::as_array_mut) {
+            for recipe in recipes {
+                if let Some(recipe) = recipe.as_object_mut() {
+                    let basis = if recipe.get("id").and_then(Value::as_str).is_some_and(|id| exported_recipes.contains(id)) { "exported" } else { "ingredients" };
+                    recipe.entry("nutrition_basis").or_insert(Value::from(basis));
+                }
+            }
+        }
+        if let Some(imports) = tables.get_mut("library_imports").and_then(Value::as_array_mut) {
+            for item in imports {
+                if item.get("state").and_then(Value::as_str)==Some("running") {
+                    item["state"] = Value::from("pending");
+                }
+            }
+        }
     }
     normalized
 }
