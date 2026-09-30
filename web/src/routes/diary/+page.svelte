@@ -3,7 +3,9 @@
   import { goto } from '$app/navigation';
   import { api, amount, localDay, type DiaryEntry, type TodaySummary } from '$lib/api';
   import AppHeader from '$lib/AppHeader.svelte';
-  import { diaryNutrients as keys, diaryTotals } from '$lib/diary-totals';
+  import { diaryNutrients as keys, diaryProgress, diaryTotals } from '$lib/diary-totals';
+  import { dndzone } from 'svelte-dnd-action';
+  import { Flame, Drumstick, Wheat, Droplet, Pencil, Trash2, GripVertical } from '@lucide/svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import DiaryCalendar from '$lib/DiaryCalendar.svelte';
   import type { WeekStart } from '$lib/diary-calendar';
@@ -16,6 +18,13 @@
   let summary = $state<TodaySummary | null>(null);
   let totalsView = $state<'remaining' | 'consumed'>('remaining');
   const dailyValues = $derived(summary ? diaryTotals(summary, totalsView) : []);
+  const consumedValues = $derived(summary ? diaryTotals(summary, 'consumed') : []);
+  const progress = $derived(summary ? diaryProgress(summary) : []);
+  const macroRows = $derived([
+    { name: 'Protein', cls: 'protein', icon: Drumstick, index: 1 },
+    { name: 'Carbs', cls: 'carbs', icon: Wheat, index: 2 },
+    { name: 'Fat', cls: 'fat', icon: Droplet, index: 3 }
+  ]);
   let loading = $state(false);
   let error = $state('');
   let request = 0;
@@ -29,12 +38,65 @@
   const hourOf = (entry: DiaryEntry) => new Intl.DateTimeFormat('en-GB', {
     hour: '2-digit', hourCycle: 'h23', timeZone: entry.time_zone
   }).format(new Date(entry.eaten_at));
-  const groups = $derived(Object.entries(entries.reduce<Record<string, DiaryEntry[]>>((byHour, entry) => {
+  type Group = { hour: string; items: DiaryEntry[]; totals: number[] };
+  const groupEntries = (list: DiaryEntry[]): Group[] => Object.entries(list.reduce<Record<string, DiaryEntry[]>>((byHour, entry) => {
     (byHour[hourOf(entry)] ??= []).push(entry);
     return byHour;
   }, {})).sort(([a], [b]) => a.localeCompare(b))
     .map(([hour, items]) => ({ hour, items, totals: keys.map((key) =>
-      items.reduce((sum, item) => sum + (amount(item.nutrients, key) ?? 0), 0)) })));
+      items.reduce((sum, item) => sum + (amount(item.nutrients, key) ?? 0), 0)) }));
+  let groups = $state<Group[]>([]);
+  $effect(() => { groups = groupEntries(entries); });
+
+  // Drag and drop between hours of the current day; drops land on the top of the hour.
+  let dropHour = $state('');
+  function considerDrop(hour: string, event: CustomEvent<{ items: DiaryEntry[] }>) {
+    dropHour = hour;
+    const group = groups.find((g) => g.hour === hour);
+    if (group) group.items = event.detail.items;
+  }
+  async function finalizeDrop(hour: string, event: CustomEvent<{ items: DiaryEntry[]; info: { id: string } }>) {
+    dropHour = '';
+    const group = groups.find((g) => g.hour === hour);
+    if (group) group.items = event.detail.items;
+    const moved = event.detail.items.find((item) => item.id === event.detail.info.id);
+    if (!moved || hourOf(moved) === hour) return;
+    const ids = selected.includes(moved.id) ? selected : [moved.id];
+    const when = new Date(`${date}T${hour}:00:00`);
+    transferring = true; error = '';
+    try {
+      await api<void>('/diary/transfer', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids, eaten_at: when.toISOString(), local_date: date,
+          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, copy: false }) });
+      selected = [];
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not move entry'; }
+    finally { transferring = false; }
+    const failure = error;
+    await load(date);
+    error = failure;
+  }
+
+  // Parallax: hour labels lag behind their content and slip under the sticky overview.
+  let timeline: HTMLElement | undefined = $state();
+  let frame = 0;
+  function parallax() {
+    if (!timeline || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const overview = document.querySelector('.overview')?.getBoundingClientRect().bottom ?? 0;
+    for (const block of timeline.querySelectorAll<HTMLElement>('.hour-block')) {
+      const label = block.querySelector<HTMLElement>('.hour-label');
+      if (!label) continue;
+      const rect = block.getBoundingClientRect();
+      const room = Math.max(0, rect.height - label.offsetHeight);
+      const shift = Math.min(room, Math.max(0, (overview - rect.top) * 0.4));
+      label.style.setProperty('--parallax', `${shift}px`);
+    }
+  }
+  const onScroll = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(parallax); };
+  $effect(() => { void groups; requestAnimationFrame(parallax); });
+  const clickRow = (event: MouseEvent, entry: DiaryEntry) => {
+    if ((event.target as HTMLElement).closest('input, button, a, form, label')) return;
+    toggle([entry]);
+  };
   const allSelected = (items: DiaryEntry[]) => items.length > 0 && items.every((item) => selected.includes(item.id));
   function toggle(items: DiaryEntry[]) {
     const ids = new Set(selected);
@@ -157,6 +219,7 @@
 </script>
 
 <svelte:head><title>Diary · Fitness Tracker</title></svelte:head>
+<svelte:window onscroll={onScroll} />
 <main>
   <AppHeader title="Diary" {date} />
   {#if date}
@@ -164,20 +227,40 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if loading}<p aria-live="polite">Loading…</p>{/if}
     {#if summary}
-      <section class="card" aria-label="Daily totals">
-        <div role="tablist" aria-label="Daily nutrition">
+      <section class="card overview" aria-label="Daily totals">
+        <div class="tabs" role="tablist" aria-label="Daily nutrition">
           <button role="tab" aria-selected={totalsView === 'remaining'} onclick={() => totalsView = 'remaining'}>Remaining</button>
           <button role="tab" aria-selected={totalsView === 'consumed'} onclick={() => totalsView = 'consumed'}>Consumed</button>
         </div>
         <div role="tabpanel" aria-label={totalsView === 'remaining' ? 'Remaining nutrition' : 'Consumed nutrition'}>
-          <div class="calories">
-            <strong>{show(dailyValues[0])}</strong>
+          <div class="calories energy">
+            <Flame size={28} strokeWidth={1.25} aria-hidden="true" />
+            <strong class="hero-number">{show(dailyValues[0])}</strong>
             <span>kcal {totalsView}{summary.target ? ` / ${show(summary.target.calories)} target` : ''}</span>
           </div>
-          <div class="macros">
-            <span>Protein <strong>{show(dailyValues[1], ' g')}</strong></span>
-            <span>Carbs <strong>{show(dailyValues[2], ' g')}</strong></span>
-            <span>Fat <strong>{show(dailyValues[3], ' g')}</strong></span>
+          {#if progress[0] !== undefined}
+            <div class="bar energy" class:over={progress[0] > 1} role="progressbar" aria-label="Calories consumed"
+              aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.min(100, Math.round(progress[0] * 100))}>
+              <i style:width={`${Math.min(100, progress[0] * 100)}%`}></i>
+            </div>
+          {/if}
+          <div class="macro-bars">
+            {#each macroRows as macro (macro.name)}
+              <div class={`macro ${macro.cls}`}>
+                <div class="macro-head">
+                  <macro.icon size={18} strokeWidth={1.5} aria-hidden="true" />
+                  <span class="label">{macro.name}</span>
+                </div>
+                <span class="macro-value">{show(dailyValues[macro.index], ' g')}{totalsView === 'remaining' && summary.target ? ' left' : ''}</span>
+                {#if progress[macro.index] !== undefined}
+                  <div class="bar" class:over={progress[macro.index]! > 1} role="progressbar" aria-label={`${macro.name} consumed`}
+                    aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.min(100, Math.round(progress[macro.index]! * 100))}>
+                    <i style:width={`${Math.min(100, progress[macro.index]! * 100)}%`}></i>
+                  </div>
+                  <span class="macro-sub">{show(consumedValues[macro.index], ' g')} of {show(summary.target?.[['', 'protein_g', 'carbohydrate_g', 'fat_g'][macro.index] as 'protein_g'], ' g')}</span>
+                {/if}
+              </div>
+            {/each}
           </div>
           {#if totalsView === 'remaining' && !summary.target}<small>Add a profile and weigh-in to estimate maintenance targets, or start a program with a confirmed prior.</small>{/if}
         </div>
@@ -188,16 +271,9 @@
         {:else if date === localDay(new Date())}
           <small>Today’s log is provisional; it will count after today.</small>
         {/if}
-      </section>
-    {/if}
-    <section aria-label="Food entries">
-      <h2>Foods</h2>
-      {#if !loading && entries.length === 0}<p>No foods logged on this day.</p>{/if}
-      {#if entries.length}
-        <label><input type="checkbox" checked={allSelected(entries)} onchange={() => toggle(entries)} /> Select whole day</label>
         {#if selected.length}
-          <div class="card" aria-label="Selected food actions">
-            <p>{selected.length} selected</p>
+          <div class="selection-bar" role="group" aria-label="Selected food actions">
+            <strong>{selected.length} selected</strong>
             <label>Destination date and time <input type="datetime-local" bind:value={destination} /></label>
             <div class="selected-actions">
               <button disabled={transferring || !destination} onclick={() => transfer(false)}>Reassign</button>
@@ -207,18 +283,35 @@
             </div>
           </div>
         {/if}
+      </section>
+    {/if}
+    <section aria-label="Food entries" class="timeline" bind:this={timeline}>
+      <h2>Foods</h2>
+      {#if !loading && entries.length === 0}<p>No foods logged on this day.</p>{/if}
+      {#if entries.length}
+        <label><input type="checkbox" checked={allSelected(entries)} onchange={() => toggle(entries)} /> Select whole day</label>
       {/if}
       {#each groups as group (group.hour)}
-        <section aria-label={`${group.hour}:00 food entries`} class="hour-block">
-          <header class="card hour-header">
-            <label><input type="checkbox" checked={allSelected(group.items)} onchange={() => toggle(group.items)} aria-label={`Select all entries at ${group.hour}:00`} /> <strong>{group.hour}:00</strong></label>
-            <span>{Math.round(group.totals[0])} kcal · Protein {Math.round(group.totals[1])} g · Carbs {Math.round(group.totals[2])} g · Fat {Math.round(group.totals[3])} g</span>
+        <section aria-label={`${group.hour}:00 food entries`} class="hour-block" class:drop-target={dropHour === group.hour}>
+          <div class="hour-label" aria-hidden="true">{group.hour}:00</div>
+          <header class="hour-header">
+            <label><input type="checkbox" checked={allSelected(group.items)} onchange={() => toggle(group.items)} aria-label={`Select all entries at ${group.hour}:00`} /> <span class="label">Select hour</span></label>
+            <span class="chips">
+              <span class="macro-chip energy"><Flame size={14} strokeWidth={1.5} aria-hidden="true" /><b>{Math.round(group.totals[0])}</b> kcal</span>
+              <span class="macro-chip protein"><Drumstick size={14} strokeWidth={1.5} aria-hidden="true" /><b>{Math.round(group.totals[1])}</b> g<span class="sr-only"> protein</span></span>
+              <span class="macro-chip carbs"><Wheat size={14} strokeWidth={1.5} aria-hidden="true" /><b>{Math.round(group.totals[2])}</b> g<span class="sr-only"> carbs</span></span>
+              <span class="macro-chip fat"><Droplet size={14} strokeWidth={1.5} aria-hidden="true" /><b>{Math.round(group.totals[3])}</b> g<span class="sr-only"> fat</span></span>
+            </span>
           </header>
-          <ul>
+          <ul use:dndzone={{ items: group.items, type: 'diary-entry', flipDurationMs: 150, dropTargetStyle: {}, dragDisabled: transferring }}
+            onconsider={(event) => considerDrop(group.hour, event)} onfinalize={(event) => finalizeDrop(group.hour, event)}>
         {#each group.items as entry (entry.id)}
-          <li class="card entry">
+          <!-- Row click is a pointer convenience; the checkbox is the keyboard-accessible equivalent. -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+          <li class="entry" class:selected={selected.includes(entry.id)} onclick={(event) => clickRow(event, entry)}>
+            <span class="dnd-handle" aria-hidden="true"><GripVertical size={16} strokeWidth={1.5} /></span>
             <label><input type="checkbox" checked={selected.includes(entry.id)} onchange={() => toggle([entry])} aria-label={`Select ${entry.food_name} at ${new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}`} /></label>
-            <div>
+            <div class="entry-body">
               <strong>{entry.food_name}</strong>
               {#if entry.brand}<small>{entry.brand}</small>{/if}
               <small>{entry.portion_id === '1oz' ? `${Number(entry.quantity.toFixed(2))} oz`
@@ -226,12 +319,24 @@
                 ? `${Number(entry.quantity.toFixed(2))} mL`
                 : entry.portion_id === '1g' || entry.portion_id === '100g' || isMassOnly(entry.portion_name)
                 ? `${Number(entry.grams.toFixed(2))} g` : `${entry.quantity} × ${entry.portion_name}`} · {new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}</small>
-              <small>Protein {show(amount(entry.nutrients, 'protein'), ' g')} · Carbs {show(amount(entry.nutrients, 'carbohydrate'), ' g')} · Fat {show(amount(entry.nutrients, 'fat'), ' g')}</small>
+              <span class="chips">
+                <span class="macro-chip protein"><Drumstick size={13} strokeWidth={1.5} aria-hidden="true" /><b>{show(amount(entry.nutrients, 'protein'), ' g')}</b><span class="sr-only"> protein</span></span>
+                <span class="macro-chip carbs"><Wheat size={13} strokeWidth={1.5} aria-hidden="true" /><b>{show(amount(entry.nutrients, 'carbohydrate'), ' g')}</b><span class="sr-only"> carbs</span></span>
+                <span class="macro-chip fat"><Droplet size={13} strokeWidth={1.5} aria-hidden="true" /><b>{show(amount(entry.nutrients, 'fat'), ' g')}</b><span class="sr-only"> fat</span></span>
+              </span>
             </div>
             <div class="entry-actions">
-              <span>{show(amount(entry.nutrients, 'energy'))} kcal</span>
-              <button class="quiet" aria-label={`Edit amount of ${entry.food_name}`} onclick={() => edit(entry)}>Edit</button>
-              <button class="quiet" aria-label={`Remove ${entry.food_name}`} onclick={() => remove(entry)}>Remove</button>
+              <span class="entry-kcal">{show(amount(entry.nutrients, 'energy'))} <small>kcal</small></span>
+              {#if selected.includes(entry.id)}
+                <div class="row-actions">
+                  <button class="icon-action" aria-label={`Edit amount of ${entry.food_name}`} onclick={() => edit(entry)}>
+                    <Pencil size={18} strokeWidth={1.5} aria-hidden="true" /><span class="icon-label" data-label="Edit">Edit</span>
+                  </button>
+                  <button class="icon-action" aria-label={`Remove ${entry.food_name}`} onclick={() => remove(entry)}>
+                    <Trash2 size={18} strokeWidth={1.5} aria-hidden="true" /><span class="icon-label" data-label="Remove">Remove</span>
+                  </button>
+                </div>
+              {/if}
             </div>
             {#if editing === entry.id && editPortions.length}
               <form class="edit-form" onsubmit={(event) => saveAmount(event, entry)}>

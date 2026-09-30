@@ -198,8 +198,8 @@
 </main>
 
 <style>
-  .recipe-option { display: block; width: 100%; margin-top: .75rem; padding: .75rem 1rem; border: 1px solid #2c633a; border-radius: 999px; background: white; color: #285e39; font-weight: 700; }
-  .recipe-option:hover:not(:disabled), .recipe-option:focus-visible { background: #edf4eb; }
+  .recipe-option { display: block; width: 100%; margin-top: .75rem; padding: .75rem 1rem; border: 1px solid var(--ink); border-radius: 0; background: transparent; color: var(--ink); font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; }
+  .recipe-option:hover:not(:disabled), .recipe-option:focus-visible { background: var(--tint); }
   .description-field { display: block; }
   .description-field textarea {
     display: block;
@@ -207,8 +207,8 @@
     min-height: 8lh;
     margin: .5rem 0 1rem;
     padding: .7rem;
-    border: 1px solid #b7c9b7;
-    border-radius: .5rem;
+    border: 1px solid var(--hairline-strong);
+    border-radius: 0;
     font: inherit;
     resize: vertical;
   }

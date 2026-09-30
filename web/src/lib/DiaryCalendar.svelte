@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ChevronLeft, ChevronRight, CalendarDays } from '@lucide/svelte';
   import { localDay, moveDay } from './api';
   import { monthOf, weekOf, type WeekStart } from './diary-calendar';
   let { date, start, loggedDates, onSelect }: {
@@ -14,54 +15,79 @@
   }
 </script>
 <nav aria-label="Diary week">
-  <button aria-label="Previous week" onclick={() => onSelect(moveDay(date, -7))}>‹</button>
+  <button aria-label="Previous week" onclick={() => onSelect(moveDay(date, -7))}><ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" /></button>
   <div class="week">
     {#each weekOf(date, start) as day}
-      <button class:selected={day === date} class:today={day === localDay(new Date())}
+      <button class:logged={loggedDates.includes(day)} class:selected={day === date} class:today={day === localDay(new Date())}
         aria-pressed={day === date} aria-label={day} onclick={() => onSelect(day)}>
         <small>{weekday(day)}</small>{Number(day.slice(-2))}
       </button>
     {/each}
   </div>
-  <button aria-label="Next week" onclick={() => onSelect(moveDay(date, 7))}>›</button>
-  <button aria-label="Open calendar" aria-expanded={open} onclick={() => { month = `${date.slice(0, 7)}-01`; open = !open; }}>📅</button>
+  <button aria-label="Next week" onclick={() => onSelect(moveDay(date, 7))}><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></button>
+  <button aria-label="Open calendar" aria-expanded={open} onclick={() => { month = `${date.slice(0, 7)}-01`; open = !open; }}><CalendarDays size={20} strokeWidth={1.5} aria-hidden="true" /></button>
 </nav>
 {#if open}
   <section class="card" aria-label="Diary calendar">
     <header>
-      <button aria-label="Previous month" onclick={() => shiftMonth(-1)}>‹</button>
+      <button aria-label="Previous month" onclick={() => shiftMonth(-1)}><ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" /></button>
       <strong>{new Date(`${month}T12:00:00`).toLocaleDateString([], { month: 'long', year: 'numeric' })}</strong>
-      <button aria-label="Next month" onclick={() => shiftMonth(1)}>›</button>
+      <button aria-label="Next month" onclick={() => shiftMonth(1)}><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></button>
     </header>
     <div class="grid">
       {#each weekOf(month, start) as day}<small>{weekday(day)}</small>{/each}
       {#each monthOf(month, start) as day}
-        {#if day}<button class:logged={loggedDates.includes(day)} class:selected={day === date}
+        {#if day}<button class:logged={loggedDates.includes(day)} class:selected={day === date} class:today={day === localDay(new Date())}
           aria-label={`${day}${loggedDates.includes(day) ? ', food logged' : ''}`} aria-pressed={day === date}
           onclick={() => { onSelect(day); open = false; }}>{Number(day.slice(-2))}</button>
         {:else}<span></span>{/if}
       {/each}
     </div>
-    <p><small>Blue dates have diary entries.</small></p>
-    <label>Jump to date <input type="date" value={date} onchange={(event) => { if (event.currentTarget.value) { onSelect(event.currentTarget.value); open = false; } }} /></label>
-    <button onclick={() => open = false}>Close calendar</button>
+    <p class="legend"><small><i class="key logged"></i> Diary entries <i class="key today"></i> Today</small></p>
+    <div class="jump">
+      <label>Jump to date <input type="date" value={date} onchange={(event) => { if (event.currentTarget.value) { onSelect(event.currentTarget.value); open = false; } }} /></label>
+      <button class="jump-today" onclick={() => { onSelect(localDay(new Date())); open = false; }}>Jump to today</button>
+    </div>
+    <button class="close" onclick={() => open = false}>Close calendar</button>
   </section>
 {/if}
 <style>
   nav, header { display: flex; align-items: center; gap: .25rem; }
-  nav > button { flex: none; padding: .4rem .15rem; }
-  .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); flex: 1; min-width: 0; }
-  .week button { min-width: 0; padding: .4rem .1rem; font-size: 1.5rem; }
-  .week small { display: block; font-size: .875rem; overflow-wrap: anywhere; }
+  nav > button { flex: none; display: grid; place-items: center; padding: .4rem; }
+  .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); flex: 1; min-width: 0; gap: .25rem; }
+  button { border-radius: 0; color: var(--ink); }
+  .week button, .grid button {
+    min-width: 0; padding: .4rem .1rem; font-family: var(--font-serif); font-size: 1.6rem;
+    border: 1px solid transparent; background: transparent; transition: background 160ms ease-out;
+  }
+  .week button:hover, .grid button:hover { background: var(--tint); }
+  .week small { display: block; font-family: var(--font-sans); font-size: .7rem; letter-spacing: .1em;
+    text-transform: uppercase; overflow-wrap: anywhere; }
   @media (max-width: 480px) {
     nav { gap: .1rem; }
     nav > button { font-size: 1.5rem; }
-    .week button { font-size: 1rem; min-height: 2.75rem; }
+    .week button { font-size: 1.15rem; min-height: 2.75rem; }
     .week small { font-size: .75rem; }
   }
   .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: .2rem; text-align: center; }
-  .logged { background: #d7edff; }
-  .selected { outline: 2px solid #2563eb; outline-offset: -2px; }
-  .today { font-weight: bold; text-decoration: underline; }
+  .week button, .grid button { font-weight: 700; }
+  .logged { background: #d5e4d8 !important; }
+  .today { background: #f9dce4 !important; }
+  .logged.today { background: linear-gradient(135deg, #f9dce4 50%, #d5e4d8 50%) !important; }
+  .week button.selected, .grid button.selected { background: var(--ink) !important; color: var(--paper); }
+  .selected small { color: var(--paper); }
+  .key { display: inline-block; width: .8rem; height: .8rem; margin: 0 .25rem 0 .5rem; vertical-align: middle; }
+  .key.logged { background: #d5e4d8; }
+  .key.today { background: #f9dce4; }
+  .jump { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; }
+  .jump label { flex: 1; min-width: 10rem; }
+  .jump-today, .close { border: 1px solid var(--ink); background: transparent; padding: .6rem 1rem; margin-bottom: 1rem; font-size: .8rem;
+    letter-spacing: .08em; text-transform: uppercase; transition: background 160ms ease-out; }
+  .jump-today { background: var(--ink); color: var(--paper); }
+  .jump-today:hover { background: var(--ink-hover); }
+  .close { border-color: var(--hairline-strong); margin-bottom: 0; }
+  .close:hover { background: var(--tint); }
+  .grid small { font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; padding: .25rem 0; }
+  section header strong { font-family: var(--font-serif); font-size: 1.5rem; }
   header { justify-content: space-between; margin-bottom: .75rem; }
 </style>

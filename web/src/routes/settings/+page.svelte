@@ -449,7 +449,7 @@
     font: inherit;
   }
   .import-form input[type='file'] { overflow: hidden; }
-  .import-form input[type='text'] { padding: .7rem; border: 1px solid #b7c9b7; border-radius: .5rem; }
+  .import-form input[type='text'] { padding: .7rem; border: 1px solid var(--hairline-strong); border-radius: 0; }
   .table-scroll { overflow-x: auto; max-height: 28rem; overflow-y: auto; }
   table { border-collapse: collapse; width: 100%; }
   td, th { padding: .3rem; border-bottom: 1px solid #aaa5; text-align: left; }

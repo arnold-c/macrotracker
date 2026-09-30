@@ -8,7 +8,7 @@
 </p>
 
 <style>
-  .ai-working { display: flex; align-items: center; gap: .65rem; color: #285e39; font-weight: 600; }
+  .ai-working { display: flex; align-items: center; gap: .65rem; color: var(--ink); font-weight: 600; }
   .dots { display: inline-flex; align-items: center; gap: .25rem; height: 1rem; }
   .dots span { width: .55rem; height: .55rem; border-radius: 50%; background: currentColor; animation: pulse 1.2s linear infinite; }
   .dots span:nth-child(2) { animation-delay: .2s; }

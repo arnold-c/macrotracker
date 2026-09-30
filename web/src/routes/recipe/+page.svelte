@@ -283,9 +283,8 @@
   </form>
 </main>
 <style>
-  .recipe-describe { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .75rem 1.5rem; border: 1px solid #2c633a; border-radius: 999px; background: #2c633a; color: white; font-weight: 700; }
-  .recipe-describe:hover, .recipe-describe:focus-visible { background: #204d2d; }
-  .ingredient-card { border: 1px solid #d0decf; border-radius: .75rem; padding: 1rem; margin: .75rem 0; background: #f5f9f2; }
-  .ingredient-card:nth-of-type(even) { background: #edf4eb; }
-  .ingredient-brand { display: block; font-style: italic; color: #526555; }
+  .recipe-describe { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .75rem 1.5rem; border: 1px solid var(--ink); border-radius: 0; background: var(--ink); color: var(--paper); font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; }
+  .recipe-describe:hover, .recipe-describe:focus-visible { background: var(--ink-hover); }
+  .ingredient-card { border: 0; border-top: 1px solid var(--hairline); padding: 1rem 0; margin: 0; background: transparent; }
+  .ingredient-brand { display: block; font-style: italic; color: var(--ink-soft); }
 </style>

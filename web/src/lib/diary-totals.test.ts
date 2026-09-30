@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diaryTotals } from './diary-totals';
+import { diaryProgress, diaryTotals } from './diary-totals';
 import type { TodaySummary } from './api';
 
 const summary: TodaySummary = {
@@ -18,6 +18,12 @@ describe('diary totals', () => {
   });
   it('does not invent remaining amounts without targets', () => {
     expect(diaryTotals({ ...summary, target: null }, 'remaining')).toEqual([undefined, undefined, undefined, undefined]);
+  });
+  it('reports fraction of each target consumed, allowing overshoot', () => {
+    expect(diaryProgress(summary)).toEqual([1.05, 0.75, 0, 0]);
+  });
+  it('has no progress without targets', () => {
+    expect(diaryProgress({ ...summary, target: null })).toEqual([undefined, undefined, undefined, undefined]);
   });
   it('shows full targets for an empty day', () => {
     expect(diaryTotals({ ...summary, diary: { ...summary.diary, nutrients: [] } }, 'remaining'))

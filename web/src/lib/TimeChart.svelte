@@ -96,7 +96,7 @@
   let end = $derived(format(windowEnd));
   let start = $derived(format(windowStart));
   const spans = $derived(visiblePrograms(programs ?? loadedPrograms, start, end));
-  let bottom = $derived(spans.length ? (compact ? 66 : 76) : (compact ? 38 : 48));
+  let bottom = $derived(spans.length ? (compact ? 82 : 92) : (compact ? 54 : 60));
   let canGoBack = $derived(range !== 'All time' && windowStart > timestamp(earliest));
   let canGoForward = $derived(range !== 'All time' && windowEnd < timestamp(endpoint));
   function navigate(direction: -1 | 1) {
@@ -256,16 +256,23 @@
     <div class="chart-scroll">
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Time series chart; drag to browse dates, pinch or scroll to zoom" class:dragging onwheel={wheel} onpointerdown={pointerDown} onpointermove={pointerMove} onpointerup={pointerUp} onpointercancel={pointerUp} onmousemove={move} onmouseleave={() => hovered = null}>
         {#each months as month}
-          {#if month.alternate}<rect x={left + (month.from - windowStart) / dayMs / span * (width - left - right)} y={top} width={(month.until - month.from) / dayMs / span * (width - left - right)} height={height - top - bottom} fill="#f2f5f0" />{/if}
+          {#if month.alternate}<rect x={left + (month.from - windowStart) / dayMs / span * (width - left - right)} y={top} width={(month.until - month.from) / dayMs / span * (width - left - right)} height={height - top - bottom} fill="#efece4" />{/if}
         {/each}
         {#each years as year}
-          {#if year.from > windowStart}<line x1={left + (year.from - windowStart) / dayMs / span * (width - left - right)} x2={left + (year.from - windowStart) / dayMs / span * (width - left - right)} y1={top} y2={height - bottom} stroke="#aebca9" stroke-dasharray="3 5" />{/if}
+          {#if year.from > windowStart}<line x1={left + (year.from - windowStart) / dayMs / span * (width - left - right)} x2={left + (year.from - windowStart) / dayMs / span * (width - left - right)} y1={top} y2={height - bottom} stroke="#b5b0a2" stroke-dasharray="3 5" />{/if}
           {#if (year.until - year.from) / dayMs / span * (width - left - right) > 50}<text x={left + ((year.from + year.until) / 2 - windowStart) / dayMs / span * (width - left - right)} y={top + 18} text-anchor="middle" font-size={fontSize} font-weight="bold">{year.year}</text>{/if}
         {/each}
         {#each [0, 1, 2, 3, 4] as step}
-          <line x1={left} x2={width - right} y1={top + step * (height - top - bottom) / 4} y2={top + step * (height - top - bottom) / 4} stroke="#cbd5c8" stroke-dasharray="4 4" />
+          <line x1={left} x2={width - right} y1={top + step * (height - top - bottom) / 4} y2={top + step * (height - top - bottom) / 4} stroke="#d9d5ca" stroke-dasharray="4 4" />
           <text x={left - 5} y={top + step * (height - top - bottom) / 4 + 4} text-anchor="end" font-size={fontSize}>{Math.round(max - step * (max - min) / 4)}</text>
         {/each}
+        <defs>
+          <marker id="axis-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0f2a1a" /></marker>
+        </defs>
+        <line x1={left} x2={left} y1={height - bottom} y2={Math.max(6, top - 14)} stroke="#0f2a1a" stroke-width="1.25" marker-end="url(#axis-arrow)" />
+        <line x1={left} x2={width - 3} y1={height - bottom} y2={height - bottom} stroke="#0f2a1a" stroke-width="1.25" marker-end="url(#axis-arrow)" />
+        <text class="axis-title" transform={`translate(12 ${top + (height - top - bottom) / 2}) rotate(-90)`} text-anchor="middle" font-size={fontSize}>{series.length === 1 ? series[0].label : 'Value'}{unit ? ` (${unit})` : ''}</text>
+        <text class="axis-title" x={left + (width - left - right) / 2} y={height - bottom + 36} text-anchor="middle" font-size={fontSize}>Date</text>
         {#each shown as s}
           {#if s.band}{#each bandPolygons(s.band) as polygon}<polygon points={polygon} fill={s.color} fill-opacity="0.16" />{/each}{/if}
           {#if s.innerBand}{#each bandPolygons(s.innerBand) as polygon}<polygon points={polygon} fill={s.color} fill-opacity="0.28" />{/each}{/if}
@@ -283,7 +290,7 @@
             <line x1={x(program.until)} x2={x(program.until)} y1={height - 26} y2={height - 8} stroke={program.color} />
           </a>
         {/each}
-        {#each ticks as date}<text x={x(date)} y={spans.length ? height - bottom + 22 : height - 8} text-anchor={date === ticks[0] ? 'start' : date === ticks.at(-1) ? 'end' : 'middle'} font-size={fontSize}>{tickLabel(date)}</text>{/each}
+        {#each ticks as date}<text x={x(date)} y={height - bottom + 18} text-anchor={date === ticks[0] ? 'start' : date === ticks.at(-1) ? 'end' : 'middle'} font-size={fontSize}>{tickLabel(date)}</text>{/each}
         {#if hovered !== null}<line x1={x(dates[hovered])} x2={x(dates[hovered])} y1={top} y2={height - bottom} stroke="#333" stroke-dasharray="4 4" />{/if}
       </svg>
     </div>

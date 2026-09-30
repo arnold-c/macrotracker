@@ -187,6 +187,20 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@fontsource-variable/cormorant-garamond@npm:^5.3.0":
+  version: 5.3.0
+  resolution: "@fontsource-variable/cormorant-garamond@npm:5.3.0"
+  checksum: 10c0/75569c61e067777a6a8fbb557cfd5dd1d7c1719b2a9be3ddeb4c19b3df4811137423e37431cce9506dead35caf0d00a51a47f7a8e46b7178f206212c9d327af3
+  languageName: node
+  linkType: hard
+
+"@fontsource-variable/inter@npm:^5.3.0":
+  version: 5.3.0
+  resolution: "@fontsource-variable/inter@npm:5.3.0"
+  checksum: 10c0/46fbe41e8482a718f99634c8254346c6081d615415059be12e177224c903d688199125967825e75d4b8122668fd83f70880e11d4e02d08c20b503c65fe2a96d1
+  languageName: node
+  linkType: hard
+
 "@isaacs/fs-minipass@npm:^4.0.0":
   version: 4.0.1
   resolution: "@isaacs/fs-minipass@npm:4.0.1"
@@ -237,6 +251,15 @@ __metadata:
     "@jridgewell/resolve-uri": "npm:^3.1.0"
     "@jridgewell/sourcemap-codec": "npm:^1.4.14"
   checksum: 10c0/4b30ec8cd56c5fd9a661f088230af01e0c1a3888d11ffb6b47639700f71225be21d1f7e168048d6d4f9449207b978a235c07c8f15c07705685d16dc06280e9d9
+  languageName: node
+  linkType: hard
+
+"@lucide/svelte@npm:^1.48.0":
+  version: 1.48.0
+  resolution: "@lucide/svelte@npm:1.48.0"
+  peerDependencies:
+    svelte: ^5
+  checksum: 10c0/660c1b611f5e96fc4abeaa7ae596c4d9ccf97dfac5a497f02f745e81072630296b39aff04c278961b48507e65205a1b69033004e161389aa61197bbf4ab0bb2c
   languageName: node
   linkType: hard
 
@@ -934,11 +957,15 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "fitness-tracker-web@workspace:."
   dependencies:
+    "@fontsource-variable/cormorant-garamond": "npm:^5.3.0"
+    "@fontsource-variable/inter": "npm:^5.3.0"
+    "@lucide/svelte": "npm:^1.48.0"
     "@sveltejs/adapter-static": "npm:^3.0.0"
     "@sveltejs/kit": "npm:^2.0.0"
     "@sveltejs/vite-plugin-svelte": "npm:^6.0.0"
     svelte: "npm:^5.0.0"
     svelte-check: "npm:^4.0.0"
+    svelte-dnd-action: "npm:^0.9.79"
     typescript: "npm:^5.0.0"
     vite: "npm:^7.0.0"
     vitest: "npm:^3"
@@ -1344,6 +1371,15 @@ __metadata:
   bin:
     svelte-check: bin/svelte-check
   checksum: 10c0/66c2ff0025abd6c680673c76638eb0c753b03c2d3e62988ac266040cef06fd6a27b51d4c5b6b58e6d09e0eb7f41b4fc695851d3b10ae9f7b494544dfc8943714
+  languageName: node
+  linkType: hard
+
+"svelte-dnd-action@npm:^0.9.79":
+  version: 0.9.79
+  resolution: "svelte-dnd-action@npm:0.9.79"
+  peerDependencies:
+    svelte: ">=3.23.0 || ^5.0.0-next.0"
+  checksum: 10c0/c0107859fc371eedbaec6536f2aead979d443bbba2ffd8081f6e40e2d945fd832855ad72158ffdf661249b42638352a1e0dd0ae2d47cf7df01492cb450690913
   languageName: node
   linkType: hard
 
