@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { calorieTone, diaryProgress, diaryTotals } from './diary-totals';
+import { calorieColor, diaryProgress, diaryTotals } from './diary-totals';
 import type { TodaySummary } from './api';
+import { toneColors } from './calendar-balance';
 
 const summary: TodaySummary = {
   date: '2026-09-29', trend_kg: null,
@@ -25,19 +26,15 @@ describe('diary totals', () => {
   it('has no progress without targets', () => {
     expect(diaryProgress({ ...summary, target: null })).toEqual([undefined, undefined, undefined, undefined]);
   });
-  it('has no calorie tone until within 500 kcal of the target', () => {
-    expect(calorieTone(501)).toBeUndefined();
-    expect(calorieTone(500)).toBe('hsl(45 85% 58%)');
+  it('colours calories with the calendar bands', () => {
+    const eaten = (kcal: number) => ({ ...summary, diary: { ...summary.diary, nutrients: [{ key: 'energy', amount: kcal }] } });
+    expect(calorieColor(eaten(1000))).toBe(toneColors.deficit);
+    expect(calorieColor(eaten(1900))).toBe(toneColors['on-target']);
+    expect(calorieColor(eaten(2300))).toBe(toneColors['mild-surplus']);
+    expect(calorieColor(eaten(2600))).toBe(toneColors.surplus);
   });
-  it('darkens yellow as the target nears', () => {
-    expect(calorieTone(1)).toBe('hsl(45 85% 38%)');
-    expect(calorieTone(0)).toBe('hsl(45 85% 38%)');
-  });
-  it('turns burgundy over target and darkens every 50 kcal, capped', () => {
-    expect(calorieTone(-1)).toBe('hsl(350 62% 40%)');
-    expect(calorieTone(-49)).toBe('hsl(350 62% 40%)');
-    expect(calorieTone(-50)).toBe('hsl(350 62% 37.5%)');
-    expect(calorieTone(-5000)).toBe('hsl(350 62% 15%)');
+  it('has no calorie colour without a target', () => {
+    expect(calorieColor({ ...summary, target: null })).toBeUndefined();
   });
   it('shows full targets for an empty day', () => {
     expect(diaryTotals({ ...summary, diary: { ...summary.diary, nutrients: [] } }, 'remaining'))

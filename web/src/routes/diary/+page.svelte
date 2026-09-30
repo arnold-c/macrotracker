@@ -3,7 +3,7 @@
   import { goto } from '$app/navigation';
   import { api, amount, localDay, type DiaryEntry, type TodaySummary } from '$lib/api';
   import AppHeader from '$lib/AppHeader.svelte';
-  import { calorieTone, diaryNutrients as keys, diaryProgress, diaryTotals } from '$lib/diary-totals';
+  import { calorieColor, diaryNutrients as keys, diaryProgress, diaryTotals } from '$lib/diary-totals';
   import { dndzone } from 'svelte-dnd-action';
   import { Flame, Drumstick, Wheat, Droplet, Pencil, Trash2, GripVertical } from '@lucide/svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
@@ -30,7 +30,7 @@
   const dailyValues = $derived(summary ? diaryTotals(summary, totalsView) : []);
   const consumedValues = $derived(summary ? diaryTotals(summary, 'consumed') : []);
   const progress = $derived(summary ? diaryProgress(summary) : []);
-  const caloriesTone = $derived(summary?.target ? calorieTone(summary.target.calories - (consumedValues[0] ?? 0)) : undefined);
+  const caloriesTone = $derived(summary ? calorieColor(summary) : undefined);
   const overBy = (fraction: number) => Math.max(0, fraction - 1);
   const macroRows = $derived([
     { name: 'Protein', cls: 'protein', icon: Drumstick, index: 1 },

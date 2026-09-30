@@ -18,6 +18,14 @@ export function balanceTone({ intake_kcal, target_kcal }: Pick<DayBalance, 'inta
   return 'surplus';
 }
 
+/** Saturated shades of the calendar hues, readable as text and bars in the diary overview. */
+export const toneColors: Record<BalanceTone, string> = {
+  deficit: '#2c6aa6',
+  'on-target': '#2b7a4b',
+  'mild-surplus': '#b08400',
+  surplus: '#b3262f'
+};
+
 /** First day of the previous month to last day of the next month (at most 93 days). */
 export function monthWindow(day: string): [string, string] {
   const year = Number(day.slice(0, 4));
