@@ -502,6 +502,8 @@ week**; support that as well as kg/week.
     - [x] Each time an ingredient is added its macros should be displayed in the list by 100g and chosen quantity, just like when adding it to the diary
 - [x] When adding foods to the diary and also to a recipe, the macros should be present when selecting which item is the one to add - use a toggle to see/hide them when in the main list
 - [x] When searching for food items in the various search mechanisms (ai describe, manually, in a recipe etc) it should show when the last time that item was used (if at all)
+- [x] Put Library food/recipe Delete actions at the far right in a deep
+      burgundy danger button, retaining confirmation and preserved history.
 - [x] Make food sources easy to reorder on phones and desktop using the same up/down buttons; preserve saved preferences.
     - The default order should be "Custom", "recipes", "imported", "USDA", "CNF", "OFF"
 - [x] Scale down the diary week fonts on mobile and allow all seven day columns to shrink without overlapping.

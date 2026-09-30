@@ -107,9 +107,12 @@
       </p>
     {/if}
     <ul id="library-foods">{#each filteredFoods as food (food.id)}
-      <li class="card"><strong>{food.name}</strong> {food.brand || ''}
-        <a href={editLink(food)}>Edit</a>
-        <button class="quiet" disabled={busy} onclick={() => remove(food)}>Delete</button>
+      <li class="card">
+        <div class="library-item-header">
+          <div class="library-item-title"><strong>{food.name}</strong> {food.brand || ''}</div>
+          <a href={editLink(food)}>Edit</a>
+          <button class="library-delete" aria-label={`Delete ${food.name}`} disabled={busy} onclick={() => remove(food)}>Delete</button>
+        </div>
       </li>
     {/each}</ul>
   </section>
@@ -117,6 +120,10 @@
 <style>
   .library-search { display: block; margin: 1rem 0; }
   .library-search input { display: block; width: 100%; margin-top: 0.5rem; }
+  .library-item-header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .75rem; }
+  .library-item-title { min-width: 0; overflow-wrap: anywhere; }
+  .library-delete { margin: 0; background: #661b32; border-color: #661b32; color: #fff; }
+  .library-delete:hover, .library-delete:focus-visible { background: #4c1123; border-color: #4c1123; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .attention { border: 2px solid #d9730d; background: #fff1e0; padding: 1rem; margin-bottom: 1.5rem; }
   .attention summary { color: #8a3f00; font-weight: 600; cursor: pointer; }
