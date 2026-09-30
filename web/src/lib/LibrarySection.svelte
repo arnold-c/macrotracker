@@ -4,7 +4,7 @@
   import AppHeader from '$lib/AppHeader.svelte';
   import { api } from '$lib/api';
   import type { Food } from '$lib/food-search';
-  import { categories, attentionCount, editLink, stagedRow, type StagedItem, type StagedRow } from '$lib/library';
+  import { categories, attentionCount, editLink, filterLibraryFoods, stagedRow, type StagedItem, type StagedRow } from '$lib/library';
 
   let { source }: { source: 'recipe' | 'custom' | 'import' } = $props();
   const category = $derived(categories.find((c) => c.source === source)!);
@@ -15,6 +15,7 @@
   let loaded = $state(false);
   let busy = $state(false);
   let query = $state('');
+  const filteredFoods = $derived(filterLibraryFoods(foods, query));
   const mine = $derived(staging.filter((item) => item.category === source));
   const attention = $derived(attentionCount(staging, source));
 
@@ -59,12 +60,17 @@
 <svelte:head><title>{category.label} · Library · Fitness Tracker</title></svelte:head>
 <main>
   <AppHeader title={category.label} />
+  <label class="library-search">Search {category.label.toLowerCase()}
+    <input type="search" bind:value={query} placeholder="Filter by name or brand…" aria-controls="library-foods" />
+  </label>
   <p><a href="/library">Back to library</a></p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if attention > 0 || mine.length}
-    <section class="attention" aria-label={`${category.label} needing attention`}>
-      <h2>{attention} need{attention === 1 ? 's' : ''} attention</h2>
-      {#if mine.length > attention}<p role="status">{mine.length - attention} queued or processing.</p>{/if}
+    <details class="attention">
+      <summary>
+        {attention} need{attention === 1 ? 's' : ''} attention
+        {#if mine.length > attention} · {mine.length - attention} queued or processing{/if}
+      </summary>
       {#each mine as item (item.id)}
         <div class="card">
           <strong>{item.name}</strong>
@@ -86,15 +92,21 @@
           {/if}
         </div>
       {/each}
-    </section>
+    </details>
   {/if}
   {#if !loaded}<p>Loading…</p>{/if}
   <section>
     <h2>All {category.label.toLowerCase()} ({foods.length})</h2>
     {#if category.create}<p><a href={category.create}>Create {source === 'recipe' ? 'recipe' : 'custom food'}</a></p>{/if}
-    <label>Find <input type="search" bind:value={query} /></label>
-    {#if loaded && !foods.length}<p>No {category.label.toLowerCase()} yet.</p>{/if}
-    <ul>{#each foods.filter((food) => food.name.toLowerCase().includes(query.toLowerCase())) as food (food.id)}
+    {#if loaded}
+      <p role="status">
+        {#if !foods.length}No {category.label.toLowerCase()} yet.
+        {:else if !filteredFoods.length}No {category.label.toLowerCase()} match “{query.trim()}”.
+        {:else if query.trim()}Showing {filteredFoods.length} of {foods.length} {category.label.toLowerCase()}.
+        {/if}
+      </p>
+    {/if}
+    <ul id="library-foods">{#each filteredFoods as food (food.id)}
       <li class="card"><strong>{food.name}</strong> {food.brand || ''}
         <a href={editLink(food)}>Edit</a>
         <button class="quiet" disabled={busy} onclick={() => remove(food)}>Delete</button>
@@ -103,7 +115,10 @@
   </section>
 </main>
 <style>
+  .library-search { display: block; margin: 1rem 0; }
+  .library-search input { display: block; width: 100%; margin-top: 0.5rem; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .attention { border: 2px solid #d9730d; background: #fff1e0; padding: 1rem; margin-bottom: 1.5rem; }
-  .attention h2 { color: #8a3f00; margin-top: 0; }
+  .attention summary { color: #8a3f00; font-weight: 600; cursor: pointer; }
+  .attention[open] summary { margin-bottom: 1rem; }
 </style>

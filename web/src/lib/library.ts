@@ -4,6 +4,13 @@ export const categories = [
   { source: 'custom', label: 'Custom foods', create: '/custom-food' },
   { source: 'import', label: 'Imported foods', create: null }
 ] as const;
+export function filterLibraryFoods<T extends Pick<Food, 'name' | 'brand'>>(foods: T[], query: string): T[] {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return foods.filter((food) => {
+    const text = `${food.name} ${food.brand ?? ''}`.toLowerCase();
+    return terms.every((term) => text.includes(term));
+  });
+}
 export interface StagedItem {
   id: string; food_id: string | null; category: string; name: string;
   payload: string; state: 'pending' | 'running' | 'needs_review'; error: string;

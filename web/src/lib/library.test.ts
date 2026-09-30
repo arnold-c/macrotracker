@@ -1,5 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { attentionCount, editLink, stagedMass, type StagedItem } from './library';
+import { attentionCount, editLink, filterLibraryFoods, stagedMass, type StagedItem } from './library';
+
+describe('library search', () => {
+  const foods = [
+    { name: 'Chicken Soup', brand: null },
+    { name: 'Greek Yogurt', brand: 'Liberté' },
+    { name: 'Tomato Soup', brand: 'Acme' }
+  ];
+  it('shows all items for an empty or whitespace-only query', () => {
+    expect(filterLibraryFoods(foods, '')).toEqual(foods);
+    expect(filterLibraryFoods(foods, '   ')).toEqual(foods);
+  });
+  it('matches partial names and brands without case sensitivity', () => {
+    expect(filterLibraryFoods(foods, 'SOUP')).toEqual([foods[0], foods[2]]);
+    expect(filterLibraryFoods(foods, 'libert')).toEqual([foods[1]]);
+  });
+  it('matches every word regardless of order and ignores extra whitespace', () => {
+    expect(filterLibraryFoods(foods, '  acme   tomato ')).toEqual([foods[2]]);
+    expect(filterLibraryFoods(foods, 'chicken yogurt')).toEqual([]);
+  });
+  it('returns no results for an unmatched query', () => {
+    expect(filterLibraryFoods(foods, 'pasta')).toEqual([]);
+  });
+});
 
 describe('user library import staging', () => {
   const item = (category: string, state: StagedItem['state']): StagedItem => ({
