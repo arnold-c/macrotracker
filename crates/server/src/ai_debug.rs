@@ -1,64 +1,193 @@
 //! Temporary, opt-in payload logs. Never log auth headers, keys or image data.
 use crate::ai_key::Active;
+use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
+use chrono::{NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     fs::{File, OpenOptions},
     io::{self, Write},
-    path::Path,
-    sync::{Mutex, OnceLock, atomic::{AtomicU64, Ordering}},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, OnceLock, atomic::{AtomicU64, Ordering}},
     time::{Duration, Instant},
 };
 
 const MAX_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_BODY: usize = 256 * 1024;
 const LIFETIME: Duration = Duration::from_secs(3600);
-static LOGGER: OnceLock<Option<Logger>> = OnceLock::new();
+static LOGGING: OnceLock<Arc<Mutex<Logging>>> = OnceLock::new();
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+
+fn daily_path(base: &Path, day: NaiveDate) -> PathBuf {
+    let stem = base.file_stem().unwrap_or_default().to_string_lossy();
+    let extension = base.extension().unwrap_or_else(|| std::ffi::OsStr::new("jsonl")).to_string_lossy();
+    base.with_file_name(format!("{stem}-{day}.{extension}"))
+}
+
+fn open_file(path: &Path) -> io::Result<File> {
+    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut options = OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)] {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        options.mode(0o600);
+        if path.exists() { std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?; }
+    }
+    options.open(path)
+}
 
 struct Logger {
     started: Instant,
-    file: Mutex<File>,
+    expires_at: String,
+    prefix: String,
+    file: File,
+    day: NaiveDate,
+    written: u64,
 }
 
 impl Logger {
-    fn open(path: &Path) -> io::Result<Self> {
-        if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
-            std::fs::create_dir_all(parent)?;
-        }
-        let mut options = OpenOptions::new();
-        options.create(true).append(true);
-        #[cfg(unix)] {
-            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-            options.mode(0o600);
-            if path.exists() { std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?; }
-        }
-        Ok(Self { started: Instant::now(), file: Mutex::new(options.open(path)?) })
+    fn open(base: &Path, day: NaiveDate, generation: u64) -> io::Result<Self> {
+        Ok(Self {
+            started: Instant::now(),
+            expires_at: (Utc::now() + chrono::Duration::seconds(LIFETIME.as_secs() as i64)).to_rfc3339(),
+            prefix: format!("{}-{}-{generation}-", Utc::now().timestamp_millis(), std::process::id()),
+            file: open_file(&daily_path(base, day))?, day, written: 0,
+        })
     }
 
-    fn append(&self, record: &Value) -> io::Result<bool> {
-        if self.started.elapsed() >= LIFETIME { return Ok(false); }
+    fn stop_reason(&self) -> io::Result<Option<&'static str>> {
+        if self.started.elapsed() >= LIFETIME { return Ok(Some("expired")); }
+        if self.written >= MAX_BYTES || self.file.metadata()?.len() >= MAX_BYTES {
+            return Ok(Some("size_limit"));
+        }
+        Ok(None)
+    }
+
+    fn append(&mut self, base: &Path, day: NaiveDate, record: &Value) -> io::Result<bool> {
+        if self.stop_reason()?.is_some() { return Ok(false); }
         let mut line = serde_json::to_vec(record)?;
         line.push(b'\n');
-        let mut file = self.file.lock().map_err(|_| io::Error::other("AI debug log lock failed"))?;
-        if file.metadata()?.len().saturating_add(line.len() as u64) > MAX_BYTES { return Ok(false); }
-        file.write_all(&line)?;
+        if self.day != day {
+            self.file = open_file(&daily_path(base, day))?;
+            self.day = day;
+        }
+        let bytes = line.len() as u64;
+        if self.written.saturating_add(bytes) > MAX_BYTES
+            || self.file.metadata()?.len().saturating_add(bytes) > MAX_BYTES { return Ok(false); }
+        self.file.write_all(&line)?;
+        self.written += bytes;
         Ok(true)
     }
 }
 
-fn logger() -> Option<&'static Logger> {
-    LOGGER.get_or_init(|| {
-        let path = std::env::var_os("TRACKER_AI_DEBUG_LOG")?;
-        if path.is_empty() { return None; }
-        match Logger::open(Path::new(&path)) {
-            Ok(logger) => {
-                eprintln!("AI payload logging enabled for one hour, capped at 10 MiB; food descriptions are sensitive. Authentication and images are redacted.");
-                Some(logger)
-            }
-            Err(_) => { eprintln!("Could not open AI payload log; payload logging disabled"); None }
-        }
-    }).as_ref()
+#[derive(Serialize)]
+pub struct Status {
+    enabled: bool,
+    expires_at: Option<String>,
+    file: String,
+    stopped_reason: Option<&'static str>,
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Settings { enabled: bool }
+
+// One lock serializes writes, rollover and toggles. Once disable returns, even
+// responses from in-flight requests cannot append to the old logging session.
+struct Logging {
+    base: PathBuf,
+    logger: Option<Logger>,
+    generation: u64,
+    stopped_reason: Option<&'static str>,
+}
+
+impl Logging {
+    fn new(base: PathBuf) -> Self {
+        Self { base, logger: None, generation: 0, stopped_reason: None }
+    }
+
+    fn stop(&mut self, reason: Option<&'static str>) {
+        self.logger = None;
+        self.stopped_reason = reason;
+    }
+
+    fn refresh(&mut self) {
+        let reason = self.logger.as_ref().and_then(|logger|
+            logger.stop_reason().unwrap_or(Some("write_failed")));
+        if let Some(reason) = reason { self.stop(Some(reason)); }
+    }
+
+    fn status(&mut self, day: NaiveDate) -> Status {
+        self.refresh();
+        Status {
+            enabled: self.logger.is_some(),
+            expires_at: self.logger.as_ref().map(|logger| logger.expires_at.clone()),
+            file: daily_path(&self.base, day).to_string_lossy().into_owned(),
+            stopped_reason: self.stopped_reason,
+        }
+    }
+
+    fn set(&mut self, enabled: bool, day: NaiveDate) -> io::Result<Status> {
+        self.refresh();
+        if !enabled { self.stop(None); }
+        else if self.logger.is_none() {
+            self.generation += 1;
+            self.logger = Some(Logger::open(&self.base, day, self.generation)?);
+            self.stopped_reason = None;
+        }
+        Ok(self.status(day))
+    }
+
+    fn append(&mut self, call_id: &str, record: &Value, day: NaiveDate) -> bool {
+        self.refresh();
+        let Some(logger) = &mut self.logger else { return false; };
+        // A new session never captures responses/outcomes from an earlier one.
+        if !call_id.starts_with(&logger.prefix) { return false; }
+        match logger.append(&self.base, day, record) {
+            Ok(true) => true,
+            Ok(false) => { self.refresh(); if self.logger.is_some() { self.stop(Some("size_limit")); } false }
+            Err(_) => { self.stop(Some("write_failed")); eprintln!("Could not append AI payload log; payload logging disabled"); false }
+        }
+    }
+}
+
+fn logging() -> &'static Arc<Mutex<Logging>> {
+    LOGGING.get_or_init(|| {
+        // This environment setting now selects the base path only. Sensitive
+        // payload logging always starts off, regardless of launch environment.
+        let base = std::env::var_os("TRACKER_AI_DEBUG_LOG").filter(|path| !path.is_empty())
+            .map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".env/ai-debug.jsonl"));
+        Arc::new(Mutex::new(Logging::new(base)))
+    })
+}
+
+type SettingsError = (StatusCode, Json<Value>);
+
+async fn access(logging: Arc<Mutex<Logging>>, change: Option<bool>) -> Result<Json<Status>, SettingsError> {
+    tokio::task::spawn_blocking(move || {
+        let mut logging = logging.lock().map_err(|_| io::Error::other("AI debug log lock failed"))?;
+        let day = Utc::now().date_naive();
+        match change { Some(enabled) => logging.set(enabled, day), None => Ok(logging.status(day)) }
+    }).await.unwrap_or_else(|_| Err(io::Error::other("AI debug log worker failed")))
+        .map(Json).map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"message":"Could not update AI payload logging. Check the server log directory and permissions."}))))
+}
+
+async fn status(State(logging): State<Arc<Mutex<Logging>>>) -> Result<Json<Status>, SettingsError> {
+    access(logging, None).await
+}
+
+async fn set(State(logging): State<Arc<Mutex<Logging>>>, Json(settings): Json<Settings>) -> Result<Json<Status>, SettingsError> {
+    access(logging, Some(settings.enabled)).await
+}
+
+fn route_with<S: Clone + Send + Sync + 'static>(logging: Arc<Mutex<Logging>>) -> Router<S> {
+    Router::new().route("/api/v1/ai/logging", get(status).put(set)).with_state(logging)
+}
+
+pub fn route() -> Router<crate::AppState> { route_with(logging().clone()) }
 
 pub struct Call {
     id: String,
@@ -68,27 +197,24 @@ pub struct Call {
 }
 
 pub fn begin(task: &str, active: &Active, body: &Value, endpoint_override: bool) -> Option<Call> {
-    let logger = logger()?;
+    let mut logging = logging().lock().ok()?;
+    logging.refresh();
+    let logger = logging.logger.as_ref()?;
     let call = Call {
-        id: format!("{}-{}-{}", chrono::Utc::now().timestamp_millis(), std::process::id(), NEXT_ID.fetch_add(1, Ordering::Relaxed)),
+        id: format!("{}{}", logger.prefix, NEXT_ID.fetch_add(1, Ordering::Relaxed)),
         task: task.into(), started: Instant::now(), endpoint_override,
     };
     let record = call.record(active, "request", body, None, endpoint_override);
-    match logger.append(&record) {
-        Ok(true) => Some(call),
-        Ok(false) => None,
-        Err(_) => { eprintln!("Could not append AI payload log"); None }
-    }
+    logging.append(&call.id, &record, Utc::now().date_naive()).then_some(call)
 }
 
 impl Call {
     pub fn id(&self) -> &str { &self.id }
 
     pub fn finish(&self, active: &Active, body: &Value, http_status: Option<u16>) {
-        if let Some(logger) = logger() {
-            if logger.append(&self.record(active, if http_status.is_some() { "response" } else { "network_failure" }, body, http_status, self.endpoint_override)).is_err() {
-                eprintln!("Could not append AI payload log");
-            }
+        if let Ok(mut logging) = logging().lock() {
+            let record = self.record(active, if http_status.is_some() { "response" } else { "network_failure" }, body, http_status, self.endpoint_override);
+            logging.append(&self.id, &record, Utc::now().date_naive());
         }
     }
 
@@ -110,10 +236,10 @@ impl Call {
 /// Correlate validation/fallback outcomes with the payload records. An HTTP 200
 /// body can be valid JSON but still fail domain validation.
 pub fn outcome(task: &str, call_id: &str, active: &Active, attempt: &impl serde::Serialize) {
-    if let Some(logger) = logger() {
-        let saved = outcome_record(task, call_id, active, attempt).map_err(io::Error::other)
-            .and_then(|record| logger.append(&record));
-        if saved.is_err() { eprintln!("Could not append AI payload log"); }
+    if let Ok(mut logging) = logging().lock() {
+        if let Ok(record) = outcome_record(task, call_id, active, attempt) {
+            logging.append(call_id, &record, Utc::now().date_naive());
+        }
     }
 }
 
@@ -192,21 +318,155 @@ mod tests {
     }
 
     #[test]
+    fn toggles_immediately_and_does_not_capture_old_calls_after_reenabling() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("ai-debug.jsonl");
+        let day = NaiveDate::from_ymd_opt(2026, 9, 30).unwrap();
+        let mut logging = Logging::new(base.clone());
+        assert!(!logging.status(day).enabled);
+        assert!(!daily_path(&base, day).exists());
+        assert!(!logging.append("not-started", &json!({"event":"request"}), day));
+        assert!(logging.set(true, day).unwrap().enabled);
+        let first = format!("{}0", logging.logger.as_ref().unwrap().prefix);
+        assert!(logging.append(&first, &json!({"event":"request"}), day));
+        let started = logging.logger.as_ref().unwrap().started;
+        assert!(logging.set(true, day).unwrap().enabled);
+        assert_eq!(logging.logger.as_ref().unwrap().started, started);
+        assert!(!logging.set(false, day).unwrap().enabled);
+        assert!(!logging.append(&first, &json!({"event":"response"}), day));
+        assert!(logging.set(true, day).unwrap().enabled);
+        assert!(!logging.append(&first, &json!({"event":"outcome"}), day));
+        let second = format!("{}1", logging.logger.as_ref().unwrap().prefix);
+        assert!(logging.append(&second, &json!({"event":"request"}), day));
+        assert_eq!(std::fs::read_to_string(daily_path(&base, day)).unwrap().lines().count(), 2);
+        assert!(!Logging::new(base).status(day).enabled, "restarts must not restore logging");
+    }
+
+    #[test]
+    fn rolls_over_at_utc_midnight_without_resetting_expiry_or_session_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("ai-debug.jsonl");
+        let before = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+        let after = before.succ_opt().unwrap();
+        let mut logging = Logging::new(base.clone());
+        logging.set(true, before).unwrap();
+        let id = format!("{}0", logging.logger.as_ref().unwrap().prefix);
+        let expires = logging.status(before).expires_at;
+        assert!(logging.append(&id, &json!({"event":"request"}), before));
+        assert!(logging.append(&id, &json!({"event":"response"}), after));
+        assert_eq!(logging.status(after).expires_at, expires);
+        let old = dir.path().join("ai-debug-2026-12-31.jsonl");
+        let new = dir.path().join("ai-debug-2027-01-01.jsonl");
+        assert_eq!(std::fs::read_to_string(&old).unwrap().lines().count(), 1);
+        assert_eq!(std::fs::read_to_string(&new).unwrap().lines().count(), 1);
+        assert_eq!(logging.logger.as_ref().unwrap().written,
+            std::fs::metadata(old).unwrap().len() + std::fs::metadata(new).unwrap().len());
+        assert!(!base.exists());
+        logging.logger.as_mut().unwrap().written = MAX_BYTES;
+        let status = logging.status(after);
+        assert!(!status.enabled);
+        assert_eq!(status.stopped_reason, Some("size_limit"));
+    }
+
+    #[test]
+    fn reenabling_cannot_bypass_a_full_daily_file_and_rollover_keeps_private_permissions() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("ai-debug.jsonl");
+        let day = NaiveDate::from_ymd_opt(2026, 9, 30).unwrap();
+        let mut logging = Logging::new(base.clone());
+        logging.set(true, day).unwrap();
+        logging.logger.as_ref().unwrap().file.set_len(MAX_BYTES).unwrap();
+        assert_eq!(logging.status(day).stopped_reason, Some("size_limit"));
+        assert!(!logging.set(true, day).unwrap().enabled);
+        let tomorrow = day.succ_opt().unwrap();
+        assert!(logging.set(true, tomorrow).unwrap().enabled);
+        let id = format!("{}0", logging.logger.as_ref().unwrap().prefix);
+        assert!(logging.append(&id, &json!({"event":"request"}), tomorrow));
+        #[cfg(unix)] {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(daily_path(&base, tomorrow)).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        assert_eq!(std::fs::metadata(daily_path(&base, day)).unwrap().len(), MAX_BYTES);
+    }
+
+    #[test]
+    fn exposes_expiry_and_write_failures_as_disabled_status() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("ai-debug.jsonl");
+        let day = NaiveDate::from_ymd_opt(2026, 9, 30).unwrap();
+        let mut logging = Logging::new(base);
+        logging.set(true, day).unwrap();
+        logging.logger.as_mut().unwrap().started = Instant::now() - LIFETIME;
+        let status = logging.status(day);
+        assert!(!status.enabled);
+        assert_eq!(status.stopped_reason, Some("expired"));
+        assert!(status.expires_at.is_none());
+        logging.set(true, day).unwrap();
+        let id = format!("{}0", logging.logger.as_ref().unwrap().prefix);
+        let blocked = dir.path().join("blocked");
+        std::fs::write(&blocked, "not a directory").unwrap();
+        logging.base = blocked.join("ai-debug.jsonl");
+        assert!(!logging.append(&id, &json!({"event":"request"}), day.succ_opt().unwrap()));
+        assert_eq!(logging.status(day).stopped_reason, Some("write_failed"));
+        assert!(!logging.status(day).enabled);
+    }
+
+    #[tokio::test]
+    async fn settings_api_controls_local_logging_and_rejects_client_paths() {
+        use axum::{body::{Body, to_bytes}, http::Request};
+        use tower::ServiceExt;
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("ai-debug.jsonl");
+        let logging = Arc::new(Mutex::new(Logging::new(base.clone())));
+        let app = route_with::<()>(logging.clone());
+        let response = app.clone().oneshot(Request::builder().uri("/api/v1/ai/logging")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let status: Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(status["enabled"], false);
+        assert!(!daily_path(&base, Utc::now().date_naive()).exists());
+        for enabled in [true, false] {
+            let response = app.clone().oneshot(Request::builder().method("PUT").uri("/api/v1/ai/logging")
+                .header("content-type", "application/json")
+                .body(Body::from(json!({"enabled":enabled}).to_string())).unwrap()).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let status: Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+            assert_eq!(status["enabled"], enabled);
+            assert_eq!(status["expires_at"].is_string(), enabled);
+        }
+        for invalid in [json!({}), json!({"enabled":"yes"}), json!({"enabled":true,"file":"other.jsonl"})] {
+            let response = app.clone().oneshot(Request::builder().method("PUT").uri("/api/v1/ai/logging")
+                .header("content-type", "application/json").body(Body::from(invalid.to_string())).unwrap()).await.unwrap();
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            assert!(logging.lock().unwrap().logger.is_none());
+        }
+        let blocked = dir.path().join("blocked");
+        std::fs::write(&blocked, "not a directory").unwrap();
+        logging.lock().unwrap().base = blocked.join("ai-debug.jsonl");
+        let response = app.oneshot(Request::builder().method("PUT").uri("/api/v1/ai/logging")
+            .header("content-type", "application/json").body(Body::from("{\"enabled\":true}")).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(logging.lock().unwrap().logger.is_none());
+    }
+
+    #[test]
     fn appends_json_lines_and_stops_after_expiry_or_the_size_cap() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("debug.jsonl");
-        let mut logger = Logger::open(&path).unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 9, 30).unwrap();
+        let mut logger = Logger::open(&path, day, 1).unwrap();
+        let daily = daily_path(&path, day);
         #[cfg(unix)] {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(std::fs::metadata(&daily).unwrap().permissions().mode() & 0o777, 0o600);
         }
-        assert!(logger.append(&json!({"event":"request"})).unwrap());
-        assert!(logger.append(&json!({"event":"response"})).unwrap());
-        assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 2);
+        assert!(logger.append(&path, day, &json!({"event":"request"})).unwrap());
+        assert!(logger.append(&path, day, &json!({"event":"response"})).unwrap());
+        assert_eq!(std::fs::read_to_string(&daily).unwrap().lines().count(), 2);
         logger.started = Instant::now() - LIFETIME;
-        assert!(!logger.append(&json!({"event":"expired"})).unwrap());
+        assert!(!logger.append(&path, day, &json!({"event":"expired"})).unwrap());
         logger.started = Instant::now();
-        logger.file.lock().unwrap().set_len(MAX_BYTES).unwrap();
-        assert!(!logger.append(&json!({"event":"over_limit"})).unwrap());
+        logger.file.set_len(MAX_BYTES).unwrap();
+        assert!(!logger.append(&path, day, &json!({"event":"over_limit"})).unwrap());
     }
 }

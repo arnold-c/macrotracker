@@ -6,6 +6,7 @@
   import { api } from '$lib/api';
   import UserSettings from '$lib/UserSettings.svelte';
   import AiRouting from '$lib/AiRouting.svelte';
+  import AiLogging from '$lib/AiLogging.svelte';
   import type { AiRoutingConfig, Provider } from '$lib/ai-routing';
 
   interface FoodRow {
@@ -276,6 +277,7 @@
       </table></div>
     {:else}<p>No credentials added yet.</p>{/if}
   </section>
+  <AiLogging />
   {:else}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}

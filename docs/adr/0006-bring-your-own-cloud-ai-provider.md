@@ -110,16 +110,29 @@ No prompts, responses or secret values are included in those metadata records.
 A credential's last-used timestamp records an attempt, not success.
 
 To temporarily inspect **request and response payloads for every AI task**,
-add this non-secret setting to the server's launch environment (for the
-Proton Pass launch, add it to `.env/server.env`):
+use **Settings → AI → AI debug logging → Enable detailed AI payload logging**.
+The server-wide toggle applies immediately without a restart. It is deliberately
+held in memory, separate from credentials and database preferences: logging is
+always off after a restart, even if `TRACKER_AI_DEBUG_LOG` is set. Anyone with
+access to this trusted-network server can control it, as with AI credentials.
 
-```dotenv
-TRACKER_AI_DEBUG_LOG=.env/ai-debug.jsonl
-```
+The default base path is `.env/ai-debug.jsonl`. The optional non-secret launch
+setting `TRACKER_AI_DEBUG_LOG` overrides that base path; it **no longer enables
+logging**. Each UTC date gets a separate file, for example
+`.env/ai-debug-2026-09-30.jsonl`. Multiple sessions on a date append to the same
+file. Midnight switches files on the next write without resetting the session
+expiry or byte budget. A call crossing midnight can have its request and
+response in different daily files, correlated by the same `call_id`.
 
-Restart the server normally (`cargo run-web` for the local launch), then
-reproduce the problem. In memory-only mode, reassign any task models that
-were forgotten on restart before testing. The log is JSON Lines, with
+`GET /api/v1/ai/logging` reports the enabled state, expiry, today's filename and
+any automatic stop reason. `PUT /api/v1/ai/logging` accepts only `{ "enabled":
+true }` or `{ "enabled": false }`; the browser cannot select arbitrary paths.
+Turning logging off closes the file and prevents subsequent responses/outcomes
+from in-flight calls from being logged. Re-enabling creates a new session and
+does not capture responses from the previous one. An idempotent enable does
+not extend the current session's lifetime.
+
+Reproduce the problem with logging enabled. The log is JSON Lines, with
 `request` and `response` / `network_failure` events keyed by `call_id`, followed
 by an `outcome` record for validation success/failure. For example, a response
 with HTTP 200 followed by `outcome: "failed"`, `reason: "invalid_proposal"` and
@@ -134,12 +147,15 @@ log because no request was sent; their metadata report explains why.
 headers, redacts the request credential's value in bodies, and omits image
 base64 data (recording its size instead). Each body is capped at 256 KiB and
 marked `truncated` if necessary. On Unix the log is mode 0600. Logging stops
-one hour after the first real request or once the file reaches 10 MiB,
-whichever comes first. It is never included in database backups; `.env/`
-is ignored by version control. Remove the setting and restart to stop
-immediately, and delete the file when the investigation is finished. A
-full log must be removed or rotated manually before another logging run.
-No detailed payload logging is enabled by default.
+one hour after enabling, at 10 MiB written during a session, or when a daily
+file reaches 10 MiB, whichever comes first. Write failures also disable logging;
+Settings reports expiry, limits and write failures. Existing files are retained,
+never automatically deleted. Logs are not included in database backups; the
+default `.env/` directory is ignored by version control. Turn the toggle off to
+stop immediately, and delete sensitive files on the server when finished. A
+full daily file must be removed or rotated manually before logging can resume
+on that date. No detailed payload logging is enabled by default. Lightweight
+attempt metadata still goes to stderr, independently of the payload toggle.
 
 Last-use timestamps update immediately in memory. In vault mode, activity-only
 saves are coalesced for 60 seconds and run on a blocking worker, avoiding an

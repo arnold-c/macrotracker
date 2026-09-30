@@ -105,8 +105,11 @@ macro targets weekly.
   when it is using ordinary database ranking instead of a classifier choice.
 - **Temporary AI payload log** — an opt-in, time- and size-limited server log
   of request/response bodies and correlated validation outcomes for diagnosis.
-  Contains sensitive food text;
-  authentication values and image data are redacted. Excluded from backups.
+  Controlled by a server-wide Settings toggle, off after every restart.
+  Daily files use UTC dates; enabling lasts at most one hour with a 10 MiB
+  session/file limit. Contains sensitive food text; authentication values
+  and image data are redacted. Turning it off retains existing files, but
+  stops logging even for in-flight calls. Excluded from backups.
 
 ### Body and energy
 

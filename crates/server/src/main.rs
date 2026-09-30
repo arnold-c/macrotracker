@@ -1760,6 +1760,7 @@ fn app(state: AppState) -> Router {
         .merge(import::route())
         .merge(programs::route())
         .merge(label_scan::route())
+        .merge(ai_debug::route())
         .merge(recipe_import::url_route())
         .merge(recipe_import::photo_route())
         .merge(restore::route())

@@ -219,7 +219,10 @@ configurable):
       model attempts, fallback and failure/skip reasons, distinguishing ordinary
       database ranking from classifier choices. Optional bounded, redacted
       request/response payload logs and correlated validation outcomes support
-      debugging. Blank/missing parser units explain proposal rejection and are
+      debugging. Settings → AI toggles payload logging immediately, with daily
+      UTC files, one-hour expiry and 10 MiB session/file limits. Logging starts
+      off after every restart; disabling blocks in-flight response logs without
+      deleting existing files. Blank/missing parser units explain proposal rejection and are
       never guessed; parsing failures retain attempts even without results.
       OpenRouter Jev uses typed choices through the Decisions API with a verified
       model ID (`typesafe/jev-1.13` or `~typesafe/jev-latest`), not chat completions.
@@ -236,7 +239,7 @@ configurable):
       to override the provider endpoint (e.g. for a local test). No entries
       are saved before confirmation. Live logs confirmed empty-unit parser
       rejection and an invalid Jev alias/chat integration; the corrected prompts
-      and typed Decisions path still need live verification.
+      and typed Decisions path were confirmed working in a live retry.
 - [ ] Describe into a recipe.
 
 ### 6. Goals, check-ins, import
