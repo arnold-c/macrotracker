@@ -4,7 +4,8 @@
   import { api, amount, localDay, type DiaryEntry, type TodaySummary } from '$lib/api';
   import AppHeader from '$lib/AppHeader.svelte';
   import { calorieColor, diaryNutrients as keys, diaryProgress, diaryTotals } from '$lib/diary-totals';
-  import { dndzone } from 'svelte-dnd-action';
+  import { dragHandleZone, dragHandle } from 'svelte-dnd-action';
+  import { holdToSelect, selectionHoldMs } from '$lib/hold-to-select';
   import { Flame, Drumstick, Wheat, Droplet, Pencil, Trash2, GripVertical } from '@lucide/svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import DiaryCalendar from '$lib/DiaryCalendar.svelte';
@@ -76,8 +77,8 @@
     const group = groups.find((g) => g.hour === hour);
     if (group) group.items = event.detail.items;
     const moved = event.detail.items.find((item) => item.id === event.detail.info.id);
-    if (!moved || hourOf(moved) === hour) return;
-    const ids = selected.includes(moved.id) ? selected : [moved.id];
+    if (!moved || !selected.includes(moved.id) || hourOf(moved) === hour) return;
+    const ids = [...selected];
     const when = new Date(`${date}T${hour}:00:00`);
     transferring = true; error = '';
     try {
@@ -110,7 +111,7 @@
   const onScroll = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(parallax); };
   $effect(() => { void groups; requestAnimationFrame(parallax); });
   const clickRow = (event: MouseEvent, entry: DiaryEntry) => {
-    if ((event.target as HTMLElement).closest('input, button, a, form, label')) return;
+    if ((event.target as HTMLElement).closest('input, button, a, form, label, .dnd-handle')) return;
     toggle([entry]);
   };
   const allSelected = (items: DiaryEntry[]) => items.length > 0 && items.every((item) => selected.includes(item.id));
@@ -330,6 +331,7 @@
       {#if !loading && entries.length === 0}<p>No foods logged on this day.</p>{/if}
       {#if entries.length}
         <label><input type="checkbox" checked={allSelected(entries)} onchange={() => toggle(entries)} /> Select whole day</label>
+        <p class="selection-hint">Select foods with the checkboxes or hold a food on touch screens. Hold its grip to drag selected foods to another hour.</p>
       {/if}
       {#each groups as group (group.hour)}
         <section aria-label={`${group.hour}:00 food entries`} class="hour-block" class:drop-target={dropHour === group.hour}>
@@ -343,13 +345,24 @@
               <span class="macro-chip fat"><Droplet size={14} strokeWidth={1.5} aria-hidden="true" /><b>{Math.round(group.totals[3])}</b> g<span class="sr-only"> fat</span></span>
             </span>
           </header>
-          <ul use:dndzone={{ items: group.items, type: 'diary-entry', flipDurationMs: 150, dropTargetStyle: {}, dragDisabled: transferring }}
+          <ul aria-label={`Drag selected foods at ${group.hour}:00`}
+            use:dragHandleZone={{ items: group.items, type: 'diary-entry', flipDurationMs: 150,
+              dropTargetStyle: {}, dragDisabled: transferring || !selected.length, delayTouchStart: selectionHoldMs }}
             onconsider={(event) => considerDrop(group.hour, event)} onfinalize={(event) => finalizeDrop(group.hour, event)}>
         {#each group.items as entry (entry.id)}
           <!-- Row click is a pointer convenience; the checkbox is the keyboard-accessible equivalent. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-          <li class="entry" class:selected={selected.includes(entry.id)} onclick={(event) => clickRow(event, entry)}>
-            <span class="dnd-handle" aria-hidden="true"><GripVertical size={16} strokeWidth={1.5} /></span>
+          <li class="entry" class:selected={selected.includes(entry.id)} aria-label={entry.food_name}
+            use:holdToSelect={() => { if (!selected.includes(entry.id) && !transferring) toggle([entry]); }}
+            onclick={(event) => clickRow(event, entry)}>
+            {#if selected.includes(entry.id)}
+              <span class="dnd-handle" use:dragHandle role="button" tabindex="0" aria-disabled={transferring}
+                aria-label={`Drag selected foods using ${entry.food_name}`} title="Hold to drag selected foods">
+                <GripVertical size={16} strokeWidth={1.5} aria-hidden="true" />
+              </span>
+            {:else}
+              <span class="dnd-handle-placeholder" aria-hidden="true"><GripVertical size={16} strokeWidth={1.5} /></span>
+            {/if}
             <label><input type="checkbox" checked={selected.includes(entry.id)} onchange={() => toggle([entry])} aria-label={`Select ${entry.food_name} at ${new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}`} /></label>
             <div class="entry-body">
               <strong>{entry.food_name}</strong>

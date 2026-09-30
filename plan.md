@@ -493,6 +493,9 @@ week**; support that as well as kg/week.
 - [x] Let mobile users fold the diary overview; fold automatically when
       selection starts and restore when it ends. Keep selected-item actions
       visible and cap the sticky panel at half the mobile viewport.
+- [x] Require stationary touch holds to select diary rows; swipes and taps
+      do not select them. Preserve explicit checkbox selection. Only selected
+      rows have active drag grips, with a touch hold delay before dragging.
 - [x] Show the latest diary quantity/measure beside last-used timestamps and
       restore both when selecting a food for manual diary addition.
 - [x] Assign provider/model pairs by task independently of tokens and configure
