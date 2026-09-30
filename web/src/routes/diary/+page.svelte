@@ -3,7 +3,7 @@
   import { goto } from '$app/navigation';
   import { api, amount, localDay, type DiaryEntry, type TodaySummary } from '$lib/api';
   import AppHeader from '$lib/AppHeader.svelte';
-  import { diaryNutrients as keys, diaryProgress, diaryTotals } from '$lib/diary-totals';
+  import { calorieTone, diaryNutrients as keys, diaryProgress, diaryTotals } from '$lib/diary-totals';
   import { dndzone } from 'svelte-dnd-action';
   import { Flame, Drumstick, Wheat, Droplet, Pencil, Trash2, GripVertical } from '@lucide/svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
@@ -20,6 +20,8 @@
   const dailyValues = $derived(summary ? diaryTotals(summary, totalsView) : []);
   const consumedValues = $derived(summary ? diaryTotals(summary, 'consumed') : []);
   const progress = $derived(summary ? diaryProgress(summary) : []);
+  const caloriesTone = $derived(summary?.target ? calorieTone(summary.target.calories - (consumedValues[0] ?? 0)) : undefined);
+  const overBy = (fraction: number) => Math.max(0, fraction - 1);
   const macroRows = $derived([
     { name: 'Protein', cls: 'protein', icon: Drumstick, index: 1 },
     { name: 'Carbs', cls: 'carbs', icon: Wheat, index: 2 },
@@ -228,6 +230,19 @@
     value === undefined ? '—' : `${Math.round(value)}${suffix}`;
 </script>
 
+<!-- Two stacked bars on one shared scale: the target on top, consumed below. Consumed runs past the target bar when over. -->
+{#snippet meter(fraction: number, label: string, tone?: string)}
+  {@const scale = Math.max(1, fraction)}
+  <div class="meter" class:over={fraction > 1} style:--tone={tone}>
+    <div class="bar target" title={`${label} target`} style:width={`${100 / scale}%`}></div>
+    <div class="bar consumed" role="progressbar" aria-label={`${label} consumed`} aria-valuemin="0"
+      aria-valuemax="100" aria-valuenow={Math.round(fraction * 100)} aria-valuetext={`${Math.round(fraction * 100)}% of target`}>
+      <i class="base" style:width={`${Math.min(1, fraction) / scale * 100}%`}></i>
+      <i class="extra" style:width={`${overBy(fraction) / scale * 100}%`}></i>
+    </div>
+  </div>
+{/snippet}
+
 <svelte:head><title>Diary · Fitness Tracker</title></svelte:head>
 <svelte:window onscroll={onScroll} />
 <main>
@@ -243,17 +258,12 @@
           <button role="tab" aria-selected={totalsView === 'consumed'} onclick={() => totalsView = 'consumed'}>Consumed</button>
         </div>
         <div role="tabpanel" aria-label={totalsView === 'remaining' ? 'Remaining nutrition' : 'Consumed nutrition'}>
-          <div class="calories energy">
+          <div class="calories energy" style:--tone={caloriesTone}>
             <Flame size={28} strokeWidth={1.25} aria-hidden="true" />
-            <strong class="hero-number">{show(dailyValues[0])}</strong>
+            <strong class="hero-number toned">{show(dailyValues[0])}</strong>
             <span>kcal {totalsView}{summary.target ? ` / ${show(summary.target.calories)} target` : ''}</span>
           </div>
-          {#if progress[0] !== undefined}
-            <div class="bar energy" class:over={progress[0] > 1} role="progressbar" aria-label="Calories consumed"
-              aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.min(100, Math.round(progress[0] * 100))}>
-              <i style:width={`${Math.min(100, progress[0] * 100)}%`}></i>
-            </div>
-          {/if}
+          {#if progress[0] !== undefined}<div class="energy">{@render meter(progress[0], 'Calories', caloriesTone)}</div>{/if}
           <div class="macro-bars">
             {#each macroRows as macro (macro.name)}
               <div class={`macro ${macro.cls}`}>
@@ -263,11 +273,8 @@
                 </div>
                 <span class="macro-value">{show(dailyValues[macro.index], ' g')}{totalsView === 'remaining' && summary.target ? ' left' : ''}</span>
                 {#if progress[macro.index] !== undefined}
-                  <div class="bar" class:over={progress[macro.index]! > 1} role="progressbar" aria-label={`${macro.name} consumed`}
-                    aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.min(100, Math.round(progress[macro.index]! * 100))}>
-                    <i style:width={`${Math.min(100, progress[macro.index]! * 100)}%`}></i>
-                  </div>
-                  <span class="macro-sub">{show(consumedValues[macro.index], ' g')} of {show(summary.target?.[['', 'protein_g', 'carbohydrate_g', 'fat_g'][macro.index] as 'protein_g'], ' g')}</span>
+                  {@render meter(progress[macro.index]!, macro.name)}
+                  <span class="macro-sub">{show(consumedValues[macro.index], ' g')} of {show(summary.target?.[['', 'protein_g', 'carbohydrate_g', 'fat_g'][macro.index] as 'protein_g'], ' g')}{progress[macro.index]! > 1 ? ` \u00b7 ${show((progress[macro.index]! - 1) * (summary.target?.[['', 'protein_g', 'carbohydrate_g', 'fat_g'][macro.index] as 'protein_g'] ?? 0), ' g')} over` : ''}</span>
                 {/if}
               </div>
             {/each}

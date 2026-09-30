@@ -392,9 +392,19 @@ input[type='date'] { padding: 0.5rem; max-width: 12rem; }
 .macro-head { display: flex; align-items: center; gap: 0.4rem; }
 .macro-value { font-size: 1.05rem; font-weight: 600; color: var(--ink); }
 .macro-sub { font-size: 0.78rem; color: var(--ink-soft); }
-.bar { height: 3px; background: var(--hairline); }
-.bar > i { display: block; height: 100%; background: var(--macro-color); transition: width 400ms ease-out; }
-.bar.over > i { background: var(--error); }
+/* Under target: one full-height filled bar. Over target: the bar splits into two touching halves on one
+   shared scale, target on top and consumed below, so consumed visibly runs past the target. */
+.meter { display: grid; }
+.bar.target { display: none; height: 8px; background: var(--hairline-strong); transition: width 400ms ease-out; }
+.meter.over .bar.target { display: block; }
+.bar.consumed { display: flex; height: 16px; background: var(--hairline); }
+.meter.over .bar.consumed { height: 8px; background: transparent; }
+.bar.consumed > i { display: block; height: 100%; transition: width 400ms ease-out, background 400ms ease-out; }
+.bar.consumed .base { background: var(--macro-color); }
+.meter:not(.over) .bar.consumed .base { background: var(--tone, var(--macro-color)); }
+/* Only calories set --tone; macro bars keep their own colour at every level. */
+.bar.consumed .extra { background: var(--tone, var(--macro-color)); }
+.toned { color: var(--tone, inherit); }
 .macro-chip { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--macro-color); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
 .macro-chip b { font-weight: 500; color: var(--ink); }
 .protein { --macro-color: var(--macro-protein); }
