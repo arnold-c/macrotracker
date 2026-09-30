@@ -175,7 +175,7 @@
           method: 'PUT', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ ...food, revise_history: reviseHistory })
         });
-        await goto('/library');
+        await goto('/library/custom');
       } else {
         const created = await api<{ id: string }>('/custom-foods', {
           method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(food)
@@ -190,7 +190,7 @@
 <svelte:head><title>{editId ? 'Edit' : 'Create'} food · Fitness Tracker</title></svelte:head>
 <main>
   <AppHeader title={editId ? 'Edit food' : 'Create food'} {date} />
-  <p><a href={withReplacement(editId ? '/library' : date ? `/foods?date=${date}` : '/foods', replaceId)}>Cancel</a></p>
+  <p><a href={withReplacement(editId ? '/library/custom' : date ? `/foods?date=${date}` : '/foods', replaceId)}>Cancel</a></p>
   <p>Copy amounts from the Nutrition Facts label <strong>per serving</strong>. Leave an unknown nutrient blank; enter 0 only when the label says zero.</p>
   <section class="card">
     <h2>Scan Nutrition Facts</h2>

@@ -201,14 +201,14 @@
         await api<{ id: string }>('/recipes', { method: 'POST',
           headers: { 'content-type': 'application/json' }, body: JSON.stringify(recipe) });
       }
-      await goto('/library');
+      await goto('/library/recipes');
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save recipe'; }
     finally { busy = false; }
   }
 </script>
 <svelte:head><title>{id ? 'Edit' : 'Create'} recipe · Fitness Tracker</title></svelte:head>
 <main><AppHeader title={id ? 'Edit recipe' : 'Create recipe'} />
-  <p><a href="/library">Back to library</a></p>
+  <p><a href="/library/recipes">Back to recipes</a></p>
   {#if !id}<button type="button" class="recipe-describe" onclick={describeIngredients}>Describe ingredients with AI</button>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if !id}<form class="card" onsubmit={importUrl}>
