@@ -578,6 +578,8 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outli
   cursor: grab;
 }
 .chart-scroll svg.dragging { cursor: grabbing; }
+.axis-scale-toggle { cursor: pointer; }
+.axis-scale-toggle:focus-visible circle { stroke: var(--accent); stroke-width: 2.5; }
 .inline-value { fill: var(--ink-soft); paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round; }
 /* Phones: the plot spans the whole screen width; controls keep a gutter. */
 @media (max-width: 599.98px) {
