@@ -62,7 +62,14 @@ macro targets weekly.
   of a cookbook page. These drafts are reviewed before saving. Batch
   MacroFactor workbook imports are the exception: the user confirms the
   batch once, and ingredient reconstruction is saved asynchronously for
-  later review without individual confirmation (ADR 0008).
+  later review without individual confirmation (ADR 0008). URL and photo
+  recipes retain their import source: a clickable URL or an embedded
+  cookbook photo, stored with the recipe and included in backups. Each
+  imported ingredient retains the original source text (including amounts
+  and measure labels) and any explicitly supplied source mass, separately
+  from its editable catalogue food and selected ingredient mass. Replacing foods or
+  editing their amounts does not rewrite that source reference. Older
+  recipes without saved provenance cannot recover it automatically.
 - **Library** — user-owned recipes, custom foods and reconstructed
   imported foods, not editable reference catalogues. Workbook rows belong
   to `recipe` or `custom`; diary-only reconstructions remain `import`.

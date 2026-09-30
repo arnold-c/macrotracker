@@ -258,6 +258,10 @@ configurable):
 ### 6b. Recipe import
 - [x] From URL (JSON-LD, then LLM fallback; live-site/provider testing pending).
 - [x] From cookbook photo (live-provider testing pending).
+- [x] Persist and display URL/cookbook-photo provenance and each ingredient's
+      original source text and explicit mass after saving and replacing
+      catalogue matches. Include provenance in backups; old recipes without
+      it remain valid but cannot reconstruct discarded source information.
 
 ### 7. iOS
 - [ ] Tauri 2 iOS shell, native barcode scanner.

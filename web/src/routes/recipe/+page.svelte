@@ -7,12 +7,15 @@
   import { api } from '$lib/api';
   import type { Food, Results } from '$lib/food-search';
   import { readPhoto } from '$lib/photo';
+  import { storeRecipePhoto, takeRecipePhoto } from '$lib/recipe-photo-draft';
   import { forPortion, type NutrientPer100g } from '$lib/nutrition';
   import { ingredientNutritionIssues, recipeNutrition } from '$lib/recipe-nutrition';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import { initialPortion, type Portion } from '$lib/portions';
 
-  type Ingredient = { food_id: string; name: string; brand?: string | null; grams: number; text?: string;
+  type RecipeSource = { kind: 'url'; url: string } | { kind: 'photo'; image: string };
+  type IngredientSource = { text: string; grams: number | null };
+  type Ingredient = { food_id: string; name: string; brand?: string | null; grams: number; text?: string; source?: IngredientSource | null;
     portionId: string; quantity: number; portions: Portion[]; showNutrition: boolean;
     matches: Food[]; lookup: string; results: Results | null };
   type Proposal = { name: string; servings: number; ingredients: { text: string; search: string;
@@ -41,6 +44,7 @@
   let error = $state('');
   let url = $state('');
   let importNotice = $state('');
+  let importSource = $state<RecipeSource | null>(null);
   let nutrition = $state<Record<string, NutrientPer100g[]>>({});
   const pendingNutrition = new Set<string>();
   let failedNutrition = $state<Record<string, boolean>>({});
@@ -127,6 +131,8 @@
         sessionStorage.removeItem('recipe-draft');
         name = draft.name || '';
         importNotice = draft.notice || '';
+        importSource = draft.importSource || null;
+        if (draft.photoDraftKey) importSource = { kind: 'photo', image: await takeRecipePhoto(draft.photoDraftKey) };
         original = draft.original;
         stagingId = draft.stagingId || '';
         servings = draft.servings || 1;
@@ -157,10 +163,11 @@
       return;
     }
     try {
-      const detail = await api<{ name: string; cooked_grams: number; servings: number; item_yield: { label: string; count: number } | null; ingredients: Ingredient[]; export_notes: string; nutrition_basis: string }>(`/recipes/${encodeURIComponent(id)}`);
+      const detail = await api<{ name: string; cooked_grams: number; servings: number; item_yield: { label: string; count: number } | null; import_source: RecipeSource | null; ingredients: Ingredient[]; export_notes: string; nutrition_basis: string }>(`/recipes/${encodeURIComponent(id)}`);
       yieldEdited = true;
       name = detail.name; cookedGrams = detail.cooked_grams; exportNotes = detail.export_notes;
       nutritionBasis = detail.nutrition_basis;
+      importSource = detail.import_source;
       itemLabel = detail.item_yield?.label || '';
       itemCount = detail.item_yield?.count ?? 12;
       itemsPerServing = itemCount / detail.servings;
@@ -174,7 +181,8 @@
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not load recipe'; }
   });
 
-  function applyProposal(proposal: Proposal) {
+  function applyProposal(proposal: Proposal, source: RecipeSource) {
+    importSource = source;
     name = proposal.name;
     servings = proposal.servings || 1;
     yieldEdited = false;
@@ -183,7 +191,8 @@
       food_id: item.matches[0]?.id || '', name: item.matches[0]?.name || '',
       brand: item.matches[0]?.brand, grams: item.grams,
       portionId: '1g', quantity: item.grams, portions: [], showNutrition: true,
-      text: item.text, matches: item.matches, lookup: item.search, results: null
+      text: item.text, source: { text: item.text, grams: item.grams > 0 ? item.grams : null },
+      matches: item.matches, lookup: item.search, results: null
     }));
     for (const item of ingredients) void loadPortions(item);
     importNotice = 'Review each catalogue match and weight. Adjust the cooked yield if needed.';
@@ -192,9 +201,10 @@
   async function importUrl(event: SubmitEvent) {
     event.preventDefault(); busy = true; error = ''; importNotice = '';
     try {
+      const sourceUrl = url;
       const proposal = await api<Proposal>('/recipes/import-url', { method: 'POST',
-        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }) });
-      applyProposal(proposal);
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: sourceUrl }) });
+      applyProposal(proposal, { kind: 'url', url: sourceUrl });
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not import recipe'; }
     finally { busy = false; }
   }
@@ -208,7 +218,7 @@
       const image = await readPhoto(file);
       const proposal = await api<Proposal>('/recipes/import-photo', { method: 'POST',
         headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image }) });
-      applyProposal(proposal);
+      applyProposal(proposal, { kind: 'photo', image });
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not read cookbook photo'; }
     finally { busy = false; input.value = ''; }
   }
@@ -220,8 +230,12 @@
   }
 
   async function describeIngredients() {
-    sessionStorage.setItem('recipe-draft', JSON.stringify({ name, servings, itemLabel, itemCount, itemsPerServing, cookedGrams, yieldEdited, ingredients, notice: importNotice, original, stagingId }));
-    await goto('/describe?recipe=1');
+    try {
+      const photoDraftKey = importSource?.kind === 'photo' ? await storeRecipePhoto(importSource.image) : null;
+      sessionStorage.setItem('recipe-draft', JSON.stringify({ name, servings, itemLabel, itemCount, itemsPerServing, cookedGrams, yieldEdited, ingredients,
+        notice: importNotice, importSource: importSource?.kind === 'url' ? importSource : null, photoDraftKey, original, stagingId }));
+      await goto('/describe?recipe=1');
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not preserve the recipe draft'; }
   }
 
   function add(food: Food) {
@@ -238,7 +252,8 @@
     try {
       const recipe = { name: name.trim(), cooked_grams: cookedGrams, servings: recipeServings,
         item_yield: itemLabel.trim() ? { label: itemLabel.trim(), count: itemCount } : null,
-        ingredients: ingredients.map((item) => ({ food_id: item.food_id, portion_id: '1g', quantity: ingredientGrams(item) })) };
+        import_source: importSource,
+        ingredients: ingredients.map((item) => ({ food_id: item.food_id, portion_id: '1g', quantity: ingredientGrams(item), source: item.source || null })) };
       if (id) {
         await api<void>(`/recipes/${encodeURIComponent(id)}`, { method: 'PUT',
           headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...recipe, revise_history: reviseHistory, use_ingredient_nutrition: useIngredientNutrition }) });
@@ -286,6 +301,21 @@
     <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onchange={importPhoto} disabled={busy} />
   </label><p>AI extracts an editable draft. Check the matches and weigh the ingredients; no recipe is saved until you submit below.</p></section>{/if}
   {#if importNotice}<p role="status" style="white-space: pre-wrap">{importNotice}</p>{/if}
+  {#if importSource}
+    <section class="card" aria-label="Original recipe source"><h2>Original recipe source</h2>
+      {#if importSource.kind === 'url'}
+        <p>Imported from
+          {#if importSource.url.startsWith('https://')}<a href={importSource.url} target="_blank" rel="noopener noreferrer">{importSource.url}</a>
+          {:else}{importSource.url}{/if}
+        </p>
+      {:else}
+        <p>Imported from this cookbook photo:</p>
+        {#if /^data:image\/(?:jpeg|png|webp);base64,/.test(importSource.image)}
+          <img class="source-photo" src={importSource.image} alt="Original cookbook recipe page" />
+        {:else}<p>The saved source photo has an unsupported format.</p>{/if}
+      {/if}
+    </section>
+  {/if}
   <form onsubmit={save}>
     <section class="card">
       <label>Recipe name <input required bind:value={name} /></label>
@@ -315,7 +345,10 @@
         <details class="ingredient-card" class:alternate={index % 2 === 1}>
           <summary>
             <span class="ingredient-heading">{ingredient.name || ingredient.text || 'Unmatched ingredient'}</span>
-            <span class="ingredient-amount">{ingredientAmount(ingredient)}</span>
+            <span class="ingredient-amount">Added: {ingredientAmount(ingredient)}</span>
+            {#if ingredient.source}
+              <span class="ingredient-source">Source: {ingredient.source.text}{ingredient.source.grams !== null ? ` · ${display(ingredient.source.grams)} g originally` : ''}</span>
+            {/if}
             <span class="ingredient-macros">
               {#each macros.slice(0, 4) as macro}
                 <span>{macro.label}: {display(forPortion(nutrition[ingredient.food_id] || [], macro.key, ingredientGrams(ingredient)))} {macro.unit}</span>
@@ -323,7 +356,8 @@
             </span>
           </summary>
           <div class="ingredient-editor">
-          {#if ingredient.text}<p>From recipe: {ingredient.text}</p>{/if}
+          {#if ingredient.source}<p>Original ingredient: {ingredient.source.text}{ingredient.source.grams !== null ? ` · ${display(ingredient.source.grams)} g originally` : ''}</p>
+          {:else if ingredient.text}<p>From recipe: {ingredient.text}</p>{/if}
           <strong>{ingredient.name || 'No catalogue match — search below'}</strong>
           {#if ingredient.food_id}<LastUsed foodId={ingredient.food_id} />{/if}
           {#if ingredient.brand}<span class="ingredient-brand">{ingredient.brand}</span>{/if}
@@ -386,5 +420,7 @@
   .ingredient-editor { padding: 1rem; border-top: 1px solid var(--hairline); }
   .nutrition-warning { border-left: 3px solid var(--ink-soft); padding: 1rem; margin-top: 1rem; background: color-mix(in srgb, var(--ink) 7%, var(--paper)); }
   .nutrition-warning p:last-child, .nutrition-warning ul { margin-bottom: 0; }
+  .source-photo { display: block; width: 100%; height: auto; max-height: 32rem; object-fit: contain; }
+  .ingredient-source { display: block; margin-top: .35rem; font-size: .85rem; overflow-wrap: anywhere; }
   .ingredient-brand { display: block; font-style: italic; color: var(--ink-soft); }
 </style>

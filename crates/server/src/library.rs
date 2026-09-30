@@ -184,7 +184,7 @@ mod tests {
         assert_eq!(detail.ingredients[0].food_id,bean);
         assert_eq!(detail.ingredients[0].grams,200.0);
         assert_eq!(library::imports(&conn,"user").unwrap()[0].state,"needs_review");
-        let ingredient = [tracker_db::recipes::RecipeIngredient { food_id:&bean,portion_id:foods::GRAMS_1_ID,quantity:200.0 }];
+        let ingredient = [tracker_db::recipes::RecipeIngredient { food_id:&bean,portion_id:foods::GRAMS_1_ID,quantity:200.0,source:None }];
         assert!(tracker_db::recipes::update(&mut conn,"user",&food,"Soup",200.0,2.0,&ingredient,false).unwrap());
         assert_eq!(foods::nutrients(&conn,&food).unwrap()[0].1,400.0);
         assert!(library::imports(&conn,"user").unwrap().is_empty());

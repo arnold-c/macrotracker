@@ -1542,6 +1542,8 @@ struct RecipeItem {
     food_id: String,
     portion_id: String,
     quantity: f64,
+    #[serde(default)]
+    source: Option<tracker_db::recipes::IngredientSource>,
 }
 
 #[derive(Deserialize)]
@@ -1551,7 +1553,27 @@ struct NewRecipe {
     servings: f64,
     #[serde(default)]
     item_yield: Option<tracker_db::recipes::ItemYield>,
+    #[serde(default)]
+    import_source: Option<tracker_db::recipes::RecipeSource>,
     ingredients: Vec<RecipeItem>,
+}
+
+fn validate_recipe_source(recipe: &NewRecipe) -> Result<(), StatusCode> {
+    use tracker_db::recipes::RecipeSource;
+    match &recipe.import_source {
+        Some(RecipeSource::Url { url }) => {
+            let parsed = reqwest::Url::parse(url).map_err(|_| StatusCode::BAD_REQUEST)?;
+            if parsed.scheme() != "https" || parsed.host_str().is_none() || !parsed.username().is_empty() || parsed.password().is_some() || url.len() > 2048 {
+                return Err(StatusCode::BAD_REQUEST);
+            }
+        }
+        Some(RecipeSource::Photo { image }) => { ai::image_parts(image)?; }
+        None => {}
+    }
+    if recipe.ingredients.iter().any(|item| item.source.as_ref().is_some_and(|source|
+        source.text.len() > 2000 || source.grams.is_some_and(|grams| !grams.is_finite() || grams < 0.0)
+    )) { return Err(StatusCode::BAD_REQUEST); }
+    Ok(())
 }
 
 async fn get_recipe(
@@ -1581,6 +1603,7 @@ async fn edit_recipe(
     Path(id): Path<String>,
     Json(payload): Json<EditRecipe>,
 ) -> Result<StatusCode, StatusCode> {
+    validate_recipe_source(&payload.recipe)?;
     let user_id = state.user_id.clone();
     let found = with_db(state, move |conn| {
         let items: Vec<_> = payload
@@ -1591,6 +1614,7 @@ async fn edit_recipe(
                 food_id: &item.food_id,
                 portion_id: &item.portion_id,
                 quantity: item.quantity,
+                source: item.source.as_ref(),
             })
             .collect();
         tracker_db::recipes::update_with_items(
@@ -1604,6 +1628,7 @@ async fn edit_recipe(
             payload.revise_history,
             payload.use_ingredient_nutrition,
             payload.recipe.item_yield.as_ref(),
+            payload.recipe.import_source.as_ref(),
         )
     })
     .await?;
@@ -1624,6 +1649,7 @@ async fn create_recipe(
     State(state): State<AppState>,
     Json(recipe): Json<NewRecipe>,
 ) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
+    validate_recipe_source(&recipe)?;
     let user_id = state.user_id.clone();
     let food_id = with_db(state, move |conn| {
         let ingredients: Vec<_> = recipe
@@ -1633,6 +1659,7 @@ async fn create_recipe(
                 food_id: &item.food_id,
                 portion_id: &item.portion_id,
                 quantity: item.quantity,
+                source: item.source.as_ref(),
             })
             .collect();
         tracker_db::recipes::create_with_items(
@@ -1643,6 +1670,7 @@ async fn create_recipe(
             recipe.servings,
             &ingredients,
             recipe.item_yield.as_ref(),
+            recipe.import_source.as_ref(),
         )
     })
     .await?;
@@ -1872,8 +1900,8 @@ fn app(state: AppState) -> Router {
         )
         .route("/api/v1/goal", get(get_goal).post(set_goal))
         .route("/api/v1/goal-prior", get(preview_prior))
-        .route("/api/v1/recipes", get(list_recipes).post(create_recipe))
-        .route("/api/v1/recipes/{id}", get(get_recipe).put(edit_recipe))
+        .route("/api/v1/recipes", get(list_recipes).post(create_recipe).layer(axum::extract::DefaultBodyLimit::max(8_200_000)))
+        .route("/api/v1/recipes/{id}", get(get_recipe).put(edit_recipe).layer(axum::extract::DefaultBodyLimit::max(8_200_000)))
         .route(
             "/api/v1/custom-foods",
             get(list_custom_foods).post(create_custom_food),
@@ -3053,6 +3081,25 @@ mod tests {
         assert_eq!(found[1]["name"], "Incorrect bar");
     }
 
+    #[test]
+    fn recipe_source_validation_rejects_unsafe_links_and_images() {
+        let mut payload = serde_json::json!({"name":"Recipe","cooked_grams":100,"servings":1,"ingredients":[]});
+        assert!(validate_recipe_source(&serde_json::from_value::<NewRecipe>(payload.clone()).unwrap()).is_ok());
+        for source in [
+            serde_json::json!({"kind":"url","url":"javascript:alert(1)"}),
+            serde_json::json!({"kind":"url","url":"https://user:password@example.com/recipe"}),
+            serde_json::json!({"kind":"photo","image":"data:image/svg+xml;base64,PHN2Zz4="}),
+            serde_json::json!({"kind":"photo","image":"data:image/png;base64,bm90IGEgcGhvdG8="}),
+        ] {
+            payload["import_source"] = source;
+            assert!(validate_recipe_source(&serde_json::from_value::<NewRecipe>(payload.clone()).unwrap()).is_err());
+        }
+        payload["import_source"] = serde_json::Value::Null;
+        payload["ingredients"] = serde_json::json!([{"food_id":"food","portion_id":"1g","quantity":100,
+            "source":{"text":"100 g flour","grams":-1}}]);
+        assert!(validate_recipe_source(&serde_json::from_value::<NewRecipe>(payload).unwrap()).is_err());
+    }
+
     #[tokio::test]
     async fn recipe_can_be_created_and_searched_as_a_food() {
         let dir = tempfile::tempdir().unwrap();
@@ -3087,7 +3134,9 @@ mod tests {
         });
         let payload = serde_json::json!({ "name":"Carrot soup", "cooked_grams":200.0,
             "servings":2.0, "item_yield":{"label":"cup","count":4.0},
-            "ingredients":[{"food_id":ingredient,"portion_id":portion,"quantity":2.0}] });
+            "import_source":{"kind":"url","url":"https://example.com/carrot-soup"},
+            "ingredients":[{"food_id":ingredient,"portion_id":portion,"quantity":2.0,
+                "source":{"text":"2 medium carrots (200 g)","grams":200.0}}] });
         let response = router
             .clone()
             .oneshot(
@@ -3111,6 +3160,27 @@ mod tests {
         let recipe: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(recipe["item_yield"]["label"], "cup");
         assert_eq!(recipe["item_yield"]["count"], 4.0);
+        assert_eq!(recipe["import_source"]["url"], "https://example.com/carrot-soup");
+        assert_eq!(recipe["ingredients"][0]["source"]["text"], "2 medium carrots (200 g)");
+        assert_eq!(recipe["ingredients"][0]["source"]["grams"], 200.0);
+        // Cookbook provenance can exceed Axum's default 2 MiB body limit.
+        use base64::Engine;
+        let mut bytes = vec![0; 1_600_000];
+        bytes[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+        let image = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes));
+        let mut photo_payload = payload.clone();
+        photo_payload["import_source"] = serde_json::json!({"kind":"photo","image":image});
+        photo_payload["revise_history"] = serde_json::json!(false);
+        let response = router.clone().oneshot(Request::builder().method("PUT")
+            .uri(format!("/api/v1/recipes/{id}"))
+            .header("content-type","application/json")
+            .body(Body::from(photo_payload.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(),StatusCode::NO_CONTENT);
+        let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/recipes/{id}"))
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let photo: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 3_000_000).await.unwrap()).unwrap();
+        assert_eq!(photo["import_source"]["image"], image);
+        assert_eq!(photo["ingredients"][0]["source"]["text"], "2 medium carrots (200 g)");
         let response = router
             .oneshot(
                 Request::builder()

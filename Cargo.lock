@@ -2627,6 +2627,7 @@ dependencies = [
  "chrono",
  "rusqlite",
  "serde",
+ "serde_json",
  "tracker-core",
  "uuid",
 ]

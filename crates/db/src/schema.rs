@@ -315,6 +315,11 @@ UPDATE library_imports SET payload=json_set(payload,'$.notes',
 ALTER TABLE recipes ADD COLUMN item_label TEXT;
 ALTER TABLE recipes ADD COLUMN item_count REAL CHECK (item_count > 0);
 "#,
+    r#"
+ALTER TABLE recipes ADD COLUMN import_source TEXT;
+ALTER TABLE recipe_ingredients ADD COLUMN source_text TEXT NOT NULL DEFAULT '';
+ALTER TABLE recipe_ingredients ADD COLUMN source_grams REAL CHECK (source_grams >= 0);
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

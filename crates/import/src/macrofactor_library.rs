@@ -188,7 +188,7 @@ mod tests {
                 }], barcodes: &[] }, false).unwrap());
         assert_eq!(tracker_db::custom_foods::list(&conn, "user").unwrap()[0].name, "Edited bread");
         let ingredients = detail.ingredients.iter().map(|ingredient| tracker_db::recipes::RecipeIngredient {
-            food_id: &ingredient.food_id, portion_id: foods::GRAMS_1_ID, quantity: ingredient.grams,
+            food_id: &ingredient.food_id, portion_id: foods::GRAMS_1_ID, quantity: ingredient.grams, source: ingredient.source.as_ref(),
         }).collect::<Vec<_>>();
         assert!(tracker_db::recipes::update(&mut conn, "user", &recipe.id,
             "Edited soup", detail.cooked_grams, detail.servings, &ingredients, false).unwrap());

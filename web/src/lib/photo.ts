@@ -1,4 +1,5 @@
-// Images are transient: upload to the proposal endpoint, never store them in browser storage.
+// Read an image for proposal review. Cookbook recipe photos can subsequently
+// be saved as recipe provenance; label-scan photos remain transient.
 export function readPhoto(file: File): Promise<string> {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 6_000_000 || !file.size)
     return Promise.reject(new Error('Choose a JPEG, PNG or WebP photo under 6 MB.'));
