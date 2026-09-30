@@ -3,13 +3,15 @@
   import { goto } from '$app/navigation';
   import AppHeader from '$lib/AppHeader.svelte';
   import LibraryFoodView from '$lib/LibraryFoodView.svelte';
+  import MacroSummary from '$lib/MacroSummary.svelte';
   import { api } from '$lib/api';
   import type { Food } from '$lib/food-search';
   import { categories, attentionCount, editLink, filterLibraryFoods, stagedRow, toggleLibraryView, type StagedItem, type StagedRow } from '$lib/library';
 
   let { source }: { source: 'recipe' | 'custom' | 'import' } = $props();
   const category = $derived(categories.find((c) => c.source === source)!);
-  let foods = $state<Food[]>([]);
+  type LibraryFood = Food & { serving: { label: string; grams: number; nutrients: Record<string, number> } };
+  let foods = $state<LibraryFood[]>([]);
   let staging = $state<StagedItem[]>([]);
   let rows = $state<Record<string, StagedRow>>({});
   let error = $state('');
@@ -23,7 +25,7 @@
 
   async function load() {
     try {
-      const result = await api<{ foods: Food[]; staging: StagedItem[] }>('/library');
+      const result = await api<{ foods: LibraryFood[]; staging: StagedItem[] }>('/library');
       foods = result.foods.filter((food) => food.source === source);
       staging = result.staging; loaded = true;
       for (const item of staging) {
@@ -112,8 +114,14 @@
       <li class="card">
         <div class="library-item-header">
           <div class="library-item-title">
-            <button type="button" class="library-view-toggle" aria-expanded={expandedIds.includes(food.id)} aria-controls={`library-view-${food.id}`}
-              onclick={() => expandedIds = toggleLibraryView(expandedIds, food.id)}>{food.name}</button>
+            <div class="library-name-and-summary">
+              <button type="button" class="library-view-toggle" aria-expanded={expandedIds.includes(food.id)} aria-controls={`library-view-${food.id}`}
+                onclick={() => expandedIds = toggleLibraryView(expandedIds, food.id)}>{food.name}</button>
+              <div class="library-serving" aria-label={`${food.serving.label}, ${Number(food.serving.grams.toFixed(1))} g`}>
+                <small>{food.serving.label} · {Number(food.serving.grams.toFixed(1))} g</small>
+                <MacroSummary values={food.serving.nutrients} />
+              </div>
+            </div>
             {food.brand || ''}
           </div>
           <a href={editLink(food)}>Edit</a>
@@ -131,6 +139,9 @@
   .library-search input { display: block; width: 100%; margin-top: 0.5rem; }
   .library-item-header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .75rem; }
   .library-item-title { min-width: 0; overflow-wrap: anywhere; }
+  .library-name-and-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; }
+  .library-serving { min-width: 0; }
+  .library-serving small { display: block; color: var(--ink-soft); font-size: .75rem; }
   .library-view-toggle { padding: .25rem 0; margin: 0; border: 0; background: transparent; color: var(--ink); text-align: left; font: inherit; font-weight: 600; overflow-wrap: anywhere; }
   .library-view-toggle:hover { text-decoration: underline; background: transparent; }
   .library-view-toggle:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }

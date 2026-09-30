@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import { api, amount, localDay, type DiaryEntry, type TodaySummary } from '$lib/api';
   import AppHeader from '$lib/AppHeader.svelte';
+  import MacroSummary from '$lib/MacroSummary.svelte';
   import { calorieColor, diaryNutrients as keys, diaryProgress, diaryTotals } from '$lib/diary-totals';
   import { dragHandleZone, dragHandle } from 'svelte-dnd-action';
   import { holdToSelect, selectionHoldMs } from '$lib/hold-to-select';
@@ -363,12 +364,7 @@
           <div class="hour-label" aria-hidden="true">{group.hour}:00</div>
           <header class="hour-header">
             <label><input type="checkbox" checked={allSelected(group.items)} onchange={() => toggle(group.items)} aria-label={`Select all entries at ${group.hour}:00`} /> <span class="label">Select hour</span></label>
-            <span class="chips">
-              <span class="macro-chip energy"><Flame size={14} strokeWidth={1.5} aria-hidden="true" /><b>{Math.round(group.totals[0])}</b> kcal</span>
-              <span class="macro-chip protein"><Drumstick size={14} strokeWidth={1.5} aria-hidden="true" /><b>{Math.round(group.totals[1])}</b> g<span class="sr-only"> protein</span></span>
-              <span class="macro-chip carbs"><Wheat size={14} strokeWidth={1.5} aria-hidden="true" /><b>{Math.round(group.totals[2])}</b> g<span class="sr-only"> carbs</span></span>
-              <span class="macro-chip fat"><Droplet size={14} strokeWidth={1.5} aria-hidden="true" /><b>{Math.round(group.totals[3])}</b> g<span class="sr-only"> fat</span></span>
-            </span>
+            <MacroSummary values={{ energy: group.totals[0], protein: group.totals[1], carbohydrate: group.totals[2], fat: group.totals[3] }} />
           </header>
           <ul aria-label={`Drag selected foods at ${group.hour}:00`}
             use:dragHandleZone={{ items: group.items, type: 'diary-entry', flipDurationMs: 150,

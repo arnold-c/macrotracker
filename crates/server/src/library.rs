@@ -7,13 +7,23 @@ use crate::{AppState, Food, with_db};
 
 #[derive(Serialize)]
 struct Library {
-    foods: Vec<Food>,
+    foods: Vec<LibraryFood>,
     staging: Vec<library::ImportItem>,
 }
+#[derive(Serialize)]
+struct LibraryFood {
+    #[serde(flatten)]
+    food: Food,
+    serving: library::ServingSummary,
+}
+
 async fn list(State(state): State<AppState>) -> Result<Json<Library>,StatusCode> {
     let user = state.user_id.clone();
     with_db(state, move |conn| Ok(Json(Library {
-        foods: library::foods(conn,&user)?.into_iter().map(Food::from).collect(),
+        foods: library::foods(conn,&user)?.into_iter().map(|food| {
+            let serving = library::serving_summary(conn, &food)?;
+            Ok(LibraryFood { food: Food::from(food), serving })
+        }).collect::<tracker_db::rusqlite::Result<Vec<_>>>()?,
         staging: library::imports(conn,&user)?,
     }))).await
 }
@@ -213,6 +223,8 @@ mod tests {
         assert_eq!(response.status(),StatusCode::OK);
         let result: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(),100000).await.unwrap()).unwrap();
         assert_eq!(result["foods"].as_array().unwrap().len(),1);
+        assert_eq!(result["foods"][0]["serving"]["label"],"Per 100 g (no named serving)");
+        assert_eq!(result["foods"][0]["serving"]["nutrients"],serde_json::json!({}));
         assert_eq!(result["staging"][0]["state"],"needs_review");
         let response = router.clone().oneshot(Request::builder().method("POST").uri(format!("/api/v1/library/staging/{}/retry",item.id)).header("content-type","application/json").body(Body::from(r#"{"grams":200}"#)).unwrap()).await.unwrap();
         assert_eq!(response.status(),StatusCode::ACCEPTED);
@@ -220,6 +232,12 @@ mod tests {
         let response = router.clone().oneshot(Request::builder().method("PUT").uri("/api/v1/custom-foods/mine").header("content-type","application/json").body(Body::from(r#"{"name":"Edited meal","brand":null,"nutrients":{"energy":200},"portions":[{"name":"1 serving","grams":100,"is_label_serving":true}],"barcodes":[],"revise_history":false}"#)).unwrap()).await.unwrap();
         assert_eq!(response.status(),StatusCode::NO_CONTENT);
         assert_eq!(conn.query_row("SELECT source FROM foods WHERE id='mine'",[],|r| r.get::<_,String>(0)).unwrap(),"import");
+        let response = router.clone().oneshot(Request::builder().uri("/api/v1/library").body(Body::empty()).unwrap()).await.unwrap();
+        let result: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(),100000).await.unwrap()).unwrap();
+        let mine = result["foods"].as_array().unwrap().iter().find(|food| food["id"] == "mine").unwrap();
+        assert_eq!(mine["serving"]["grams"],100.0);
+        assert_eq!(mine["serving"]["nutrients"]["energy"],200.0);
+        assert!(mine["serving"]["nutrients"]["fat"].is_null());
         for (id,status) in [("theirs",StatusCode::NOT_FOUND),("ref",StatusCode::NOT_FOUND),("mine",StatusCode::NO_CONTENT)] {
             let response = router.clone().oneshot(Request::builder().method("DELETE").uri(format!("/api/v1/library/foods/{id}")).body(Body::empty()).unwrap()).await.unwrap();
             assert_eq!(response.status(),status);

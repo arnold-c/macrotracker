@@ -502,6 +502,10 @@ week**; support that as well as kg/week.
     - [x] Each time an ingredient is added its macros should be displayed in the list by 100g and chosen quantity, just like when adding it to the diary
 - [x] When adding foods to the diary and also to a recipe, the macros should be present when selecting which item is the one to add - use a toggle to see/hide them when in the main list
 - [x] When searching for food items in the various search mechanisms (ai describe, manually, in a recipe etc) it should show when the last time that item was used (if at all)
+- [x] Show a per-serving calorie/protein/carbs/fat overview beside each
+      Library name using the diary's shared macro icons/chips. Use recipe
+      yield or the labelled food serving, not last diary quantities; keep
+      unknown values explicit and label a 100 g fallback when no serving exists.
 - [x] Toggle read-only Library food/recipe details inline by clicking the
       item name: nutrition per 100 g/per serving, ingredients and original
       source amounts. Keep Edit as a separate navigation action.

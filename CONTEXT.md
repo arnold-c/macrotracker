@@ -81,7 +81,11 @@ macro targets weekly.
   diary entries, their portions and nutrient snapshots. Clicking a Library
   item name toggles a read-only inline view of its nutrition and, for
   recipes, ingredients and source references. Edit remains a separate
-  action opening the editor.
+  action opening the editor. Library names also show calorie/protein/carbs/
+  fat chips for one recipe serving (cooked yield divided by servings) or
+  the primary labelled food portion. This overview ignores last-used diary
+  quantities. Foods without a stored serving use an explicitly labelled
+  100 g overview; missing main macros remain unknown.
 - **Import staging** — durable workbook rows needing correction or
   review, with attention totals by category visible on the Library page.
   Missing mass, ambiguous names, AI failures and automatically reconstructed
