@@ -3,6 +3,7 @@
   import { localDay, moveDay } from './api';
   import { monthOf, weekOf, type WeekStart } from './diary-calendar';
   import { monthWindow, type BalanceTone } from './calendar-balance';
+  import { arrowDirection } from './arrow-keys';
   let { date, start, loggedDates, tones = {}, onSelect, onRange }: {
     date: string; start: WeekStart; loggedDates: string[]; tones?: Record<string, BalanceTone>;
     onSelect: (date: string) => void; onRange?: (from: string, to: string) => void;
@@ -21,7 +22,15 @@
     month = localDay(value);
     onRange?.(...monthWindow(month));
   }
+  function arrowKey(event: KeyboardEvent) {
+    const direction = arrowDirection(event);
+    if (!direction) return;
+    event.preventDefault();
+    if (open) shiftMonth(direction);
+    else onSelect(moveDay(date, direction * 7));
+  }
 </script>
+<svelte:window onkeydown={arrowKey} />
 <nav aria-label="Diary week">
   <button aria-label="Previous week" onclick={() => onSelect(moveDay(date, -7))}><ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" /></button>
   <div class="week">

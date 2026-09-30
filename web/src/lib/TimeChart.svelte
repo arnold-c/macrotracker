@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { arrowDirection } from '$lib/arrow-keys';
   import { api, localDay } from '$lib/api';
   import { visiblePrograms, type ProgramSpan } from '$lib/programs';
   let loadedPrograms = $state<ProgramSpan[]>([]);
@@ -8,11 +9,29 @@
   type Point = { date: string; value: number | null };
   type Band = { date: string; lower: number | null; upper: number | null };
   type Series = { label: string; color: string; points: Point[]; band?: Band[]; innerBand?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean };
-  let { series, unit = '', programs, startDate, endDate }: { series: Series[]; unit?: string; programs?: ProgramSpan[]; startDate?: string; endDate?: string } = $props();
+  type DateWindow = { start: number; end: number } | null;
+  // Bind the same value across charts to link their zoom and navigation.
+  let { series, unit = '', programs, startDate, endDate, sharedWindow = $bindable() }: { series: Series[]; unit?: string; programs?: ProgramSpan[]; startDate?: string; endDate?: string; sharedWindow?: DateWindow } = $props();
   const ranges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
   type Range = (typeof ranges)[number];
   let range = $state<Range | 'Custom'>('3M');
-  let customWindow = $state<{ start: number; end: number } | null>(null);
+  let customWindow = $state<DateWindow>(null);
+  const sameWindow = (a: DateWindow | undefined, b: DateWindow) => a?.start === b?.start && a?.end === b?.end;
+  $effect(() => {
+    const shared = sharedWindow;
+    if (shared === undefined) return;
+    untrack(() => {
+      if (sameWindow(shared, customWindow)) return;
+      customWindow = shared;
+      if (shared) range = 'Custom';
+      else if (range === 'Custom') range = 'All time';
+      hovered = null;
+    });
+  });
+  $effect(() => {
+    const local = customWindow;
+    untrack(() => { if (sharedWindow !== undefined && !sameWindow(sharedWindow, local)) sharedWindow = local; });
+  });
   let chartElement: HTMLDivElement;
   let width = $state(720);
   let viewportHeight = $state(800);
@@ -100,6 +119,7 @@
   let canGoBack = $derived(range !== 'All time' && windowStart > timestamp(earliest));
   let canGoForward = $derived(range !== 'All time' && windowEnd < timestamp(endpoint));
   function navigate(direction: -1 | 1) {
+    if (sharedWindow !== undefined && !customWindow) { customWindow = { start: windowStart, end: windowEnd }; range = 'Custom'; }
     if (customWindow) {
       const next = shiftWindow(customWindow.start / dayMs, customWindow.end / dayMs,
         -direction * Math.max(1, Math.floor(duration / 2)), timestamp(earliest) / dayMs, timestamp(endpoint) / dayMs);
@@ -107,6 +127,14 @@
       saveCustomWindow();
     } else offset = Math.max(0, Math.min(maxOffset, offset + direction * Math.max(1, Math.floor(duration / 2))));
     hovered = null;
+  }
+  function arrowKey(event: KeyboardEvent) {
+    const direction = arrowDirection(event);
+    if (!direction || !dates.length) return;
+    // Left shows earlier dates, right shows later dates.
+    if (direction < 0 ? !canGoBack : !canGoForward) return;
+    event.preventDefault();
+    navigate(direction < 0 ? 1 : -1);
   }
   function setStart(date: string) {
     if (!validEnd(date) || date < earliest || date >= end) return;
@@ -243,6 +271,7 @@
     return { year, from, until };
   }));
 </script>
+<svelte:window onkeydown={arrowKey} />
 <div class="time-chart" bind:this={chartElement}>
   <div class="range-controls" aria-label="Chart date range">{#each ranges as option}<button type="button" class:active={range === option} onclick={() => setRange(option)}>{option}</button>{/each}{#if range === 'Custom'}<span class="custom-range">Custom</span>{/if}</div>
   <div class="range-controls"><label>Start date <input type="date" min={earliest} max={format(windowEnd - dayMs)} disabled={earliest >= end} value={start < earliest ? earliest : start} onchange={(event) => setStart(event.currentTarget.value)} /></label><label>End date <input type="date" min={earliest} max={endDate ?? today} value={end} onchange={(event) => setEnd(event.currentTarget.value)} /></label><button type="button" onclick={() => setEnd(endDate ?? today)}>{endDate ? 'Program end' : 'Today'}</button></div>
