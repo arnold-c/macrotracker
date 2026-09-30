@@ -78,6 +78,14 @@ macro targets weekly.
   food later does not rewrite history unless the user explicitly opts to
   recalculate prior entries when editing a library item. Custom-food edits
   default to recalculating; recipe edits default to preserving snapshots.
+- **Diary queue** — uncommitted food drafts for a chosen local date, kept
+  in the current browser tab across navigation and refreshes. Manual logging
+  offers **Log** (immediate diary entry) and **Queue** (stay in the add-food
+  flow). Queued quantities and serving measures can be changed behind an
+  edit toggle. **Log queued foods** commits only the chosen date's drafts;
+  successful entries leave the queue, while failed/pending drafts remain
+  for retry. Queuing alone does not affect diary totals or last-used history.
+  This is separate from Library import staging and is not offline sync.
 - **Day** — a calendar day as seen by the phone. Each log entry and
   weigh-in records the phone's time zone when it was made and belongs
   to the phone's local date at that moment (midnight boundary).

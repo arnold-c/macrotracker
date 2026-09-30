@@ -11,6 +11,8 @@
   import type { Food, Results } from '$lib/food-search';
   import { initialPortion } from '$lib/portions';
   import { withReplacement } from '$lib/food-replacement';
+  import DiaryQueue from '$lib/DiaryQueue.svelte';
+  import { diaryQueue, diaryTime } from '$lib/diary-queue';
   let replaceId = $state('');
 
   interface Portion { id: string; name: string; grams: number; is_label_serving: boolean }
@@ -91,19 +93,25 @@
   function display(value: number | undefined) { return value === undefined ? '—' : Number(value.toFixed(1)).toString(); }
   async function log(event: SubmitEvent) {
     event.preventDefault();
-    if (!selected || !portion || !date || !Number.isFinite(quantity) || quantity <= 0) return;
-    const [year, month, day] = date.split('-').map(Number);
-    const [hour, minute] = time.split(':').map(Number);
-    const eaten = new Date(year, month - 1, day, hour, minute);
-    if (localDay(eaten) !== date) { error = 'Choose a valid local time for this day.'; return; }
+    if (!selected || !detail || !portion || !date || !Number.isFinite(quantity) || quantity <= 0) return;
+    const queue = !replaceId && (event.submitter as HTMLButtonElement | null)?.value === 'queue';
     busy = true;
     error = '';
     try {
-      await api(replaceId ? `/diary/${encodeURIComponent(replaceId)}` : '/diary', { method: replaceId ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ food_id: selected.id, portion_id: portion.id, quantity,
-          eaten_at: eaten.toISOString(), local_date: date,
-          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
-      await goto(`/diary?date=${date}`);
+      const draft = { food_id: selected.id, portion_id: portion.id, quantity, ...diaryTime(date, time) };
+      if (queue) {
+        diaryQueue.hydrate(sessionStorage);
+        diaryQueue.add([{ ...draft, name: selected.name, brand: selected.brand, portions: detail.portions }]);
+        selected = null;
+        detail = null;
+        query = '';
+        results = null;
+        scannedBarcode = '';
+      } else {
+        await api(replaceId ? `/diary/${encodeURIComponent(replaceId)}` : '/diary', { method: replaceId ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(draft) });
+        await goto(`/diary?date=${date}`);
+      }
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not log food'; }
     finally { busy = false; }
   }
@@ -149,8 +157,12 @@
           {/each}
         </ul></details>
         {#if !replaceId}<label>Time <input type="time" required bind:value={time} /></label>{/if}
-        <button class="action" type="submit" disabled={busy || !portion}>{replaceId ? 'Replace food' : 'Log food'}</button>
+        <button class="action" type="submit" value="log" disabled={busy || $diaryQueue.busy || !portion}>{replaceId ? 'Replace food' : 'Log'}</button>
+        {#if !replaceId}<button type="submit" value="queue" disabled={busy || $diaryQueue.busy || !portion}>Queue</button>{/if}
       </form>
     {:else}<p>Loading food…</p>{/if}
+  {/if}
+  {#if !replaceId && date}
+    <DiaryQueue {date} onLogged={(complete) => { if (complete) return goto(`/diary?date=${date}`); }} />
   {/if}
 </main>

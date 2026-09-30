@@ -2,8 +2,9 @@
   import { GRAMS_ID, OUNCES_ID, GRAMS_PER_OUNCE, millilitrePortion,
     portionChoices, portionLabel, type Portion } from './portions';
 
-  let { portions, portionId = $bindable(), quantity = $bindable(), group = 'portion' }: {
+  let { portions, portionId = $bindable(), quantity = $bindable(), group = 'portion', onChange }: {
     portions: Portion[]; portionId: string; quantity: number; group?: string;
+    onChange?: (portionId: string, quantity: number) => void;
   } = $props();
 
   let choices = $derived(portionChoices(portions));
@@ -17,6 +18,7 @@
       : id === OUNCES_ID ? (grams || 100) / GRAMS_PER_OUNCE
       : id === ml?.id ? (grams || 100) / ml.grams : 1;
     portionId = id;
+    onChange?.(portionId, quantity);
   }
 </script>
 
@@ -34,5 +36,6 @@
 </fieldset>
 <label>{portionId === GRAMS_ID ? 'Amount (g)' : portionId === OUNCES_ID ? 'Amount (oz)'
   : portionId === ml?.id ? 'Amount (mL)' : 'Quantity'}
-  <input type="number" min="0.01" step="any" required bind:value={quantity} />
+  <input type="number" min="0.01" step="any" required bind:value={quantity}
+    oninput={(event) => { quantity = event.currentTarget.valueAsNumber; onChange?.(portionId, quantity); }} />
 </label>

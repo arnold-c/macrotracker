@@ -9,6 +9,7 @@
   import { Flame, Drumstick, Wheat, Droplet, Pencil, Trash2, GripVertical } from '@lucide/svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import DiaryCalendar from '$lib/DiaryCalendar.svelte';
+  import DiaryQueue from '$lib/DiaryQueue.svelte';
   import { balanceTones, monthWindow, type BalanceTone, type DayBalance } from '$lib/calendar-balance';
   import type { WeekStart } from '$lib/diary-calendar';
   let weekStart = $state<WeekStart>('monday');
@@ -326,6 +327,7 @@
         {/if}
       </section>
     {/if}
+    <DiaryQueue {date} onLogged={() => load(date, true)} />
     <section aria-label="Food entries" class="timeline" bind:this={timeline}>
       <h2>Foods</h2>
       {#if !loading && entries.length === 0}<p>No foods logged on this day.</p>{/if}

@@ -496,6 +496,10 @@ week**; support that as well as kg/week.
 - [x] Require stationary touch holds to select diary rows; swipes and taps
       do not select them. Preserve explicit checkbox selection. Only selected
       rows have active drag grips, with a touch hold delay before dragging.
+- [x] Manual food logging offers Log and Queue; date-specific tab-local
+      queues support collapsed quantity/serving edits and logging all staged
+      foods without repeating the add-food flow. Queues are also accessible
+      from the diary and retain uncommitted items after a logging failure.
 - [x] Show the latest diary quantity/measure beside last-used timestamps and
       restore both when selecting a food for manual diary addition.
 - [x] Assign provider/model pairs by task independently of tokens and configure
