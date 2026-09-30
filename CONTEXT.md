@@ -48,7 +48,13 @@ macro targets weekly.
 - **Ingredient** — a food plus a quantity of one of its portions, inside
   a recipe.
 - **Yield** — the total cooked weight and/or number of servings a recipe
-  makes. Defines the recipe's "1 serving" portion.
+  makes. Defines the recipe's "1 serving" portion. An optional countable
+  item yield (e.g. 12 tacos, with 3 tacos per serving) also defines a
+  "1 taco" portion; items, full servings and direct grams can all be logged.
+  Recipe drafts, including URL/photo imports, preview nutrition per 100 g
+  and per serving from current ingredient amounts and cooked yield. Missing
+  ingredient nutrients remain unknown rather than becoming zero; workbook
+  exports keep their authoritative nutrition until explicitly switched.
 - **Recipe import** — creating a recipe from a web page URL or a photo
   of a cookbook page. These drafts are reviewed before saving. Batch
   MacroFactor workbook imports are the exception: the user confirms the

@@ -311,6 +311,10 @@ UPDATE library_imports SET payload=json_set(payload,'$.notes',
   CASE WHEN json_extract(payload,'$.ingredients')<>'' THEN 'Ingredients: '||json_extract(payload,'$.ingredients') ELSE '' END)
   WHERE json_valid(payload) AND json_type(payload,'$.notes') IS NOT NULL;
 "#,
+    r#"
+ALTER TABLE recipes ADD COLUMN item_label TEXT;
+ALTER TABLE recipes ADD COLUMN item_count REAL CHECK (item_count > 0);
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

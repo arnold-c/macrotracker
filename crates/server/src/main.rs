@@ -1549,6 +1549,8 @@ struct NewRecipe {
     name: String,
     cooked_grams: f64,
     servings: f64,
+    #[serde(default)]
+    item_yield: Option<tracker_db::recipes::ItemYield>,
     ingredients: Vec<RecipeItem>,
 }
 
@@ -1591,7 +1593,7 @@ async fn edit_recipe(
                 quantity: item.quantity,
             })
             .collect();
-        tracker_db::recipes::update_with_basis(
+        tracker_db::recipes::update_with_items(
             conn,
             &user_id,
             &id,
@@ -1601,6 +1603,7 @@ async fn edit_recipe(
             &items,
             payload.revise_history,
             payload.use_ingredient_nutrition,
+            payload.recipe.item_yield.as_ref(),
         )
     })
     .await?;
@@ -1632,13 +1635,14 @@ async fn create_recipe(
                 quantity: item.quantity,
             })
             .collect();
-        tracker_db::recipes::create(
+        tracker_db::recipes::create_with_items(
             conn,
             &user_id,
             &recipe.name,
             recipe.cooked_grams,
             recipe.servings,
             &ingredients,
+            recipe.item_yield.as_ref(),
         )
     })
     .await?;
@@ -3082,7 +3086,8 @@ mod tests {
             user_id: "test-user".into(),
         });
         let payload = serde_json::json!({ "name":"Carrot soup", "cooked_grams":200.0,
-            "servings":2.0, "ingredients":[{"food_id":ingredient,"portion_id":portion,"quantity":2.0}] });
+            "servings":2.0, "item_yield":{"label":"cup","count":4.0},
+            "ingredients":[{"food_id":ingredient,"portion_id":portion,"quantity":2.0}] });
         let response = router
             .clone()
             .oneshot(
@@ -3099,6 +3104,13 @@ mod tests {
         let created: serde_json::Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         let id = created["id"].as_str().unwrap();
+        let response = router.clone().oneshot(Request::builder()
+            .uri(format!("/api/v1/recipes/{id}"))
+            .body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let recipe: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(recipe["item_yield"]["label"], "cup");
+        assert_eq!(recipe["item_yield"]["count"], 4.0);
         let response = router
             .oneshot(
                 Request::builder()
@@ -3111,6 +3123,8 @@ mod tests {
         let detail: serde_json::Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(detail["portions"][0]["grams"], 100.0);
+        assert_eq!(detail["portions"][1]["name"], "1 cup");
+        assert_eq!(detail["portions"][1]["grams"], 50.0);
         assert_eq!(detail["nutrients"][0]["amount_per_100g"], 40.0);
     }
 

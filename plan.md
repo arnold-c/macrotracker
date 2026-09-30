@@ -482,6 +482,9 @@ week**; support that as well as kg/week.
 - [x] Move user profile and first-day-of-week preferences to Settings → User, the first/default settings tab.
 - [x] Move program history from Progress Reports to the renamed Goals & Programs page.
 - [x] Delete mistaken explicit programs with confirmation, preserving diary/weights and repairing the timeline; retire their check-ins and keep later program starts unchanged.
+- [x] Show live per-100 g and per-serving recipe nutrition at the top of
+      manual, URL and photo drafts. Offer an optional named item yield
+      (e.g. 12 tacos / 3 per serving), loggable by item, serving or grams.
 - [x] When creating a recipe
     - [x] It should be possible to use the describe ai feature to add multiple items to the recipe quickly
     - [x] Each time an ingredient is added its macros should be displayed in the list by 100g and chosen quantity, just like when adding it to the diary

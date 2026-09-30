@@ -8,6 +8,7 @@
   import type { Food, Results } from '$lib/food-search';
   import { readPhoto } from '$lib/photo';
   import { forPortion, type NutrientPer100g } from '$lib/nutrition';
+  import { recipeNutrition } from '$lib/recipe-nutrition';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import { initialPortion, type Portion } from '$lib/portions';
 
@@ -21,12 +22,16 @@
   let cookedGrams = $state(0);
   let yieldEdited = $state(false);
   let servings = $state(1);
+  let itemLabel = $state('');
+  let itemCount = $state(12);
+  let itemsPerServing = $state(3);
+  const recipeServings = $derived(itemLabel.trim() ? itemCount / itemsPerServing : servings);
   let ingredients = $state<Ingredient[]>([]);
   let exportNotes = $state('');
   let original: unknown = undefined;
   let stagingId = '';
   let wholeNutrition = $state<NutrientPer100g[]>([]);
-  let saved = $state({ grams: 0, servings: 1 });
+  let savedGrams = $state(0);
   let nutritionBasis = $state('ingredients');
   let useIngredientNutrition = $state(false);
   let query = $state('');
@@ -38,6 +43,12 @@
   let importNotice = $state('');
   let nutrition = $state<Record<string, NutrientPer100g[]>>({});
   const pendingNutrition = new Set<string>();
+  const previewNutrition = $derived(nutritionBasis === 'exported' && !useIngredientNutrition
+    ? wholeNutrition.map((nutrient) => ({ ...nutrient, amount_per_100g: nutrient.amount_per_100g * savedGrams / cookedGrams }))
+    : recipeNutrition(ingredients.map((item) => ({ grams: ingredientGrams(item), nutrients: nutrition[item.food_id] })), cookedGrams));
+  const previewReady = $derived(Number.isFinite(cookedGrams) && cookedGrams > 0 && Number.isFinite(recipeServings) && recipeServings > 0 &&
+    (nutritionBasis === 'exported' && !useIngredientNutrition ? wholeNutrition.length > 0 :
+      ingredients.length > 0 && ingredients.every((item) => item.food_id && nutrition[item.food_id] && Number.isFinite(ingredientGrams(item)) && ingredientGrams(item) > 0)));
   const macros = [
     { key: 'energy', label: 'Calories', unit: 'kcal' },
     { key: 'protein', label: 'Protein', unit: 'g' },
@@ -47,7 +58,7 @@
     { key: 'sugars', label: 'Sugars', unit: 'g' }
   ];
   function display(value: number | undefined) {
-    return value === undefined ? '—' : Number(value.toFixed(1)).toString();
+    return value === undefined || !Number.isFinite(value) ? '—' : Number(value.toFixed(1)).toString();
   }
   async function loadNutrition(foodId: string) {
     if (nutrition[foodId] || pendingNutrition.has(foodId)) return;
@@ -63,7 +74,7 @@
   });
   $effect(() => {
     for (const ingredient of ingredients) {
-      if (ingredient.showNutrition && ingredient.food_id) void loadNutrition(ingredient.food_id);
+      if (ingredient.food_id) void loadNutrition(ingredient.food_id);
     }
   });
 
@@ -104,6 +115,9 @@
         original = draft.original;
         stagingId = draft.stagingId || '';
         servings = draft.servings || 1;
+        itemLabel = draft.itemLabel || '';
+        itemCount = draft.itemCount ?? 12;
+        itemsPerServing = draft.itemsPerServing ?? 3;
         ingredients = [...(draft.ingredients || []), ...JSON.parse(described)].map((item: Ingredient) =>
           ({ ...item, portions: item.portions || [], portionId: item.portionId || '1g',
             quantity: item.quantity ?? item.grams, showNutrition: item.showNutrition ?? true,
@@ -128,23 +142,28 @@
       return;
     }
     try {
-      const detail = await api<{ name: string; cooked_grams: number; servings: number; ingredients: Ingredient[]; export_notes: string; nutrition_basis: string }>(`/recipes/${encodeURIComponent(id)}`);
+      const detail = await api<{ name: string; cooked_grams: number; servings: number; item_yield: { label: string; count: number } | null; ingredients: Ingredient[]; export_notes: string; nutrition_basis: string }>(`/recipes/${encodeURIComponent(id)}`);
       yieldEdited = true;
       name = detail.name; cookedGrams = detail.cooked_grams; exportNotes = detail.export_notes;
       nutritionBasis = detail.nutrition_basis;
+      itemLabel = detail.item_yield?.label || '';
+      itemCount = detail.item_yield?.count ?? 12;
+      itemsPerServing = itemCount / detail.servings;
       servings = detail.servings; ingredients = detail.ingredients.map((item) =>
         ({ ...item, portionId: '1g', quantity: item.grams, portions: [], showNutrition: true,
           matches: [], lookup: '', results: null }));
       for (const item of ingredients) void loadPortions(item);
       const food = await api<{ nutrients: NutrientPer100g[] }>(`/foods/${encodeURIComponent(id)}`);
       wholeNutrition = food.nutrients;
-      saved = { grams: detail.cooked_grams, servings: detail.servings };
+      savedGrams = detail.cooked_grams;
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not load recipe'; }
   });
 
   function applyProposal(proposal: Proposal) {
     name = proposal.name;
     servings = proposal.servings || 1;
+    yieldEdited = false;
+    itemLabel = '';
     ingredients = proposal.ingredients.map((item) => ({
       food_id: item.matches[0]?.id || '', name: item.matches[0]?.name || '',
       brand: item.matches[0]?.brand, grams: item.grams,
@@ -186,7 +205,7 @@
   }
 
   async function describeIngredients() {
-    sessionStorage.setItem('recipe-draft', JSON.stringify({ name, servings, cookedGrams, yieldEdited, ingredients, notice: importNotice, original, stagingId }));
+    sessionStorage.setItem('recipe-draft', JSON.stringify({ name, servings, itemLabel, itemCount, itemsPerServing, cookedGrams, yieldEdited, ingredients, notice: importNotice, original, stagingId }));
     await goto('/describe?recipe=1');
   }
 
@@ -202,7 +221,8 @@
   async function save(event: SubmitEvent) {
     event.preventDefault(); busy = true; error = '';
     try {
-      const recipe = { name: name.trim(), cooked_grams: cookedGrams, servings,
+      const recipe = { name: name.trim(), cooked_grams: cookedGrams, servings: recipeServings,
+        item_yield: itemLabel.trim() ? { label: itemLabel.trim(), count: itemCount } : null,
         ingredients: ingredients.map((item) => ({ food_id: item.food_id, portion_id: '1g', quantity: ingredientGrams(item) })) };
       if (id) {
         await api<void>(`/recipes/${encodeURIComponent(id)}`, { method: 'PUT',
@@ -220,12 +240,14 @@
 <svelte:head><title>{id ? 'Edit' : 'Create'} recipe · Fitness Tracker</title></svelte:head>
 <main><AppHeader title={id ? 'Edit recipe' : 'Create recipe'} />
   <p><a href="/library/recipes">Back to recipes</a></p>
-  {#if id && wholeNutrition.length}
+  {#if ingredients.length || wholeNutrition.length}
     <section class="card" aria-label="Recipe nutrition"><h2>Nutrition</h2>
-      <div class="table-scroll"><table class="nutrition"><thead><tr><th>Nutrient</th><th>Whole recipe ({display(saved.grams)} g)</th><th>Per serving ({display(saved.grams / saved.servings)} g)</th></tr></thead>
+      <div class="table-scroll"><table class="nutrition"><thead><tr><th>Nutrient</th><th>Per 100 g</th><th>Per serving ({display(cookedGrams / recipeServings)} g)</th></tr></thead>
         <tbody>{#each macros as macro}<tr><th>{macro.label}</th>
-          <td>{display(forPortion(wholeNutrition, macro.key, saved.grams))} {macro.unit}</td>
-          <td>{display(forPortion(wholeNutrition, macro.key, saved.grams / saved.servings))} {macro.unit}</td></tr>{/each}</tbody></table></div>
+          <td>{display(previewReady ? forPortion(previewNutrition, macro.key, 100) : undefined)} {macro.unit}</td>
+          <td>{display(previewReady ? forPortion(previewNutrition, macro.key, cookedGrams / recipeServings) : undefined)} {macro.unit}</td></tr>{/each}</tbody></table></div>
+      {#if !previewReady}<p>Match every ingredient and enter a valid yield to calculate nutrition. Ingredient nutrition may still be loading.</p>{/if}
+      <p>Unreported nutrients are shown as —, not zero.</p>
     </section>
   {/if}
   {#if !id}<button type="button" class="recipe-describe" onclick={describeIngredients}>Describe ingredients with AI</button>{/if}
@@ -244,7 +266,14 @@
       <label>Recipe name <input required bind:value={name} /></label>
       <label>Cooked yield (g) <input required type="number" min="0.01" step="any" bind:value={cookedGrams} oninput={() => yieldEdited = true} /></label>
       <p>Defaults to the sum of ingredient weights; adjust for cooking losses or gains.</p>
-      <label>Number of servings <input required type="number" min="0.01" step="any" bind:value={servings} /></label>
+      <label>Item label (optional, e.g. taco) <input bind:value={itemLabel} placeholder="taco" /></label>
+      {#if itemLabel.trim()}
+        <label>Number of items made <input required type="number" min="0.01" step="any" bind:value={itemCount} /></label>
+        <label>Items per serving <input required type="number" min="0.01" step="any" bind:value={itemsPerServing} /></label>
+        <p>Makes {display(recipeServings)} servings. Log by {itemLabel.trim()}, full serving, or grams.</p>
+      {:else}
+        <label>Number of servings <input required type="number" min="0.01" step="any" bind:value={servings} /></label>
+      {/if}
     </section>
     {#if exportNotes}<section class="card"><h2>Original MacroFactor recipe</h2>
       <p>Original exported ingredient text is preserved below (instructions are not imported). Ingredient matches may have been reconstructed automatically; check their identities and amounts.</p>
