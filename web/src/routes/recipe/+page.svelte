@@ -8,7 +8,7 @@
   import type { Food, Results } from '$lib/food-search';
   import { readPhoto } from '$lib/photo';
   import { forPortion, type NutrientPer100g } from '$lib/nutrition';
-  import { recipeNutrition } from '$lib/recipe-nutrition';
+  import { ingredientNutritionIssues, recipeNutrition } from '$lib/recipe-nutrition';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import { initialPortion, type Portion } from '$lib/portions';
 
@@ -43,6 +43,7 @@
   let importNotice = $state('');
   let nutrition = $state<Record<string, NutrientPer100g[]>>({});
   const pendingNutrition = new Set<string>();
+  let failedNutrition = $state<Record<string, boolean>>({});
   const previewNutrition = $derived(nutritionBasis === 'exported' && !useIngredientNutrition
     ? wholeNutrition.map((nutrient) => ({ ...nutrient, amount_per_100g: nutrient.amount_per_100g * savedGrams / cookedGrams }))
     : recipeNutrition(ingredients.map((item) => ({ grams: ingredientGrams(item), nutrients: nutrition[item.food_id] })), cookedGrams));
@@ -57,16 +58,31 @@
     { key: 'fibre', label: 'Fibre', unit: 'g' },
     { key: 'sugars', label: 'Sugars', unit: 'g' }
   ];
+  const nutritionIssues = $derived(ingredientNutritionIssues(ingredients.map((item) => ({
+    name: item.name || item.text || '', foodId: item.food_id,
+    nutrients: nutrition[item.food_id], failed: failedNutrition[item.food_id]
+  })), macros));
+
+  function ingredientAmount(item: Ingredient) {
+    const portion = item.portions.find((p) => p.id === item.portionId);
+    if (!portion) return `${display(ingredientGrams(item))} g`;
+    if (portion.id === '1g') return `${display(item.quantity)} g`;
+    if (portion.id === '1oz') return `${display(item.quantity)} oz`;
+    if (/^1(?:\.0+)?\s*ml$/i.test(portion.name.trim())) return `${display(item.quantity)} mL`;
+    return `${display(item.quantity)} × ${portion.name}`;
+  }
+
   function display(value: number | undefined) {
     return value === undefined || !Number.isFinite(value) ? '—' : Number(value.toFixed(1)).toString();
   }
-  async function loadNutrition(foodId: string) {
-    if (nutrition[foodId] || pendingNutrition.has(foodId)) return;
+  async function loadNutrition(foodId: string, retry = false) {
+    if (nutrition[foodId] || pendingNutrition.has(foodId) || (failedNutrition[foodId] && !retry)) return;
     pendingNutrition.add(foodId);
     try {
       const detail = await api<{ nutrients: NutrientPer100g[] }>(`/foods/${encodeURIComponent(foodId)}`);
       nutrition = { ...nutrition, [foodId]: detail.nutrients };
-    } catch { error = 'Could not load ingredient nutrition'; }
+      failedNutrition = { ...failedNutrition, [foodId]: false };
+    } catch { failedNutrition = { ...failedNutrition, [foodId]: true }; }
     finally { pendingNutrition.delete(foodId); }
   }
   $effect(() => {
@@ -247,6 +263,16 @@
           <td>{display(previewReady ? forPortion(previewNutrition, macro.key, 100) : undefined)} {macro.unit}</td>
           <td>{display(previewReady ? forPortion(previewNutrition, macro.key, cookedGrams / recipeServings) : undefined)} {macro.unit}</td></tr>{/each}</tbody></table></div>
       {#if !previewReady}<p>Match every ingredient and enter a valid yield to calculate nutrition. Ingredient nutrition may still be loading.</p>{/if}
+      {#if nutritionIssues.length}
+        <div class="nutrition-warning" role="status">
+          <strong>Incomplete ingredient nutrition</strong>
+          {#if nutritionBasis === 'exported' && !useIngredientNutrition}
+            <p>Exported recipe totals are still used. The following issues prevent complete ingredient-calculated totals:</p>
+          {:else}<p>Recipe totals shown as — cannot be calculated because of these ingredients:</p>{/if}
+          <ul>{#each nutritionIssues as issue}<li><strong>{issue.name}:</strong> {issue.message}</li>{/each}</ul>
+          <p>Expand the ingredient below to replace its catalogue match.</p>
+        </div>
+      {/if}
       <p>Unreported nutrients are shown as —, not zero.</p>
     </section>
   {/if}
@@ -287,7 +313,17 @@
       <label><input type="checkbox" checked={ingredients.every((item) => item.showNutrition)}
         onchange={(event) => ingredients = ingredients.map((item) => ({ ...item, showNutrition: event.currentTarget.checked }))} /> Show all ingredient nutrition</label>
       {#each ingredients as ingredient, index (index)}
-        <div class="measure-row ingredient-card"><div>
+        <details class="ingredient-card" class:alternate={index % 2 === 1}>
+          <summary>
+            <span class="ingredient-heading">{ingredient.name || ingredient.text || 'Unmatched ingredient'}</span>
+            <span class="ingredient-amount">{ingredientAmount(ingredient)}</span>
+            <span class="ingredient-macros">
+              {#each macros.slice(0, 4) as macro}
+                <span>{macro.label}: {display(forPortion(nutrition[ingredient.food_id] || [], macro.key, ingredientGrams(ingredient)))} {macro.unit}</span>
+              {/each}
+            </span>
+          </summary>
+          <div class="ingredient-editor">
           {#if ingredient.text}<p>From recipe: {ingredient.text}</p>{/if}
           <strong>{ingredient.name || 'No catalogue match — search below'}</strong>
           {#if ingredient.food_id}<LastUsed foodId={ingredient.food_id} />{/if}
@@ -307,6 +343,9 @@
                   <li>{nutrient.key}: {display(nutrient.amount_per_100g)} per 100 g · {display(forPortion(nutrition[ingredient.food_id], nutrient.key, ingredientGrams(ingredient)))} for {display(ingredientGrams(ingredient))} g</li>
                 {/each}
               </ul></details>
+            {:else if failedNutrition[ingredient.food_id]}
+              <p>Could not load nutrition for {ingredient.name}.</p>
+              <button type="button" class="quiet" onclick={() => loadNutrition(ingredient.food_id, true)}>Retry nutrition</button>
             {:else}<p>Loading nutrition…</p>{/if}
           {/if}
           {#if ingredient.matches?.length}
@@ -319,13 +358,14 @@
             </details>
           {/if}
           <FoodSearch bind:query={ingredient.lookup} bind:results={ingredient.results}
-            label="Find a different ingredient" onSelect={(food) => selectIngredient(index, food)} /></div>
+            label="Find a different ingredient" onSelect={(food) => selectIngredient(index, food)} />
           {#if ingredient.portions.length}
             <PortionPicker portions={ingredient.portions} group={`recipe-${index}`}
               bind:portionId={ingredient.portionId} bind:quantity={ingredient.quantity} />
           {:else}<p>Loading portions…</p>{/if}
           <button class="quiet" type="button" onclick={() => ingredients = ingredients.filter((_, i) => i !== index)}>Remove</button>
-        </div>
+          </div>
+        </details>
       {/each}
       <FoodSearch bind:query bind:results onSelect={add} />
     </section>
@@ -338,6 +378,14 @@
 <style>
   .recipe-describe { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .75rem 1.5rem; border: 1px solid var(--ink); border-radius: 0; background: var(--ink); color: var(--paper); font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; }
   .recipe-describe:hover, .recipe-describe:focus-visible { background: var(--ink-hover); }
-  .ingredient-card { border: 0; border-top: 1px solid var(--hairline); padding: 1rem 0; margin: 0; background: transparent; }
+  .ingredient-card { border: 1px solid var(--hairline); padding: 0; margin: 1rem 0; background: var(--paper); }
+  .ingredient-card.alternate { background: color-mix(in srgb, var(--ink) 7%, var(--paper)); }
+  .ingredient-card > summary { padding: 1rem; cursor: pointer; }
+  .ingredient-heading { font-weight: 600; overflow-wrap: anywhere; }
+  .ingredient-amount { display: block; margin-top: .35rem; color: var(--ink-soft); }
+  .ingredient-macros { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .5rem; font-size: .85rem; }
+  .ingredient-editor { padding: 1rem; border-top: 1px solid var(--hairline); }
+  .nutrition-warning { border-left: 3px solid var(--ink-soft); padding: 1rem; margin-top: 1rem; background: color-mix(in srgb, var(--ink) 7%, var(--paper)); }
+  .nutrition-warning p:last-child, .nutrition-warning ul { margin-bottom: 0; }
   .ingredient-brand { display: block; font-style: italic; color: var(--ink-soft); }
 </style>

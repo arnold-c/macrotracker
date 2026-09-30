@@ -1,6 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { recipeNutrition } from './recipe-nutrition';
+import { ingredientNutritionIssues, recipeNutrition } from './recipe-nutrition';
 import { forPortion } from './nutrition';
+
+describe('ingredient nutrition issues', () => {
+  const nutrients = [{ key: 'energy', label: 'Calories' }, { key: 'protein', label: 'Protein' }];
+  it('names ingredients with no nutrition or partially missing nutrition', () => {
+    const issues = ingredientNutritionIssues([
+      { name: 'Spice mix', foodId: 'spice', nutrients: [] },
+      { name: 'Filling', foodId: 'filling', nutrients: [{ key: 'energy', amount_per_100g: 100 }] },
+      { name: 'Complete', foodId: 'complete', nutrients: [{ key: 'energy', amount_per_100g: 0 }, { key: 'protein', amount_per_100g: 0 }] }
+    ], nutrients);
+    expect(issues).toHaveLength(2);
+    expect(issues[0].name).toBe('Spice mix');
+    expect(issues[0].message).toContain('No nutrition information');
+    expect(issues[1].name).toBe('Filling');
+    expect(issues[1].message).toContain('Missing protein');
+  });
+  it('distinguishes unmatched, loading and failed ingredients from missing nutrients', () => {
+    const issues = ingredientNutritionIssues([
+      { name: 'Unmatched spice', foodId: '', nutrients: undefined },
+      { name: 'Loading filling', foodId: 'filling', nutrients: undefined },
+      { name: 'Failed sauce', foodId: 'sauce', nutrients: undefined, failed: true }
+    ], nutrients);
+    expect(issues.map((issue) => issue.message)).toEqual([
+      expect.stringContaining('No catalogue match'),
+      expect.stringContaining('still loading'),
+      expect.stringContaining('Could not load')
+    ]);
+  });
+  it('clears warnings when a replacement supplies the missing data', () => {
+    expect(ingredientNutritionIssues([{ name: 'Replacement', foodId: 'new', nutrients: [
+      { key: 'energy', amount_per_100g: 100 }, { key: 'protein', amount_per_100g: 10 }
+    ] }], nutrients)).toEqual([]);
+  });
+});
 
 describe('recipe draft nutrition', () => {
   const ingredients = [

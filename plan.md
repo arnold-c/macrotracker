@@ -485,6 +485,10 @@ week**; support that as well as kg/week.
 - [x] Show live per-100 g and per-serving recipe nutrition at the top of
       manual, URL and photo drafts. Offer an optional named item yield
       (e.g. 12 tacos / 3 per serving), loggable by item, serving or grams.
+- [x] Identify ingredients blocking recipe nutrition, distinguishing missing
+      nutrients, unmatched foods and loading failures. Collapse ingredient
+      editors by default into bordered, alternating-fill cards showing name,
+      selected quantity/measure and macros for that amount.
 - [x] When creating a recipe
     - [x] It should be possible to use the describe ai feature to add multiple items to the recipe quickly
     - [x] Each time an ingredient is added its macros should be displayed in the list by 100g and chosen quantity, just like when adding it to the diary
