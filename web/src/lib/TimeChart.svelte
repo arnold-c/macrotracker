@@ -45,8 +45,9 @@
   let height = $derived(compact
     ? Math.min(520, Math.max(360, Math.min(width * 1.25, viewportHeight * 0.7)))
     : Math.min(440, Math.max(220, Math.min(width * 0.7, viewportHeight * 0.48))));
-  let left = $derived(compact ? 0 : 72);
-  let right = $derived(compact ? 0 : 24);
+  // About a character of gutter on phones so edge date labels are not flush.
+  let left = $derived(compact ? 10 : 72);
+  let right = $derived(compact ? 10 : 24);
   let top = $derived(compact ? 20 : 25);
   let fontSize = $derived(compact ? 11 : 14);
   const rangeStorageKey = 'progress-chart-range';
@@ -322,7 +323,7 @@
           <marker id="axis-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0f2a1a" /></marker>
         </defs>
         {#if compact}
-          <line x1={0} x2={width} y1={height - bottom} y2={height - bottom} stroke="#0f2a1a" stroke-width="1.25" />
+          <line x1={left} x2={width - right} y1={height - bottom} y2={height - bottom} stroke="#0f2a1a" stroke-width="1.25" />
         {:else}
           <line x1={left} x2={left} y1={height - bottom} y2={Math.max(6, top - 14)} stroke="#0f2a1a" stroke-width="1.25" marker-end="url(#axis-arrow)" />
           <line x1={left} x2={width - 3} y1={height - bottom} y2={height - bottom} stroke="#0f2a1a" stroke-width="1.25" marker-end="url(#axis-arrow)" />
@@ -343,7 +344,7 @@
         {/each}
         {#if compact}
           <!-- No y axis on phones: gridline values sit on the plot, above the data. -->
-          {#each [0, 1, 2, 3] as step}<text class="inline-value" x="4" y={top + step * (height - top - bottom) / 4 - 4} font-size={fontSize}>{Math.round(max - step * (max - min) / 4)}{step === 0 && unit ? ` ${unit}` : ''}</text>{/each}
+          {#each [0, 1, 2, 3] as step}<text class="inline-value" x={left + 4} y={top + step * (height - top - bottom) / 4 - 4} font-size={fontSize}>{Math.round(max - step * (max - min) / 4)}{step === 0 && unit ? ` ${unit}` : ''}</text>{/each}
         {/if}
         {#each spans as program}
           <a href={`/programs/${encodeURIComponent(program.id)}`} aria-label={`${program.label}: ${program.started_on} to ${program.ended_on ?? 'ongoing'}`}>
