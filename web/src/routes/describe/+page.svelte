@@ -11,6 +11,7 @@
   import { classifierLabel, failureTrace, type ClassifierReport, type AiTrace as RequestTrace } from '$lib/ai-diagnostics';
   import type { Food, Results } from '$lib/food-search';
   import { forPortion, type NutrientPer100g } from '$lib/nutrition';
+  import { matchingLine, referenceLines, referenceMacros, type RecipeReference } from '$lib/recipe-reference';
 
   interface Portion { id: string; name: string; grams: number; is_label_serving: boolean }
   interface Proposal { search: string; amount: number; unit: string; matches: Food[]; classifier?: ClassifierReport; parsing?: RequestTrace }
@@ -30,9 +31,17 @@
   let parsing = $state<RequestTrace | null>(null);
   let logged = $state(0);
   let recipeMode = $state(false);
+  let reference = $state<RecipeReference | null>(null);
+  const lines = $derived(reference ? referenceLines(reference.ingredients) : []);
 
   onMount(() => {
     recipeMode = new URLSearchParams(location.search).has('recipe');
+    if (recipeMode) {
+      try {
+        const original = JSON.parse(sessionStorage.getItem('recipe-draft') || '{}').original as RecipeReference | undefined;
+        if (original?.ingredients) { reference = original; if (!text) text = referenceLines(original.ingredients).join('\n'); }
+      } catch { /* no reference available */ }
+    }
     date = new URLSearchParams(location.search).get('date') || localDay(new Date());
     const now = new Date();
     time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -42,6 +51,15 @@
     const value = forPortion(nutrients, key, grams);
     return value === undefined ? 'Not reported' : `${Number(value.toFixed(1))} ${unit}`;
   }
+
+  function rowGrams(row: Row) {
+    const portion = row.portions.find((item) => item.id === row.portionId);
+    return portion && Number.isFinite(row.quantity) && row.quantity > 0 ? portion.grams * row.quantity : 0;
+  }
+  function updatedTotal(key: string) {
+    return rows.filter((row) => row.include).reduce((sum, row) => sum + (forPortion(row.nutrients, key, rowGrams(row)) ?? 0), 0);
+  }
+  const shown = (value: number | undefined) => value === undefined ? '—' : String(Number(value.toFixed(1)));
 
   function suggestedPortion(portions: Portion[], unit: string) {
     const normalized = unit.toLowerCase().replace(/s$/, '');
@@ -150,6 +168,11 @@
         {#if row.include}
           {#if row.selectedFood}
             <p>Matched: <strong>{row.selectedFood.name}</strong> <small>{row.selectedFood.brand || row.selectedFood.source}</small></p>
+            {#if reference}
+              {@const line = matchingLine(lines, row.search, rows.indexOf(row), rows.length)}
+              <p class="called-for">Recipe called for: <strong>{line ?? 'no matching imported line found'}</strong><br />
+                Using: <strong>{row.quantity} {row.portions.find((item) => item.id === row.portionId)?.name ?? '…'}</strong> ({Number(rowGrams(row).toFixed(1))} g)</p>
+            {/if}
             <LastUsed foodId={row.selectedFood.id} />
             <button type="button" class="quiet" onclick={() => { row.searching = !row.searching; row.results = null; }}>
               {row.searching ? 'Cancel replacement' : 'Replace food'}
@@ -187,6 +210,22 @@
         {/if}
       </section>
     {/each}
+    {#if reference}
+      <section class="card" aria-label="Original versus updated nutrition">
+        <h2>Original vs. updated nutrition</h2>
+        <p>Original is the imported MacroFactor breakdown ({reference.servings} serving{reference.servings === 1 ? '' : 's'}). Updated is the sum of the included items above.</p>
+        <div class="table-scroll"><table><thead><tr><th></th><th colspan="2">Whole dish</th><th colspan="2">Per serving</th></tr>
+          <tr><th>Nutrient</th><th>Original</th><th>Updated</th><th>Original</th><th>Updated</th></tr></thead><tbody>
+          {#each referenceMacros as macro}
+            {@const original = reference.nutrients[macro.key]}
+            {@const updated = updatedTotal(macro.key)}
+            <tr><th>{macro.label} ({macro.unit})</th><td>{shown(original)}</td><td>{shown(updated)}</td>
+              <td>{shown(original === undefined ? undefined : original / reference.servings)}</td><td>{shown(updated / reference.servings)}</td></tr>
+          {/each}
+        </tbody></table></div>
+        <p><small>Unreported nutrients on a matched food count as 0 in the updated column. A recipe built manually uses the updated (calculated) values.</small></p>
+      </section>
+    {/if}
     {#if !recipeMode}<label>Time <input type="time" required bind:value={time} /></label>{/if}
     {#if recipeMode}
       <button class="action" disabled={busy} onclick={createRecipe}>Add selected to recipe</button>

@@ -1,16 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
   import AppHeader from '$lib/AppHeader.svelte';
   import { api } from '$lib/api';
   import type { Food } from '$lib/food-search';
-  import { categories, attentionCount, editLink, stagedMass, type StagedItem } from '$lib/library';
+  import { categories, attentionCount, editLink, stagedRow, type StagedItem, type StagedRow } from '$lib/library';
 
   let { source }: { source: 'recipe' | 'custom' | 'import' } = $props();
   const category = $derived(categories.find((c) => c.source === source)!);
   let foods = $state<Food[]>([]);
   let staging = $state<StagedItem[]>([]);
-  let corrections = $state<Record<string, { grams: number | null; servings: number }>>({});
-  let payloads = $state<Record<string, string>>({});
+  let rows = $state<Record<string, StagedRow>>({});
   let error = $state('');
   let loaded = $state(false);
   let busy = $state(false);
@@ -24,8 +24,7 @@
       foods = result.foods.filter((food) => food.source === source);
       staging = result.staging; loaded = true;
       for (const item of staging) {
-        if (!corrections[item.id]) corrections[item.id] = stagedMass(item);
-        if (!payloads[item.id]) payloads[item.id] = JSON.stringify(JSON.parse(item.payload), null, 2);
+        if (!rows[item.id]) rows[item.id] = stagedRow(item);
       }
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not load library'; }
   }
@@ -41,6 +40,15 @@
       await load();
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not update library'; }
     finally { busy = false; }
+  }
+  async function buildManually(item: StagedItem) {
+    const row = rows[item.id];
+    sessionStorage.setItem('recipe-draft', JSON.stringify({ name: row.name, servings: row.servings,
+      cookedGrams: row.grams ?? 0, yieldEdited: !!row.grams, ingredients: [],
+      notice: `Exported ingredients to add (nutrition is not carried over):\n${row.ingredients}`,
+      original: { ingredients: row.ingredients, grams: row.grams, servings: row.servings, nutrients: row.nutrients } }));
+    sessionStorage.setItem('recipe-described', '[]');
+    await goto('/recipe');
   }
   async function remove(food: Food) {
     if (!confirm(`Delete ${food.name} from your library and future searches? Existing diary entries and nutrition snapshots will be preserved.`)) return;
@@ -63,17 +71,16 @@
           {#if item.food_id}
             <a href={editLink({ id: item.food_id, source: item.category })}>Review / edit</a>
           {:else}
+            <label>Name <input bind:value={rows[item.id].name} /></label>
             <label>Exported {item.category === 'recipe' ? 'cooked' : 'serving'} mass (g)
-              <input type="number" min="0.01" step="any" bind:value={corrections[item.id].grams} /></label>
+              <input type="number" min="0.01" step="any" bind:value={rows[item.id].grams} /></label>
             <label>{item.category === 'recipe' ? 'Number of servings' : 'Serving quantity'}
-              <input type="number" min="0.01" step="any" bind:value={corrections[item.id].servings} /></label>
-            <details><summary>Correct exported name, nutrients or ingredient text (advanced)</summary>
-              <label>Exported row JSON <textarea rows="12" bind:value={payloads[item.id]}></textarea></label>
-              <p>Keep the category unchanged. Mass and quantity fields above take precedence.</p>
-            </details>
+              <input type="number" min="0.01" step="any" bind:value={rows[item.id].servings} /></label>
+            {#if rows[item.id].ingredients}<details open><summary>Exported ingredients</summary><pre>{rows[item.id].ingredients}</pre></details>{/if}
           {/if}
           {#if item.state === 'needs_review'}
-            <button disabled={busy} onclick={() => change(`/library/staging/${encodeURIComponent(item.id)}/retry`, 'POST', item.food_id ? {} : { ...corrections[item.id], payload: payloads[item.id] })}>{item.food_id ? 'Retry AI reconstruction' : 'Apply correction / retry import'}</button>
+            <button disabled={busy} onclick={() => change(`/library/staging/${encodeURIComponent(item.id)}/retry`, 'POST', item.food_id ? {} : { name: rows[item.id].name, grams: rows[item.id].grams, servings: rows[item.id].servings })}>{item.food_id ? 'Retry AI reconstruction' : 'Apply correction / retry import'}</button>
+            {#if !item.food_id && item.category === 'recipe'}<button disabled={busy} onclick={() => buildManually(item)}>Build recipe manually</button>{/if}
             {#if !item.food_id}<button disabled={busy} onclick={() => { if (confirm(`Discard staged import ${item.name}?`)) void change(`/library/staging/${encodeURIComponent(item.id)}`, 'DELETE'); }}>Discard</button>{/if}
           {/if}
         </div>
@@ -95,7 +102,7 @@
   </section>
 </main>
 <style>
-  textarea { width: 100%; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .attention { border: 2px solid #d9730d; background: #fff1e0; padding: 1rem; margin-bottom: 1.5rem; }
   .attention h2 { color: #8a3f00; margin-top: 0; }
 </style>

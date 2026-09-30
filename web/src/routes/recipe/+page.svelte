@@ -23,6 +23,7 @@
   let servings = $state(1);
   let ingredients = $state<Ingredient[]>([]);
   let exportNotes = $state('');
+  let original: unknown = undefined;
   let nutritionBasis = $state('ingredients');
   let useIngredientNutrition = $state(false);
   let query = $state('');
@@ -96,6 +97,8 @@
         const draft = JSON.parse(sessionStorage.getItem('recipe-draft') || '{}');
         sessionStorage.removeItem('recipe-draft');
         name = draft.name || '';
+        importNotice = draft.notice || '';
+        original = draft.original;
         servings = draft.servings || 1;
         ingredients = [...(draft.ingredients || []), ...JSON.parse(described)].map((item: Ingredient) =>
           ({ ...item, portions: item.portions || [], portionId: item.portionId || '1g',
@@ -176,7 +179,7 @@
   }
 
   async function describeIngredients() {
-    sessionStorage.setItem('recipe-draft', JSON.stringify({ name, servings, cookedGrams, yieldEdited, ingredients }));
+    sessionStorage.setItem('recipe-draft', JSON.stringify({ name, servings, cookedGrams, yieldEdited, ingredients, notice: importNotice, original }));
     await goto('/describe?recipe=1');
   }
 
@@ -219,7 +222,7 @@
   <section class="card"><label>Or photograph a cookbook recipe page (JPEG, PNG or WebP)
     <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onchange={importPhoto} disabled={busy} />
   </label><p>AI extracts an editable draft. Check the matches and weigh the ingredients; no recipe is saved until you submit below.</p></section>{/if}
-  {#if importNotice}<p role="status">{importNotice}</p>{/if}
+  {#if importNotice}<p role="status" style="white-space: pre-wrap">{importNotice}</p>{/if}
   <form onsubmit={save}>
     <section class="card">
       <label>Recipe name <input required bind:value={name} /></label>

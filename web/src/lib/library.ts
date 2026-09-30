@@ -14,6 +14,13 @@ export function attentionCount(items: StagedItem[], source: string) {
 export function editLink(food: Pick<Food, 'id' | 'source'>) {
   return `${food.source === 'recipe' ? '/recipe' : '/custom-food'}?edit=${encodeURIComponent(food.id)}`;
 }
+export interface StagedRow { name: string; grams: number | null; servings: number; ingredients: string; nutrients: Record<string, number> }
+export function stagedRow(item: StagedItem): StagedRow {
+  try {
+    const row = JSON.parse(item.payload);
+    return { name: row.name ?? item.name, grams: row.grams ?? null, servings: row.servings ?? 1, ingredients: row.ingredients ?? '', nutrients: row.nutrients ?? {} };
+  } catch { return { name: item.name, grams: null, servings: 1, ingredients: '', nutrients: {} }; }
+}
 export function stagedMass(item: StagedItem): { grams: number | null; servings: number } {
   try { const row = JSON.parse(item.payload); return { grams: row.grams, servings: row.servings }; }
   catch { return { grams: null, servings: 1 }; }

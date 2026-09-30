@@ -22,7 +22,7 @@ async fn delete(State(state): State<AppState>, Path(id): Path<String>) -> Result
     if with_db(state,move |conn| library::delete(conn,&user,&id)).await? { Ok(StatusCode::NO_CONTENT) } else { Err(StatusCode::NOT_FOUND) }
 }
 #[derive(Deserialize)]
-struct Retry { grams: Option<f64>, servings: Option<f64>, payload: Option<String> }
+struct Retry { grams: Option<f64>, servings: Option<f64>, name: Option<String> }
 async fn retry(State(state): State<AppState>, Path(id): Path<String>, Json(request): Json<Retry>) -> Result<StatusCode,StatusCode> {
     let user = state.user_id.clone();
     let found = with_db(state,move |conn| {
@@ -31,9 +31,10 @@ async fn retry(State(state): State<AppState>, Path(id): Path<String>, Json(reque
         if item.food_id.is_some() {
             conn.execute("UPDATE library_imports SET state='pending',error='',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2",params![id,user.as_ref()])?;
         } else {
-            let mut row: LibraryRow = serde_json::from_str(request.payload.as_deref().unwrap_or(&item.payload)).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
+            let mut row: LibraryRow = serde_json::from_str(&item.payload).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
             if row.recipe != (item.category == "recipe") { return Err(tracker_db::rusqlite::Error::InvalidParameterName("Cannot change staged category".into())); }
             let renamed = row.name != item.name;
+            if let Some(name) = request.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) { row.name = name.to_owned(); }
             if request.grams.is_some() { row.grams = request.grams; }
             if let Some(servings) = request.servings { row.servings = servings; }
             tracker_import::macrofactor_library::save(conn,&user,&[row]).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
