@@ -72,7 +72,7 @@
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not move entry'; }
     finally { transferring = false; }
     const failure = error;
-    await load(date);
+    await load(date, true);
     error = failure;
   }
 
@@ -98,7 +98,13 @@
     toggle([entry]);
   };
   const allSelected = (items: DiaryEntry[]) => items.length > 0 && items.every((item) => selected.includes(item.id));
+  const nowLocal = () => {
+    const now = new Date();
+    const pad = (value: number) => String(value).padStart(2, '0');
+    return `${localDay(now)}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  };
   function toggle(items: DiaryEntry[]) {
+    if (!selected.length) destination = nowLocal();
     const ids = new Set(selected);
     if (allSelected(items)) items.forEach((item) => ids.delete(item.id));
     else items.forEach((item) => ids.add(item.id));
@@ -114,7 +120,7 @@
         body: JSON.stringify({ ids: selected, eaten_at: when.toISOString(),
           local_date: localDay(when), time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, copy }) });
       selected = [];
-      await load(date);
+      await load(date, true);
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not transfer entries'; }
     finally { transferring = false; }
   }
@@ -126,13 +132,16 @@
     await goto('/recipe');
   }
 
-  async function load(day: string) {
+  // `quiet` refreshes in place (no clearing or spinner) so the scroll position is kept.
+  async function load(day: string, quiet = false) {
     const current = ++request;
-    loading = true;
     error = '';
-    entries = [];
-    selected = [];
-    summary = null;
+    if (!quiet) {
+      loading = true;
+      entries = [];
+      selected = [];
+      summary = null;
+    }
     try {
       const [diary, today, dates] = await Promise.all([
         api<DiaryEntry[]>(`/diary?date=${day}`),
@@ -140,14 +149,15 @@
         api<string[]>('/diary/dates')
       ]);
       if (current === request) { entries = diary; summary = today; loggedDates = dates; }
+      if (quiet && current === request) selected = selected.filter((id) => diary.some((entry) => entry.id === id));
     } catch (cause) {
       if (current === request) error = cause instanceof Error ? cause.message : 'Could not load diary';
     } finally {
-      if (current === request) loading = false;
+      if (current === request && !quiet) loading = false;
     }
   }
 
-  function selectDay(day: string) { if (day) { date = day; destination = `${day}T12:00`; void load(day); } }
+  function selectDay(day: string) { if (day) { date = day; destination = nowLocal(); void load(day); } }
   onMount(() => {
     selectDay(new URLSearchParams(window.location.search).get('date') || localDay(new Date()));
     void api<{ week_start: WeekStart }>('/preferences').then((preferences) => weekStart = preferences.week_start)
@@ -180,7 +190,7 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ portion_id: editPortion, quantity: editQuantity }) });
       editing = '';
-      await load(date);
+      await load(date, true);
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not update amount'; }
   }
 
@@ -190,17 +200,17 @@
     transferring = true; error = '';
     try {
       await Promise.all(ids.map((id) => api<void>(`/diary/${id}`, { method: 'DELETE' })));
-      await load(date);
+      await load(date, true);
     } catch (cause) {
       error = cause instanceof Error ? cause.message : 'Could not remove selected entries';
-      await load(date);
+      await load(date, true);
       error = cause instanceof Error ? cause.message : 'Could not remove selected entries';
     } finally { transferring = false; }
   }
 
   async function remove(entry: DiaryEntry) {
     if (!confirm(`Remove ${entry.food_name}?`)) return;
-    try { await api<void>(`/diary/${entry.id}`, { method: 'DELETE' }); await load(date); }
+    try { await api<void>(`/diary/${entry.id}`, { method: 'DELETE' }); await load(date, true); }
     catch (cause) { error = cause instanceof Error ? cause.message : 'Could not remove entry'; }
   }
 
@@ -210,7 +220,7 @@
         method: 'PUT', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ complete: false })
       } : { method: 'DELETE' });
-      await load(date);
+      await load(date, true);
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not update day'; }
   }
 
