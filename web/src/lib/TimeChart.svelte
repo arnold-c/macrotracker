@@ -7,11 +7,12 @@
   let programError = $state('');
   import { resizeWindow, shiftWindow, wheelZoomScale, zoomWindow } from '$lib/chart-window';
   import { pointRuns, withNeighbours } from '$lib/chart-lines';
+  import { formatNumber, formatValue, tooltipRows, type TooltipSeries } from '$lib/chart-tooltip';
   const chartId = $props.id();
   const clipId = `time-chart-plot-${chartId}`;
   type Point = { date: string; value: number | null; marker?: boolean };
   type Band = { date: string; lower: number | null; upper: number | null };
-  type Series = { label: string; color: string; points: Point[]; band?: Band[]; innerBand?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean; markers?: boolean };
+  type Series = Omit<TooltipSeries, 'points' | 'band' | 'innerBand'> & { points: Point[]; band?: Band[]; innerBand?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean; markers?: boolean };
   type DateWindow = { start: number; end: number } | null;
   // Bind the same value across charts to link their zoom and navigation.
   let { series, unit = '', programs, startDate, endDate, sharedWindow = $bindable() }: { series: Series[]; unit?: string; programs?: ProgramSpan[]; startDate?: string; endDate?: string; sharedWindow?: DateWindow } = $props();
@@ -107,6 +108,7 @@
     saveCustomWindow(option);
   }
   let hovered = $state<number | null>(null);
+  let hoverY = $state(0);
   const dayMs = 86400000;
   const days: Record<string, number> = { '1W': 7, '2W': 14, '1M': 30, '3M': 90, '6M': 180, '1Y': 365 };
   let offset = $state(0);
@@ -232,8 +234,14 @@
   const polyline = (run: { date: string; value: number }[]) => run.map(p => `${x(p.date)},${y(p.value)}`).join(' ');
   // Zoomed in, every point of a primary line is marked; points that cannot
   // form a line are always marked so they never disappear.
+  const stroke = (s: Series) => ({
+    opacity: s.intake ? 0.5 : s.background ? 0.35 : 1,
+    width: s.intake && duration >= 90 ? (compact ? 1 : 2) : s.background ? (compact ? 1.5 : 2.5) : (compact ? 2 : 3.5),
+    dash: s.dashed ? '5 4' : undefined
+  });
+  const markedWhenZoomed = (s: Series) => (s.markers || !s.background) && !s.dashed;
   function markerPoints(s: Series) {
-    const all = duration <= 30 && (s.markers || !s.background) && !s.dashed;
+    const all = duration <= 30 && markedWhenZoomed(s);
     const isolated = new Set<Point>(pointRuns(s.points).isolated);
     return s.points.filter((p): p is Point & { value: number } =>
       p.value !== null && p.marker !== false && inWindow(p) && (all || isolated.has(p)));
@@ -260,6 +268,7 @@
     if (!rect || !dates.length) return;
     if (dragging) return;
     const position = (event.clientX - rect.left) / rect.width * width;
+    hoverY = Math.max(top, Math.min(height - bottom, (event.clientY - rect.top) / rect.height * height));
     hovered = dates.reduce((best, date, index) => Math.abs(x(date) - position) < Math.abs(x(dates[best]) - position) ? index : best, 0);
   }
   let ticks = $derived(Array.from({ length: windowStart === windowEnd ? 1 : compact ? 2 : 4 }, (_, i) => format(windowStart + (windowEnd - windowStart) * i / (compact ? 1 : 3))));
@@ -316,7 +325,8 @@
         {#each shown as s}
           {#if s.band}{#each bandPolygons(s.band) as polygon}<polygon points={polygon} fill={s.color} fill-opacity="0.16" />{/each}{/if}
           {#if s.innerBand}{#each bandPolygons(s.innerBand) as polygon}<polygon points={polygon} fill={s.color} fill-opacity="0.28" />{/each}{/if}
-          {#each pointRuns(s.points).lines as run}<polyline points={polyline(run)} fill="none" stroke={s.color} stroke-opacity={s.intake ? 0.5 : s.background ? 0.35 : 1} stroke-width={s.intake && duration >= 90 ? (compact ? 1 : 2) : s.background ? (compact ? 1.5 : 2.5) : (compact ? 2 : 3.5)} stroke-dasharray={s.dashed ? '5 4' : undefined} />{/each}
+          {@const line = stroke(s)}
+          {#each pointRuns(s.points).lines as run}<polyline points={polyline(run)} fill="none" stroke={s.color} stroke-opacity={line.opacity} stroke-width={line.width} stroke-dasharray={line.dash} />{/each}
         {/each}
         </g>
         <!-- Markers are unclipped so edge points stay whole; only in-window ones are drawn. -->
@@ -335,12 +345,37 @@
         {#each ticks as date}<text x={x(date)} y={height - bottom + 18} text-anchor={date === ticks[0] ? 'start' : date === ticks.at(-1) ? 'end' : 'middle'} font-size={fontSize}>{tickLabel(date)}</text>{/each}
         {#if hovered !== null}<line x1={x(dates[hovered])} x2={x(dates[hovered])} y1={top} y2={height - bottom} stroke="#333" stroke-dasharray="4 4" />{/if}
       </svg>
+      {#if hovered !== null}
+        {@const date = dates[hovered]}
+        {@const hoverX = x(date)}
+        <!-- Sits beside the hover line, flipping sides so it stays inside the plot. -->
+        <div class="chart-tooltip" role="status"
+          style:left={`${hoverX / width * 100}%`} style:top={`${hoverY / height * 100}%`}
+          style:transform={`translate(${hoverX > left + (width - left - right) / 2 ? 'calc(-100% - 12px)' : '12px'}, ${hoverY > top + (height - top - bottom) / 2 ? '-100%' : '0'})`}>
+          <strong>{tickLabel(date)} {date.slice(0, 4)}</strong>
+          {#each tooltipRows(shown, date) as row}
+            <div class="tooltip-row"><span class="tooltip-key" style:background={row.color}></span>{row.label}: <strong>{row.value === null ? '—' : formatValue(row.value, unit, row.signed)}</strong></div>
+            {#if row.value !== null && (row.inner || row.outer)}<div class="tooltip-interval">{#if row.inner}50%: {formatNumber(row.inner.lower, unit, row.signed)}–{formatValue(row.inner.upper, unit, row.signed)}{/if}{#if row.inner && row.outer} · {/if}{#if row.outer}80%: {formatNumber(row.outer.lower, unit, row.signed)}–{formatValue(row.outer.upper, unit, row.signed)}{/if}</div>{/if}
+          {/each}
+        </div>
+      {/if}
     </div>
-    {#if hovered !== null}<p class="chart-hover">{dates[hovered]} · {shown.map(s => { const p = s.points.findLast(p => p.date === dates[hovered ?? 0]); const b = s.band?.findLast(p => p.date === dates[hovered ?? 0]); const inner = s.innerBand?.findLast(p => p.date === dates[hovered ?? 0]); return `${s.label}: ${p?.value == null ? '—' : `${p.value.toFixed(1)} ${unit}${inner?.lower != null && inner.upper != null ? ` (50%: ${inner.lower.toFixed(0)}–${inner.upper.toFixed(0)})` : ''}${b?.lower != null && b.upper != null ? ` (80%: ${b.lower.toFixed(0)}–${b.upper.toFixed(0)})` : ''}`}`; }).join(' · ')}</p>{/if}
     {#if spans.length}<div class="chart-legend" aria-label="Program spans">
       {#each spans as program}<a href={`/programs/${encodeURIComponent(program.id)}`} style:color={program.color}>━ {program.label}: {program.started_on} – {program.ended_on ?? 'ongoing'}</a>{/each}
     </div>{/if}
-    <p class="chart-legend">{#each series as s}<span style={`color: ${s.color}`}>● {s.label} </span>{/each}</p>
+    <ul class="chart-legend" aria-label="Chart legend">
+      {#each series as s}
+        {@const line = stroke(s)}
+        <li>
+          <svg class="legend-swatch" viewBox="0 0 32 14" aria-hidden="true">
+            {#if s.band}<rect x="0" y="1" width="32" height="12" fill={s.color} fill-opacity="0.22" />{/if}
+            <line x1="1" x2="31" y1="7" y2="7" stroke={s.color} stroke-opacity={line.opacity} stroke-width={Math.min(line.width, 3)} stroke-dasharray={line.dash} />
+            {#if duration <= 30 && markedWhenZoomed(s)}<circle cx="16" cy="7" r="3.5" fill="white" stroke={s.color} stroke-width="1.5" />{/if}
+          </svg>
+          {s.label}
+        </li>
+      {/each}
+    </ul>
   {:else}<p>No data in this range.</p>{/if}
   {#if programError}<small>{programError}</small>{/if}
 </div>

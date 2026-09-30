@@ -566,7 +566,7 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outli
 .range-controls label { margin-right: 1rem; }
 .custom-range { padding: 0.15rem 0.6rem; color: var(--ink); font-weight: 700; }
 .time-chart { min-width: 0; }
-.chart-scroll { width: 100%; }
+.chart-scroll { position: relative; width: 100%; }
 .chart-scroll svg {
   display: block;
   width: 100%;
@@ -578,7 +578,35 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outli
   cursor: grab;
 }
 .chart-scroll svg.dragging { cursor: grabbing; }
-.chart-hover, .chart-legend { font-size: 0.85rem; }
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.75rem;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+.chart-legend li { display: flex; align-items: center; gap: 0.5rem; }
+.legend-swatch { flex: none; width: 2rem; height: 0.875rem; }
+.chart-tooltip {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgb(15 42 26 / 0.15);
+  color: var(--ink);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tooltip-row { display: flex; align-items: center; gap: 0.4rem; }
+.tooltip-key { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; }
+.tooltip-interval { padding-left: 1rem; color: var(--ink-soft); }
 .swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: var(--radius); }
 .swatch.expenditure { background: var(--ink); }
 .swatch.intake { background: #b5622b; }

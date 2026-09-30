@@ -30,7 +30,7 @@
   let weightSeries = $derived([
     { label:'Scale weight',color:'#607f99',background:true,markers:true,points: report?.weigh_ins.map(p => ({ date:p.date,value:weight(p.kg) })) ?? [] },
     { label:'Weight trend',color:reportColors.weight,points:lines.solid },
-    { label:'Sparse weigh-ins',color:reportColors.weight,dashed:true,points:lines.sparse }
+    { label:'Weight trend (sparse weigh-ins)',hoverLabel:'Weight trend',color:reportColors.weight,dashed:true,points:lines.sparse }
   ]);
   const show = (value: number | null, suffix: string) => value === null ? 'Unknown' : `${Number(value.toFixed(1))} ${suffix}`;
 </script>

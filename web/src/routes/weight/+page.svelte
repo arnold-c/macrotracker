@@ -86,8 +86,8 @@
   ));
   let chartSeries = $derived([
     { label: 'Scale weight', color: '#607f99', background: true, markers: true, points: weighIns.map(p => ({ date: p.local_date, value: inUnit(p.kg, unit) })) },
-    { label: 'Weight trend (10+ weigh-in days / 14)', color: reportColors.weight, points: trendLines.solid },
-    { label: 'Weight trend (sparse weigh-ins)', color: reportColors.weight, dashed: true, points: trendLines.sparse }
+    { label: 'Weight trend (10+ weigh-in days / 14)', hoverLabel: 'Weight trend', color: reportColors.weight, points: trendLines.solid },
+    { label: 'Weight trend (sparse weigh-ins)', hoverLabel: 'Weight trend', color: reportColors.weight, dashed: true, points: trendLines.sparse }
   ]);
 </script>
 
