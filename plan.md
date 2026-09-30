@@ -500,6 +500,10 @@ week**; support that as well as kg/week.
       queues support collapsed quantity/serving edits and logging all staged
       foods without repeating the add-food flow. Queues are also accessible
       from the diary and retain uncommitted items after a logging failure.
+- [x] Selected diary foods offer immediate Copy or Queue copies at the
+      chosen date/time. Queued copies join the target date's existing queue
+      for quantity/serving review and further manual additions; source
+      entries stay unchanged.
 - [x] Show the latest diary quantity/measure beside last-used timestamps and
       restore both when selecting a food for manual diary addition.
 - [x] Assign provider/model pairs by task independently of tokens and configure

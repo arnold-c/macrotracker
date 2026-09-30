@@ -85,7 +85,13 @@ macro targets weekly.
   edit toggle. **Log queued foods** commits only the chosen date's drafts;
   successful entries leave the queue, while failed/pending drafts remain
   for retry. Queuing alone does not affect diary totals or last-used history.
-  This is separate from Library import staging and is not offline sync.
+  **Queue copies** prepares selected diary foods at a destination date/time
+  in this same queue, retaining their quantities and editable serving choices
+  and allowing more manual additions. Source entries are untouched. Queued
+  copies are new logs using current food nutrition; immediate **Copy** retains
+  the original nutrient snapshots. Retired/bare measures fall back to direct
+  amounts preserving the source mass. This is separate from Library import
+  staging and is not offline sync.
 - **Day** — a calendar day as seen by the phone. Each log entry and
   weigh-in records the phone's time zone when it was made and belongs
   to the phone's local date at that moment (midnight boundary).

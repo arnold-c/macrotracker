@@ -10,6 +10,9 @@
   import PortionPicker from '$lib/PortionPicker.svelte';
   import DiaryCalendar from '$lib/DiaryCalendar.svelte';
   import DiaryQueue from '$lib/DiaryQueue.svelte';
+  import { diaryQueue } from '$lib/diary-queue';
+  import { queuedCopies } from '$lib/queued-copies';
+  import type { Portion } from '$lib/portions';
   import { balanceTones, monthWindow, type BalanceTone, type DayBalance } from '$lib/calendar-balance';
   import type { WeekStart } from '$lib/diary-calendar';
   let weekStart = $state<WeekStart>('monday');
@@ -140,6 +143,24 @@
       selected = [];
       await load(date, true);
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not transfer entries'; }
+    finally { transferring = false; }
+  }
+  async function queueCopies() {
+    if (!destination || !selected.length || transferring || $diaryQueue.busy) return;
+    const items = entries.filter((entry) => selected.includes(entry.id));
+    if (!items.length) return;
+    const target = destination;
+    transferring = true; error = '';
+    try {
+      const drafts = await queuedCopies(items, target, async (foodId) => {
+        const detail = await api<{ portions: Portion[] }>(`/foods/${encodeURIComponent(foodId)}`);
+        return detail.portions;
+      });
+      diaryQueue.hydrate(sessionStorage);
+      diaryQueue.add(drafts);
+      selected = [];
+      await goto(`/foods?date=${encodeURIComponent(drafts[0].local_date)}&time=${encodeURIComponent(target.split('T')[1])}`);
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not queue copied foods'; }
     finally { transferring = false; }
   }
   async function createRecipe() {
@@ -320,9 +341,11 @@
             <div class="selected-actions">
               <button disabled={transferring || !destination} onclick={() => transfer(false)}>Reassign</button>
               <button disabled={transferring || !destination} onclick={() => transfer(true)}>Copy</button>
+              <button disabled={transferring || $diaryQueue.busy || !destination} onclick={queueCopies}>Queue copies</button>
               <button disabled={transferring} onclick={createRecipe}>Create recipe from items</button>
               <button disabled={transferring} onclick={removeSelected}>Remove</button>
             </div>
+            <small>Copy adds immediately. Queue copies lets you review amounts and add more foods first, using current food nutrition.</small>
           </div>
         {/if}
       </section>

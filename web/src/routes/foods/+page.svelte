@@ -44,7 +44,7 @@
     if (saved) void choose({ id: saved, name: params.get('name') || 'Custom food', brand: null, source: 'custom' });
     else if (barcode) void lookupBarcode(barcode);
     const now = new Date();
-    time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    time = params.get('time') || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   });
 
   async function lookupBarcode(code: string) {
