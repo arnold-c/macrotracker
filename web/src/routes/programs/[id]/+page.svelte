@@ -28,7 +28,7 @@
   onMount(() => { void api<{ weight_unit: 'kg' | 'lb' }>('/preferences').then((saved) => unit = saved.weight_unit).catch(() => {}); });
   let lines = $derived(weightTrendLines(report?.trend.map(p => ({ date:p.date,value:weight(p.kg) })) ?? [], report?.weigh_ins.map(p => p.date) ?? []));
   let weightSeries = $derived([
-    { label:'Scale weight',color:'#607f99',background:true,points: report?.weigh_ins.map(p => ({ date:p.date,value:weight(p.kg) })) ?? [] },
+    { label:'Scale weight',color:'#607f99',background:true,markers:true,points: report?.weigh_ins.map(p => ({ date:p.date,value:weight(p.kg) })) ?? [] },
     { label:'Weight trend',color:reportColors.weight,points:lines.solid },
     { label:'Sparse weigh-ins',color:reportColors.weight,dashed:true,points:lines.sparse }
   ]);

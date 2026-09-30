@@ -25,7 +25,7 @@
 <main>
   <AppHeader title="Expenditure" />
   <ProgressTabs current="expenditure" />
-  <p>Latent tissue weight, water fluctuation and expenditure are inferred from complete calorie logs and raw weigh-ins (10 days with both in 14 to begin updating). Darker orange shading is the 50% credible interval; lighter shading is the 80% interval. Both are conditional on provisional noise assumptions. When data is sparse the mean is held (dashed), while uncertainty widens. The blue MacroFactor export is shown only as a reference and never influences the estimate or targets.</p>
+  <p>Latent tissue weight, water fluctuation and expenditure are inferred from complete calorie logs and raw weigh-ins (10 days with both in 14 to begin updating). Darker orange shading is the 50% credible interval; lighter shading is the 80% interval. Both are conditional on provisional noise assumptions. When data is sparse the mean is held (dashed) while uncertainty widens, then steps to the next inferred estimate. The blue MacroFactor export is shown only as a reference and never influences the estimate or targets.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loading}<p>Loading…</p>{:else if !points.length}<p>Log weigh-ins to see your expenditure.</p>{:else}
     <section class="card" aria-label="Expenditure and calorie intake chart">

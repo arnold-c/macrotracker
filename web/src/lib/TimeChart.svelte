@@ -6,9 +6,12 @@
   let loadedPrograms = $state<ProgramSpan[]>([]);
   let programError = $state('');
   import { resizeWindow, shiftWindow, wheelZoomScale, zoomWindow } from '$lib/chart-window';
-  type Point = { date: string; value: number | null };
+  import { pointRuns, withNeighbours } from '$lib/chart-lines';
+  const chartId = $props.id();
+  const clipId = `time-chart-plot-${chartId}`;
+  type Point = { date: string; value: number | null; marker?: boolean };
   type Band = { date: string; lower: number | null; upper: number | null };
-  type Series = { label: string; color: string; points: Point[]; band?: Band[]; innerBand?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean };
+  type Series = { label: string; color: string; points: Point[]; band?: Band[]; innerBand?: Band[]; background?: boolean; dashed?: boolean; intake?: boolean; markers?: boolean };
   type DateWindow = { start: number; end: number } | null;
   // Bind the same value across charts to link their zoom and navigation.
   let { series, unit = '', programs, startDate, endDate, sharedWindow = $bindable() }: { series: Series[]; unit?: string; programs?: ProgramSpan[]; startDate?: string; endDate?: string; sharedWindow?: DateWindow } = $props();
@@ -206,14 +209,17 @@
     saveCustomWindow();
   }
   let dates = $derived([...new Set(series.flatMap(s => s.points.map(p => p.date)))].filter(d => d >= start && d <= end).sort());
+  // Drawn series extend one point past each edge (clipped) so lines do not
+  // stop short of the plot edge; the y scale uses only in-window values.
   let shown = $derived(series.map(s => ({ ...s,
-    points: s.points.filter(p => p.date >= start && p.date <= end).sort((a, b) => a.date.localeCompare(b.date)),
-    band: s.band?.filter(p => p.date >= start && p.date <= end).sort((a, b) => a.date.localeCompare(b.date)),
-    innerBand: s.innerBand?.filter(p => p.date >= start && p.date <= end).sort((a, b) => a.date.localeCompare(b.date))
+    points: withNeighbours(s.points, start, end),
+    band: s.band && withNeighbours(s.band, start, end),
+    innerBand: s.innerBand && withNeighbours(s.innerBand, start, end)
   })));
+  const inWindow = (p: { date: string }) => p.date >= start && p.date <= end;
   let values = $derived(shown.flatMap(s => [
-    ...s.points.flatMap(p => p.value === null ? [] : [p.value]),
-    ...(s.band ?? []).flatMap(p => p.lower === null || p.upper === null ? [] : [p.lower, p.upper])
+    ...s.points.filter(inWindow).flatMap(p => p.value === null ? [] : [p.value]),
+    ...(s.band ?? []).filter(inWindow).flatMap(p => p.lower === null || p.upper === null ? [] : [p.lower, p.upper])
   ]));
   let low = $derived(values.length ? Math.min(...values) : 0);
   let high = $derived(values.length ? Math.max(...values) : 1);
@@ -223,15 +229,14 @@
   let span = $derived(Math.max(1, (windowEnd - windowStart) / dayMs));
   const x = (date: string) => left + (timestamp(date) - windowStart) / dayMs / span * (width - left - right);
   const y = (value: number) => top + (max - value) / (max - min) * (height - top - bottom);
-  function segments(points: Point[]) {
-    const result: string[] = [];
-    let current: string[] = [];
-    for (const p of points) {
-      if (p.value === null) { if (current.length) result.push(current.join(' ')); current = []; }
-      else current.push(`${x(p.date)},${y(p.value)}`);
-    }
-    if (current.length) result.push(current.join(' '));
-    return result;
+  const polyline = (run: { date: string; value: number }[]) => run.map(p => `${x(p.date)},${y(p.value)}`).join(' ');
+  // Zoomed in, every point of a primary line is marked; points that cannot
+  // form a line are always marked so they never disappear.
+  function markerPoints(s: Series) {
+    const all = duration <= 30 && (s.markers || !s.background) && !s.dashed;
+    const isolated = new Set<Point>(pointRuns(s.points).isolated);
+    return s.points.filter((p): p is Point & { value: number } =>
+      p.value !== null && p.marker !== false && inWindow(p) && (all || isolated.has(p)));
   }
   function bandPolygons(band: Band[]) {
     const result: string[] = [];
@@ -300,19 +305,23 @@
           <text x={left - 5} y={top + step * (height - top - bottom) / 4 + 4} text-anchor="end" font-size={fontSize}>{Math.round(max - step * (max - min) / 4)}</text>
         {/each}
         <defs>
+          <clipPath id={clipId}><rect x={left} y={top} width={Math.max(0, width - left - right)} height={Math.max(0, height - top - bottom)} /></clipPath>
           <marker id="axis-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0f2a1a" /></marker>
         </defs>
         <line x1={left} x2={left} y1={height - bottom} y2={Math.max(6, top - 14)} stroke="#0f2a1a" stroke-width="1.25" marker-end="url(#axis-arrow)" />
         <line x1={left} x2={width - 3} y1={height - bottom} y2={height - bottom} stroke="#0f2a1a" stroke-width="1.25" marker-end="url(#axis-arrow)" />
         <text class="axis-title" transform={`translate(12 ${top + (height - top - bottom) / 2}) rotate(-90)`} text-anchor="middle" font-size={fontSize}>{series.length === 1 ? series[0].label : 'Value'}{unit ? ` (${unit})` : ''}</text>
         <text class="axis-title" x={left + (width - left - right) / 2} y={height - bottom + 36} text-anchor="middle" font-size={fontSize}>Date</text>
+        <g clip-path={`url(#${clipId})`}>
         {#each shown as s}
           {#if s.band}{#each bandPolygons(s.band) as polygon}<polygon points={polygon} fill={s.color} fill-opacity="0.16" />{/each}{/if}
           {#if s.innerBand}{#each bandPolygons(s.innerBand) as polygon}<polygon points={polygon} fill={s.color} fill-opacity="0.28" />{/each}{/if}
-          {#each segments(s.points) as segment}<polyline points={segment} fill="none" stroke={s.color} stroke-opacity={s.intake ? 0.5 : s.background ? 0.35 : 1} stroke-width={s.intake && duration >= 90 ? (compact ? 1 : 2) : s.background ? (compact ? 1.5 : 2.5) : (compact ? 2 : 3.5)} stroke-dasharray={s.dashed ? '5 4' : undefined} />{/each}
-          {#if !s.background && !s.dashed && duration <= 30}
-            {#each s.points as p}{#if p.value !== null}<circle cx={x(p.date)} cy={y(p.value)} r={compact ? 2.5 : 4} fill="white" stroke={s.color} stroke-width={compact ? 1.2 : 2} />{/if}{/each}
-          {/if}
+          {#each pointRuns(s.points).lines as run}<polyline points={polyline(run)} fill="none" stroke={s.color} stroke-opacity={s.intake ? 0.5 : s.background ? 0.35 : 1} stroke-width={s.intake && duration >= 90 ? (compact ? 1 : 2) : s.background ? (compact ? 1.5 : 2.5) : (compact ? 2 : 3.5)} stroke-dasharray={s.dashed ? '5 4' : undefined} />{/each}
+        {/each}
+        </g>
+        <!-- Markers are unclipped so edge points stay whole; only in-window ones are drawn. -->
+        {#each shown as s}
+          {#each markerPoints(s) as p}<circle cx={x(p.date)} cy={y(p.value)} r={compact ? 2.5 : 4} fill="white" stroke={s.color} stroke-width={compact ? 1.2 : 2} />{/each}
         {/each}
         {#each spans as program}
           <a href={`/programs/${encodeURIComponent(program.id)}`} aria-label={`${program.label}: ${program.started_on} to ${program.ended_on ?? 'ongoing'}`}>
@@ -327,7 +336,7 @@
         {#if hovered !== null}<line x1={x(dates[hovered])} x2={x(dates[hovered])} y1={top} y2={height - bottom} stroke="#333" stroke-dasharray="4 4" />{/if}
       </svg>
     </div>
-    {#if hovered !== null}<p class="chart-hover">{dates[hovered]} · {shown.map(s => { const p = s.points.find(p => p.date === dates[hovered ?? 0]); const b = s.band?.find(p => p.date === dates[hovered ?? 0]); const inner = s.innerBand?.find(p => p.date === dates[hovered ?? 0]); return `${s.label}: ${p?.value == null ? '—' : `${p.value.toFixed(1)} ${unit}${inner?.lower != null && inner.upper != null ? ` (50%: ${inner.lower.toFixed(0)}–${inner.upper.toFixed(0)})` : ''}${b?.lower != null && b.upper != null ? ` (80%: ${b.lower.toFixed(0)}–${b.upper.toFixed(0)})` : ''}`}`; }).join(' · ')}</p>{/if}
+    {#if hovered !== null}<p class="chart-hover">{dates[hovered]} · {shown.map(s => { const p = s.points.findLast(p => p.date === dates[hovered ?? 0]); const b = s.band?.findLast(p => p.date === dates[hovered ?? 0]); const inner = s.innerBand?.findLast(p => p.date === dates[hovered ?? 0]); return `${s.label}: ${p?.value == null ? '—' : `${p.value.toFixed(1)} ${unit}${inner?.lower != null && inner.upper != null ? ` (50%: ${inner.lower.toFixed(0)}–${inner.upper.toFixed(0)})` : ''}${b?.lower != null && b.upper != null ? ` (80%: ${b.lower.toFixed(0)}–${b.upper.toFixed(0)})` : ''}`}`; }).join(' · ')}</p>{/if}
     {#if spans.length}<div class="chart-legend" aria-label="Program spans">
       {#each spans as program}<a href={`/programs/${encodeURIComponent(program.id)}`} style:color={program.color}>━ {program.label}: {program.started_on} – {program.ended_on ?? 'ongoing'}</a>{/each}
     </div>{/if}

@@ -13,3 +13,8 @@ it('shares interval and carried-estimate series across program and main reports'
   expect(balance[0].band?.[0]).toEqual({ date:'2026-01-01',lower:-600,upper:-200 });
   expect(balance[1].points[1].value).toBeNull();
 });
+it('marks only the inferred estimate on a carried-to-inferred step day', () => {
+  const step = expenditureSeries([points[1], { ...points[0], date:'2026-01-03', kcal:2500 }]);
+  expect(step[1].points.filter(p => p.date === '2026-01-03').map(p => [p.value, 'marker' in p ? p.marker : true]))
+    .toEqual([[2400, false], [2500, true]]);
+});

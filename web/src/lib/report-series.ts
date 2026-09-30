@@ -1,13 +1,15 @@
-import { deficitPoints, splitEstimate, type ExpenditureDay } from './deficit';
+import { carrySteps, deficitPoints, splitEstimate, type ExpenditureDay } from './deficit';
 import { reportColors } from './report-colors';
 export type ExpenditurePoint = ExpenditureDay & { reference_kcal?: number | null };
 export function expenditureSeries(points: ExpenditurePoint[]) {
-  const lines = splitEstimate(points.map((p) => ({ date: p.date, value: p.kcal, updated: p.updated })));
+  const stepped = carrySteps(points);
+  const lines = splitEstimate(stepped.map((p) => ({ date: p.date, value: p.kcal, updated: p.updated })));
   return [
     { label: 'Logged calories', color: '#7951a8', intake: true, points: points.map(p => ({ date: p.date, value: p.intake_kcal })) },
-    { label: 'Inferred expenditure (50% and 80% intervals)', color: reportColors.expenditure, points: lines.solid,
-      band: points.map(p => ({ date: p.date, lower: p.lower80, upper: p.upper80 })),
-      innerBand: points.map(p => ({ date: p.date, lower: p.lower50, upper: p.upper50 })) },
+    { label: 'Inferred expenditure (50% and 80% intervals)', color: reportColors.expenditure,
+      points: lines.solid.map((p, i) => stepped[i].stepCorner ? { ...p, marker: false } : p),
+      band: stepped.map(p => ({ date: p.date, lower: p.lower80, upper: p.upper80 })),
+      innerBand: stepped.map(p => ({ date: p.date, lower: p.lower50, upper: p.upper50 })) },
     { label: 'Prior / carried estimate', color: reportColors.expenditure, dashed: true, points: lines.sparse },
     { label: 'MacroFactor export (reference only)', color: '#45719a', background: true,
       points: points.map(p => ({ date: p.date, value: p.reference_kcal ?? null })) }
