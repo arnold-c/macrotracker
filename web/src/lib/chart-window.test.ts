@@ -15,6 +15,18 @@ describe('chart window gestures', () => {
     expect(resizeWindow(50, 50, 7, 50, 50)).toEqual({ start: 50, end: 50 });
   });
 
+  it('moves a historical preset to today without increasing its length', () => {
+    const historical = resizeWindow(20, 60, 30, 0, 200);
+    const today = shiftWindow(historical.start, historical.end, 200 - historical.end, 0, 200);
+    expect(today).toEqual({ start: 171, end: 200 });
+    expect(today.end - today.start).toBe(historical.end - historical.start);
+  });
+
+  it('moves custom and single-day windows to the latest date unchanged in length', () => {
+    expect(shiftWindow(20, 65, 135, 0, 200)).toEqual({ start: 155, end: 200 });
+    expect(shiftWindow(50, 50, 150, 50, 200)).toEqual({ start: 200, end: 200 });
+  });
+
   it('zooms in when scrolling up and out when scrolling down, for pixels and lines', () => {
     expect(wheelZoomScale(-100, 0)).toBeGreaterThan(1);
     expect(wheelZoomScale(100, 0)).toBeLessThan(1);
