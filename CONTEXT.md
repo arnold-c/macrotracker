@@ -43,8 +43,11 @@ macro targets weekly.
   and historical diary snapshots unchanged. Other household labels remain manual.
 - **Default portion** — the portion pre-selected when logging a food.
   Chosen as: last portion used → label serving → most typical named
-  portion → direct grams (100 g initially). Manual diary logging restores
-  the quantity as well as the measure from the latest diary entry. If
+  portion → direct grams (100 g initially). Manual diary logging and newly
+  added recipe ingredients restore both quantity and measure from the most
+  recent diary entry within two hours of the chosen local meal time, falling
+  back to the latest entry when no nearby use exists. Choose the meal time
+  before selecting a food; changing it does not overwrite reviewed amounts. If
   that portion is no longer available, the normal default hierarchy is
   used instead. Legacy bare-mass portions convert to direct grams, keeping
   the total amount.

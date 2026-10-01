@@ -230,12 +230,18 @@ pub fn time_use_counts(conn: &Connection, user_id: &str, minute: u16) -> Result<
 }
 
 pub fn last_used(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<LastUsed>> {
-    conn.query_row(
+    last_used_at_time(conn, user_id, food_id, None)
+}
+
+/// Most recent use near this meal time, falling back to the latest use when
+/// no matching time exists. Keep the amount and measure from the same entry.
+pub fn last_used_at_time(conn: &Connection, user_id: &str, food_id: &str, minute: Option<u16>) -> Result<Option<LastUsed>> {
+    let mut stmt = conn.prepare_cached(
         "SELECT e.eaten_at,e.local_date,e.time_zone,e.portion_id,p.name,e.quantity,e.grams
          FROM log_entries e LEFT JOIN portions p ON p.id=e.portion_id
          WHERE e.user_id=?1 AND e.food_id=?2 AND e.deleted_at IS NULL
-         ORDER BY julianday(e.eaten_at) DESC,e.id DESC LIMIT 1",
-        params![user_id,food_id], |row| {
+         ORDER BY julianday(e.eaten_at) DESC,e.id DESC")?;
+    let rows = stmt.query_map(params![user_id,food_id], |row| {
             let quantity = row.get(5)?;
             let grams = row.get(6)?;
             let portion_id = row.get::<_, Option<String>>(3)?
@@ -247,7 +253,17 @@ pub fn last_used(conn: &Connection, user_id: &str, food_id: &str) -> Result<Opti
             };
             Ok(LastUsed { eaten_at: row.get(0)?, local_date: row.get(1)?, time_zone: row.get(2)?,
                 portion_id, portion_name, quantity, grams })
-        }).optional()
+        })?;
+    let mut latest = None;
+    for row in rows {
+        let usage = row?;
+        if minute.is_none_or(|minute| local_minute(&usage.eaten_at, &usage.time_zone)
+            .is_some_and(|used| clock_distance(used, minute) <= 120)) {
+            return Ok(Some(usage));
+        }
+        if latest.is_none() { latest = Some(usage); }
+    }
+    Ok(latest)
 }
 
 /// Replace food and nutrients in place, preserving timestamp and local day.
@@ -352,6 +368,30 @@ mod tests {
         assert_eq!(last_used(&conn, "user", "food").unwrap().unwrap().local_date, "2026-01-02");
         delete_entry(&conn, "user", "first").unwrap();
         assert_eq!(last_used(&conn, "user", "food").unwrap().unwrap().local_date, "2026-01-01");
+    }
+
+    #[test]
+    fn meal_defaults_keep_the_latest_matching_amount_and_measure() {
+        let conn = open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other');
+            INSERT INTO foods(id,source,name) VALUES ('food','custom','Milk');
+            INSERT INTO portions(id,food_id,name,grams) VALUES ('cup','food','1 cup',250);
+            INSERT INTO log_entries(id,user_id,food_id,portion_id,quantity,grams,eaten_at,local_date,time_zone)
+            VALUES ('old','user','food','cup',1,250,'2026-01-01T13:00:00Z','2026-01-01','America/Toronto'),
+                   ('breakfast','user','food','cup',0.5,125,'2026-01-02T13:00:00Z','2026-01-02','America/Toronto'),
+                   ('snack','user','food',NULL,80,80,'2026-01-02T23:00:00Z','2026-01-02','America/Toronto'),
+                   ('other','other','food','cup',9,2250,'2026-01-03T13:00:00Z','2026-01-03','America/Toronto');").unwrap();
+        let usage = |minute| last_used_at_time(&conn, "user", "food", Some(minute)).unwrap().unwrap();
+        let breakfast = usage(8 * 60);
+        assert_eq!((breakfast.portion_id.as_str(), breakfast.quantity), ("cup", 0.5));
+        let snack = usage(18 * 60);
+        assert_eq!((snack.portion_id.as_str(), snack.quantity), (GRAMS_1_ID, 80.0));
+        assert_eq!(usage(13 * 60).quantity, 80.0); // no nearby use: latest fallback
+        delete_entry(&conn, "user", "breakfast").unwrap();
+        assert_eq!(usage(8 * 60).quantity, 1.0);
+        conn.execute("UPDATE portions SET deleted_at='now' WHERE id='cup'", []).unwrap();
+        assert_eq!(foods::default_portion_for_usage(&conn, "food", Some("cup")).unwrap().unwrap().id, GRAMS_1_ID);
+        assert!(last_used_at_time(&conn, "missing", "food", Some(480)).unwrap().is_none());
     }
 
     #[test]

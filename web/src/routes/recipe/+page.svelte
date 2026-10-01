@@ -15,6 +15,8 @@
   import PortionReference from '$lib/PortionReference.svelte';
   import { selectedMeasure, type PortionReference as Reference } from '$lib/serving-lookup';
   import { initialPortion, type Portion } from '$lib/portions';
+  import { foodTimeQuery } from '$lib/food-time';
+  let mealTime = $state('');
 
   type RecipeSource = { kind: 'url'; url: string } | { kind: 'photo'; image: string };
   type IngredientSource = { text: string; grams: number | null };
@@ -113,13 +115,13 @@
     if (!item.food_id) return;
     const foodId = item.food_id;
     try {
-      const detail = await api<{ brand: string | null; portions: Portion[]; default_portion_id: string; portion_reference: Reference | null }>(`/foods/${encodeURIComponent(foodId)}`);
+      const detail = await api<{ brand: string | null; portions: Portion[]; default_portion_id: string; default_quantity: number; portion_reference: Reference | null }>(`/foods/${encodeURIComponent(foodId)}?${foodTimeQuery(mealTime)}`);
       if (item.food_id !== foodId) return;
       item.brand = detail.brand;
       item.portionReference = detail.portion_reference;
       item.portions = detail.portions;
       if (useDefault) {
-        const initial = initialPortion(detail.portions, detail.default_portion_id);
+        const initial = initialPortion(detail.portions, detail.default_portion_id, detail.default_quantity);
         item.portionId = initial.id;
         item.quantity = initial.quantity;
       } else {
@@ -130,6 +132,8 @@
   }
 
   onMount(async () => {
+    const now = new Date();
+    mealTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     id = new URLSearchParams(window.location.search).get('edit') || '';
     const described = sessionStorage.getItem('recipe-described');
     if (described) {
@@ -421,7 +425,7 @@
               {/each}
             </details>
           {/if}
-          <FoodSearch bind:query={ingredient.lookup} bind:results={ingredient.results}
+          <FoodSearch bind:query={ingredient.lookup} bind:results={ingredient.results} time={mealTime}
             label="Find a different ingredient" onSelect={(food) => selectIngredient(index, food)} />
           {#if ingredient.portions.length}
             <PortionPicker portions={ingredient.portions} group={`recipe-${index}`}
@@ -447,7 +451,9 @@
           </div>
         </details>
       {/each}
-      <FoodSearch bind:query bind:results onSelect={add} />
+      <label>Meal time for ingredient defaults <input type="time" bind:value={mealTime} /></label>
+      <small>New ingredients use your latest amount near this time; existing amounts are unchanged.</small>
+      <FoodSearch bind:query bind:results time={mealTime} onSelect={add} />
     </section>
     {#if id}<section class="card"><p><strong>History warning:</strong> editing a recipe normally affects only future logs. Recalculating past entries also updates historical expenditure estimates. Prior servings use the revised yield; direct gram logs stay unchanged.</p>
       <label><input type="checkbox" bind:checked={reviseHistory} /> Edit prior entries</label>

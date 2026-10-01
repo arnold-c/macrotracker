@@ -473,6 +473,11 @@ pub fn portions(conn: &Connection, food_id: &str) -> Result<Vec<Portion>> {
 /// Choose the most recently logged portion, then label serving, then
 /// a household portion, then a volume, finally virtual 1 g.
 pub fn default_portion(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<Portion>> {
+    let last_id = crate::diary::last_used(conn, user_id, food_id)?.map(|usage| usage.portion_id);
+    default_portion_for_usage(conn, food_id, last_id.as_deref())
+}
+
+pub fn default_portion_for_usage(conn: &Connection, food_id: &str, last_id: Option<&str>) -> Result<Option<Portion>> {
     let mut available = portions(conn, food_id)?;
     available.push(Portion {
         id: GRAMS_1_ID.into(),
@@ -492,8 +497,7 @@ pub fn default_portion(conn: &Connection, user_id: &str, food_id: &str) -> Resul
         grams: 100.0,
         is_label_serving: false,
     });
-    let last_id = crate::diary::last_used(conn, user_id, food_id)?.map(|usage| usage.portion_id);
-    if let Some(portion) = available.iter().find(|p| Some(&p.id) == last_id.as_ref()) {
+    if let Some(portion) = available.iter().find(|p| Some(p.id.as_str()) == last_id) {
         return Ok(Some(portion.clone()));
     }
     Ok(available.into_iter().min_by_key(|p| {

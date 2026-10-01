@@ -566,5 +566,5 @@ week**; support that as well as kg/week.
       separate list of database options for each parsed food item.
 - [x] When searching for an item, the time of day should also factor into the match
     - It is most likely that the food item that was used around the same time is going to be used again (also use information about the number of times it's been imported)
-- [ ] When adding an ingredient, use the most recent quantity as the default entry, however, it should be time-specific. So adding milk to a breakfast uses the entry from the prior day in the morning, and adding milk to a evening snack should use the entry information from the prior evening (assuming it's added to both time points in both days)
+- [x] When adding an ingredient, use the most recent quantity as the default entry, however, it should be time-specific. So adding milk to a breakfast uses the entry from the prior day in the morning, and adding milk to a evening snack should use the entry information from the prior evening (assuming it's added to both time points in both days)
 - [ ] Update all the edit/delete button actions so they use the icon and font layout used in the diary once an ingredient has been selected

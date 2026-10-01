@@ -320,10 +320,17 @@ struct FoodDetail {
     nutrients: Vec<NutrientAmount>,
 }
 
+#[derive(Deserialize)]
+struct FoodDetailParams {
+    time: Option<String>,
+}
+
 async fn food_detail(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    Query(params): Query<FoodDetailParams>,
 ) -> Result<Json<FoodDetail>, StatusCode> {
+    let minute = params.time.as_deref().map(|time| tracker_db::diary::clock_minute(time).ok_or(StatusCode::BAD_REQUEST)).transpose()?;
     let user_id = state.user_id.clone();
     let detail = with_db(state, move |conn| {
         let food: Option<(String, Option<String>, Option<String>)> = conn.query_row(
@@ -370,9 +377,10 @@ async fn food_detail(
                 amount_per_100g,
             })
             .collect();
-        let default_portion_id = foods::default_portion(conn, &user_id, &id)?
+        let usage = tracker_db::diary::last_used_at_time(conn, &user_id, &id, minute)?;
+        let default_portion_id = foods::default_portion_for_usage(conn, &id, usage.as_ref().map(|usage| usage.portion_id.as_str()))?
             .map_or_else(|| foods::GRAMS_1_ID.into(), |p| p.id);
-        let default_quantity = tracker_db::diary::last_used(conn, &user_id, &id)?
+        let default_quantity = usage
             .filter(|usage| usage.portion_id == default_portion_id)
             .map_or(if default_portion_id == foods::GRAMS_1_ID { 100.0 } else { 1.0 }, |usage| usage.quantity);
         let barcodes = conn.prepare("SELECT gtin FROM barcodes WHERE food_id=?1")?
@@ -2557,6 +2565,14 @@ mod tests {
         let detail: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(detail["default_portion_id"], portion_id);
         assert_eq!(detail["default_quantity"], 1.5);
+        let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/foods/{id}?time=23%3A30"))
+            .body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let detail: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(detail["default_quantity"], 1.5);
+        let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/foods/{id}?time=25%3A00"))
+            .body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/foods/usage?ids={id}"))
             .body(Body::empty()).unwrap()).await.unwrap();
         let usage: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();

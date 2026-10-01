@@ -10,6 +10,7 @@
   import LastUsed from '$lib/LastUsed.svelte';
   import type { Food, Results } from '$lib/food-search';
   import { initialPortion } from '$lib/portions';
+  import { foodTimeQuery } from '$lib/food-time';
   import { withReplacement } from '$lib/food-replacement';
   import DiaryQueue from '$lib/DiaryQueue.svelte';
   import { diaryQueue, diaryTime } from '$lib/diary-queue';
@@ -39,12 +40,12 @@
     const params = new URLSearchParams(window.location.search);
     date = params.get('date') || localDay(new Date());
     replaceId = params.get('replace') || '';
+    const now = new Date();
+    time = params.get('time') || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const barcode = params.get('barcode');
     const saved = params.get('selected');
     if (saved) void choose({ id: saved, name: params.get('name') || 'Custom food', brand: null, source: 'custom' });
     else if (barcode) void lookupBarcode(barcode);
-    const now = new Date();
-    time = params.get('time') || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   });
 
   async function lookupBarcode(code: string) {
@@ -70,7 +71,7 @@
     detail = null;
     error = '';
     try {
-      const found = await api<Detail>(`/foods/${food.id}`);
+      const found = await api<Detail>(`/foods/${food.id}?${foodTimeQuery(time)}`);
       if (selected?.id === food.id) {
         detail = found;
         const initial = initialPortion(found.portions, found.default_portion_id, found.default_quantity);
@@ -125,6 +126,7 @@
     <a href={withReplacement(`/scan?date=${date}`, replaceId)}>Barcode scan</a>
     <a href={withReplacement(`/custom-food?date=${date}`, replaceId)}>Label scan</a>
   {/if}
+  {#if !replaceId}<label>Meal time <input type="time" required bind:value={time} /></label>{/if}
   <FoodSearch bind:query bind:results {time} onSelect={choose} onInput={searchInput} showResults={!selected} barcode={!!scannedBarcode} />
   {#if error}<p class="error" role="alert">{error}</p>
     {#if scannedBarcode && !selected}<p><a href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`, replaceId)}>Create food or scan its label</a></p>{/if}
@@ -156,7 +158,6 @@
             <li>{nutrient.key}: {display(nutrient.amount_per_100g)} per 100 g · {display(forPortion(detail.nutrients, nutrient.key, mass))} for {display(mass)} g</li>
           {/each}
         </ul></details>
-        {#if !replaceId}<label>Time <input type="time" required bind:value={time} /></label>{/if}
         <div class="logging-actions">
           <button class="action" type="submit" value="log" disabled={busy || $diaryQueue.busy || !portion}>{replaceId ? 'Replace food' : 'Log'}</button>
           {#if !replaceId}<button class="action queue-action" type="submit" value="queue" disabled={busy || $diaryQueue.busy || !portion}>Queue</button>{/if}
