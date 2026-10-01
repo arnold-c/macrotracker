@@ -484,6 +484,8 @@ week**; support that as well as kg/week.
 - [x] When editing a food in the diary, it should be possible to search for a different food (including using the barcode and label scanner) to replace it with
     - Edit should show buttons to quickly navigate to those options that would then directly replace that particular food item with the selected one
 - [x] Preserve prior program estimates when starting a new program; provide a default maintenance interval and dated program dashboards with weight/expenditure changes and bounded plots.
+- [x] Allow target-weight edits on explicit program dashboards, including
+      archived/legacy programs, without changing dates, inference or check-ins.
 - [x] New programs record a target weight in the preferred unit. Program and
       weight reports share dated starting/current scale and trend weights,
       changes and signed distance to target, plus average trend change from

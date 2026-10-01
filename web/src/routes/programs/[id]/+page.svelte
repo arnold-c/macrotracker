@@ -11,6 +11,7 @@
   import { weightTrendLines } from '$lib/weight-trend-lines';
   import { reportColors } from '$lib/report-colors';
   import WeightGoalSummary from '$lib/WeightGoalSummary.svelte';
+  import EditProgramTarget from '$lib/EditProgramTarget.svelte';
   import ExpenditureSummary from '$lib/ExpenditureSummary.svelte';
   import type { ProgramReport as Report } from '$lib/progress-summary';
   import type { WeekStart } from '$lib/diary-calendar';
@@ -46,6 +47,12 @@
     <h2>{programLabel(summary)}</h2>
     <DeleteProgram id={summary.id} label={programLabel(summary)} onDeleted={() => goto('/goals#programs')} />
     <p>{summary.started_on} – {summary.ended_on ?? `ongoing (${summary.report_end})`} · {summary.duration_days} days · {summary.logged_days} complete intake days</p>
+    {#if summary.goal}
+      {#key summary.id}
+        <EditProgramTarget id={summary.id} targetKg={summary.goal.target_weight_kg} {unit}
+          onSaved={(kg) => { if (report?.summary.goal) report.summary.goal.target_weight_kg = kg; }} />
+      {/key}
+    {/if}
     <WeightGoalSummary {report} {unit} {weekStart} />
     <section class="card" aria-label="Program summary">
       <p>Expenditure: <strong>{show(summary.starting_expenditure,'kcal/day')} → {show(summary.ending_expenditure,'kcal/day')}</strong> · change {show(summary.expenditure_change,'kcal/day')}</p>

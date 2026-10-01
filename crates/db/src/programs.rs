@@ -40,6 +40,20 @@ pub fn for_date(conn: &Connection, user_id: &str, date: &str) -> Result<Option<P
     Ok(timeline(conn, user_id, date)?.into_iter().rev().find(|p| p.started_on.as_str() <= date && p.ended_on.as_deref().is_none_or(|end| date <= end)))
 }
 
+/// Edit only the progress target of an active or archived explicit program.
+/// This does not reset inference or change weekly check-in targets.
+pub fn set_target_weight(conn: &Connection, user_id: &str, id: &str, kg: f64) -> Result<bool> {
+    if !kg.is_finite() || kg <= 0.0 {
+        return Err(rusqlite::Error::InvalidParameterName("target_weight_kg".into()));
+    }
+    Ok(conn.execute(
+        "UPDATE goals SET target_weight_kg=?3,
+         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         WHERE id=?1 AND user_id=?2 AND deleted_at IS NULL",
+        params![id,user_id,kg],
+    )? > 0)
+}
+
 /// Undo a mistaken program, preserving diary/weight data and closing gaps.
 /// The predecessor (or implicit default) absorbs its interval. Later starts
 /// and frozen priors remain unchanged; the deleted program's targets are retired.
@@ -88,6 +102,33 @@ pub fn freeze_default_prior(conn: &Connection, user_id: &str, prior: tracker_cor
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn target_edits_preserve_archived_programs_and_check_ins() {
+        let mut conn = crate::open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('owner'),('other')", []).unwrap();
+        let prior = tracker_core::expenditure::Prior::new(2400.0,480.0).unwrap();
+        let id = crate::goals::start_program(&mut conn,"owner",Some(-0.5),None,1.5,0.8,"2026-01-01",prior).unwrap();
+        let target = crate::goals::check_in(&conn,"owner","2026-01-05",2400.0,80.0).unwrap();
+        crate::goals::start_program(&mut conn,"owner",Some(0.0),None,1.5,0.8,"2026-02-01",prior).unwrap();
+        let before = timeline(&conn,"owner","2026-02-02").unwrap();
+        for invalid in [0.0,-1.0,f64::NAN,f64::INFINITY] {
+            assert!(set_target_weight(&conn,"owner",&id,invalid).is_err());
+        }
+        assert!(!set_target_weight(&conn,"other",&id,75.0).unwrap());
+        assert!(!set_target_weight(&conn,"owner","missing",75.0).unwrap());
+        assert!(set_target_weight(&conn,"owner",&id,75.0).unwrap());
+        assert!(set_target_weight(&conn,"owner",&id,74.0).unwrap());
+        let after = timeline(&conn,"owner","2026-02-02").unwrap();
+        let mut expected = before[0].goal.clone().unwrap();
+        expected.target_weight_kg = Some(74.0);
+        assert_eq!(after[0].goal,Some(expected));
+        assert_eq!(after[0].ended_on,before[0].ended_on);
+        assert_eq!(after[1].goal,before[1].goal);
+        assert_eq!(crate::goals::for_week(&conn,"owner","2026-01-05").unwrap(),Some(target));
+        assert!(delete(&mut conn,"owner",&id).unwrap());
+        assert!(!set_target_weight(&conn,"owner",&id,73.0).unwrap());
+    }
+
     #[test]
     fn default_interval_and_archived_programs_cover_history() {
         let mut conn = crate::open_in_memory().unwrap();

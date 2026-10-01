@@ -1,6 +1,6 @@
 //! Program dashboards use the same causal history as the main progress reports.
 use crate::{AppState, ExpenditurePoint, TrendPoint, expenditure_history_at, with_db};
-use axum::{Json, Router, extract::{Path, Query, State}, http::StatusCode, routing::get};
+use axum::{Json, Router, extract::{Path, Query, State}, http::StatusCode, routing::{get, put}};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use tracker_db::{programs::Program, rusqlite::Connection};
@@ -82,13 +82,65 @@ async fn delete(State(state): State<AppState>, Path(id): Path<String>) -> Result
     } else { Err(StatusCode::NOT_FOUND) }
 }
 
+#[derive(Deserialize)]
+struct TargetWeight { target_weight_kg: f64 }
+
+async fn set_target_weight(
+    State(state): State<AppState>, Path(id): Path<String>, Json(target): Json<TargetWeight>,
+) -> Result<StatusCode,StatusCode> {
+    if id == "default" || !target.target_weight_kg.is_finite() || target.target_weight_kg <= 0.0 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let user = state.user_id.clone();
+    if with_db(state,move |conn| tracker_db::programs::set_target_weight(conn,&user,&id,target.target_weight_kg)).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else { Err(StatusCode::NOT_FOUND) }
+}
+
 pub fn route() -> Router<AppState> {
-    Router::new().route("/api/v1/programs",get(list)).route("/api/v1/programs/{id}",get(detail).delete(delete))
+    Router::new().route("/api/v1/programs",get(list))
+        .route("/api/v1/programs/{id}",get(detail).delete(delete))
+        .route("/api/v1/programs/{id}/target-weight",put(set_target_weight))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn target_weight_endpoint_edits_archived_programs_and_checks_ownership() {
+        use axum::{body::Body,http::Request};
+        use tower::ServiceExt;
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("programs.sqlite");
+        let mut conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('owner'),('other')",[]).unwrap();
+        let prior = tracker_core::expenditure::Prior::new(2400.0,480.0).unwrap();
+        let id = tracker_db::goals::start_program(&mut conn,"owner",Some(-0.5),None,1.5,0.8,"2026-01-01",prior).unwrap();
+        tracker_db::goals::start_program(&mut conn,"owner",Some(0.0),None,1.5,0.8,"2026-02-01",prior).unwrap();
+        let owner = crate::app(AppState { database:database.clone().into(),user_id:"owner".into() });
+        let other = crate::app(AppState { database:database.into(),user_id:"other".into() });
+        let request = |id: &str,kg: f64| Request::builder().method("PUT")
+            .uri(format!("/api/v1/programs/{id}/target-weight"))
+            .header("content-type","application/json")
+            .body(Body::from(format!("{{\"target_weight_kg\":{kg}}}"))).unwrap();
+        assert_eq!(other.oneshot(request(&id,75.0)).await.unwrap().status(),StatusCode::NOT_FOUND);
+        assert_eq!(owner.clone().oneshot(request("default",75.0)).await.unwrap().status(),StatusCode::BAD_REQUEST);
+        assert_eq!(owner.clone().oneshot(request("missing",75.0)).await.unwrap().status(),StatusCode::NOT_FOUND);
+        for kg in [0.0,-1.0] {
+            assert_eq!(owner.clone().oneshot(request(&id,kg)).await.unwrap().status(),StatusCode::BAD_REQUEST);
+        }
+        assert_eq!(owner.clone().oneshot(request(&id,75.0)).await.unwrap().status(),StatusCode::NO_CONTENT);
+        let response = owner.clone().oneshot(Request::builder()
+            .uri(format!("/api/v1/programs/{id}?date=2026-02-02"))
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let body = axum::body::to_bytes(response.into_body(),usize::MAX).await.unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(saved["summary"]["goal"]["target_weight_kg"],75.0);
+        assert_eq!(saved["summary"]["ended_on"],"2026-01-31");
+        assert!(tracker_db::programs::delete(&mut conn,"owner",&id).unwrap());
+        assert_eq!(owner.oneshot(request(&id,74.0)).await.unwrap().status(),StatusCode::NOT_FOUND);
+    }
+
     #[tokio::test]
     async fn delete_endpoint_checks_ownership_and_retires_the_dashboard() {
         use axum::{body::Body,http::Request};

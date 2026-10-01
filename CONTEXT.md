@@ -237,6 +237,10 @@ macro targets weekly.
   Target weight is stored in kg and displayed in the preferred weight unit;
   legacy/imported goals and the default program may have no target. It is
   a progress reference, not a change to weekly calorie calculations.
+  Explicit programs, including archived ones, can have their target weight
+  set or corrected from their dashboard. This updates only the progress
+  reference, not dates, goal rate, frozen prior, inference or check-ins;
+  the implicit default program has no editable weight target.
 - **Check-in** — on the preferred first day of the week (Monday by
   default, optionally Sunday), when targets for the coming week are
   recalculated from the current expenditure and goal.
