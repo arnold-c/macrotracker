@@ -68,6 +68,14 @@ macro targets weekly.
   normally derived from its ingredients and its yield. Workbook recipes
   retain authoritative exported nutrition until the user explicitly
   switches to ingredient-calculated nutrition during review.
+- **One-time recipe edit** — an ingredient-quantity/removal change for one
+  logged recipe, saved as an immutable hidden recipe variant (ADR 0009).
+  The Library definition and other entries remain unchanged. Ingredient
+  amounts start at the logged serving; saving uses calculated ingredient
+  nutrition and retains the original raw-to-cooked ratio. Copies and nested
+  recipes keep their saved variant. Create recipe from selected diary items
+  can retain recipes/variants as single ingredients or recursively expand
+  their underlying ingredients, keeping the logged cooked mass as draft yield.
 - **Ingredient** — a food plus a quantity of one of its portions, inside
   a recipe.
 - **Yield** — the total cooked weight and/or number of servings a recipe
@@ -160,7 +168,10 @@ macro targets weekly.
   actions retains the selection and visible selected count. The shared
   **Remove** action is burgundy; rows have no separate Edit/Remove controls.
   Tapping a row (or activating its food-name button by keyboard) opens its
-  inline quantity/serving editor, one entry at a time. Selection uses only
+  inline quantity/serving editor, one entry at a time; a second tap closes it
+  without saving. Save amount is compact, with no replacement links. Recipe
+  entries link to the Library editor and offer a separate one-time edit.
+  Selection uses only
   checkboxes or stationary touch holds; swipes never open the editor.
   Reduced-motion preferences disable folding animation.
 - **Day** — a calendar day as seen by the phone. Each log entry and

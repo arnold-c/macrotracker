@@ -166,9 +166,14 @@
       if (draft) {
         sessionStorage.removeItem('recipe-from-diary');
         try {
-          const items = JSON.parse(draft) as { food_id: string; name: string; grams: number }[];
+          const parsed = JSON.parse(draft);
+          const items = (Array.isArray(parsed) ? parsed : parsed.ingredients) as { food_id: string; name: string; grams: number }[];
           ingredients = items.map((item) => ({ ...item, portionId: '1g', quantity: item.grams,
             portions: [], showNutrition: true, matches: [], lookup: '', results: null }));
+          if (!Array.isArray(parsed) && Number.isFinite(parsed.cookedGrams) && parsed.cookedGrams > 0) {
+            yieldEdited = true;
+            cookedGrams = parsed.cookedGrams;
+          }
           for (const item of ingredients) void loadPortions(item);
           importNotice = 'Review ingredient weights and adjust the cooked yield if needed.';
         } catch { error = 'Could not read the selected diary items'; }

@@ -6,7 +6,7 @@ use tracker_core::{food::FoodSource, portions::NutrientProfile, recipes::Ingredi
 use uuid::Uuid;
 
 pub fn list(conn: &Connection, user_id: &str) -> Result<Vec<foods::FoodSummary>> {
-    conn.prepare_cached("SELECT f.id,f.name,f.brand,f.source FROM recipes r JOIN foods f ON f.id=r.food_id WHERE r.user_id=?1 AND r.deleted_at IS NULL AND f.deleted_at IS NULL ORDER BY f.name")?
+    conn.prepare_cached("SELECT f.id,f.name,f.brand,f.source FROM recipes r JOIN foods f ON f.id=r.food_id WHERE r.user_id=?1 AND r.deleted_at IS NULL AND f.deleted_at IS NULL AND f.library_hidden=0 ORDER BY f.name")?
         .query_map([user_id], |row| Ok(foods::FoodSummary { id: row.get(0)?, name: row.get(1)?, brand: row.get(2)?, source: row.get(3)? }))?.collect()
 }
 
@@ -140,15 +140,26 @@ pub fn create_with_items(
     servings: f64, ingredients: &[RecipeIngredient<'_>], items: Option<&ItemYield>,
     source: Option<&RecipeSource>,
 ) -> Result<String> {
+    let tx = conn.transaction()?;
+    let food_id = create_in(&tx, user_id, name, cooked_grams, servings, ingredients, items, source)?;
+    tx.commit()?;
+    Ok(food_id)
+}
+
+/// Shared by Library creation and atomic, entry-only recipe snapshots.
+pub(crate) fn create_in(
+    tx: &Connection, user_id: &str, name: &str, cooked_grams: f64,
+    servings: f64, ingredients: &[RecipeIngredient<'_>], items: Option<&ItemYield>,
+    source: Option<&RecipeSource>,
+) -> Result<String> {
     let bad = || Error::InvalidParameterName("recipe yield or ingredient".into());
     let portions = recipe_portions(cooked_grams, servings, items)?;
     if ingredients.is_empty() || name.trim().is_empty() {
         return Err(bad());
     }
-    let tx = conn.transaction()?;
-    let (nutrients, masses) = derive(&tx, cooked_grams, ingredients)?;
+    let (nutrients, masses) = derive(tx, cooked_grams, ingredients)?;
     let food_id = foods::insert_food(
-        &tx,
+        tx,
         &NewFood {
             source: FoodSource::Recipe,
             source_id: None,
@@ -172,9 +183,8 @@ pub fn create_with_items(
         params![recipe_id, user_id, food_id, cooked_grams, servings],
     )?;
     tx.execute("UPDATE recipes SET item_label=?1,item_count=?2 WHERE id=?3", params![items.map(|i| i.label.trim()), items.map(|i| i.count), recipe_id])?;
-    set_import_source(&tx, &recipe_id, source)?;
-    insert_ingredients(&tx, &recipe_id, ingredients, &masses)?;
-    tx.commit()?;
+    set_import_source(tx, &recipe_id, source)?;
+    insert_ingredients(tx, &recipe_id, ingredients, &masses)?;
     Ok(food_id)
 }
 
@@ -217,7 +227,7 @@ pub fn update_with_items(
     let recipe_id: Option<String> = {
         use rusqlite::OptionalExtension;
         tx.query_row(
-            "SELECT id FROM recipes WHERE user_id=?1 AND food_id=?2 AND deleted_at IS NULL",
+            "SELECT id FROM recipes WHERE user_id=?1 AND food_id=?2 AND deleted_at IS NULL AND original_recipe_food_id IS NULL",
             params![user_id, food_id],
             |row| row.get(0),
         )

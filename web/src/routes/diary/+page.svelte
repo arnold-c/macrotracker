@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, amount, localDay, type DiaryEntry, type TodaySummary } from '$lib/api';
+  import { api, ApiError, amount, localDay, type DiaryEntry, type TodaySummary } from '$lib/api';
   import AppHeader from '$lib/AppHeader.svelte';
   import MacroSummary from '$lib/MacroSummary.svelte';
   import { calorieColor, diaryNutrients as keys, diaryProgress, diaryTotals } from '$lib/diary-totals';
@@ -12,6 +12,8 @@
   import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import DiaryCalendar from '$lib/DiaryCalendar.svelte';
   import DiaryQueue from '$lib/DiaryQueue.svelte';
+  import DiaryRecipeEdit from '$lib/DiaryRecipeEdit.svelte';
+  import { recipeDraft, type DiaryRecipe, type RecipeDetails, type RecipeMode } from '$lib/diary-recipes';
   import { diaryQueue } from '$lib/diary-queue';
   import { queuedCopies } from '$lib/queued-copies';
   import { selectionScrollDelta } from '$lib/diary-selection-scroll';
@@ -49,9 +51,13 @@
   let error = $state('');
   let request = 0;
   let editing = $state('');
+  let editRequest = 0;
   let editPortions = $state<{ id: string; name: string; grams: number }[]>([]);
   let editPortion = $state('');
   let editQuantity = $state(1);
+  let editRecipe = $state<DiaryRecipe | null>(null);
+  let oneTimeEdit = $state(false);
+  let recipeMode = $state<RecipeMode>('whole');
   let selected = $state<string[]>([]);
   let overviewFolded = $state(false);
   let overviewMarker = $state<HTMLElement>();
@@ -218,10 +224,20 @@
   }
   async function createRecipe() {
     const items = entries.filter((entry) => selected.includes(entry.id));
-    sessionStorage.setItem('recipe-from-diary', JSON.stringify(items.map((entry) => ({
-      food_id: entry.food_id, name: entry.food_name, brand: entry.brand, grams: entry.grams
-    }))));
-    await goto('/recipe');
+    if (!items.length || transferring) return;
+    transferring = true; error = '';
+    const cache = new Map<string, Promise<RecipeDetails | null>>();
+    const lookup = (foodId: string) => {
+      if (!cache.has(foodId)) cache.set(foodId, api<RecipeDetails>(`/recipes/${encodeURIComponent(foodId)}`)
+        .catch((cause) => { if (cause instanceof ApiError && cause.status === 404) return null; throw cause; }));
+      return cache.get(foodId)!;
+    };
+    try {
+      const draft = await recipeDraft(items, recipeMode, lookup);
+      sessionStorage.setItem('recipe-from-diary', JSON.stringify(draft));
+      await goto('/recipe');
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not create recipe draft'; }
+    finally { transferring = false; }
   }
 
   // `quiet` refreshes in place (no clearing or spinner) so the scroll position is kept.
@@ -259,14 +275,21 @@
 
   async function edit(entry: DiaryEntry) {
     if (transferring) return;
+    const current = ++editRequest;
     if (editing === entry.id) { editing = ''; return; }
     editing = entry.id;
     editPortions = [];
+    editRecipe = null;
+    oneTimeEdit = false;
     editPortion = entry.portion_id;
     editQuantity = entry.quantity;
     try {
-      const detail = await api<{ portions: { id: string; name: string; grams: number }[] }>(`/foods/${entry.food_id}`);
-      if (editing === entry.id) {
+      const [detail, recipe] = await Promise.all([
+        api<{ portions: { id: string; name: string; grams: number }[] }>(`/foods/${entry.food_id}`),
+        entry.is_recipe ? api<DiaryRecipe>(`/diary/${encodeURIComponent(entry.id)}/recipe`) : Promise.resolve(null)
+      ]);
+      if (editing === entry.id && current === editRequest) {
+        editRecipe = recipe;
         editPortions = detail.portions;
         if (!portionChoices(detail.portions).some((p) => p.id === entry.portion_id)) {
           const ml = isVolumeOnly(entry.portion_name) ? millilitrePortion(detail.portions) : undefined;
@@ -275,7 +298,7 @@
         }
       }
     } catch (cause) {
-      if (editing === entry.id) {
+      if (editing === entry.id && current === editRequest) {
         error = cause instanceof Error ? cause.message : 'Could not load portions';
         editing = '';
       }
@@ -289,7 +312,7 @@
       await api<void>(`/diary/${entry.id}`, { method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ portion_id: editPortion, quantity: editQuantity }) });
-      editing = '';
+      if (editing === entry.id) editing = '';
       await load(date, true);
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not update amount'; }
   }
@@ -412,6 +435,14 @@
             <div id="selected-food-action-details" class="selection-details" class:folded={actionsFolded} inert={actionsFolded}>
               <div class="selection-details-inner">
                 <label>Destination date and time <input type="datetime-local" bind:value={destination} /></label>
+                {#if entries.some((entry) => selected.includes(entry.id) && entry.is_recipe)}
+                  <label>Recipes in the new recipe
+                    <select bind:value={recipeMode} disabled={transferring}>
+                      <option value="whole">Keep each recipe as a single ingredient</option>
+                      <option value="ingredients">Expand recipes into their ingredients</option>
+                    </select>
+                  </label>
+                {/if}
                 <div class="selected-actions">
                   <button class="quiet" disabled={transferring} onclick={() => toggle(entries.filter((entry) => selected.includes(entry.id)))}>Unselect all</button>
                   <button disabled={transferring || !destination} onclick={() => transfer(false)}>Reassign</button>
@@ -465,6 +496,7 @@
               <button class="entry-name" aria-label={`Edit amount of ${entry.food_name}`} aria-expanded={editing === entry.id}
                 aria-controls={editing === entry.id && editPortions.length ? `edit-${entry.id}` : undefined}
                 disabled={transferring} onclick={() => edit(entry)}>{entry.food_name}</button>
+              {#if entry.recipe_modified}<small>One-time recipe edit</small>{/if}
               {#if entry.brand}<small>{entry.brand}</small>{/if}
               <small>{entry.portion_id === '1oz' ? `${Number(entry.quantity.toFixed(2))} oz`
                 : /^1\s*mL$/i.test(entry.portion_name)
@@ -483,10 +515,23 @@
             {#if editing === entry.id && !editPortions.length}<small role="status">Loading serving options…</small>{/if}
             {#if editing === entry.id && editPortions.length}
               <form id={`edit-${entry.id}`} class="edit-form" onsubmit={(event) => saveAmount(event, entry)}>
-                <PortionPicker portions={editPortions} bind:portionId={editPortion} bind:quantity={editQuantity} />
-                <button class="action" type="submit">Save amount</button>
-                <button class="quiet" type="button" onclick={() => editing = ''}>Cancel</button>
+                {#if !oneTimeEdit}<PortionPicker portions={editPortions} bind:portionId={editPortion} bind:quantity={editQuantity} />{/if}
+                <div class="amount-actions">
+                  {#if !oneTimeEdit}<button class="action compact-save" type="submit">Save amount</button>{/if}
+                  <button class="quiet" type="button" onclick={() => editing = ''}>Cancel</button>
+                  {#if editRecipe}
+                    <a class="quiet" href={`/recipe?edit=${encodeURIComponent(editRecipe.original_food_id)}`}>Edit Library recipe</a>
+                    <button class="quiet" type="button" disabled={!editRecipe.recipe.ingredients.length} aria-expanded={oneTimeEdit}
+                      onclick={() => oneTimeEdit = !oneTimeEdit}>One-time edit</button>
+                  {/if}
+                </div>
               </form>
+              {#if oneTimeEdit && editRecipe}
+                {#key entry.id}
+                  <DiaryRecipeEdit entryId={entry.id} detail={editRecipe}
+                    onSaved={() => { if (editing === entry.id) editing = ''; void load(date, true); }} onCancel={() => oneTimeEdit = false} />
+                {/key}
+              {/if}
             {/if}
           </li>
         {/each}

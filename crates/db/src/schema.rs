@@ -330,6 +330,10 @@ ALTER TABLE goals ADD COLUMN target_weight_kg REAL CHECK (target_weight_kg > 0);
 -- Original researched equivalence; food edits preserve this read-only evidence.
 ALTER TABLE foods ADD COLUMN portion_reference TEXT;
 "#,
+    r#"
+-- Immutable entry-only recipe variants are hidden foods, not Library edits.
+ALTER TABLE recipes ADD COLUMN original_recipe_food_id TEXT REFERENCES foods(id);
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

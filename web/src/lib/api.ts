@@ -3,6 +3,8 @@ export interface DiaryEntry {
   id: string;
   food_id: string;
   food_name: string;
+  is_recipe?: boolean;
+  recipe_modified?: boolean;
   brand: string | null;
   portion_id: string;
   portion_name: string;

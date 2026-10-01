@@ -20,6 +20,8 @@ pub struct Entry {
     pub id: String,
     pub food_id: String,
     pub food_name: String,
+    pub is_recipe: bool,
+    pub recipe_modified: bool,
     pub brand: Option<String>,
     pub portion_id: String,
     pub portion_name: String,
@@ -78,7 +80,8 @@ pub fn entries_for_day(conn: &Connection, user_id: &str, local_date: &str) -> Re
         .prepare_cached(
             "SELECT e.id, e.food_id, f.name, f.brand, e.portion_id,
                 COALESCE(p.name, '100 g'), e.quantity, e.grams,
-                e.eaten_at, e.local_date, e.time_zone
+                e.eaten_at, e.local_date, e.time_zone, f.source='recipe',
+                EXISTS(SELECT 1 FROM recipes r WHERE r.food_id=e.food_id AND r.original_recipe_food_id IS NOT NULL)
          FROM log_entries e JOIN foods f ON f.id = e.food_id
          LEFT JOIN portions p ON p.id = e.portion_id
          WHERE e.user_id = ?1 AND e.local_date = ?2 AND e.deleted_at IS NULL
@@ -99,6 +102,8 @@ pub fn entries_for_day(conn: &Connection, user_id: &str, local_date: &str) -> Re
                 id: row.get(0)?,
                 food_id: row.get(1)?,
                 food_name: row.get(2)?,
+                is_recipe: row.get(11)?,
+                recipe_modified: row.get(12)?,
                 brand: row.get(3)?,
                 portion_id,
                 portion_name,

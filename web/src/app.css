@@ -515,6 +515,8 @@ input[type='date'] { padding: 0.5rem; max-width: 12rem; }
 .entry-kcal small { font-family: var(--font-sans); font-size: 0.7rem; }
 .entry-actions { margin-left: auto; display: grid; justify-items: end; gap: 0.5rem; text-align: right; }
 .edit-form { width: 100%; border-top: 1px solid var(--hairline); padding-top: 1rem; cursor: default; }
+.amount-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+form .action.compact-save { width: auto; padding: 0.35rem 0.65rem; font-size: 0.75rem; letter-spacing: 0.02em; }
 .entry.dragging-placeholder { opacity: 0.5; }
 .dnd-handle, .dnd-handle-placeholder { color: var(--ink-soft); display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; min-height: 2.75rem; padding: 0; flex-shrink: 0; }
 .dnd-handle { cursor: grab; touch-action: none; }

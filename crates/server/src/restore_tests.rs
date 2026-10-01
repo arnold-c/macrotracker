@@ -22,6 +22,32 @@ fn seeded(conn: &Connection) {
 }
 
 #[test]
+fn one_time_recipe_variants_round_trip_without_becoming_library_recipes() {
+    let mut source = tracker_db::open_in_memory().unwrap(); seeded(&source);
+    let recipe = tracker_db::recipes::create(&mut source,"test","Recipe",100.0,1.0,&[
+        tracker_db::recipes::RecipeIngredient { food_id: "mine",portion_id: "1g",quantity: 100.0,source: None }
+    ]).unwrap();
+    tracker_db::diary::replace_food(&mut source,"test","entry",&recipe,"1g",50.0).unwrap();
+    tracker_db::diary_recipes::save(&mut source,"test","entry",&[
+        tracker_db::diary_recipes::IngredientChange { index: 0,grams: 25.0 }
+    ]).unwrap();
+    let backup = crate::import::backup(&source,"test").unwrap();
+    let mut target = tracker_db::open_in_memory().unwrap();
+    target.execute("INSERT INTO users(id) VALUES ('test')",[]).unwrap();
+    restore(&mut target,"test",&backup,&keep_all()).unwrap();
+    let detail = tracker_db::diary_recipes::get(&target,"test","entry").unwrap().unwrap();
+    assert!(detail.modified);
+    assert_eq!(detail.original_food_id,recipe);
+    assert_eq!(detail.recipe.ingredients[0].grams,25.0);
+    assert_eq!(tracker_db::recipes::list(&target,"test").unwrap().len(),1);
+    let mut legacy = backup;
+    for row in legacy["tables"]["recipes"].as_array_mut().unwrap() { row.as_object_mut().unwrap().remove("original_recipe_food_id"); }
+    let mut old_target = tracker_db::open_in_memory().unwrap();
+    old_target.execute("INSERT INTO users(id) VALUES ('test')",[]).unwrap();
+    restore(&mut old_target,"test",&legacy,&keep_all()).unwrap();
+}
+
+#[test]
 fn serving_evidence_round_trips_and_old_backups_restore_without_it() {
     let source = tracker_db::open_in_memory().unwrap(); seeded(&source);
     let reference = serde_json::json!({"quantity":1,"label":"tsp","grams":2.8,

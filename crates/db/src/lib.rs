@@ -3,6 +3,9 @@
 pub mod custom_foods;
 pub mod library;
 pub mod diary;
+pub mod diary_recipes;
+#[cfg(test)]
+mod diary_recipes_tests;
 pub mod foods;
 pub mod goals;
 pub mod historical_targets;

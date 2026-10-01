@@ -556,6 +556,12 @@ week**; support that as well as kg/week.
       queues support collapsed quantity/serving edits and logging all staged
       foods without repeating the add-food flow. Queues are also accessible
       from the diary and retain uncommitted items after a logging failure.
+- [x] Tapping an open diary editor closes it without saving; remove redundant
+      replacement links and keep Save amount compact.
+- [x] Recipe diary entries link to the Library editor and support entry-only
+      ingredient quantity/removal edits, saved as hidden immutable variants.
+      Creating a recipe from selected foods can keep recipes as single
+      ingredients or expand their underlying ingredients at logged quantities.
 - [x] Selected diary foods offer immediate Copy or Queue copies at the
       chosen date/time. Queued copies join the target date's existing queue
       for quantity/serving review and further manual additions; source

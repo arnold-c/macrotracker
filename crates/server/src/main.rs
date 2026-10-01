@@ -10,6 +10,9 @@ mod import;
 mod programs;
 mod label_scan;
 mod library;
+mod diary_recipes;
+#[cfg(test)]
+mod diary_recipes_tests;
 mod off;
 mod recipe_import;
 mod serving_lookup;
@@ -435,6 +438,8 @@ struct DiaryEntry {
     id: String,
     food_id: String,
     food_name: String,
+    is_recipe: bool,
+    recipe_modified: bool,
     brand: Option<String>,
     portion_id: String,
     portion_name: String,
@@ -458,6 +463,8 @@ impl From<tracker_db::diary::Entry> for DiaryEntry {
             id: entry.id,
             food_id: entry.food_id,
             food_name: entry.food_name,
+            is_recipe: entry.is_recipe,
+            recipe_modified: entry.recipe_modified,
             brand: entry.brand,
             portion_id: entry.portion_id,
             portion_name: entry.portion_name,
@@ -1918,6 +1925,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/foods/{id}", get(food_detail))
         .route("/api/v1/diary", get(diary_for_day).post(add_diary_entry))
         .route("/api/v1/diary/transfer", axum::routing::post(transfer_diary_entries))
+        .route("/api/v1/diary/{id}/recipe", get(diary_recipes::get).put(diary_recipes::save))
         .route(
             "/api/v1/diary/{id}",
             axum::routing::delete(delete_diary_entry).patch(update_diary_amount),
