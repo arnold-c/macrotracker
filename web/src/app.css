@@ -493,6 +493,8 @@ input[type='date'] { padding: 0.5rem; max-width: 12rem; }
   border: 0;
   padding-bottom: 0.25rem;
 }
+.hour-select { border: 0; background: transparent; color: inherit; padding: 0; text-align: left; }
+.hour-header.selected { box-shadow: inset 3px 0 0 var(--ink); }
 .hour-header-time { display: none; }
 .hour-header .num { font-size: 0.85rem; font-weight: 600; }
 .hour-block ul { margin: 0; }
@@ -537,7 +539,9 @@ form .action.compact-save { width: auto; padding: 0.35rem 0.65rem; font-size: 0.
     color: var(--paper);
     gap: 0.5rem;
   }
-  .hour-header > label { grid-row: 1; display: inline-flex; align-items: center; gap: 0.5rem; }
+  .diary-page .desktop-selection { display: none; }
+  .hour-header > .hour-select { grid-row: 1; width: 100%; }
+  .hour-header.selected { box-shadow: inset 4px 0 0 var(--paper); }
   .hour-header > .chips { grid-row: 2; }
   .hour-header .label { display: none; }
   .hour-header-time {
@@ -553,7 +557,7 @@ form .action.compact-save { width: auto; padding: 0.35rem 0.65rem; font-size: 0.
   .hour-block .entry.selected { box-shadow: none; }
 }
 @media (pointer: coarse) {
-  .entry { -webkit-touch-callout: none; user-select: none; }
+  .entry, .hour-header { -webkit-touch-callout: none; user-select: none; }
   .entry input, .entry select { user-select: auto; }
 }
 

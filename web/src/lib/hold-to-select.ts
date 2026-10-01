@@ -1,8 +1,8 @@
 export const selectionHoldMs = 450;
 const movementTolerance = 10;
-const interactive = 'input, button:not(.entry-name), a, form, label, .dnd-handle';
+const interactive = 'input, button:not(.entry-name):not(.hour-select), a, form, label, .dnd-handle';
 
-/** Touch holds select; taps reach the row editor. Swipes and post-hold clicks are suppressed. */
+/** Touch holds select; taps reach normal edit/selection handlers. Swipes and post-hold clicks are suppressed. */
 export function holdToSelect(node: HTMLElement, select: () => void) {
   let onSelect = select;
   let timer: ReturnType<typeof setTimeout> | undefined;

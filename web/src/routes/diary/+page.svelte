@@ -150,8 +150,17 @@
   $effect(() => { void groups; requestAnimationFrame(parallax); });
   const clickRow = (event: MouseEvent, entry: DiaryEntry) => {
     if ((event.target as HTMLElement).closest('input, button, a, form, label, .dnd-handle')) return;
-    if (!transferring) void edit(entry);
+    activateEntry(entry);
   };
+  function activateEntry(entry: DiaryEntry) {
+    if (transferring) return;
+    if (hasSelection) void toggle([entry]);
+    else void edit(entry);
+  }
+  function clickHour(event: MouseEvent, items: DiaryEntry[]) {
+    if ((event.target as HTMLElement).closest('input, label') || transferring) return;
+    if (hasSelection || event.detail === 0) void toggle(items);
+  }
   const allSelected = (items: DiaryEntry[]) => items.length > 0 && items.every((item) => selected.includes(item.id));
   const nowLocal = () => {
     const now = new Date();
@@ -166,7 +175,10 @@
       : rows.find((element) => element.getBoundingClientRect().bottom > (overviewPanel?.getBoundingClientRect().bottom ?? 0));
     const previousTop = row?.getBoundingClientRect().top;
     const startingSelection = selected.length === 0;
-    if (startingSelection) destination = nowLocal();
+    if (startingSelection) {
+      destination = nowLocal();
+      editing = '';
+    }
     const ids = new Set(selected);
     if (allSelected(items)) items.forEach((item) => ids.delete(item.id));
     else items.forEach((item) => ids.add(item.id));
@@ -464,13 +476,20 @@
       {#if !loading && entries.length === 0}<p>No foods logged on this day.</p>{/if}
       {#if entries.length}
         <label><input type="checkbox" checked={allSelected(entries)} onchange={() => toggle(entries)} /> Select whole day</label>
-        <p class="selection-hint">Tap a food to edit its amount. Select foods with the checkboxes or hold a food on touch screens. Hold its grip to drag selected foods to another hour.</p>
+        <p class="selection-hint">Tap a food to edit its amount. Hold a food or hour header to start selecting, then tap foods or hours to toggle selection. Unselect all to return to editing. Hold a selected food’s grip to drag it to another hour.</p>
       {/if}
       {#each groups as group (group.hour)}
         <section aria-label={`${group.hour}:00 food entries`} class="hour-block" class:drop-target={dropHour === group.hour}>
           <div class="hour-label" aria-hidden="true">{group.hour}:00</div>
-          <header class="hour-header">
-            <label><input type="checkbox" checked={allSelected(group.items)} onchange={() => toggle(group.items)} aria-label={`Select all entries at ${group.hour}:00`} /> <span class="hour-header-time">{group.hour}:00</span><span class="label">Select hour</span></label>
+          <!-- The hour button provides keyboard selection; touch starts with a hold. -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <header class="hour-header" class:selected={allSelected(group.items)}
+            use:holdToSelect={() => { if (!allSelected(group.items) && !transferring) toggle(group.items); }}
+            onclick={(event) => clickHour(event, group.items)}>
+            <label class="desktop-selection"><input type="checkbox" checked={allSelected(group.items)} disabled={transferring} onchange={() => toggle(group.items)} aria-label={`Select all entries at ${group.hour}:00`} /></label>
+            <button class="hour-select" aria-label={`Select all entries at ${group.hour}:00`} aria-pressed={allSelected(group.items)} disabled={transferring}>
+              <span class="hour-header-time">{group.hour}:00</span><span class="label">Select hour</span>
+            </button>
             <MacroSummary values={{ energy: group.totals[0], protein: group.totals[1], carbohydrate: group.totals[2], fat: group.totals[3] }} />
           </header>
           <ul aria-label={`Drag selected foods at ${group.hour}:00`}
@@ -478,7 +497,7 @@
               dropTargetStyle: {}, dragDisabled: transferring || !selected.length, delayTouchStart: selectionHoldMs }}
             onconsider={(event) => considerDrop(group.hour, event)} onfinalize={(event) => finalizeDrop(group.hour, event)}>
         {#each group.items as entry (entry.id)}
-          <!-- Row click edits; the food-name button provides the keyboard equivalent. -->
+          <!-- Row and food-name clicks select in selection mode, otherwise edit. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
           <li class="entry" data-entry-id={entry.id} class:selected={selected.includes(entry.id)} aria-label={entry.food_name}
             use:holdToSelect={() => { if (!selected.includes(entry.id) && !transferring) toggle([entry]); }}
@@ -491,11 +510,11 @@
             {:else}
               <span class="dnd-handle-placeholder" aria-hidden="true"><GripVertical size={16} strokeWidth={1.5} /></span>
             {/if}
-            <label><input type="checkbox" checked={selected.includes(entry.id)} onchange={() => toggle([entry])} aria-label={`Select ${entry.food_name} at ${new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}`} /></label>
+            <label class="desktop-selection"><input type="checkbox" checked={selected.includes(entry.id)} disabled={transferring} onchange={() => toggle([entry])} aria-label={`Select ${entry.food_name} at ${new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}`} /></label>
             <div class="entry-body">
-              <button class="entry-name" aria-label={`Edit amount of ${entry.food_name}`} aria-expanded={editing === entry.id}
+              <button class="entry-name" aria-label={hasSelection ? `Select ${entry.food_name}` : `Edit amount of ${entry.food_name}`} aria-pressed={hasSelection ? selected.includes(entry.id) : undefined} aria-expanded={editing === entry.id}
                 aria-controls={editing === entry.id && editPortions.length ? `edit-${entry.id}` : undefined}
-                disabled={transferring} onclick={() => edit(entry)}>{entry.food_name}</button>
+                disabled={transferring} onclick={() => activateEntry(entry)}>{entry.food_name}</button>
               {#if entry.recipe_modified}<small>One-time recipe edit</small>{/if}
               {#if entry.brand}<small>{entry.brand}</small>{/if}
               <small>{entry.portion_id === '1oz' ? `${Number(entry.quantity.toFixed(2))} oz`

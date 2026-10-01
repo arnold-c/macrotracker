@@ -553,9 +553,11 @@ week**; support that as well as kg/week.
       caret. Cap the sticky panel at half the compact viewport.
 - [x] Keep diary selection in place without folding/restoring the overview;
       only adjust a covered row enough to sit below the selected-item actions.
-- [x] Require stationary touch holds to select diary rows; swipes and taps
-      do not select them. Preserve explicit checkbox selection. Only selected
-      rows have active drag grips, with a touch hold delay before dragging.
+- [x] On mobile, start selection with a stationary hold on a food or hour
+      header, then toggle foods/hours with taps instead of editing. Only
+      Select whole day retains a checkbox; desktop keeps row/hour checkboxes.
+      Swipes never select. Only selected rows have active drag grips, with a
+      touch hold delay before dragging.
 - [x] Manual food logging offers Log and Queue; date-specific tab-local
       queues support collapsed quantity/serving edits and logging all staged
       foods without repeating the add-food flow. Queues are also accessible

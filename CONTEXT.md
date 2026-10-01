@@ -171,8 +171,12 @@ macro targets weekly.
   inline quantity/serving editor, one entry at a time; a second tap closes it
   without saving. Save amount is compact, with no replacement links. Recipe
   entries link to the Library editor and offer a separate one-time edit.
-  Selection uses only
-  checkboxes or stationary touch holds; swipes never open the editor.
+  On mobile, only **Select whole day** retains a checkbox. Stationary
+  touch holds on a food or hour header start selection and close the editor;
+  subsequent taps toggle foods or entire hours instead of opening editors.
+  Clearing selection returns to editing. Desktop retains food/hour
+  checkboxes, and keyboard activation also selects while selection is active.
+  Swipes never select foods or open the editor.
   Reduced-motion preferences disable folding animation.
 - **Day** — a calendar day as seen by the phone. Each log entry and
   weigh-in records the phone's time zone when it was made and belongs
