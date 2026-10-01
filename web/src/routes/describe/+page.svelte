@@ -1,5 +1,7 @@
 <script lang="ts">
   import AppHeader from '$lib/AppHeader.svelte';
+  import DiaryDateTime from '$lib/DiaryDateTime.svelte';
+  import { diaryTime } from '$lib/diary-queue';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, ApiError, localDay } from '$lib/api';
@@ -51,7 +53,7 @@
     }
     date = new URLSearchParams(location.search).get('date') || localDay(new Date());
     const now = new Date();
-    time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    time = new URLSearchParams(location.search).get('time') || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     if (recipeMode && new URLSearchParams(location.search).has('auto') && text.trim()) void propose();
   });
 
@@ -160,17 +162,15 @@
   async function confirm() {
     const selected = selectedRows();
     if (!selected) return;
-    const [year, month, day] = date.split('-').map(Number);
-    const [hour, minute] = time.split(':').map(Number);
-    const eaten = new Date(year, month - 1, day, hour, minute);
-    if (localDay(eaten) !== date) { error = 'Choose a valid local time.'; return; }
+    let when: ReturnType<typeof diaryTime>;
+    try { when = diaryTime(date, time); }
+    catch (cause) { error = cause instanceof Error ? cause.message : 'Choose a valid date and time.'; return; }
     busy = true; error = '';
     for (const row of selected) {
       try {
         await api('/diary', { method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ food_id: row.foodId, portion_id: row.portionId, quantity: row.quantity,
-            eaten_at: eaten.toISOString(), local_date: date,
-            time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+            ...when }) });
         rows = rows.filter((item) => item.id !== row.id);
         logged++;
       } catch { error = `Could not log ${row.search}. ${logged} item(s) already logged; retry only the remaining items.`; break; }
@@ -183,6 +183,7 @@
 <svelte:head><title>Describe food · Fitness Tracker</title></svelte:head>
 <main>
   <AppHeader title="Describe food" {date} />
+  {#if !recipeMode}<DiaryDateTime bind:date bind:time disabled={busy} />{/if}
   <p>{recipeMode ? 'Describe recipe ingredients. Review each match and amount before adding them to your recipe.' : 'Describe what you ate. AI suggests matches; check every food and portion before logging.'}</p>
   <form onsubmit={propose}>
     <label class="description-field">What did you eat?
@@ -276,7 +277,6 @@
         <p><small>Unreported nutrients on a matched food count as 0 in the updated column. A recipe built manually uses the updated (calculated) values.</small></p>
       </section>
     {/if}
-    {#if !recipeMode}<label>Time <input type="time" required bind:value={time} /></label>{/if}
     {#if reference}
       <button class="action" disabled={busy} onclick={saveRecipe}>Save recipe</button>
     {:else if recipeMode}

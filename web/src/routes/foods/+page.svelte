@@ -13,6 +13,7 @@
   import { foodTimeQuery } from '$lib/food-time';
   import { withReplacement } from '$lib/food-replacement';
   import DiaryQueue from '$lib/DiaryQueue.svelte';
+  import DiaryDateTime from '$lib/DiaryDateTime.svelte';
   import { diaryQueue, diaryTime } from '$lib/diary-queue';
   let replaceId = $state('');
 
@@ -94,7 +95,7 @@
   function display(value: number | undefined) { return value === undefined ? '—' : Number(value.toFixed(1)).toString(); }
   async function log(event: SubmitEvent) {
     event.preventDefault();
-    if (!selected || !detail || !portion || !date || !Number.isFinite(quantity) || quantity <= 0) return;
+    if (!selected || !detail || !portion || !Number.isFinite(quantity) || quantity <= 0) return;
     const queue = !replaceId && (event.submitter as HTMLButtonElement | null)?.value === 'queue';
     busy = true;
     error = '';
@@ -126,7 +127,7 @@
     <a href={withReplacement(`/scan?date=${date}`, replaceId)}>Barcode scan</a>
     <a href={withReplacement(`/custom-food?date=${date}`, replaceId)}>Label scan</a>
   {/if}
-  {#if !replaceId}<label>Meal time <input type="time" required bind:value={time} /></label>{/if}
+  {#if !replaceId}<DiaryDateTime bind:date bind:time disabled={busy || $diaryQueue.busy} />{/if}
   <FoodSearch bind:query bind:results {time} onSelect={choose} onInput={searchInput} showResults={!selected} barcode={!!scannedBarcode} />
   {#if error}<p class="error" role="alert">{error}</p>
     {#if scannedBarcode && !selected}<p><a href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`, replaceId)}>Create food or scan its label</a></p>{/if}
