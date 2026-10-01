@@ -27,6 +27,8 @@ struct ModelItem {
     amount: f64,
     #[serde(default)]
     unit: String,
+    #[serde(default)]
+    source_text: String,
 }
 
 #[derive(Serialize)]
@@ -34,12 +36,14 @@ pub struct Proposal {
     pub search: String,
     pub amount: f64,
     pub unit: String,
+    pub source_text: String,
+    pub source_grams: Option<f64>,
     pub matches: Vec<Food>,
     pub classifier: Recommendation,
     pub parsing: Option<ai::RequestTrace>,
 }
 
-const INSTRUCTIONS: &str = "Split the described food into separate ingredients eaten. Return only JSON {\"items\":[{\"search\":string,\"amount\":number,\"unit\":string}]}. Every item needs a specific food name, a positive numeric amount and a NON-EMPTY unit. Preserve explicit units such as g, oz, slice, tbsp and cup. For counted foods without a stated size use piece; do not guess large or medium. Only when the amount is unspecified use 1 serving. Never use an empty unit. Do not invent foods, weights or sizes. Example: two eggs and a slice of sourdough bread -> {\"items\":[{\"search\":\"egg\",\"amount\":2,\"unit\":\"piece\"},{\"search\":\"sourdough bread\",\"amount\":1,\"unit\":\"slice\"}]}. No explanations.";
+const INSTRUCTIONS: &str = "Split the described food into separate ingredients eaten. Return only JSON {\"items\":[{\"search\":string,\"amount\":number,\"unit\":string,\"source_text\":string}]}. Every item needs a specific food name, a positive numeric amount, a NON-EMPTY unit, and the EXACT original ingredient text including its amount copied verbatim into source_text. For comma-, semicolon- or newline-separated ingredient lists, copy each whole ingredient entry into source_text and return one item per entry in order. You may correct spelling in search, NEVER in source_text. Preserve explicit units such as g, oz, slice, tbsp and cup, even without a space between number and unit: 150g means 150 g, NOT 1 piece or 1 serving. For counted foods without a stated size use piece; do not guess large or medium. Only when the amount is unspecified use 1 serving. Never use an empty unit. Do not invent foods, weights or sizes. Examples: 150g foccacia, 70g fried mortadella -> {\"items\":[{\"search\":\"focaccia\",\"amount\":150,\"unit\":\"g\",\"source_text\":\"150g foccacia\"},{\"search\":\"fried mortadella\",\"amount\":70,\"unit\":\"g\",\"source_text\":\"70g fried mortadella\"}]}. two eggs and a slice of sourdough bread -> {\"items\":[{\"search\":\"egg\",\"amount\":2,\"unit\":\"piece\",\"source_text\":\"two eggs\"},{\"search\":\"sourdough bread\",\"amount\":1,\"unit\":\"slice\",\"source_text\":\"a slice of sourdough bread\"}]}. No explanations.";
 
 fn validate(result: &ModelResult) -> Result<(), &'static str> {
     if result.items.is_empty() || result.items.len() > 20 { return Err("invalid_item_count"); }
@@ -51,6 +55,57 @@ fn validate(result: &ModelResult) -> Result<(), &'static str> {
         if item.unit.len() > 40 { return Err("unit_too_long"); }
     }
     Ok(())
+}
+
+/// Only explicit leading mass measures are read locally. No food density,
+/// household measure, or missing amount is inferred from a food name.
+fn stated_grams(source: &str) -> Option<f64> {
+    static MASS: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)^\s*(\d+(?:\.\d+)?|\.\d+)\s*(kilograms?|kg|grams?|g|ounces?|oz|pounds?|lbs?)\.?\s+\S").unwrap()
+    });
+    let matched = MASS.captures(source)?;
+    let amount: f64 = matched[1].parse().ok()?;
+    let scale = match matched[2].to_ascii_lowercase().as_str() {
+        "kg" | "kilogram" | "kilograms" => 1000.0,
+        "oz" | "ounce" | "ounces" => 28.349523125,
+        "lb" | "lbs" | "pound" | "pounds" => 453.59237,
+        _ => 1.0,
+    };
+    Some(amount * scale)
+}
+
+fn validate_input(result: &ModelResult, text: &str) -> Result<(), &'static str> {
+    validate(result)?;
+    for item in &result.items {
+        let source = item.source_text.trim();
+        if source.is_empty() { return Err("missing_source_text"); }
+        if !text.contains(source) { return Err("source_text_not_in_input"); }
+        if let Some(grams) = stated_grams(source) {
+            if !grams.is_finite() || grams <= 0.0 || grams > 10000.0 { return Err("invalid_source_mass"); }
+        }
+    }
+    // For an unambiguous mass list, never accept omitted, merged, duplicated,
+    // truncated or reordered source entries. This also grounds corrected names
+    // in the right weight instead of relying on model-supplied amounts.
+    let sources: Vec<_> = text.split([',', ';', '\n']).map(str::trim).filter(|s| !s.is_empty()).collect();
+    let mass_list = sources.iter().all(|source| {
+        let lower = source.to_ascii_lowercase();
+        stated_grams(source).is_some() && ![" and ", " with ", " plus ", " & "].iter().any(|separator| lower.contains(separator))
+    });
+    if mass_list && !sources.iter().copied().eq(result.items.iter().map(|item| item.source_text.trim())) {
+        return Err("source_items_mismatch");
+    }
+    Ok(())
+}
+
+fn preserve_stated_masses(mut result: ModelResult) -> ModelResult {
+    for item in &mut result.items {
+        if let Some(grams) = stated_grams(&item.source_text) {
+            item.amount = grams;
+            item.unit = "g".into();
+        }
+    }
+    result
 }
 
 #[derive(Serialize)]
@@ -95,8 +150,8 @@ pub async fn describe(
 
 /// Shared parser, catalogue matching, classifier and fallback for workbook jobs.
 pub async fn proposals(state: AppState, text: &str) -> Result<Vec<Proposal>, DescribeError> {
-    let parsed = ai::request_checked("describe", INSTRUCTIONS, text, None, validate).await;
-    let result = parsed.result.map_err(|code| parsing_error(code, parsed.trace.clone()))?;
+    let parsed = ai::request_checked("describe", INSTRUCTIONS, text, None, |result| validate_input(result, text)).await;
+    let result = preserve_stated_masses(parsed.result.map_err(|code| parsing_error(code, parsed.trace.clone()))?);
     let mut proposals = match_items(state, result, |state, query, candidates| async move {
         crate::food_classifier::recommend(state, &query, &candidates).await
     }).await.map_err(|code| (code, Json(FailureBody {
@@ -134,6 +189,8 @@ where
                     search: item.search,
                     amount: item.amount,
                     unit: item.unit,
+                    source_grams: stated_grams(&item.source_text),
+                    source_text: item.source_text,
                     matches,
                     classifier: Recommendation::skipped(ClassifierStatus::NoCandidates),
                     parsing: None,
@@ -195,9 +252,9 @@ mod tests {
         let banana_dried = food("Banana dried");
         let state = AppState { database: Arc::new(database), user_id: "user".into() };
         let parsed = || ModelResult { items: vec![
-            ModelItem { search: "egg".into(), amount: 2.0, unit: "large".into() },
-            ModelItem { search: "banana".into(), amount: 175.0, unit: "g".into() },
-            ModelItem { search: "nonexistent".into(), amount: 1.0, unit: "serving".into() },
+            ModelItem { search: "egg".into(), amount: 2.0, unit: "large".into(), source_text: "two large eggs".into() },
+            ModelItem { search: "banana".into(), amount: 175.0, unit: "g".into(), source_text: "175g banana".into() },
+            ModelItem { search: "nonexistent".into(), amount: 1.0, unit: "serving".into(), source_text: "nonexistent".into() },
         ] };
         let seen = Arc::new(Mutex::new(vec![]));
         let calls = seen.clone();
@@ -217,6 +274,10 @@ mod tests {
         assert_eq!(proposals[1].matches[0].id, banana_dried);
         assert_eq!((proposals[0].amount, proposals[0].unit.as_str()), (2.0, "large"));
         assert_eq!((proposals[1].amount, proposals[1].unit.as_str()), (175.0, "g"));
+        assert_eq!(proposals[1].source_text, "175g banana");
+        assert_eq!(proposals[1].source_grams, Some(175.0));
+        assert_eq!(proposals[0].source_text, "two large eggs");
+        assert_eq!(proposals[0].source_grams, None);
         assert!(proposals[2].matches.is_empty());
         assert_eq!(proposals[0].classifier.status, ClassifierStatus::Recommended);
         assert_eq!(proposals[2].classifier.status, ClassifierStatus::NoCandidates);
@@ -246,7 +307,7 @@ mod tests {
         let high = peak.clone();
         let mut next = 0;
         let proposals = match_items(state, ModelResult { items: (1..=7).map(|number| ModelItem {
-            search: "egg".into(), amount: number as f64, unit: "large".into(),
+            search: "egg".into(), amount: number as f64, unit: "large".into(), source_text: format!("{number} large eggs"),
         }).collect() }, move |_, _, _| {
             let current = tracked.clone();
             let peak = high.clone();
@@ -289,6 +350,106 @@ mod tests {
             {"search":"egg", "amount":2}
         ]})).unwrap();
         assert_eq!(validate(&missing), Err("empty_unit"));
+    }
+
+    const MASS_DESCRIPTION: &str = "150g foccacia, 70g fried mortadella, 10g dijon, 10g homemade mayonnaise, 20g arugula, 40g provolone";
+
+    fn wrong_mass_proposal() -> ModelResult {
+        ModelResult { items: MASS_DESCRIPTION.split(", ").map(|source| ModelItem {
+            search: source.split_once(' ').unwrap().1.into(),
+            amount: 1.0, unit: "piece".into(), source_text: source.into(),
+        }).collect() }
+    }
+
+    #[test]
+    fn explicit_mass_list_is_authoritative_even_when_the_model_returns_one_piece() {
+        let mut result = wrong_mass_proposal();
+        // Food-name normalization is independent of the original amount/text.
+        result.items[0].search = "focaccia".into();
+        assert_eq!(validate_input(&result, MASS_DESCRIPTION), Ok(()));
+        let result = preserve_stated_masses(result);
+        assert_eq!(result.items.iter().map(|item| item.amount).collect::<Vec<_>>(), [150., 70., 10., 10., 20., 40.]);
+        assert!(result.items.iter().all(|item| item.unit == "g"));
+        assert_eq!(result.items[0].source_text, "150g foccacia");
+        assert_eq!(result.items[0].search, "focaccia");
+    }
+
+    #[test]
+    fn mass_sources_must_cover_the_original_list_exactly() {
+        let mut result = wrong_mass_proposal();
+        result.items[0].source_text.clear();
+        assert_eq!(validate_input(&result, MASS_DESCRIPTION), Err("missing_source_text"));
+        result.items[0].source_text = "150g focaccia".into();
+        assert_eq!(validate_input(&result, MASS_DESCRIPTION), Err("source_text_not_in_input"));
+        result.items[0].source_text = "foccacia".into();
+        assert_eq!(validate_input(&result, MASS_DESCRIPTION), Err("source_items_mismatch"));
+        let mut result = wrong_mass_proposal();
+        result.items.pop();
+        assert_eq!(validate_input(&result, MASS_DESCRIPTION), Err("source_items_mismatch"));
+        let mut result = wrong_mass_proposal();
+        result.items.swap(0, 1);
+        assert_eq!(validate_input(&result, MASS_DESCRIPTION), Err("source_items_mismatch"));
+        let mut result = wrong_mass_proposal();
+        result.items[1].source_text = result.items[0].source_text.clone();
+        assert_eq!(validate_input(&result, MASS_DESCRIPTION), Err("source_items_mismatch"));
+    }
+
+    #[test]
+    fn explicit_mass_units_are_scaled_without_guessing_household_weights() {
+        for (source, grams) in [("150g bread", 150.), ("70 G mortadella", 70.),
+            ("10 grams dijon", 10.), (".5kg flour", 500.), ("2 ounces cheese", 56.69904625),
+            ("1 lb meat", 453.59237)] {
+            assert_eq!(stated_grams(source), Some(grams));
+        }
+        for source in ["2 eggs", "1 piece bread", "10ml dijon", "150g", "150garlic cloves", "bread (150g)"] {
+            assert_eq!(stated_grams(source), None);
+        }
+        let result: ModelResult = serde_json::from_value(serde_json::json!({"items":[
+            {"search":"egg","amount":2,"unit":"piece","source_text":"two eggs"},
+            {"search":"bread","amount":1,"unit":"slice","source_text":"a slice of bread"}
+        ]})).unwrap();
+        assert_eq!(validate_input(&result, "two eggs and a slice of bread"), Ok(()));
+        let result = preserve_stated_masses(result);
+        assert_eq!((result.items[0].amount, result.items[0].unit.as_str()), (2., "piece"));
+        let prose: ModelResult = serde_json::from_value(serde_json::json!({"items":[
+            {"search":"rice","amount":1,"unit":"piece","source_text":"150g rice"},
+            {"search":"chicken","amount":1,"unit":"piece","source_text":"100g chicken"}
+        ]})).unwrap();
+        assert_eq!(validate_input(&prose, "150g rice and 100g chicken"), Ok(()));
+        let prose = preserve_stated_masses(prose);
+        assert_eq!(prose.items.iter().map(|item| item.amount).collect::<Vec<_>>(), [150., 100.]);
+        let result = wrong_mass_proposal();
+        let text = MASS_DESCRIPTION.replace(", ", ";\n");
+        assert_eq!(validate_input(&result, &text), Ok(()));
+        let invalid: ModelResult = serde_json::from_value(serde_json::json!({"items":[
+            {"search":"bread","amount":1,"unit":"g","source_text":"0g bread"}
+        ]})).unwrap();
+        assert_eq!(validate_input(&invalid, "0g bread"), Err("invalid_source_mass"));
+    }
+
+    #[tokio::test]
+    async fn ungrounded_mass_sources_trigger_fallback_instead_of_succeeding() {
+        use crate::ai_key::{ModelSelection, PlannedAttempt};
+        let app = Router::new().route("/", post(|Json(body): Json<serde_json::Value>| async move {
+            let source = if body["model"] == "bad_source" { "foccacia" } else { "150g foccacia" };
+            let content = serde_json::json!({"items":[{"search":"focaccia","amount":1,"unit":"piece","source_text":source}]});
+            Json(serde_json::json!({"choices":[{"message":{"content":content.to_string()}}]}))
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
+        let attempt = |model: &str, fallback| PlannedAttempt {
+            selection: ModelSelection { provider: Provider::Openrouter, model: model.into() },
+            credential: Some(Active { id: "parser".into(), provider: Provider::Openrouter, secret: "secret".into(), model: model.into() }),
+            fallback,
+        };
+        let result = ai::request_checked_with("describe", vec![attempt("bad_source", false), attempt("backup", true)],
+            INSTRUCTIONS, "150g foccacia", |result| validate_input(result, "150g foccacia"), |_| url.clone()).await;
+        assert_eq!(result.trace.attempts[0].validation_error, Some("source_items_mismatch"));
+        assert_eq!(result.trace.attempts[1].outcome, "succeeded");
+        let result = preserve_stated_masses(result.result.unwrap());
+        assert_eq!((result.items[0].amount, result.items[0].unit.as_str()), (150., "g"));
+        server.abort();
     }
 
     #[tokio::test]

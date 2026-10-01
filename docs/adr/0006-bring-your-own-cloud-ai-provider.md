@@ -139,6 +139,18 @@ explicit weights and household units are preserved. Missing/blank units are
 rejected, never silently filled with `serving` or inferred from food names.
 A rejected response can still incur charges and cause one fallback call.
 
+Describe items also return a verbatim `source_text` excerpt, validated against
+input and displayed beside the selected food. For simple comma-, semicolon-
+or newline-separated mass lists, source entries must cover the list exactly
+in order; missing, truncated or duplicated entries reject the proposal and
+can trigger fallback. Explicit leading g/kg/oz/lb amounts (including `150g`)
+are read and converted to grams locally, taking precedence over model-returned
+amounts such as `1 piece`. This is deliberately not a general natural-language
+quantity parser: counted/household measures and complex prose still rely on
+model parsing and user review. No density or household weight is guessed.
+Recipe handoff and saving retain that source text and any explicit source mass
+separately from editable ingredient amounts, using existing recipe provenance.
+
 ## Diagnosing AI requests
 
 Describe review shows text-parsing attempts and a separate decision report

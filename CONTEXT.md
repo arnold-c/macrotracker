@@ -250,7 +250,12 @@ macro targets weekly.
 - **AI describe** — describing food in words ("two eggs, a slice of
   sourdough with butter, a medium banana") by text or voice. The AI
   proposes matched foods, portions and quantities; the user confirms
-  before anything is logged. Works for the diary and for recipes.
+  before anything is logged. Works for the diary and for recipes. Each match
+  shows its verbatim source ingredient text. Explicit leading mass amounts are
+  read locally and take precedence over model-returned quantities; simple mass
+  lists must retain every source entry. Recipe ingredients preserve the source
+  text and explicit source mass independently of edited quantities and foods.
+  Household measures and complex prose still require model parsing and review.
 - **Food classifier** — an optional decision model using any supported AI
   provider. For each parsed describe item, the database supplies a list of
   catalogue options and the classifier chooses the best existing option.

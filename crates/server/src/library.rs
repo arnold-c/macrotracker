@@ -214,7 +214,7 @@ mod tests {
             nutrients:std::collections::BTreeMap::from([("energy".into(),800.0)]) }
     }
     fn proposal(id: &str) -> crate::describe::Proposal {
-        crate::describe::Proposal { search:"beans".into(),amount:200.0,unit:"g".into(),
+        crate::describe::Proposal { search:"beans".into(),amount:200.0,unit:"g".into(),source_text:"200 g beans".into(),source_grams:Some(200.0),
             matches:vec![Food { id:id.into(),name:"Beans".into(),brand:None,source:"cnf".into() }],
             classifier:crate::food_classifier::Recommendation::skipped(crate::food_classifier::Status::Disabled),parsing:None }
     }

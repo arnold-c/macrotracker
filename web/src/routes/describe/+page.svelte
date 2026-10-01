@@ -15,11 +15,12 @@
   import AiTrace from '$lib/AiTrace.svelte';
   import { classifierLabel, failureTrace, type ClassifierReport, type AiTrace as RequestTrace } from '$lib/ai-diagnostics';
   import type { Food, Results } from '$lib/food-search';
+  import { describedIngredient, type DescribedSource } from '$lib/described-ingredient';
   import { forPortion, type NutrientPer100g } from '$lib/nutrition';
   import { matchingLine, referenceLines, referenceMacros, type RecipeReference } from '$lib/recipe-reference';
 
   interface Portion { id: string; name: string; grams: number; is_label_serving: boolean }
-  interface Proposal { search: string; amount: number; unit: string; matches: Food[]; classifier?: ClassifierReport; parsing?: RequestTrace }
+  interface Proposal extends DescribedSource { search: string; amount: number; unit: string; matches: Food[]; classifier?: ClassifierReport; parsing?: RequestTrace }
   interface Row extends Proposal {
     id: string; foodId: string; selectedFood: Food | null; portions: Portion[];
     nutrients: NutrientPer100g[]; portionId: string; quantity: number; include: boolean;
@@ -37,7 +38,7 @@
   let logged = $state(0);
   let recipeMode = $state(false);
   let reference = $state<RecipeReference | null>(null);
-  let draft = $state({ name: '', servings: 1, cookedGrams: 0, yieldEdited: false, stagingId: '', ingredients: [] as { food_id: string; grams: number }[] });
+  let draft = $state({ name: '', servings: 1, cookedGrams: 0, yieldEdited: false, stagingId: '', ingredients: [] as { food_id: string; grams: number; source?: { text: string; grams: number | null } | null }[] });
   const lines = $derived(reference ? referenceLines(reference.ingredients) : []);
 
   onMount(() => {
@@ -131,11 +132,8 @@
   async function createRecipe() {
     const selected = selectedRows();
     if (!selected) return;
-    sessionStorage.setItem('recipe-described', JSON.stringify(selected.map((row) => ({
-      food_id: row.foodId, name: row.selectedFood?.name || row.search,
-      brand: row.selectedFood?.brand,
-      grams: row.quantity * row.portions.find((portion) => portion.id === row.portionId)!.grams
-    }))));
+    sessionStorage.setItem('recipe-described', JSON.stringify(selected.map((row) => describedIngredient(row,
+      { id: row.foodId, name: row.selectedFood?.name || row.search, brand: row.selectedFood?.brand ?? null }, rowGrams(row)))));
     await goto('/recipe');
   }
 
@@ -143,7 +141,8 @@
   async function saveRecipe() {
     const selected = selectedRows();
     if (!selected) return;
-    const added = selected.map((row) => ({ food_id: row.foodId, grams: rowGrams(row) }));
+    const added = selected.map((row) => describedIngredient(row,
+      { id: row.foodId, name: row.selectedFood?.name || row.search, brand: row.selectedFood?.brand ?? null }, rowGrams(row)));
     const all = [...draft.ingredients, ...added];
     const yieldGrams = draft.yieldEdited && draft.cookedGrams > 0 ? draft.cookedGrams : all.reduce((sum, item) => sum + item.grams, 0);
     if (!draft.name.trim() || !(draft.servings > 0) || !(yieldGrams > 0)) { error = 'Enter a recipe name, servings and cooked yield.'; return; }
@@ -151,7 +150,7 @@
     try {
       await api('/recipes', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: draft.name.trim(), cooked_grams: yieldGrams, servings: draft.servings,
-          ingredients: all.map((item) => ({ food_id: item.food_id, portion_id: '1g', quantity: item.grams })) }) });
+          ingredients: all.map((item) => ({ food_id: item.food_id, portion_id: '1g', quantity: item.grams, source: item.source ?? null })) }) });
       sessionStorage.removeItem('recipe-draft');
       if (draft.stagingId) await api<void>(`/library/staging/${encodeURIComponent(draft.stagingId)}`, { method: 'DELETE' });
       await goto('/library/recipes');
@@ -199,6 +198,7 @@
     {#each rows as row (row.id)}
       <section class="card">
         <label><input type="checkbox" bind:checked={row.include} /> {row.amount} {row.unit} {row.search}</label>
+        <p class="called-for">You described: <strong>{row.source_text}</strong></p>
         <p class:error={row.classifier?.status === 'failed' || row.classifier?.status === 'unavailable'}>{classifierLabel(row.classifier, row.foodId)}</p>
         {#if row.classifier?.trace}<AiTrace trace={row.classifier.trace} label="Food decision" />{/if}
         {#if row.include}
