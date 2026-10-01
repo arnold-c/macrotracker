@@ -5,8 +5,9 @@
   import AppHeader from '$lib/AppHeader.svelte';
   import MacroSummary from '$lib/MacroSummary.svelte';
   import { calorieColor, diaryNutrients as keys, diaryProgress, diaryTotals } from '$lib/diary-totals';
-  import { dragHandleZone, dragHandle } from 'svelte-dnd-action';
+  import { dragHandleZone, dragHandle, TRIGGERS } from 'svelte-dnd-action';
   import { holdToSelect, selectionHoldMs } from '$lib/hold-to-select';
+  import { beginHeldDiaryDrag } from '$lib/held-diary-drag';
   import { swipeDays } from '$lib/swipe-days';
   import { Flame, Drumstick, Wheat, Droplet, GripVertical, ChevronDown, ChevronUp } from '@lucide/svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
@@ -99,13 +100,26 @@
 
   // Drag and drop between hours of the current day; drops land on the top of the hour.
   let dropHour = $state('');
-  function considerDrop(hour: string, event: CustomEvent<{ items: DiaryEntry[] }>) {
+  let dragCanceled = false;
+  function holdEntry(node: HTMLElement, entry: DiaryEntry) {
+    let item = entry;
+    const action = holdToSelect(node, async (hold) => {
+      if (transferring) return;
+      if (!selected.includes(item.id)) await toggle([item]);
+      else await tick();
+      if (!transferring) beginHeldDiaryDrag(node, hold, () => { dragCanceled = true; });
+    });
+    return { update(entry: DiaryEntry) { item = entry; }, destroy: action.destroy };
+  }
+  function considerDrop(hour: string, event: CustomEvent<{ items: DiaryEntry[]; info: { trigger: string } }>) {
+    if (event.detail.info.trigger === TRIGGERS.DRAG_STARTED) dragCanceled = false;
     dropHour = hour;
     const group = groups.find((g) => g.hour === hour);
     if (group) group.items = event.detail.items;
   }
   async function finalizeDrop(hour: string, event: CustomEvent<{ items: DiaryEntry[]; info: { id: string } }>) {
     dropHour = '';
+    if (dragCanceled) { groups = groupEntries(entries); return; }
     const group = groups.find((g) => g.hour === hour);
     if (group) group.items = event.detail.items;
     const moved = event.detail.items.find((item) => item.id === event.detail.info.id);
@@ -483,7 +497,7 @@
       {#if !loading && entries.length === 0}<p>No foods logged on this day.</p>{/if}
       {#if entries.length}
         <label><input type="checkbox" checked={allSelected(entries)} onchange={() => toggle(entries)} /> Select whole day</label>
-        <p class="selection-hint">Tap a food to edit its amount. Hold a food or hour header to start selecting, then tap foods or hours to toggle selection. Unselect all to return to editing. Hold a selected food’s grip to drag it to another hour.</p>
+        <p class="selection-hint">Tap a food to edit its amount. Hold a food or hour header to start selecting, then tap foods or hours to toggle selection. Unselect all to return to editing. To move a food, keep holding and drag it to another hour without lifting your finger.</p>
       {/if}
       {#each groups as group (group.hour)}
         <section aria-label={`${group.hour}:00 food entries`} class="hour-block" class:drop-target={dropHour === group.hour}>
@@ -507,7 +521,7 @@
           <!-- Row and food-name clicks select in selection mode, otherwise edit. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
           <li class="entry" data-entry-id={entry.id} class:selected={selected.includes(entry.id)} aria-label={entry.food_name}
-            use:holdToSelect={() => { if (!selected.includes(entry.id) && !transferring) toggle([entry]); }}
+            use:holdEntry={entry}
             onclick={(event) => clickRow(event, entry)}>
             {#if selected.includes(entry.id)}
               <span class="dnd-handle" use:dragHandle role="button" tabindex="0" aria-disabled={transferring}

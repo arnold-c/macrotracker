@@ -174,6 +174,10 @@ macro targets weekly.
   On mobile, only **Select whole day** retains a checkbox. Stationary
   touch holds on a food or hour header start selection and close the editor;
   subsequent taps toggle foods or entire hours instead of opening editors.
+  A food hold also arms dragging: keep the same finger down and move it to
+  another hour to reassign the selection, or release without moving to leave
+  it selected. No second hold is needed. Native scrolling/swiping before the
+  hold threshold does not select or drag; canceled drags do not reassign foods.
   Clearing selection returns to editing. Desktop retains food/hour
   checkboxes, and keyboard activation also selects while selection is active.
   Horizontal touch swipes navigate one local day: right goes back, left

@@ -159,6 +159,42 @@ describe('touch diary selection', () => {
     }
   });
 
+  it('keeps the original touch active across selection rendering and subsequent movement', () => {
+    const { row, select } = setup();
+    row.dispatchEvent(pointer('pointerdown', { clientX: 30, clientY: 60 }));
+    vi.advanceTimersByTime(selectionHoldMs);
+    const hold = select.mock.calls[0][0];
+    expect(hold).toMatchObject({ x: 30, y: 60 });
+    expect(hold.isActive()).toBe(true);
+    // Revealing selection actions may scroll the page while the touch is held.
+    window.dispatchEvent(new Event('scroll'));
+    row.dispatchEvent(pointer('pointermove', { clientX: 30, clientY: 100 }));
+    expect(hold.isActive()).toBe(true);
+    row.dispatchEvent(pointer('pointerup'));
+    expect(hold.isActive()).toBe(false);
+  });
+
+  it.each(['pointerup', 'pointercancel', 'second touch', 'destroy'])('invalidates the hold on %s before asynchronous selection finishes', (end) => {
+    const { row, select, action } = setup();
+    row.dispatchEvent(pointer('pointerdown'));
+    vi.advanceTimersByTime(selectionHoldMs);
+    const hold = select.mock.calls[0][0];
+    if (end === 'destroy') action.destroy();
+    else if (end === 'second touch') row.dispatchEvent(pointer('pointerdown', { pointerId: 2, isPrimary: false }));
+    else row.dispatchEvent(pointer(end));
+    expect(hold.isActive()).toBe(false);
+  });
+
+  it('does not let a later touch revive an earlier hold', () => {
+    const { row, select } = setup();
+    row.dispatchEvent(pointer('pointerdown'));
+    vi.advanceTimersByTime(selectionHoldMs);
+    const hold = select.mock.calls[0][0];
+    row.dispatchEvent(pointer('pointerup'));
+    row.dispatchEvent(pointer('pointerdown'));
+    expect(hold.isActive()).toBe(false);
+  });
+
   it('uses the updated callback and removes listeners and timers on destroy', () => {
     const { row, select, action } = setup();
     const updated = vi.fn();
