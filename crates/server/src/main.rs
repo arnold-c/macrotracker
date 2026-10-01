@@ -1713,6 +1713,7 @@ struct CustomFoodPayload {
     nutrients: std::collections::BTreeMap<String, f64>,
     portions: Vec<CustomPortion>,
     barcodes: Vec<String>,
+    staging_id: Option<String>,
 }
 
 async fn list_custom_foods(State(state): State<AppState>) -> Result<Json<Vec<Food>>, StatusCode> {
@@ -1797,7 +1798,7 @@ async fn create_custom_food(
             })
             .collect();
         let barcodes: Vec<_> = food.barcodes.iter().map(String::as_str).collect();
-        tracker_db::custom_foods::create(
+        tracker_db::custom_foods::create_from_import(
             conn,
             &user_id,
             &tracker_db::custom_foods::CustomFood {
@@ -1807,6 +1808,7 @@ async fn create_custom_food(
                 portions: &portions,
                 barcodes: &barcodes,
             },
+            food.staging_id.as_deref(),
         )
     })
     .await?;

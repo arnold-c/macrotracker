@@ -14,6 +14,11 @@ pub struct CustomFood<'a> {
 }
 
 pub fn create(conn: &mut Connection, user_id: &str, food: &CustomFood<'_>) -> Result<String> {
+    create_from_import(conn, user_id, food, None)
+}
+
+/// Resolve a staged custom food atomically, retaining its original payload.
+pub fn create_from_import(conn: &mut Connection, user_id: &str, food: &CustomFood<'_>, staging_id: Option<&str>) -> Result<String> {
     let bad = || Error::InvalidParameterName("custom food".into());
     if food.name.trim().is_empty()
         || food
@@ -49,6 +54,10 @@ pub fn create(conn: &mut Connection, user_id: &str, food: &CustomFood<'_>) -> Re
         })
         .collect::<Result<_>>()?;
     let tx = conn.transaction()?;
+    if let Some(staging_id) = staging_id {
+        let valid: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM library_imports WHERE id=?1 AND user_id=?2 AND category='custom' AND food_id IS NULL AND state='needs_review')", params![staging_id,user_id], |r| r.get(0))?;
+        if !valid { return Err(bad()); }
+    }
     let id = foods::insert_food(
         &tx,
         &NewFood {
@@ -67,8 +76,34 @@ pub fn create(conn: &mut Connection, user_id: &str, food: &CustomFood<'_>) -> Re
         "UPDATE foods SET user_id = ?1 WHERE id = ?2",
         params![user_id, id],
     )?;
+    if let Some(staging_id) = staging_id {
+        tx.execute("UPDATE library_imports SET food_id=?3,state='ready',error='',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2", params![staging_id,user_id,id])?;
+    }
     tx.commit()?;
     Ok(id)
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+
+    #[test]
+    fn correction_is_atomic_user_scoped_and_preserves_the_export() {
+        let mut conn = crate::open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other');
+            INSERT INTO library_imports(id,user_id,category,name,payload,state,error)
+            VALUES ('stage','user','custom','Bread','original export','needs_review','Missing mass');").unwrap();
+        let portions = [NewPortion { name: "2 slices".into(), grams: 60.0, is_label_serving: true }];
+        let food = CustomFood { name: "Corrected bread", brand: None, nutrients: &[("energy",250.0)], portions: &portions, barcodes: &[] };
+        assert!(create_from_import(&mut conn,"other",&food,Some("stage")).is_err());
+        assert!(list(&conn,"other").unwrap().is_empty());
+        let id = create_from_import(&mut conn,"user",&food,Some("stage")).unwrap();
+        let saved: (String,String,String) = conn.query_row("SELECT food_id,state,payload FROM library_imports WHERE id='stage'",[], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
+        assert_eq!(saved,(id,"ready".into(),"original export".into()));
+        assert!(crate::library::imports(&conn,"user").unwrap().is_empty());
+        assert!(create_from_import(&mut conn,"user",&food,Some("stage")).is_err());
+        assert_eq!(list(&conn,"user").unwrap().len(),1);
+    }
 }
 
 pub fn list(conn: &Connection, user_id: &str) -> Result<Vec<foods::FoodSummary>> {

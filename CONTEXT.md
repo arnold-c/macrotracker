@@ -90,7 +90,12 @@ macro targets weekly.
   review, with attention totals by category visible on the Library page.
   Missing mass, ambiguous names, AI failures and automatically reconstructed
   recipes remain accessible here. Queued/processing counts are separate.
-  Original rows, ingredient text and instructions are retained.
+  Original rows, ingredient text and instructions are retained. Custom-food
+  corrections open the normal custom-food editor with extracted serving and
+  nutrient amounts prefilled; unknown mass and nutrients are not guessed.
+  Saving resolves the staged row atomically without logging a diary entry.
+  MacroFactor custom foods show the original exported serving and nutrient
+  totals as a read-only reference, preserved separately from later edits.
 - **Workbook repair** — re-importing a workbook promotes a uniquely named,
   user-owned legacy imported food in place, retaining its food ID and
   historical snapshots. Ambiguous matches and collisions with independently

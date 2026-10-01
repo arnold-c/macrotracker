@@ -59,11 +59,27 @@ async fn dismiss(State(state): State<AppState>, Path(id): Path<String>) -> Resul
     let found = with_db(state,move |conn| Ok(conn.execute("UPDATE library_imports SET state='dismissed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2 AND food_id IS NULL",params![id,user.as_ref()])? > 0)).await?;
     if found { Ok(StatusCode::NO_CONTENT) } else { Err(StatusCode::NOT_FOUND) }
 }
+async fn staged(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<library::ImportItem>,StatusCode> {
+    let user = state.user_id.clone();
+    with_db(state, move |conn| library::imports(conn,&user)).await?
+        .into_iter().find(|item| item.id == id).map(Json).ok_or(StatusCode::NOT_FOUND)
+}
+
+async fn import_reference(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Option<LibraryRow>>,StatusCode> {
+    let user = state.user_id.clone();
+    let payload = with_db(state, move |conn| conn.query_row(
+        "SELECT payload FROM library_imports WHERE food_id=?1 AND user_id=?2 AND category='custom'",
+        params![id,user.as_ref()], |r| r.get::<_,String>(0)).optional()).await?;
+    let row = payload.map(|payload| serde_json::from_str(&payload)).transpose().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(row))
+}
+
 pub fn route() -> Router<AppState> {
     Router::new().route("/api/v1/library",get(list))
         .route("/api/v1/library/foods/{id}",axum::routing::delete(delete))
         .route("/api/v1/library/staging/{id}/retry",post(retry))
-        .route("/api/v1/library/staging/{id}",axum::routing::delete(dismiss))
+        .route("/api/v1/library/staging/{id}",get(staged).delete(dismiss))
+        .route("/api/v1/library/foods/{id}/import",get(import_reference))
 }
 
 /// Start once after migrations and AI initialization. Interrupted rows resume;
@@ -244,6 +260,41 @@ mod tests {
         }
         assert_eq!(conn.query_row("SELECT amount FROM log_nutrients WHERE entry_id='entry'",[],|r| r.get::<_,f64>(0)).unwrap(),123.0);
         assert_eq!(conn.query_row("SELECT food_id FROM log_entries WHERE id='entry'",[],|r| r.get::<_,String>(0)).unwrap(),"mine");
+    }
+
+    #[tokio::test]
+    async fn custom_food_correction_keeps_original_reference_after_later_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let mut conn = tracker_db::open(&database).unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other');").unwrap();
+        let mut bad = row(); bad.recipe = false; bad.grams = None; bad.serving = "slice".into();
+        tracker_import::macrofactor_library::save(&mut conn,"user",&[bad.clone()]).unwrap();
+        let item = library::imports(&conn,"user").unwrap().remove(0);
+        let router = crate::app(AppState { database:database.clone().into(),user_id:"user".into() });
+        let other = crate::app(AppState { database:database.into(),user_id:"other".into() });
+        let path = format!("/api/v1/library/staging/{}",item.id);
+        let response = other.clone().oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(),StatusCode::NOT_FOUND);
+        let response = router.clone().oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(),StatusCode::OK);
+        let mut payload = serde_json::json!({"name":"Corrected soup","nutrients":{"energy":200},"portions":[{"name":"2 slices","grams":60,"is_label_serving":true}],"barcodes":[],"staging_id":item.id});
+        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/custom-foods").header("content-type","application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(),StatusCode::CREATED);
+        let created: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(),100000).await.unwrap()).unwrap();
+        let id = created["id"].as_str().unwrap();
+        assert!(library::imports(&conn,"user").unwrap().is_empty());
+        payload["nutrients"]["energy"] = serde_json::json!(300);
+        payload["revise_history"] = serde_json::json!(false);
+        let response = router.clone().oneshot(Request::builder().method("PUT").uri(format!("/api/v1/custom-foods/{id}")).header("content-type","application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(),StatusCode::NO_CONTENT);
+        let path = format!("/api/v1/library/foods/{id}/import");
+        let response = router.oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap()).await.unwrap();
+        let reference: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(),100000).await.unwrap()).unwrap();
+        assert_eq!(reference,serde_json::to_value(&bad).unwrap());
+        let response = other.oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(to_bytes(response.into_body(),100000).await.unwrap().as_ref(),b"null");
+        assert_eq!(tracker_import::macrofactor_library::save(&mut conn,"user",&[bad]).unwrap(),0);
     }
 
     #[test]

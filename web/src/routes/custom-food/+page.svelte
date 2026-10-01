@@ -11,6 +11,11 @@
   import ServingUnitPicker from '$lib/ServingUnitPicker.svelte';
   import { readPhoto } from '$lib/photo';
   import AiWorking from '$lib/AiWorking.svelte';
+  import { customFoodImportDraft, type CustomFoodImport } from '$lib/custom-food-import';
+  import type { StagedItem } from '$lib/library';
+  let stagingId = $state('');
+  let original = $state<CustomFoodImport | null>(null);
+  let loading = $state(true);
 
   interface Definition { key: string; name: string; unit: string }
   const common = new Set(['energy', 'fat', 'saturated_fat', 'trans_fat', 'carbohydrate',
@@ -132,8 +137,23 @@
     name = params.get('name') || '';
     brand = params.get('brand') || '';
     editId = params.get('edit') || '';
+    stagingId = params.get('staging') || '';
+    if (stagingId) {
+      api<StagedItem>(`/library/staging/${encodeURIComponent(stagingId)}`).then((item) => {
+        if (item.category !== 'custom' || item.food_id || item.state !== 'needs_review') throw new Error('This import is no longer available for correction.');
+        original = JSON.parse(item.payload) as CustomFoodImport;
+        const draft = customFoodImportDraft(original);
+        name = draft.name; serving = draft.serving; equivalents = draft.equivalents; values = draft.values;
+      }).catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load import'; })
+        .finally(() => { loading = false; });
+    }
+    if (editId) {
+      api<CustomFoodImport | null>(`/library/foods/${encodeURIComponent(editId)}/import`)
+        .then((row) => { original = row; })
+        .catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load import reference'; });
+    }
     const from = editId || params.get('from');
-    if (from) {
+    if (from && !stagingId) {
       api<{ name: string; brand: string | null; barcodes: string[]; portions: { name: string; grams: number; is_label_serving: boolean }[];
         nutrients: { key: string; amount_per_100g: number }[] }>(`/foods/${encodeURIComponent(from)}`)
         .then((food) => {
@@ -154,8 +174,9 @@
           if (editId) { name = food.name; brand = food.brand || ''; barcode = food.barcodes[0] || ''; }
           values = Object.fromEntries(food.nutrients.map((n) =>
             [n.key, String(Number((n.amount_per_100g * mass / 100).toFixed(6)))]));
-        }).catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load original food'; });
-    }
+        }).catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load original food'; })
+        .finally(() => { loading = false; });
+    } else if (!stagingId) { loading = false; }
     api<Definition[]>('/nutrients').then((found) => { definitions = found; })
       .catch((cause) => { error = cause instanceof Error ? cause.message : 'Could not load nutrient fields'; });
     return () => { mounted = false; stopCamera(); };
@@ -163,6 +184,7 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
+    if (loading || (stagingId && !original)) return;
     busy = true;
     error = '';
     try {
@@ -178,8 +200,9 @@
         await goto('/library/custom');
       } else {
         const created = await api<{ id: string }>('/custom-foods', {
-          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(food)
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...food, staging_id: stagingId || undefined })
         });
+        if (stagingId) { await goto('/library/custom'); return; }
         await goto(withReplacement(`/foods?date=${date}&selected=${encodeURIComponent(created.id)}&name=${encodeURIComponent(name.trim())}`, replaceId));
       }
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save food'; }
@@ -187,10 +210,10 @@
   }
 </script>
 
-<svelte:head><title>{editId ? 'Edit' : 'Create'} food · Fitness Tracker</title></svelte:head>
+<svelte:head><title>{editId || stagingId ? 'Edit' : 'Create'} food · Fitness Tracker</title></svelte:head>
 <main>
-  <AppHeader title={editId ? 'Edit food' : 'Create food'} {date} />
-  <p><a href={withReplacement(editId ? '/library/custom' : date ? `/foods?date=${date}` : '/foods', replaceId)}>Cancel</a></p>
+  <AppHeader title={editId || stagingId ? 'Edit food' : 'Create food'} {date} />
+  <p><a href={withReplacement(editId || stagingId ? '/library/custom' : date ? `/foods?date=${date}` : '/foods', replaceId)}>Cancel</a></p>
   <p>Copy amounts from the Nutrition Facts label <strong>per serving</strong>. Leave an unknown nutrient blank; enter 0 only when the label says zero.</p>
   <section class="card">
     <h2>Scan Nutrition Facts</h2>
@@ -211,6 +234,21 @@
   {#if scanNotice}<p role="status">{scanNotice}</p>{/if}
   <p>If correcting an existing listing, its values and serving are prefilled as a starting point. Check every field against the product label; changing the serving weight does not automatically rescale the amounts you enter below.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if loading}<p role="status">Loading food…</p>{/if}
+  {#if original}
+    <section class="card">
+      <h2>Original MacroFactor import</h2>
+      <p>This read-only reference is preserved when you save corrections. Amounts below are for the exported serving, not per 100 g.</p>
+      <p><strong>{original.name}</strong> · {original.servings} {original.serving || 'serving'} · {original.grams ?? 'Unknown'} g</p>
+      <table>
+        <thead><tr><th>Nutrient</th><th>Exported amount</th></tr></thead>
+        <tbody>{#each Object.entries(original.nutrients) as [key, amount]}
+          {@const definition = definitions.find((nutrient) => nutrient.key === key)}
+          <tr><th scope="row">{definition?.name ?? key}</th><td>{amount} {definition?.unit ?? ''}</td></tr>
+        {/each}</tbody>
+      </table>
+    </section>
+  {/if}
   <form onsubmit={save}>
     <section class="card">
       <label>Food name <input required bind:value={name} /></label>
@@ -266,6 +304,6 @@
       <label><input type="checkbox" bind:checked={reviseHistory} /> Edit prior entries (default)</label>
       <p>Uncheck to keep their nutrient snapshots unchanged.</p>
     </section>{/if}
-    <button class="action" type="submit" disabled={busy || !definitions.length}>{editId ? 'Save changes' : 'Save and log food'}</button>
+    <button class="action" type="submit" disabled={busy || loading || !definitions.length || (!!stagingId && !original)}>{editId ? 'Save changes' : stagingId ? 'Save corrected food' : 'Save and log food'}</button>
   </form>
 </main>

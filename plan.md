@@ -475,6 +475,10 @@ week**; support that as well as kg/week.
     - [x] Repair workbook imports by user-scoped, unambiguous name matching on re-import; workbook recipes/custom foods belong to their actual source categories. Stable workbook identity preserves renamed canonical items; ambiguous matches go to staging.
     - [x] Reconstruct workbook recipe ingredients asynchronously with Describe AI and its configured fallback; persist resumable work without per-recipe confirmation. Keep exported nutrition authoritative until an explicit switch to calculated nutrition (ADR 0008).
     - [x] Library includes all user-imported foods, editing and history-preserving deletion, plus a staging area with visible attention totals per category, errors, correction and retry. Internal nutrient snapshots and reference catalogues are excluded.
+    - [x] Staged custom foods offer Edit in the normal custom-food form with
+      extracted serving/nutrients prefilled. Saving resolves staging without
+      logging; original MacroFactor serving and nutrition remain visible as
+      a read-only reference during correction and subsequent edits.
 - [x] At the top of the diary, show each day in the week and highlight the current day
     - [x] Be able to click on a different day to switch quickly within the week
     - [x] Be able to change the first day of the week in the settings (Sunday or Monday)
@@ -545,3 +549,6 @@ week**; support that as well as kg/week.
       a shared fallback; optionally recommend catalogue food matches using a
       decision classifier on any supported provider. Describe supplies a
       separate list of database options for each parsed food item.
+- [ ] When searching for an item, the time of day should also factor into the match
+    - It is most likely that the food item that was used around the same time is going to be used again (also use information about the number of times it's been imported)
+- [ ] When adding an ingredient, use the most recent quantity as the default entry, however, it should be time-specific. So adding milk to a breakfast uses the entry from the prior day in the morning, and adding milk to a evening snack should use the entry information from the prior evening (assuming it's added to both time points in both days)

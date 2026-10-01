@@ -81,6 +81,8 @@
           <p>{item.state === 'running' ? 'Reconstructing ingredients…' : item.state === 'pending' ? 'Queued for ingredient reconstruction' : item.error}</p>
           {#if item.food_id}
             <a href={editLink({ id: item.food_id, source: item.category })}>Review / edit</a>
+          {:else if item.category === 'custom'}
+            <a href={`/custom-food?staging=${encodeURIComponent(item.id)}`}>Edit</a>
           {:else}
             <label>Name <input bind:value={rows[item.id].name} /></label>
             <label>Exported {item.category === 'recipe' ? 'cooked' : 'serving'} mass (g)
@@ -90,7 +92,7 @@
             {#if rows[item.id].ingredients}<details open><summary>Exported ingredients</summary><pre>{rows[item.id].ingredients}</pre></details>{/if}
           {/if}
           {#if item.state === 'needs_review'}
-            <button disabled={busy} onclick={() => change(`/library/staging/${encodeURIComponent(item.id)}/retry`, 'POST', item.food_id ? {} : { name: rows[item.id].name, grams: rows[item.id].grams, servings: rows[item.id].servings })}>{item.food_id ? 'Retry AI reconstruction' : 'Apply correction / retry import'}</button>
+            {#if item.category !== 'custom'}<button disabled={busy} onclick={() => change(`/library/staging/${encodeURIComponent(item.id)}/retry`, 'POST', item.food_id ? {} : { name: rows[item.id].name, grams: rows[item.id].grams, servings: rows[item.id].servings })}>{item.food_id ? 'Retry AI reconstruction' : 'Apply correction / retry import'}</button>{/if}
             {#if !item.food_id && item.category === 'recipe'}<button disabled={busy} onclick={() => buildManually(item)}>Build recipe manually</button>{/if}
             {#if !item.food_id}<button disabled={busy} onclick={() => { if (confirm(`Discard staged import ${item.name}?`)) void change(`/library/staging/${encodeURIComponent(item.id)}`, 'DELETE'); }}>Discard</button>{/if}
           {/if}
