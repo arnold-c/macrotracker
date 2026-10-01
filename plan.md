@@ -544,9 +544,11 @@ week**; support that as well as kg/week.
 - [x] Make food sources easy to reorder on phones and desktop using the same up/down buttons; preserve saved preferences.
     - The default order should be "Custom", "recipes", "imported", "USDA", "CNF", "OFF"
 - [x] Scale down the diary week fonts on mobile and allow all seven day columns to shrink without overlapping.
-- [x] Let mobile users fold the diary overview; fold automatically when
-      selection starts and restore when it ends. Keep selected-item actions
-      visible and cap the sticky panel at half the mobile viewport.
+- [x] On narrow or short screens, smoothly fold the diary overview while
+      scrolling, retaining bare macro progress bars and an expand/collapse
+      caret. Cap the sticky panel at half the compact viewport.
+- [x] Keep diary selection in place without folding/restoring the overview;
+      only adjust a covered row enough to sit below the selected-item actions.
 - [x] Require stationary touch holds to select diary rows; swipes and taps
       do not select them. Preserve explicit checkbox selection. Only selected
       rows have active drag grips, with a touch hold delay before dragging.

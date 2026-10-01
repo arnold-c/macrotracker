@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, amount, localDay, type DiaryEntry, type TodaySummary } from '$lib/api';
   import AppHeader from '$lib/AppHeader.svelte';
@@ -14,6 +14,7 @@
   import DiaryQueue from '$lib/DiaryQueue.svelte';
   import { diaryQueue } from '$lib/diary-queue';
   import { queuedCopies } from '$lib/queued-copies';
+  import { selectionScrollDelta } from '$lib/diary-selection-scroll';
   import type { Portion } from '$lib/portions';
   import { balanceTones, monthWindow, type BalanceTone, type DayBalance } from '$lib/calendar-balance';
   import type { WeekStart } from '$lib/diary-calendar';
@@ -55,6 +56,7 @@
   let overviewFolded = $state(false);
   let overviewMarker: HTMLElement | undefined;
   let overviewManual = false;
+  let selectionScrolling = false;
   let compactScreen = $state(false);
   const compactViewport = '(max-width: 899.98px), (max-height: 900px)';
   function toggleOverview() {
@@ -68,9 +70,8 @@
     if (top >= 0) overviewManual = false;
     if (!overviewManual) overviewFolded = top < -64;
   }
-  const hasSelection = $derived(selected.length > 0);
-  // Fold when selection starts, restore when it ends; allow manual expansion in between.
-  $effect(() => { overviewFolded = hasSelection; });
+  let overviewPanel: HTMLElement | undefined;
+  // Selection does not change the overview's expanded state.
   let destination = $state('');
   let transferring = $state(false);
   const hourOf = (entry: DiaryEntry) => new Intl.DateTimeFormat('en-GB', {
@@ -131,7 +132,11 @@
   }
   const onScroll = () => {
     cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => { updateOverview(); parallax(); });
+    frame = requestAnimationFrame(() => {
+      if (!selectionScrolling) updateOverview();
+      selectionScrolling = false;
+      parallax();
+    });
   };
   $effect(() => { void groups; requestAnimationFrame(parallax); });
   const clickRow = (event: MouseEvent, entry: DiaryEntry) => {
@@ -144,12 +149,28 @@
     const pad = (value: number) => String(value).padStart(2, '0');
     return `${localDay(now)}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
   };
-  function toggle(items: DiaryEntry[]) {
+  async function toggle(items: DiaryEntry[]) {
+    const adding = !allSelected(items);
+    const rows = [...(timeline?.querySelectorAll<HTMLElement>('.entry') ?? [])];
+    const row = adding
+      ? rows.find((element) => items.some((item) => item.id === element.dataset.entryId))
+      : rows.find((element) => element.getBoundingClientRect().bottom > (overviewPanel?.getBoundingClientRect().bottom ?? 0));
+    const previousTop = row?.getBoundingClientRect().top;
     if (!selected.length) destination = nowLocal();
     const ids = new Set(selected);
     if (allSelected(items)) items.forEach((item) => ids.delete(item.id));
     else items.forEach((item) => ids.add(item.id));
     selected = [...ids];
+    await tick();
+    if (!row || previousTop === undefined || !row.isConnected) return;
+    const currentTop = row.getBoundingClientRect().top;
+    const panelBottom = overviewPanel?.getBoundingClientRect().bottom ?? 0;
+    const delta = selectionScrollDelta(previousTop, currentTop, adding ? panelBottom : -8);
+    if (Math.abs(delta) > 1) {
+      selectionScrolling = true;
+      window.scrollBy({ top: delta, behavior: 'instant' });
+    }
+    parallax();
   }
   async function transfer(copy: boolean) {
     if (!destination || !selected.length) return;
@@ -303,7 +324,7 @@
 
 <svelte:head><title>Diary · Fitness Tracker</title></svelte:head>
 <svelte:window onscroll={onScroll} onresize={onScroll} />
-<main>
+<main class="diary-page">
   <AppHeader title="Diary" {date} />
   {#if date}
     <DiaryCalendar {date} start={weekStart} {loggedDates} {tones} onSelect={selectDay} onRange={loadBalances} />
@@ -311,7 +332,7 @@
     {#if loading}<p aria-live="polite">Loading…</p>{/if}
     {#if summary}
       <div bind:this={overviewMarker} class="overview-marker" aria-hidden="true"></div>
-      <section class="card overview" class:folded={overviewFolded} aria-label="Daily totals">
+      <section bind:this={overviewPanel} class="card overview" class:folded={overviewFolded} aria-label="Daily totals">
         <div class="overview-toggle">
           <button class="quiet caret-toggle" aria-expanded={!overviewFolded} aria-controls="daily-overview-details"
             aria-label={overviewFolded ? 'Expand macro overview' : 'Collapse macro overview'} onclick={toggleOverview}>
@@ -403,7 +424,7 @@
         {#each group.items as entry (entry.id)}
           <!-- Row click is a pointer convenience; the checkbox is the keyboard-accessible equivalent. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-          <li class="entry" class:selected={selected.includes(entry.id)} aria-label={entry.food_name}
+          <li class="entry" data-entry-id={entry.id} class:selected={selected.includes(entry.id)} aria-label={entry.food_name}
             use:holdToSelect={() => { if (!selected.includes(entry.id) && !transferring) toggle([entry]); }}
             onclick={(event) => clickRow(event, entry)}>
             {#if selected.includes(entry.id)}
@@ -431,12 +452,10 @@
             </div>
             <div class="entry-actions">
               <span class="entry-kcal">{show(amount(entry.nutrients, 'energy'))} <small>kcal</small></span>
-              {#if selected.includes(entry.id)}
-                <div class="row-actions">
+                <div class="row-actions" class:unselected={!selected.includes(entry.id)} inert={!selected.includes(entry.id)}>
                   <EditDeleteAction kind="edit" ariaLabel={`Edit amount of ${entry.food_name}`} onclick={() => edit(entry)} />
                   <EditDeleteAction kind="delete" ariaLabel={`Remove ${entry.food_name}`} onclick={() => remove(entry)} />
                 </div>
-              {/if}
             </div>
             {#if editing === entry.id && editPortions.length}
               <form class="edit-form" onsubmit={(event) => saveAmount(event, entry)}>
