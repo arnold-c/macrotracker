@@ -19,6 +19,7 @@
   import { queuedCopies } from '$lib/queued-copies';
   import { destinationTimes, entryTime } from '$lib/diary-destination';
   import { selectionScrollDelta } from '$lib/diary-selection-scroll';
+  import { overviewFoldedAt, preserveOverviewScrollRange } from '$lib/diary-overview';
   import type { Portion } from '$lib/portions';
   import { balanceTones, monthWindow, type BalanceTone, type DayBalance } from '$lib/calendar-balance';
   import type { WeekStart } from '$lib/diary-calendar';
@@ -75,8 +76,7 @@
     compactScreen = matchMedia(compactViewport).matches;
     if (!overviewMarker || !compactScreen) return;
     const top = overviewMarker.getBoundingClientRect().top;
-    if (top >= 0) overviewManual = false;
-    if (!overviewManual) overviewFolded = top < -64;
+    overviewFolded = overviewFoldedAt(top, overviewFolded, overviewManual);
   }
   let overviewPanel = $state<HTMLElement>();
   let actionsFolded = $state(false);
@@ -329,6 +329,10 @@
 
   function selectDay(day: string) {
     if (!day || transferring) return;
+    if (day !== date) {
+      overviewManual = false;
+      overviewFolded = false;
+    }
     date = day;
     void load(day);
   }
@@ -426,7 +430,8 @@
 
 <svelte:head><title>Diary · Fitness Tracker</title></svelte:head>
 <svelte:window onscroll={onScroll} onresize={onScroll} />
-<main class="diary-page" use:swipeDays={{ enabled: !!date && !transferring, navigate: (direction) => selectDay(moveDay(date, direction)) }}>
+<main class="diary-page" use:preserveOverviewScrollRange={{ folded: compactScreen && overviewFolded }}
+  use:swipeDays={{ enabled: !!date && !transferring, navigate: (direction) => selectDay(moveDay(date, direction)) }}>
   <AppHeader title="Diary" {date} />
   {#if date}
     <DiaryCalendar {date} start={weekStart} {loggedDates} {tones} onSelect={selectDay} onRange={loadBalances} />

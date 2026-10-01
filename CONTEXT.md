@@ -161,8 +161,13 @@ macro targets weekly.
   staging and is not offline sync.
 - **Diary controls** — on narrow (under 900 px) or short (at most 900 px
   high) viewports, scrolling folds the sticky macro overview smoothly into
-  bare progress bars. Up/down carets collapse/expand the overview and the
-  selected-food actions independently. Selection leaves the overview state
+  bare progress bars. Folding preserves the expanded page's scroll range,
+  leaving freed space below the entries so short diaries cannot bounce between
+  folded and expanded states. Automatic unfolding waits until the overview's
+  marker returns to the viewport. Up/down carets collapse/expand the overview
+  and the selected-food actions independently; a manual overview choice stays
+  in effect while scrolling until another diary date is selected.
+  Selection leaves the overview state
   and row position unchanged unless the actions cover the row, in which case
   it is placed just below them. The actions include **Unselect all**; folding
   actions retains the selection and visible selected count. The shared
