@@ -50,6 +50,63 @@ async fn json(response: Response) -> serde_json::Value {
     serde_json::from_slice(&to_bytes(response.into_body(), 1_000_000).await.unwrap()).unwrap()
 }
 
+#[tokio::test]
+async fn local_recovery_revokes_sessions_preserves_data_and_requires_password_change() {
+    let fixture = Fixture::new(false);
+    let (first, _) = fixture.login().await;
+    let (second, _) = fixture.login().await;
+    let mut conn = fixture.conn();
+    let backup = crate::import::backup(&conn, "legacy").unwrap();
+    conn.execute("UPDATE auth_accounts SET disabled=1", []).unwrap();
+    assert_eq!(recover_admin(&mut conn, "legacy", "recovered temporary password").unwrap(), "username");
+    assert_eq!(crate::import::backup(&conn, "legacy").unwrap(), backup);
+    assert_eq!(conn.query_row("SELECT count(*) FROM auth_sessions", [], |r| r.get::<_,i64>(0)).unwrap(), 0);
+    for cookie in [&first, &second] {
+        assert_eq!(fixture.request("GET", "/api/v1/auth/session", Some(cookie), None, serde_json::Value::Null).await.status(), StatusCode::UNAUTHORIZED);
+    }
+    let response = fixture.request("POST", "/api/v1/auth/login", None, Some(ORIGIN),
+        serde_json::json!({"username":"username", "password":PASSWORD})).await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let response = fixture.request("POST", "/api/v1/auth/login", None, Some(ORIGIN),
+        serde_json::json!({"username":"username", "password":"recovered temporary password"})).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_owned();
+    assert_eq!(json(response).await["must_change_password"], true);
+    assert_eq!(fixture.request("GET", "/api/v1/weigh-ins", Some(&cookie), None, serde_json::Value::Null).await.status(), StatusCode::FORBIDDEN);
+    let response = fixture.request("POST", "/api/v1/auth/password", Some(&cookie), Some(ORIGIN),
+        serde_json::json!({"current_password":"recovered temporary password", "new_password":"permanent recovered password"})).await;
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[test]
+fn recovery_rejects_invalid_password_missing_owner_and_non_admin_without_changes() {
+    let fixture = Fixture::new(false);
+    let mut conn = fixture.conn();
+    let original: String = conn.query_row("SELECT password_hash FROM auth_accounts", [], |r| r.get(0)).unwrap();
+    for password in ["short", "            ", &"x".repeat(1025)] {
+        assert!(recover_admin(&mut conn, "legacy", password).is_err());
+    }
+    assert!(recover_admin(&mut conn, "wrong", "valid temporary password").is_err());
+    conn.execute("UPDATE auth_accounts SET is_admin=0", []).unwrap();
+    assert!(recover_admin(&mut conn, "legacy", "valid temporary password").is_err());
+    assert_eq!(conn.query_row("SELECT password_hash FROM auth_accounts", [], |r| r.get::<_,String>(0)).unwrap(), original);
+}
+
+#[test]
+fn failed_session_revocation_rolls_back_the_credential_reset() {
+    let fixture = Fixture::new(false);
+    let mut conn = fixture.conn();
+    insert_session(&conn, "legacy", "test-session-hash").unwrap();
+    let original: String = conn.query_row("SELECT password_hash FROM auth_accounts", [], |r| r.get(0)).unwrap();
+    conn.execute_batch("CREATE TRIGGER reject_revocation BEFORE DELETE ON auth_sessions
+        BEGIN SELECT RAISE(ABORT, 'fixture revocation failure'); END;").unwrap();
+    assert!(recover_admin(&mut conn, "legacy", "valid temporary password").is_err());
+    let (hash, must_change): (String, bool) = conn.query_row("SELECT password_hash,must_change_password FROM auth_accounts", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    assert_eq!(hash, original);
+    assert!(!must_change);
+    assert_eq!(conn.query_row("SELECT count(*) FROM auth_sessions", [], |r| r.get::<_,i64>(0)).unwrap(), 1);
+}
+
 #[test]
 fn username_rules_match_bootstrap_and_rename() {
     for username in ["a", "Name_123.test-user", &"a".repeat(64)] {

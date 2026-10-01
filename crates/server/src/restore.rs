@@ -277,6 +277,8 @@ fn validate(conn: &Connection, backup: &Value, user_id: &str) -> Result<(), Stri
     {
         return Err("Unexpected backup tables".into());
     }
+    let backed_up_foods: BTreeSet<_> = rows(tables, "foods")?.iter()
+        .filter_map(|food| food.get("id").and_then(Value::as_str)).collect();
     let mut count = 0;
     for spec in SPECS {
         let table = spec.table;
@@ -300,10 +302,16 @@ fn validate(conn: &Connection, backup: &Value, user_id: &str) -> Result<(), Stri
             if object.keys().collect::<BTreeSet<_>>() != columns.iter().collect::<BTreeSet<_>>() {
                 return Err(format!("Backup schema mismatch in {table}"));
             }
-            if USER_TABLES.contains(&table)
+            let shared_food = table == "foods" && object.get("user_id").is_some_and(Value::is_null)
+                && matches!(object.get("source").and_then(Value::as_str), Some("cnf" | "usda" | "off"));
+            if USER_TABLES.contains(&table) && !shared_food
                 && object.get("user_id").and_then(Value::as_str) != Some(user_id)
             {
                 return Err(format!("Unexpected owner in {table}"));
+            }
+            if matches!(table, "food_nutrients" | "portions" | "barcodes")
+                && !object.get("food_id").and_then(Value::as_str).is_some_and(|id| backed_up_foods.contains(id)) {
+                return Err(format!("Missing backed-up food for {table}"));
             }
             if object
                 .values()
@@ -494,6 +502,22 @@ fn label(spec: &Spec, row: &Map<String, Value>) -> String {
     format!("{} · {}", spec.table, parts.join(" · "))
 }
 
+/// Child catalogue tables have no user_id; ownership comes from their food.
+fn row_ownership(conn: &Connection, spec: &Spec, row: &Map<String, Value>, user_id: &str)
+    -> Result<(bool, bool), String> {
+    if matches!(spec.table, "food_nutrients" | "portions" | "barcodes") {
+        let food_id = row.get("food_id").and_then(Value::as_str).ok_or("Missing food ID")?;
+        let owner: Option<String> = conn.query_row("SELECT user_id FROM foods WHERE id=?1", [food_id], |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+        return Ok((owner.as_deref() == Some(user_id), owner.is_none()));
+    }
+    Ok(match row.get("user_id") {
+        None => (true, false),
+        Some(Value::Null) => (false, true),
+        Some(owner) => (owner.as_str() == Some(user_id), false),
+    })
+}
+
 /// Classify every backup row and, when `apply` is set, write the result.
 /// Callers wrap this in a transaction; a preview never writes.
 fn process(
@@ -545,13 +569,14 @@ fn process(
                     }
                 }
                 Some(existing) => {
-                    // Rows owned by someone else (or the shared catalogue)
-                    // are never modified, and children must not attach to them.
-                    let owned = match existing.get("user_id") {
-                        None => true,
-                        Some(owner) => owner.as_str() == Some(user_id),
-                    };
-                    map_id(if owned {
+                    // Other users' rows are never modified or attached to.
+                    // Shared catalogue rows are immutable restore targets.
+                    let (owned, shared) = row_ownership(conn, spec, &existing, user_id)?;
+                    let (_, incoming_shared) = row_ownership(conn, spec, &incoming, user_id)?;
+                    // Shared catalogue matches remain valid references, even
+                    // when a newer catalogue differs. They cannot be replaced.
+                    let same_parent = existing.get("food_id") == incoming.get("food_id");
+                    map_id(if owned || (shared && incoming_shared && same_parent) {
                         existing
                             .get("id")
                             .and_then(Value::as_str)
@@ -693,6 +718,18 @@ fn restore(
     let report = process(&tx, user_id, tables, resolutions, true)?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(report)
+}
+
+/// Disaster recovery only: populate an empty database with the original owner.
+/// Normal web restore continues to require an already-existing account.
+pub(super) fn restore_fresh(conn: &mut Connection, backup: &Value) -> Result<String, String> {
+    let user_id = backup.get("user_id").and_then(Value::as_str)
+        .filter(|id| !id.is_empty()).ok_or("Backup has no user ID")?.to_owned();
+    let users: i64 = conn.query_row("SELECT count(*) FROM users", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+    if users != 0 { return Err("Disaster restore requires an empty database".into()); }
+    conn.execute("INSERT INTO users(id) VALUES (?1)", [&user_id]).map_err(|e| e.to_string())?;
+    restore(conn, &user_id, backup, &Resolutions::default())?;
+    Ok(user_id)
 }
 
 type ApiError = (StatusCode, String);

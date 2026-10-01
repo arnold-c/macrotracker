@@ -11,14 +11,20 @@ macro targets weekly.
 - **User account** — one person's identity, with a username and password
   and planned optional passkeys as alternative sign-in methods for that same
   account. The first authentication release supports one administrator's
-  password login and browser sessions; setup is in `docs/authentication.md`.
+  password login and browser sessions, plus OS-authorized host-local
+  administrator recovery; setup is in `docs/authentication.md`. JSON backups
+  retain personal records and referenced catalogue foods, but not credentials
+  or sessions; scheduled backup/disaster restore are in `docs/backups.md`.
   Each person has a separate account, diary, weigh-ins, profile, goals,
   programs, targets and personal Library. Sharing food never shares these
   personal records.
 - **Administrator** — a user permitted to create accounts and temporary
   passwords, authorize account recovery and manage instance-wide AI keys
-  and configuration. Administrative settings are unavailable to ordinary
-  users; ordinary users can change their own password in their profile.
+  and configuration. The planned multi-user release permits multiple
+  administrators, with administrator-authorized promotion/demotion and
+  protection against removing the last enabled administrator. Administrative
+  settings are unavailable to ordinary users; ordinary users can change their
+  own password in their profile.
 - **Shared copy** — an explicitly shared food or recipe copied into another
   user's personal Library. Copying recursively includes mutable personal
   ingredients and nested recipes; the recipient can edit their copy without

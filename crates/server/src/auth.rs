@@ -161,6 +161,29 @@ fn bootstrap_account(conn: &mut tracker_db::rusqlite::Connection, user_id: &str,
     tx.commit().map_err(|e| e.to_string())
 }
 
+/// Host-local recovery: never creates an account or changes data ownership.
+/// Disabled administrators may be recovered, but ordinary accounts cannot be
+/// promoted through this operation. Session revocation and reset are atomic.
+pub(super) fn recover_admin(
+    conn: &mut tracker_db::rusqlite::Connection, user_id: &str, password: &str,
+) -> Result<String, String> {
+    if !valid_password(password) {
+        return Err("Temporary password must contain at least 12 characters, at most 1024 bytes, and not be all whitespace".into());
+    }
+    let hash = hash_password(password)?;
+    let tx = conn.transaction_with_behavior(tracker_db::rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    let username: String = tx.query_row(
+        "SELECT username FROM auth_accounts WHERE user_id=?1 AND is_admin=1",
+        [user_id], |row| row.get(0)).map_err(|_| "No administrator account exists for this user ID")?;
+    tx.execute("UPDATE auth_accounts SET password_hash=?1,must_change_password=1,disabled=0,
+        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=?2",
+        params![hash, user_id]).map_err(|e| e.to_string())?;
+    tx.execute("DELETE FROM auth_sessions WHERE user_id=?1", [user_id]).map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(username)
+}
+
 /// The data router is private by default, including imports, AI and unknown API
 /// paths. Static assets contain no user data and can serve the sign-in shell.
 pub fn protect(router: Router, state: AuthState) -> Router {

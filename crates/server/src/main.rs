@@ -2,6 +2,7 @@
 
 mod ai;
 mod auth;
+mod maintenance;
 mod ai_debug;
 mod ai_key;
 mod ai_vault;
@@ -1994,6 +1995,9 @@ fn pass_cli_command(executable: &FilePath) -> Command {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if maintenance::run(std::env::args().skip(1).collect())? {
+        return Ok(());
+    }
     if std::env::args_os()
         .skip(1)
         .any(|arg| arg == std::ffi::OsStr::new("--with-pass-cli"))

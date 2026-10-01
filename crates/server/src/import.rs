@@ -395,8 +395,14 @@ async fn confirm(
     .map_err(|e| (StatusCode::BAD_REQUEST, e))
 }
 
-// A lossless, table-oriented JSON backup. Reference foods are intentionally
-// excluded; their source catalogues can be reimported independently.
+// A lossless, table-oriented JSON backup, including referenced catalogue foods
+// so disaster recovery needs no catalogue downloads. Unused catalogues and
+// other users' records are excluded.
+const BACKUP_FOODS: &str = "SELECT id FROM foods WHERE user_id=?1
+    UNION SELECT food_id FROM log_entries WHERE user_id=?1
+    UNION SELECT food_id FROM favorite_foods WHERE user_id=?1
+    UNION SELECT i.food_id FROM recipe_ingredients i JOIN recipes r ON r.id=i.recipe_id WHERE r.user_id=?1
+    UNION SELECT food_id FROM library_imports WHERE user_id=?1";
 const USER_TABLES: &[(&str, &str)] = &[
     ("preferences", "user_id"),
     ("default_program_priors", "user_id"),
@@ -426,7 +432,7 @@ pub(super) fn backup(conn: &Connection, user_id: &str) -> Result<serde_json::Val
 
 fn backup_tables(conn: &Connection, user_id: &str) -> Result<serde_json::Value, String> {
     let mut tables = serde_json::Map::new();
-    for &(table, column) in USER_TABLES {
+    for &(table, column) in USER_TABLES.iter().filter(|(table, _)| *table != "foods") {
         tables.insert(
             table.into(),
             table_rows(
@@ -436,19 +442,16 @@ fn backup_tables(conn: &Connection, user_id: &str) -> Result<serde_json::Value, 
             )?,
         );
     }
+    // Retain shared catalogue ownership. Restore may insert missing catalogue
+    // rows but never overwrite existing shared foods.
+    tables.insert("foods".into(), table_rows(conn,
+        &format!("SELECT * FROM foods WHERE id IN ({BACKUP_FOODS}) AND (user_id=?1 OR user_id IS NULL)"), user_id)?);
+    for name in ["food_nutrients", "portions", "barcodes"] {
+        let sql = format!("SELECT child.* FROM {name} child JOIN foods f ON f.id=child.food_id
+            WHERE f.id IN ({BACKUP_FOODS}) AND (f.user_id=?1 OR f.user_id IS NULL)");
+        tables.insert(name.into(), table_rows(conn, &sql, user_id)?);
+    }
     for (name, sql) in [
-        (
-            "food_nutrients",
-            "SELECT n.* FROM food_nutrients n JOIN foods f ON f.id=n.food_id WHERE f.user_id=?1",
-        ),
-        (
-            "portions",
-            "SELECT p.* FROM portions p JOIN foods f ON f.id=p.food_id WHERE f.user_id=?1",
-        ),
-        (
-            "barcodes",
-            "SELECT b.* FROM barcodes b JOIN foods f ON f.id=b.food_id WHERE f.user_id=?1",
-        ),
         (
             "log_nutrients",
             "SELECT n.* FROM log_nutrients n JOIN log_entries e ON e.id=n.entry_id WHERE e.user_id=?1",

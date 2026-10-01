@@ -5,6 +5,47 @@ use axum::{
 };
 use tower::ServiceExt;
 
+#[test]
+fn shared_catalogue_matches_are_remapped_but_never_overwritten() {
+    let source = tracker_db::open_in_memory().unwrap();
+    source.execute_batch("INSERT INTO users(id) VALUES ('test');
+        INSERT INTO foods(id,source,source_id,name) VALUES ('old','cnf','42','Old banana');
+        INSERT INTO portions(id,food_id,name,grams) VALUES ('old-portion','old','1 banana',118);
+        INSERT INTO food_nutrients(food_id,nutrient_key,amount_per_100g) VALUES ('old','energy',89);
+        INSERT INTO log_entries(id,user_id,food_id,portion_id,quantity,grams,eaten_at,local_date,time_zone)
+            VALUES ('entry','test','old','old-portion',1,118,'2026-01-01T12:00:00Z','2026-01-01','UTC');").unwrap();
+    let backup = crate::import::backup(&source, "test").unwrap();
+    let mut target = tracker_db::open_in_memory().unwrap();
+    target.execute_batch("INSERT INTO users(id) VALUES ('test');
+        INSERT INTO foods(id,source,source_id,name) VALUES ('new','cnf','42','Current banana');
+        INSERT INTO portions(id,food_id,name,grams) VALUES ('new-portion','new','1 banana',118);
+        INSERT INTO food_nutrients(food_id,nutrient_key,amount_per_100g) VALUES ('new','energy',90);").unwrap();
+    let report = restore(&mut target, "test", &backup, &Resolutions {
+        default: Some(Choice::Replace), choices: HashMap::new(),
+    }).unwrap();
+    assert!(report.conflicts.iter().all(|conflict| !conflict.replaceable));
+    assert_eq!(report.tables["foods"].kept, 1);
+    assert_eq!(report.tables["food_nutrients"].kept, 1);
+    assert_eq!(target.query_row("SELECT name FROM foods WHERE id='new'", [], |r| r.get::<_,String>(0)).unwrap(), "Current banana");
+    assert_eq!(tracker_db::foods::nutrients(&target, "new").unwrap(), vec![("energy".into(), 90.0)]);
+    let entry = tracker_db::diary::entries_for_day(&target, "test", "2026-01-01").unwrap().remove(0);
+    assert_eq!(entry.food_id, "new");
+    assert_eq!(entry.portion_id, "new-portion");
+    assert_eq!(target.query_row("SELECT count(*) FROM foods", [], |r| r.get::<_,i64>(0)).unwrap(), 1);
+}
+
+#[test]
+fn unowned_catalogue_children_cannot_be_smuggled_into_a_restore() {
+    let source = tracker_db::open_in_memory().unwrap();
+    seeded(&source);
+    let mut backup = crate::import::backup(&source, "test").unwrap();
+    backup["tables"]["food_nutrients"][0]["food_id"] = "theirs".into();
+    let mut target = tracker_db::open_in_memory().unwrap();
+    seeded(&target);
+    assert!(restore(&mut target, "test", &backup, &keep_all()).is_err());
+    assert!(tracker_db::foods::nutrients(&target, "theirs").unwrap().is_empty());
+}
+
 fn seeded(conn: &Connection) {
     conn.execute_batch("INSERT INTO users(id) VALUES ('test'), ('other');
         INSERT INTO foods(id,user_id,source,name) VALUES

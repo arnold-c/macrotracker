@@ -1,7 +1,8 @@
 # Multi-user implementation plan (draft)
 
 Status: the first single-administrator password/session slice is implemented;
-passkeys, additional accounts, recovery tools and sharing remain planned.
+host-local administrator recovery is also implemented. Passkeys, additional
+accounts, web recovery tools and sharing remain planned.
 See `docs/authentication.md` for deployment setup and review assumptions.
 Confirmed requirements are recorded below; implementation recommendations and
 remaining choices are explicitly distinguished.
@@ -21,6 +22,11 @@ See `CONTEXT.md`, `plan.md` and ADRs 0004 and 0009 for existing semantics.
   from other ordinary users.
 - Administrator creates accounts and temporary passwords. Users can change
   their own password in their profile; recovery requires admin authorization.
+- Multiple accounts may be administrators; administration is not reserved for
+  the bootstrap account. Administrators can assign another user's administrator
+  role and remove it. Role changes require recent administrator authentication
+  and server-side authorization. Prevent deletion, disabling or demotion of the
+  last enabled administrator; enforce this atomically under concurrent changes.
 - Account management and instance-wide AI keys/configuration belong in
   administrator-only settings, with server-side permission checks.
 - Start with manual food/recipe sharing, recursively copying dependencies.
@@ -166,7 +172,11 @@ This is a logical catalogue; a separate physical database is not required.
 
 ### Administrator-only settings
 
-Confirmed: account creation/recovery and AI key management are admin-only.
+Confirmed: account creation/recovery, administrator-role assignment/removal
+and AI key management are admin-only. Multiple administrators are supported
+in the planned multi-user release, not only the original bootstrap account.
+Protect the last enabled administrator against deletion, disabling and demotion;
+role changes take effect on subsequent API requests, not just after a new login.
 Move key metadata, add/remove/select controls, provider endpoints and task/model
 routing into administrative settings; ordinary users can use configured AI
 features but cannot inspect or alter service configuration. Enforce permission
@@ -217,7 +227,9 @@ passkey association are not prerequisites for this first web release.
    routes unauthenticated. Disable the global-user bypass in deployed mode.
    Add login/logout, profile password changes, forced temporary-password
    replacement and administrative account management with password re-entry
-   for recovery. Move AI settings behind admin API authorization.
+   for recovery. Add administrator-role assignment/removal with recent
+   authentication, support multiple administrators and atomically protect the
+   last enabled administrator. Move AI settings behind admin API authorization.
 5. **Passkeys.** Add enrollment, sign-in and credential management using the
    final domain. Test password/passkey access, multiple credentials, expired
    challenges, replay, wrong origin/RP ID and recovery. Validate on actual
@@ -272,6 +284,10 @@ passkey association are not prerequisites for this first web release.
 ## Release acceptance tests
 
 - Two concurrent sessions resolve different users without global state races.
+- Multiple administrators can provision/recover accounts and manage AI settings.
+  Ordinary users cannot change administrator roles. Promotion/demotion updates
+  existing sessions' effective permissions on their next request. Concurrent
+  demotion, disabling and deletion cannot remove the last enabled administrator.
 - Users cannot read/edit/delete another user's records via guessed IDs,
   bulk actions, restore payloads, food references or background jobs.
 - Shared-copy dependencies survive sender edits, deletion and share withdrawal.

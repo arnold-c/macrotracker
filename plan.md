@@ -180,7 +180,10 @@ configurable):
 - [x] Single-administrator password login on the existing user ID; Argon2id,
       persistent HttpOnly HTTPS session cookies, mandatory temporary-password
       replacement, profile username/password changes, logout and admin-only AI settings.
-      Deployment setup/live-browser validation: `docs/authentication.md`.
+      Host-local administrator password recovery revokes all sessions;
+      scheduled JSON backup commands and fresh-database disaster restore are
+      available. Deployment: `docs/authentication.md`; scheduling/recovery:
+      `docs/backups.md`. Live-browser/scheduler validation remains manual.
 - [x] Migrations: users, preferences, nutrients, foods, portions,
       barcodes, log entries, weigh-ins, recipes, goals, targets.
 - [x] API: search, barcode lookup with rate-limited, cached live OFF

@@ -161,7 +161,10 @@ async fn backup_then_reset_keeps_reference_foods_and_other_users() {
     assert_eq!(response.status(), StatusCode::OK);
     let exported: serde_json::Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 1_000_000).await.unwrap()).unwrap();
-    assert_eq!(exported["tables"]["foods"].as_array().unwrap().len(), 1);
+    let foods = exported["tables"]["foods"].as_array().unwrap();
+    assert_eq!(foods.len(), 2);
+    assert!(foods.iter().any(|food| food["id"] == "reference" && food["user_id"].is_null()));
+    assert!(!foods.iter().any(|food| food["id"] == "theirs"));
     assert_eq!(
         exported["tables"]["log_entries"].as_array().unwrap().len(),
         1

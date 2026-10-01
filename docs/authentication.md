@@ -3,7 +3,7 @@
 The web app now requires a password login. This first slice supports **one
 administrator account**, attached to the existing data owner's user ID. It
 adds no registration or account-switching API. Multiple accounts, passkeys,
-administrator-assisted recovery and recipe sharing remain follow-up work in
+web administrator-assisted recovery and recipe sharing remain follow-up work in
 `../plan-multi-user.md`.
 
 ## First launch
@@ -52,6 +52,47 @@ Bootstrap variables are **not** a password-recovery mechanism.
 The next server launch applies migrations; automated tests use temporary
 fixture databases, not your `data/` or `data-bak/` directories. Keep the full
 database/directory copy you already made until you have checked the deployment.
+
+## Forgotten password / local administrator recovery
+
+If you know your current password, change it in **Settings → User**. If you
+forget it, run the host-local recovery command on the Mac mini as the OS user
+that owns the database. This does not need a browser session, the old
+password, `TRACKER_AUTH_ORIGIN`, AI credentials, or `pass-cli`:
+
+```sh
+/absolute/path/tracker-server recover-admin \
+  --database '/absolute/path/data/spike.sqlite' \
+  --user-id single-user
+```
+
+Use the built server binary and the actual database path and existing
+`TRACKER_USER_ID` (not the username). The command reads a new temporary
+password twice from the controlling terminal with echo disabled. Passwords
+must contain at least 12 Unicode characters, at most 1024 UTF-8 bytes, and
+not be all whitespace. There is no password argument or piped-input option,
+so the secret does not enter shell history or process arguments. On macOS and
+other Unix hosts, terminal prompting uses `stty`; if interrupted and your
+terminal's echo remains off, run `stty echo` to restore it.
+
+Recovery resets the existing administrator's credential, re-enables it if
+it was disabled, and **revokes all sessions atomically**. It prints the
+unchanged login username and requires password replacement on the next
+login. It never creates an account, promotes an ordinary account, changes
+the data owner's ID or modifies diary/Library data. You may run it with the
+server online; stopping the service first is advisable when investigating
+an authentication failure or a suspected compromise.
+
+This is an OS-authorized operation, not a web endpoint. Anyone able to run
+it against the database can take over the account, just as someone with
+write access to SQLite can already change credentials. Protect host access,
+the binary and database permissions. Re-adding bootstrap environment values
+still does **not** reset an existing account.
+
+If the database itself is lost or broken, restore into a fresh database from
+a JSON backup and bootstrap a new credential instead. See
+[scheduled backups and disaster recovery](backups.md) for backup commands,
+configurable cron schedules and the recovery procedure.
 
 ## Browser sessions
 
@@ -150,9 +191,9 @@ actual backend port; `web/vite.config.ts` currently points at port 3000.
   against that owner. Per-request multi-user ownership is the next phase.
 - The exact production hostname was not provided. It must be configured before
   launch; passkeys should later use that same stable hostname.
-- Admin account creation/recovery screens and a local last-admin recovery
-  operation are deferred. If the sole administrator forgets their password,
-  there is no web recovery path in this release. Do not delete credentials or
-  change `TRACKER_USER_ID` as an improvised recovery step.
+- Admin account creation/recovery screens remain deferred; there is no web
+  recovery path. Use the host-local `recover-admin` operation above for a
+  forgotten administrator password. Do not delete credentials or change
+  `TRACKER_USER_ID` as an improvised recovery step.
 - Live browser/Caddy validation and iPhone testing are still required; tests
   exercise session handling, origin checks and data preservation locally.
