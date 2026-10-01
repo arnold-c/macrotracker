@@ -50,6 +50,7 @@
     date = new URLSearchParams(location.search).get('date') || localDay(new Date());
     const now = new Date();
     time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    if (recipeMode && new URLSearchParams(location.search).has('auto') && text.trim()) void propose();
   });
 
   function nutrition(nutrients: NutrientPer100g[], key: string, grams: number, unit: string) {
@@ -98,8 +99,8 @@
     if (portion && grams > 0) row.quantity = grams / portion.grams;
   }
 
-  async function propose(event: SubmitEvent) {
-    event.preventDefault();
+  async function propose(event?: SubmitEvent) {
+    event?.preventDefault();
     busy = true; proposing = true; error = ''; rows = []; parsing = null;
     try {
       const proposals = await api<Proposal[]>('/describe', { method: 'POST',

@@ -38,7 +38,7 @@ async fn retry(State(state): State<AppState>, Path(id): Path<String>, Json(reque
     let found = with_db(state,move |conn| {
         let item = library::imports(conn,&user)?.into_iter().find(|item| item.id == id && item.state == "needs_review");
         let Some(item) = item else { return Ok(false); };
-        if item.food_id.is_some() {
+        if item.food_id.is_some() || (item.category == "recipe" && request.grams.is_none() && request.name.is_none() && request.servings.is_none()) {
             conn.execute("UPDATE library_imports SET state='pending',error='',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2",params![id,user.as_ref()])?;
         } else {
             let mut row: LibraryRow = serde_json::from_str(&item.payload).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
@@ -124,6 +124,41 @@ async fn apply(state: AppState, item: &library::ImportItem, proposals: Vec<crate
     let item = item.clone();
     with_db(state,move |conn| {
         let tx = conn.transaction()?;
+        // Staged recipes can be rebuilt directly from their ingredient list.
+        if item.food_id.is_none() {
+            let active: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM library_imports WHERE id=?1 AND user_id=?2 AND state='running')", params![item.id,user.as_ref()], |r| r.get(0))?;
+            if !active { return Ok(Ok(())); }
+            let mut row: LibraryRow = serde_json::from_str(&item.payload).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
+            let ingredients = match resolve(&tx, &user, "", &proposals) {
+                Ok(ingredients) if !ingredients.is_empty() => ingredients,
+                Ok(_) => return Ok(Err("No ingredients reconstructed".into())),
+                Err(error) => return Ok(Err(error)),
+            };
+            row.grams = Some(ingredients.iter().map(|(_, grams)| grams).sum());
+            if !row.servings.is_finite() || row.servings <= 0.0 { row.servings = 1.0; }
+            if row.nutrients.is_empty() {
+                for (id, grams) in &ingredients {
+                    for (key, amount) in foods::nutrients(&tx, id)? {
+                        *row.nutrients.entry(key).or_default() += amount * grams / 100.0;
+                    }
+                }
+            }
+            // save() refuses queued rows; release this row within the same
+            // transaction so its normal identity/collision checks still apply.
+            tx.execute("UPDATE library_imports SET state='needs_review' WHERE id=?1", [&item.id])?;
+            tx.commit()?;
+            tracker_import::macrofactor_library::save(conn, &user, &[row]).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
+            let food: Option<String> = conn.query_row("SELECT food_id FROM library_imports WHERE id=?1", [&item.id], |r| r.get(0))?;
+            let Some(food) = food else { return Ok(Err("Import could not be saved. Check the staging error.".into())); };
+            let tx = conn.transaction()?;
+            tx.execute("DELETE FROM recipe_ingredients WHERE recipe_id=?1", [&food])?;
+            for (position, (id, grams)) in ingredients.iter().enumerate() {
+                tx.execute("INSERT INTO recipe_ingredients(id,recipe_id,food_id,grams,position) VALUES (?1,?2,?3,?4,?5)", params![uuid::Uuid::now_v7().to_string(),food,id,grams,position])?;
+            }
+            tx.execute("UPDATE library_imports SET state='needs_review',error='Ingredients imported with AI. Yield uses the total ingredient mass; review matches and amounts.' WHERE id=?1", [&item.id])?;
+            tx.commit()?;
+            return Ok(Ok(()));
+        }
         // Editing, deleting or resetting during an AI call wins over its result.
         let food: Option<String> = tx.query_row("SELECT i.food_id FROM library_imports i JOIN foods f ON f.id=i.food_id WHERE i.id=?1 AND i.user_id=?2 AND i.state='running' AND f.deleted_at IS NULL",params![item.id,user.as_ref()],|r| r.get(0)).optional()?;
         let Some(food) = food else { return Ok(Ok(())); };
@@ -242,9 +277,12 @@ mod tests {
         assert_eq!(result["foods"][0]["serving"]["label"],"Per 100 g (no named serving)");
         assert_eq!(result["foods"][0]["serving"]["nutrients"],serde_json::json!({}));
         assert_eq!(result["staging"][0]["state"],"needs_review");
-        let response = router.clone().oneshot(Request::builder().method("POST").uri(format!("/api/v1/library/staging/{}/retry",item.id)).header("content-type","application/json").body(Body::from(r#"{"grams":200}"#)).unwrap()).await.unwrap();
+        let response = router.clone().oneshot(Request::builder().method("POST").uri(format!("/api/v1/library/staging/{}/retry",item.id)).header("content-type","application/json").body(Body::from("{}")).unwrap()).await.unwrap();
         assert_eq!(response.status(),StatusCode::ACCEPTED);
-        assert_eq!(library::imports(&conn,"user").unwrap()[0].state,"pending");
+        let queued = library::imports(&conn,"user").unwrap().remove(0);
+        assert_eq!(queued.state,"pending");
+        assert!(queued.food_id.is_none());
+        assert!(serde_json::from_str::<LibraryRow>(&queued.payload).unwrap().grams.is_none());
         let response = router.clone().oneshot(Request::builder().method("PUT").uri("/api/v1/custom-foods/mine").header("content-type","application/json").body(Body::from(r#"{"name":"Edited meal","brand":null,"nutrients":{"energy":200},"portions":[{"name":"1 serving","grams":100,"is_label_serving":true}],"barcodes":[],"revise_history":false}"#)).unwrap()).await.unwrap();
         assert_eq!(response.status(),StatusCode::NO_CONTENT);
         assert_eq!(conn.query_row("SELECT source FROM foods WHERE id='mine'",[],|r| r.get::<_,String>(0)).unwrap(),"import");

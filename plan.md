@@ -478,6 +478,11 @@ week**; support that as well as kg/week.
     - Workbook library sheets are previewed before batch confirmation. Invalid rows go to Library staging; recipe ingredient text/instructions are preserved. Background reconstruction uses Describe AI while exported nutrition stays authoritative.
     - [x] Repair workbook imports by user-scoped, unambiguous name matching on re-import; workbook recipes/custom foods belong to their actual source categories. Stable workbook identity preserves renamed canonical items; ambiguous matches go to staging.
     - [x] Reconstruct workbook recipe ingredients asynchronously with Describe AI and its configured fallback; persist resumable work without per-recipe confirmation. Keep exported nutrition authoritative until an explicit switch to calculated nutrition (ADR 0008).
+    - [x] Staged recipes offer Import with AI opening the interactive recipe
+      Describe flow and automatically processing existing ingredient text,
+      without correction fields. Use total ingredient mass as the yield when
+      rebuilding these recipes; preserve available exported nutrition and
+      derive nutrition from catalogue ingredients only when it is absent.
     - [x] Library includes all user-imported foods, editing and history-preserving deletion, plus a staging area with visible attention totals per category, errors, correction and retry. Internal nutrient snapshots and reference catalogues are excluded.
     - [x] Staged custom foods offer Edit in the normal custom-food form with
       extracted serving/nutrients prefilled. Saving resolves staging without

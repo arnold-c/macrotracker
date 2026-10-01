@@ -46,7 +46,7 @@
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not update library'; }
     finally { busy = false; }
   }
-  async function buildManually(item: StagedItem) {
+  async function buildManually(item: StagedItem, useAi = false) {
     const row = rows[item.id];
     sessionStorage.setItem('recipe-draft', JSON.stringify({ name: row.name, servings: row.servings,
       cookedGrams: row.grams ?? 0, yieldEdited: !!row.grams, ingredients: [],
@@ -54,7 +54,7 @@
       stagingId: item.id,
       original: { ingredients: row.ingredients, grams: row.grams, servings: row.servings, nutrients: row.nutrients } }));
     sessionStorage.setItem('recipe-described', '[]');
-    await goto('/recipe');
+    await goto(useAi ? '/describe?recipe=1&auto=1' : '/recipe');
   }
   async function remove(food: Food) {
     if (!confirm(`Delete ${food.name} from your library and future searches? Existing diary entries and nutrition snapshots will be preserved.`)) return;
@@ -84,17 +84,15 @@
           {:else if item.category === 'custom'}
             <a href={`/custom-food?staging=${encodeURIComponent(item.id)}`}>Edit</a>
           {:else}
-            <label>Name <input bind:value={rows[item.id].name} /></label>
-            <label>Exported {item.category === 'recipe' ? 'cooked' : 'serving'} mass (g)
-              <input type="number" min="0.01" step="any" bind:value={rows[item.id].grams} /></label>
-            <label>{item.category === 'recipe' ? 'Number of servings' : 'Serving quantity'}
-              <input type="number" min="0.01" step="any" bind:value={rows[item.id].servings} /></label>
+            <p>Import with AI uses the listed ingredients as-is. Recipe weight is calculated from their total mass.</p>
             {#if rows[item.id].ingredients}<details open><summary>Exported ingredients</summary><pre>{rows[item.id].ingredients}</pre></details>{/if}
           {/if}
           {#if item.state === 'needs_review'}
-            {#if item.category !== 'custom'}<button disabled={busy} onclick={() => change(`/library/staging/${encodeURIComponent(item.id)}/retry`, 'POST', item.food_id ? {} : { name: rows[item.id].name, grams: rows[item.id].grams, servings: rows[item.id].servings })}>{item.food_id ? 'Retry AI reconstruction' : 'Apply correction / retry import'}</button>{/if}
+            <div class="staging-actions">
+            {#if item.category !== 'custom'}<button class="library-ai-import" disabled={busy} onclick={() => item.food_id ? change(`/library/staging/${encodeURIComponent(item.id)}/retry`, 'POST', {}) : buildManually(item, true)}>{item.food_id ? 'Retry AI reconstruction' : 'Import with AI'}</button>{/if}
             {#if !item.food_id && item.category === 'recipe'}<button disabled={busy} onclick={() => buildManually(item)}>Build recipe manually</button>{/if}
             {#if !item.food_id}<button disabled={busy} onclick={() => { if (confirm(`Discard staged import ${item.name}?`)) void change(`/library/staging/${encodeURIComponent(item.id)}`, 'DELETE'); }}>Discard</button>{/if}
+            </div>
           {/if}
         </div>
       {/each}
@@ -147,6 +145,10 @@
   .library-view-toggle { padding: .25rem 0; margin: 0; border: 0; background: transparent; color: var(--ink); text-align: left; font: inherit; font-weight: 600; overflow-wrap: anywhere; }
   .library-view-toggle:hover { text-decoration: underline; background: transparent; }
   .library-view-toggle:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .staging-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem; margin-top: .75rem; }
+  .staging-actions button { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; margin: 0; padding: .75rem 1.5rem; border: 1px solid var(--ink); border-radius: 0; font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; }
+  .library-ai-import { background: var(--ink); color: var(--paper); }
+  .library-ai-import:hover:not(:disabled), .library-ai-import:focus-visible { background: var(--ink-hover); }
   .library-delete { margin: 0; background: #661b32; border-color: #661b32; color: #fff; }
   .library-delete:hover, .library-delete:focus-visible { background: #4c1123; border-color: #4c1123; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; }
