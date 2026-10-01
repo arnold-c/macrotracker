@@ -193,6 +193,42 @@ pub struct LastUsed {
     pub grams: f64,
 }
 
+/// Minutes on the recorded local clock, not the server's clock or UTC.
+pub fn local_minute(timestamp: &str, zone: &str) -> Option<u16> {
+    use chrono::Timelike;
+    let instant = chrono::DateTime::parse_from_rfc3339(timestamp).ok()?;
+    let zone: chrono_tz::Tz = zone.parse().ok()?;
+    let local = instant.with_timezone(&zone);
+    Some((local.hour() * 60 + local.minute()) as u16)
+}
+
+pub fn clock_minute(time: &str) -> Option<u16> {
+    if time.len() != 5 || time.as_bytes()[2] != b':' { return None; }
+    let hour: u16 = time.get(..2)?.parse().ok()?;
+    let minute: u16 = time.get(3..)?.parse().ok()?;
+    (hour < 24 && minute < 60).then_some(hour * 60 + minute)
+}
+
+pub fn clock_distance(a: u16, b: u16) -> u16 {
+    let distance = a.abs_diff(b);
+    distance.min(1440 - distance)
+}
+
+/// Counts include imported diary entries, but never deleted entries or
+/// another user's history. Midnight wraps, so 23:30 is near 00:30.
+pub fn time_use_counts(conn: &Connection, user_id: &str, minute: u16) -> Result<String> {
+    let mut counts = std::collections::BTreeMap::<String, usize>::new();
+    let mut stmt = conn.prepare_cached("SELECT food_id,eaten_at,time_zone FROM log_entries WHERE user_id=?1 AND deleted_at IS NULL")?;
+    let rows = stmt.query_map([user_id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?)))?;
+    for row in rows {
+        let (food, timestamp, zone) = row?;
+        if local_minute(&timestamp, &zone).is_some_and(|used| clock_distance(used, minute) <= 120) {
+            *counts.entry(food).or_default() += 1;
+        }
+    }
+    serde_json::to_string(&counts).map_err(|_| Error::InvalidQuery)
+}
+
 pub fn last_used(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<LastUsed>> {
     conn.query_row(
         "SELECT e.eaten_at,e.local_date,e.time_zone,e.portion_id,p.name,e.quantity,e.grams

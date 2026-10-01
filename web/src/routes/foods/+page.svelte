@@ -125,7 +125,7 @@
     <a href={withReplacement(`/scan?date=${date}`, replaceId)}>Barcode scan</a>
     <a href={withReplacement(`/custom-food?date=${date}`, replaceId)}>Label scan</a>
   {/if}
-  <FoodSearch bind:query bind:results onSelect={choose} onInput={searchInput} showResults={!selected} barcode={!!scannedBarcode} />
+  <FoodSearch bind:query bind:results {time} onSelect={choose} onInput={searchInput} showResults={!selected} barcode={!!scannedBarcode} />
   {#if error}<p class="error" role="alert">{error}</p>
     {#if scannedBarcode && !selected}<p><a href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`, replaceId)}>Create food or scan its label</a></p>{/if}
   {/if}

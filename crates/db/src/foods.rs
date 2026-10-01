@@ -335,8 +335,25 @@ pub fn search_groups_filtered(
     limit_per_group: usize,
     sources: &[&str],
 ) -> Result<SearchGroups> {
+    search_groups_at_time(conn, user_id, input, limit_per_group, sources, None)
+}
+
+/// Prefer repeated uses within two hours of the requested local clock time,
+/// then overall frequency and recency. Apply ranking before result limits.
+pub fn search_groups_at_time(
+    conn: &Connection,
+    user_id: &str,
+    input: &str,
+    limit_per_group: usize,
+    sources: &[&str],
+    minute: Option<u16>,
+) -> Result<SearchGroups> {
     let Some(query) = fts_query(input) else {
         return Ok(SearchGroups::default());
+    };
+    let time_counts = match minute {
+        Some(minute) => crate::diary::time_use_counts(conn, user_id, minute)?,
+        None => "{}".into(),
     };
     let filter = sources.join(",");
     let first = input
@@ -351,6 +368,7 @@ pub fn search_groups_filtered(
          LEFT JOIN (SELECT food_id, count(*) AS uses, max(eaten_at) AS last_used
                     FROM log_entries WHERE user_id = ?5 AND deleted_at IS NULL
                     GROUP BY food_id) history ON history.food_id = f.id
+         LEFT JOIN json_each(?7) time_history ON time_history.key=f.id
          LEFT JOIN favorite_foods favorite ON favorite.food_id=f.id AND favorite.user_id=?5
          WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL AND f.library_hidden=0 AND (f.user_id IS NULL OR f.user_id=?5)
            AND (?6 = '' OR instr(',' || ?6 || ',', ',' || f.source || ',') > 0)
@@ -360,6 +378,7 @@ pub fn search_groups_filtered(
                        (f.brand IS NOT NULL OR EXISTS (SELECT 1 FROM barcodes b WHERE b.food_id = f.id)))))
                        THEN 2 ELSE 1 END) = ?2
          ORDER BY (favorite.food_id IS NOT NULL) DESC,
+                  COALESCE(time_history.value, 0) DESC,
                   (history.uses IS NOT NULL) DESC,
                   history.uses DESC, history.last_used DESC,
                   (lower(f.name) = ?3
@@ -375,7 +394,7 @@ pub fn search_groups_filtered(
         (2, &mut groups.branded),
     ] {
         let rows = stmt.query_map(
-            params![query, category, first, limit_per_group, user_id, filter],
+            params![query, category, first, limit_per_group, user_id, filter, time_counts],
             |row| {
                 Ok(FoodSummary {
                     id: row.get(0)?,
@@ -756,6 +775,30 @@ mod tests {
         assert_eq!(favorite_ids(&conn, "user").unwrap(), vec![a.clone()]);
         set_favorite(&conn, "user", &a, false).unwrap();
         assert!(favorite_ids(&conn, "user").unwrap().is_empty());
+    }
+
+    #[test]
+    fn meal_time_ranks_before_frequency_and_before_limit() {
+        let conn = open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other')").unwrap();
+        let morning = insert_food(&conn, &NewFood { source_id: Some("morning".into()), ..banana() }).unwrap().unwrap();
+        let evening = insert_food(&conn, &NewFood { source_id: Some("evening".into()), ..banana() }).unwrap().unwrap();
+        for (id, food, user, time, deleted) in [
+            ("m", &morning, "user", "2026-01-01T13:00:00Z", None),
+            ("e1", &evening, "user", "2026-01-01T23:00:00Z", None),
+            ("e2", &evening, "user", "2026-01-02T23:00:00Z", None),
+            ("other", &evening, "other", "2026-01-02T13:00:00Z", None),
+            ("deleted", &evening, "user", "2026-01-02T13:00:00Z", Some("deleted")),
+        ] {
+            conn.execute("INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone,deleted_at) VALUES (?1,?2,?3,1,100,?4,'2026-01-01','America/Toronto',?5)", params![id,user,food,time,deleted]).unwrap();
+        }
+        let first = |minute| search_groups_at_time(&conn, "user", "banana", 1, &[], minute).unwrap().common[0].id.clone();
+        assert_eq!(first(Some(8 * 60)), morning);
+        assert_eq!(first(Some(18 * 60)), evening);
+        assert_eq!(first(None), evening);
+        assert_eq!(crate::diary::clock_distance(23 * 60 + 30, 30), 60);
+        assert_eq!(crate::diary::local_minute("2026-07-01T12:00:00Z", "America/Toronto"), Some(480));
+        assert_eq!(crate::diary::clock_minute("24:00"), None);
     }
 
     #[test]

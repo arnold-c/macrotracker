@@ -4,13 +4,14 @@
   import { api } from './api';
   import type { Food, Results } from './food-search';
   import LastUsed from './LastUsed.svelte';
+  import { foodTimeQuery } from './food-time';
   import AiTrace from './AiTrace.svelte';
   import { classifierLabel, type ClassifierReport } from './ai-diagnostics';
 
   let { query = $bindable(''), results = $bindable<Results | null>(null),
-    onSelect, onInput = () => {}, showResults = true, barcode = false, label = 'Search foods' }: {
+    onSelect, onInput = () => {}, showResults = true, barcode = false, time = '', label = 'Search foods' }: {
     query: string; results: Results | null; onSelect: (food: Food) => void;
-    onInput?: () => void; showResults?: boolean; barcode?: boolean; label?: string;
+    onInput?: () => void; showResults?: boolean; barcode?: boolean; time?: string; label?: string;
   } = $props();
 
   let error = $state('');
@@ -102,7 +103,7 @@
     if (!query.trim() || (!barcode && !enabled.length)) return;
     timer = setTimeout(async () => {
       try {
-        const found = await api<Results>(`/foods/search?q=${encodeURIComponent(query.trim())}&sources=${encodeURIComponent(enabled.join(','))}`);
+        const found = await api<Results>(`/foods/search?q=${encodeURIComponent(query.trim())}&sources=${encodeURIComponent(enabled.join(','))}&${foodTimeQuery(time)}`);
         if (current === request) results = found;
       } catch { if (current === request) error = 'Search failed'; }
     }, 250);

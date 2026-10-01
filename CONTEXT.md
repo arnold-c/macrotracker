@@ -150,6 +150,13 @@ macro targets weekly.
 - **Logged day** — a day the user marked as fully logged (or that has
   entries and is not flagged incomplete). Only logged days count as
   intake data; an empty day is *missing*, never zero.
+- **Time-aware search** — favourites stay first, followed by the number of
+  diary uses within two hours of the intended meal's local clock time, then
+  total frequency and recency. Imported diary entries count as uses; deleted
+  entries, recipe membership and other users' history do not. Each historical
+  time uses its recorded IANA zone (including DST), wrapping at midnight.
+  Manual logging supplies the meal time; other searches use the browser's
+  current local clock. Without time context, existing frequency ranking stays.
 - **Last used** — the latest non-deleted diary entry for a food and the
   current user, ordered by eaten timestamp rather than insertion time.
   Displayed in that entry's recorded local date and time zone. Recipe
