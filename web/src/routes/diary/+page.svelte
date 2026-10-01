@@ -258,7 +258,8 @@
   });
 
   async function edit(entry: DiaryEntry) {
-    if (editing === entry.id || transferring) return;
+    if (transferring) return;
+    if (editing === entry.id) { editing = ''; return; }
     editing = entry.id;
     editPortions = [];
     editPortion = entry.portion_id;
@@ -482,11 +483,6 @@
             {#if editing === entry.id && !editPortions.length}<small role="status">Loading serving options…</small>{/if}
             {#if editing === entry.id && editPortions.length}
               <form id={`edit-${entry.id}`} class="edit-form" onsubmit={(event) => saveAmount(event, entry)}>
-                <div class="selected-actions">
-                  <a class="action" href={`/foods?date=${date}&replace=${encodeURIComponent(entry.id)}`}>Replace: search</a>
-                  <a class="action" href={`/scan?date=${date}&replace=${encodeURIComponent(entry.id)}`}>Replace: barcode</a>
-                  <a class="action" href={`/custom-food?date=${date}&replace=${encodeURIComponent(entry.id)}`}>Replace: label scan</a>
-                </div>
                 <PortionPicker portions={editPortions} bind:portionId={editPortion} bind:quantity={editQuantity} />
                 <button class="action" type="submit">Save amount</button>
                 <button class="quiet" type="button" onclick={() => editing = ''}>Cancel</button>
