@@ -5,7 +5,7 @@
   import { withReplacement } from '$lib/food-replacement';
   let replaceId = $state('');
   import { api, localDay } from '$lib/api';
-  import { labelToPer100 } from '$lib/label';
+  import { applyLabelNutrients, labelToPer100 } from '$lib/label';
   import { buildPortions, parseServingName, type MeasureInput } from '$lib/custom-portions';
   import { isMassOnly } from '$lib/portions';
   import ServingUnitPicker from '$lib/ServingUnitPicker.svelte';
@@ -41,6 +41,9 @@
   let error = $state('');
   let busy = $state(false);
   let scanning = $state(false);
+  let describingLabel = $state(false);
+  let labelText = $state('');
+  let filledKeys = $state<string[]>([]);
   let editId = $state('');
   let reviseHistory = $state(true);
   let scanNotice = $state('');
@@ -103,7 +106,7 @@
   }
 
   async function extractLabel(file: File) {
-    busy = true; scanning = true; error = ''; scanNotice = '';
+    busy = true; scanning = true; error = ''; scanNotice = ''; filledKeys = [];
     try {
       const image = await readPhoto(file);
       const draft = await api<{ name: string; brand: string | null; serving_quantity: number;
@@ -119,6 +122,23 @@
       scanNotice = 'Draft extracted. Check every field against the photo, add the serving weight if missing, then save.';
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not read label'; }
     finally { scanning = false; busy = false; }
+  }
+
+  async function describeLabel() {
+    if (busy || loading || !labelText.trim()) return;
+    stopCamera();
+    busy = true; describingLabel = true; error = ''; scanNotice = ''; filledKeys = [];
+    try {
+      const draft = await api<{ nutrients: Record<string, number> }>('/label-describe', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: labelText.trim() })
+      });
+      if (!mounted) return;
+      values = applyLabelNutrients(values, draft.nutrients);
+      filledKeys = Object.keys(draft.nutrients);
+      scanNotice = 'Nutrient fields filled from your transcript. Unmentioned fields and serving details are unchanged. Check every amount and unit against the label before saving.';
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not read label description'; }
+    finally { describingLabel = false; busy = false; }
   }
 
   function scanLabel(event: Event) {
@@ -230,8 +250,22 @@
     </label>
     <p>The AI drafts the fields below; nothing is saved until you review and submit. Keep the barcode you scanned separately.</p>
   </section>
+  <section class="card">
+    <h2>Describe Nutrition Facts</h2>
+    <p>Tap the text box and use your keyboard’s microphone to dictate the label, or type/paste the amounts. Review the transcript, then fill the nutrient fields with AI. Uses your label-parsing AI setting.</p>
+    <p>Read amounts <strong>per label serving</strong> and include units, not just percent daily values. Enter the serving quantity and equivalent weight in the form below separately. Unmentioned nutrient fields stay unchanged.</p>
+    <label class="description-field" for="label-transcript">Label transcript
+      <textarea id="label-transcript" rows="8" maxlength="10000" bind:value={labelText} disabled={busy || loading}
+        placeholder="Per serving: 150 calories, fat 5 grams, saturated fat 1 gram, carbohydrate 20 grams, fibre 3 grams, protein 6 grams, sodium 200 milligrams." aria-describedby="label-dictation-help"></textarea>
+    </label>
+    <p id="label-dictation-help">If your keyboard has no microphone, type or paste the label text instead. Nothing is saved or logged by this step.</p>
+    <button class="action" type="button" onclick={describeLabel} disabled={busy || loading || !definitions.length || !labelText.trim()}>Fill nutrient fields with AI</button>
+  </section>
   {#if scanning}<AiWorking label="AI is scanning the nutrition label…" />{/if}
-  {#if scanNotice}<p role="status">{scanNotice}</p>{/if}
+  {#if describingLabel}<AiWorking label="AI is reading your label description…" />{/if}
+  {#if scanNotice}<p role="status">{scanNotice}
+    {#if filledKeys.length} Updated: {filledKeys.map((key) => definitions.find((definition) => definition.key === key)?.name ?? key).join(', ')}.{/if}
+  </p>{/if}
   <p>If correcting an existing listing, its values and serving are prefilled as a starting point. Check every field against the product label; changing the serving weight does not automatically rescale the amounts you enter below.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loading}<p role="status">Loading food…</p>{/if}

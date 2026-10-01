@@ -38,6 +38,11 @@ macro targets weekly.
   have several barcodes.
 - **Label scan** — photographing a Nutrition Facts label to create a
   custom food. The result is always reviewed by the user before saving.
+  The custom-food editor also accepts typed or keyboard-dictated Nutrition
+  Facts text. Label AI fills only explicitly reported nutrient amounts,
+  in registry units and per label serving; unmentioned fields and serving
+  measures stay unchanged. Percent daily values are not nutrient amounts.
+  The transcript remains visible for review and no diary entry is created.
 
 ### Recipes
 

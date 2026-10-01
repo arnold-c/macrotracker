@@ -58,6 +58,19 @@ a { color: inherit; }
 ul { list-style: none; padding: 0; }
 small { color: var(--ink-soft); }
 video { width: 100%; max-height: 65vh; background: var(--ink); margin: 1rem 0; }
+/* Shared typed/dictated AI description inputs. */
+.description-field { display: block; }
+.description-field textarea {
+  display: block;
+  width: 100%;
+  min-height: 8lh;
+  margin: .5rem 0 1rem;
+  padding: .7rem;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 0;
+  font: inherit;
+  resize: vertical;
+}
 button:disabled { opacity: 0.5; cursor: default; }
 .error { color: var(--error); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

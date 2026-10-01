@@ -200,6 +200,10 @@ configurable):
       which becomes the user's preferred future scan match.
 - [x] Label scan → reviewed custom food → barcode attached (photo draft in
       custom-food form; live-provider testing on Canadian labels pending).
+- [x] Typed/keyboard-dictated Nutrition Facts → AI fills matching nutrient
+      fields in the custom-food form using the label-parsing task/fallback.
+      Preserve unmentioned fields and serving measures; review before saving.
+      Live-provider dictation testing pending.
 
 ### 5. AI describe
 - [x] Text describe → catalogue-matched proposals → review portions and
