@@ -55,9 +55,12 @@ data/                 raw downloads and exports (gitignored)
   via `spawn_blocking`. One SQLite binding only, since `sqlx` and
   `rusqlite` would each link their own `libsqlite3-sys`. Migrations are
   plain SQL tracked with `PRAGMA user_version`.
-- **Hosting**: one binary + one SQLite file on the Mac mini, exposed
-  with `tailscale serve` (gives HTTPS, needed for the camera in iOS
-  Safari). Tailscale identity headers can later identify users.
+- **Hosting**: one binary + one SQLite file on the Mac mini, behind
+  same-host Caddy HTTPS with Tailnet-only ingress. A Cloudflare DNS-only A
+  record points the app subdomain at the Mac mini's reserved Tailscale IP.
+  Browser login uses the app's own password/session identity, not Tailscale
+  headers. Single-account setup and required environment variables are in
+  `docs/authentication.md`; passkeys and additional users remain planned.
 - **Frontend**: SvelteKit, mobile-first; barcode scanning via
   `zxing-wasm` (Safari lacks `BarcodeDetector`); Tauri's barcode
   plugin replaces it in the iOS app.
@@ -174,6 +177,10 @@ configurable):
       wired up; validate and calibrate the model).
 
 ### 2. Server and schema
+- [x] Single-administrator password login on the existing user ID; Argon2id,
+      persistent HttpOnly HTTPS session cookies, mandatory temporary-password
+      replacement, profile username/password changes, logout and admin-only AI settings.
+      Deployment setup/live-browser validation: `docs/authentication.md`.
 - [x] Migrations: users, preferences, nutrients, foods, portions,
       barcodes, log entries, weigh-ins, recipes, goals, targets.
 - [x] API: search, barcode lookup with rate-limited, cached live OFF
@@ -281,7 +288,8 @@ configurable):
 
 ### 8. Later
 - [ ] Offline logging and sync.
-- [ ] Additional users.
+- [ ] Additional users: draft account, password/passkey and independent
+      food/recipe sharing plan in `plan-multi-user.md`; decisions pending.
 
 ## Food data spike (results)
 

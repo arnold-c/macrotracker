@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { authentication } from './auth';
   let { current }: { current: string } = $props();
   const tabs = [
     { id: 'user', label: 'User' },
-    { id: 'ai', label: 'AI' },
+    { id: 'ai', label: 'Admin · AI' },
     { id: 'export', label: 'Export' },
     { id: 'restore', label: 'Restore' },
     { id: 'import', label: 'Import' },
@@ -12,6 +13,8 @@
 
 <nav class="report-tabs" aria-label="Settings sections">
   {#each tabs as tab}
-    <a href={`/settings/${tab.id}`} aria-current={current === tab.id ? 'page' : undefined}>{tab.label}</a>
+    {#if tab.id !== 'ai' || $authentication.account?.is_admin}
+      <a href={`/settings/${tab.id}`} aria-current={current === tab.id ? 'page' : undefined}>{tab.label}</a>
+    {/if}
   {/each}
 </nav>

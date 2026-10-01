@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AccountSettings from './AccountSettings.svelte';
   import { api, apiOptional } from './api';
   import type { WeekStart } from './diary-calendar';
   interface Profile { formula_sex: 'male' | 'female'; birth_date: string; height_cm: number; activity_factor: number }
@@ -41,6 +42,7 @@
     finally { busy = false; }
   }
 </script>
+<AccountSettings />
 {#if error}<p role="alert" class="error">{error}</p>{/if}
 {#if message}<p role="status">{message}</p>{/if}
 {#if loading}<p>Loading user settings…</p>{:else}

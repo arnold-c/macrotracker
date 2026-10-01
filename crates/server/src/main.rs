@@ -1,6 +1,7 @@
 //! Food and diary API; every SQLite operation runs off the async executor.
 
 mod ai;
+mod auth;
 mod ai_debug;
 mod ai_key;
 mod ai_vault;
@@ -2010,14 +2011,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|_| "127.0.0.1:3000".into())
         .parse()?;
     let user_id = std::env::var("TRACKER_USER_ID").unwrap_or_else(|_| "single-user".into());
-    let conn = tracker_db::open(&database)?;
-    conn.execute("INSERT OR IGNORE INTO users(id) VALUES (?1)", [&user_id])?;
-    drop(conn);
+    drop(tracker_db::open(&database)?);
+    let state = AppState { database: Arc::new(database), user_id: user_id.into() };
+    let auth = auth::initialize(state.clone())?;
     ai_key::initialize()?;
     let listener = tokio::net::TcpListener::bind(address).await?;
-    let state = AppState { database: Arc::new(database), user_id: user_id.into() };
     library::start(state.clone()).await.map_err(|code| format!("Could not resume library imports: {code}"))?;
-    axum::serve(listener, app(state))
+    axum::serve(listener, auth::protect(app(state), auth))
     .await?;
     Ok(())
 }

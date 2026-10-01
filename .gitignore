@@ -2,6 +2,7 @@
 
 # Raw data downloads, exports, local databases and private settings
 /data/
+/data-bak/
 /env/
 /.env/
 *.sqlite

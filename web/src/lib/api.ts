@@ -34,17 +34,23 @@ export class ApiError extends Error {
 async function failure(response: Response): Promise<ApiError> {
   let details: unknown = null;
   try { details = await response.json(); } catch { /* Plain HTTP errors retain the status-based message. */ }
-  return new ApiError(response.status, details);
+  const error = new ApiError(response.status, details);
+  const passwordRequired = details && typeof details === 'object' && 'code' in details
+    && details.code === 'password_change_required';
+  if (typeof window !== 'undefined' && (response.status === 401 || passwordRequired)) {
+    window.dispatchEvent(new Event('tracker-auth-required'));
+  }
+  return error;
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/v1${path}`, init);
+  const response = await fetch(`/api/v1${path}`, { ...init, credentials: 'same-origin', cache: 'no-store' });
   if (!response.ok) throw await failure(response);
   return response.status === 204 ? undefined as T : response.json() as Promise<T>;
 }
 
 export async function apiOptional<T>(path: string): Promise<T | null> {
-  const response = await fetch(`/api/v1${path}`);
+  const response = await fetch(`/api/v1${path}`, { credentials: 'same-origin', cache: 'no-store' });
   if (response.status === 404) return null;
   if (!response.ok) throw await failure(response);
   return response.json() as Promise<T>;

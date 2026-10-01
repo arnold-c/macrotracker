@@ -48,7 +48,7 @@
 
 <section class="card" aria-label="AI payload logging">
   <h2>AI debug logging</h2>
-  <p>Temporarily save detailed AI requests, responses and validation outcomes for all tasks. Food descriptions and diary history are sensitive; authentication values and image contents are redacted. Anyone with access to this server can control this server-wide setting.</p>
+  <p>Temporarily save detailed AI requests, responses and validation outcomes for all tasks. Food descriptions and diary history are sensitive; authentication values and image contents are redacted. Only the administrator can control this server-wide setting.</p>
   <label class="toggle">
     <input type="checkbox" checked={status?.enabled ?? false} disabled={busy || !status}
       onchange={toggle} aria-describedby="ai-logging-limits" />

@@ -10,6 +10,19 @@ function photoStore(): Promise<IDBDatabase> {
   });
 }
 
+export async function clearRecipePhotos(): Promise<void> {
+  const database = await photoStore();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction('photos', 'readwrite');
+      transaction.objectStore('photos').clear();
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+      transaction.onerror = () => reject(transaction.error);
+    });
+  } finally { database.close(); }
+}
+
 export async function storeRecipePhoto(image: string): Promise<string> {
   const database = await photoStore();
   const key = crypto.randomUUID();

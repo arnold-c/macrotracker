@@ -6,6 +6,31 @@ macro targets weekly.
 
 ## Glossary
 
+### Users and sharing (single-account password login implemented; remaining features planned)
+
+- **User account** — one person's identity, with a username and password
+  and planned optional passkeys as alternative sign-in methods for that same
+  account. The first authentication release supports one administrator's
+  password login and browser sessions; setup is in `docs/authentication.md`.
+  Each person has a separate account, diary, weigh-ins, profile, goals,
+  programs, targets and personal Library. Sharing food never shares these
+  personal records.
+- **Administrator** — a user permitted to create accounts and temporary
+  passwords, authorize account recovery and manage instance-wide AI keys
+  and configuration. Administrative settings are unavailable to ordinary
+  users; ordinary users can change their own password in their profile.
+- **Shared copy** — an explicitly shared food or recipe copied into another
+  user's personal Library. Copying recursively includes mutable personal
+  ingredients and nested recipes; the recipient can edit their copy without
+  changing the sender's or anyone else's records.
+- **Shared catalogue** — a planned later food-search source (working label
+  **Custom shared**) containing explicitly published custom foods and recipes.
+  Saving defaults to the personal Library; publication requires a separate
+  deliberate action. Shared catalogue items are available to all app users,
+  not the public internet. Personal customization creates an independent copy,
+  rather than editing the shared item in place. Publication/version-update
+  permissions remain to be defined.
+
 ### Food
 
 - **Food** — anything that can be logged. Has a name, an optional brand,
@@ -258,7 +283,8 @@ macro targets weekly.
   when it is using ordinary database ranking instead of a classifier choice.
 - **Temporary AI payload log** — an opt-in, time- and size-limited server log
   of request/response bodies and correlated validation outcomes for diagnosis.
-  Controlled by a server-wide Settings toggle, off after every restart.
+  Controlled by a server-wide administrator-only Settings toggle, off after
+  every restart.
   Daily files use UTC dates; enabling lasts at most one hour with a 10 MiB
   session/file limit. Contains sensitive food text; authentication values
   and image data are redacted. Turning it off retains existing files, but

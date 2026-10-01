@@ -334,6 +334,27 @@ ALTER TABLE foods ADD COLUMN portion_reference TEXT;
 -- Immutable entry-only recipe variants are hidden foods, not Library edits.
 ALTER TABLE recipes ADD COLUMN original_recipe_food_id TEXT REFERENCES foods(id);
 "#,
+    r#"
+-- Credentials and sessions are instance security state, not user-export data.
+-- Retain the existing user ID so diary/Library ownership and backups survive.
+CREATE TABLE auth_accounts (
+  user_id TEXT PRIMARY KEY REFERENCES users(id),
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,
+  must_change_password INTEGER NOT NULL DEFAULT 1 CHECK(must_change_password IN (0,1)),
+  is_admin INTEGER NOT NULL DEFAULT 0 CHECK(is_admin IN (0,1)),
+  disabled INTEGER NOT NULL DEFAULT 0 CHECK(disabled IN (0,1)),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE auth_sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES auth_accounts(user_id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX auth_sessions_user ON auth_sessions(user_id);
+CREATE INDEX auth_sessions_expiry ON auth_sessions(expires_at);
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

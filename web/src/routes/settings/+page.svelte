@@ -5,6 +5,7 @@
   import { page as route } from '$app/state';
   import { onMount } from 'svelte';
   import { api } from '$lib/api';
+  import { authentication } from '$lib/auth';
   import UserSettings from '$lib/UserSettings.svelte';
   import AiRouting from '$lib/AiRouting.svelte';
   import AiLogging from '$lib/AiLogging.svelte';
@@ -80,7 +81,7 @@
 
   onMount(() => {
     zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    void loadAiStatus();
+    if ($authentication.account?.is_admin) void loadAiStatus();
   });
 
   async function saveAiKey(event: SubmitEvent) {
@@ -230,10 +231,10 @@
   <AppHeader title="Settings" />
   <SettingsTabs current={section} />
   {#if section === 'user'}<UserSettings />{/if}
-  {#if section === 'ai'}
+  {#if section === 'ai' && $authentication.account?.is_admin}
   <section class="card" aria-label="AI credentials">
-    <h2>AI credentials and task models</h2>
-    <p>{aiStatus.persistent ? 'Credentials and selection are saved in an encrypted vault and survive restarts.' : 'Website-added credentials are held in memory only and forgotten on restart. Tokens injected at startup by Proton Pass CLI are reloaded on each restart. Configure a server-side vault key to persist website-added credentials.'} Keys are never included in backups or returned by the server. Anyone with access to this server can manage them.</p>
+    <h2>Administrator · AI credentials and task models</h2>
+    <p>{aiStatus.persistent ? 'Credentials and selection are saved in an encrypted vault and survive restarts.' : 'Website-added credentials are held in memory only and forgotten on restart. Tokens injected at startup by Proton Pass CLI are reloaded on each restart. Configure a server-side vault key to persist website-added credentials.'} Keys are never included in backups or returned by the server. Only the administrator can manage them.</p>
     {#if aiError}<p class="error" role="alert">{aiError}</p>{/if}
     {#if aiMessage}<p role="status">{aiMessage}</p>{/if}
     <form onsubmit={saveAiKey} autocomplete="off">

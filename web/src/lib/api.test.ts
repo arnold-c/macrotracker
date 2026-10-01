@@ -25,6 +25,30 @@ it('does not hide HTTP failures behind an empty or unrelated JSON message', asyn
   }
 });
 
+it('uses same-origin cookies and avoids caching personal API responses', async () => {
+  const fetch = vi.fn(async (_input: string, _init?: RequestInit) => new Response('{}', { status: 200 }));
+  vi.stubGlobal('fetch', fetch);
+  await api('/profile');
+  await apiOptional('/profile');
+  for (const [, options] of fetch.mock.calls) {
+    expect(options).toMatchObject({ credentials: 'same-origin', cache: 'no-store' });
+  }
+});
+
+it('notifies the authentication gate of expired cookies and required password changes', async () => {
+  const dispatchEvent = vi.fn();
+  vi.stubGlobal('window', { dispatchEvent });
+  const fetch = vi.fn().mockResolvedValueOnce(new Response('', { status: 401 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ code: 'password_change_required' }), { status: 403 }))
+    .mockResolvedValueOnce(new Response('{}', { status: 403 }));
+  vi.stubGlobal('fetch', fetch);
+  await expect(api('/profile')).rejects.toMatchObject({ status: 401 });
+  await expect(apiOptional('/profile')).rejects.toMatchObject({ status: 403 });
+  await expect(api('/profile')).rejects.toMatchObject({ status: 403 });
+  expect(dispatchEvent).toHaveBeenCalledTimes(2);
+  expect(dispatchEvent.mock.calls[0][0].type).toBe('tracker-auth-required');
+});
+
 it('preserves optional 404, no-content and ordinary successful responses', async () => {
   const fetch = vi.fn()
     .mockResolvedValueOnce(new Response('', { status: 404 }))
