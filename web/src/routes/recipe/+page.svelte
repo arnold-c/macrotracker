@@ -12,12 +12,14 @@
   import { ingredientNutritionIssues, recipeNutrition } from '$lib/recipe-nutrition';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import IngredientCopy from '$lib/IngredientCopy.svelte';
+  import PortionReference from '$lib/PortionReference.svelte';
+  import { selectedMeasure, type PortionReference as Reference } from '$lib/serving-lookup';
   import { initialPortion, type Portion } from '$lib/portions';
 
   type RecipeSource = { kind: 'url'; url: string } | { kind: 'photo'; image: string };
   type IngredientSource = { text: string; grams: number | null };
   type Ingredient = { food_id: string; name: string; brand?: string | null; grams: number; text?: string; source?: IngredientSource | null;
-    portionId: string; quantity: number; portions: Portion[]; showNutrition: boolean;
+    portionId: string; quantity: number; portions: Portion[]; showNutrition: boolean; portionReference?: Reference | null;
     matches: Food[]; lookup: string; results: Results | null };
   type Proposal = { name: string; servings: number; ingredients: { text: string; search: string;
     grams: number; matches: Food[] }[] };
@@ -111,9 +113,10 @@
     if (!item.food_id) return;
     const foodId = item.food_id;
     try {
-      const detail = await api<{ brand: string | null; portions: Portion[]; default_portion_id: string }>(`/foods/${encodeURIComponent(foodId)}`);
+      const detail = await api<{ brand: string | null; portions: Portion[]; default_portion_id: string; portion_reference: Reference | null }>(`/foods/${encodeURIComponent(foodId)}`);
       if (item.food_id !== foodId) return;
       item.brand = detail.brand;
+      item.portionReference = detail.portion_reference;
       item.portions = detail.portions;
       if (useDefault) {
         const initial = initialPortion(detail.portions, detail.default_portion_id);
@@ -424,14 +427,21 @@
             <PortionPicker portions={ingredient.portions} group={`recipe-${index}`}
               bind:portionId={ingredient.portionId} bind:quantity={ingredient.quantity} />
           {:else}<p>Loading portions…</p>{/if}
+          {#if ingredient.portionReference}<PortionReference reference={ingredient.portionReference} />{/if}
           {#if ingredient.food_id}
-            <IngredientCopy foodId={ingredient.food_id} foodName={ingredient.name} onCreated={(food) => {
-              const grams = ingredientGrams(ingredient);
-              ingredient.food_id = food.id; ingredient.name = food.name; ingredient.brand = food.brand;
-              ingredient.portions = food.portions;
-              const portion = food.portions[0];
-              ingredient.portionId = portion.id; ingredient.quantity = grams / portion.grams;
-            }} />
+            {#key ingredient.food_id}
+              <IngredientCopy foodId={ingredient.food_id} foodName={ingredient.name}
+                existingReference={ingredient.portionReference} existingPortions={ingredient.portions}
+                requestedMeasure={selectedMeasure(ingredient.portions, ingredient.portionId, ingredient.quantity)}
+                onCreated={(food, selection) => {
+                  const grams = ingredientGrams(ingredient);
+                  ingredient.food_id = food.id; ingredient.name = food.name; ingredient.brand = food.brand;
+                  ingredient.portions = food.portions; ingredient.portionReference = food.portion_reference;
+                  const portion = food.portions[0];
+                  ingredient.portionId = selection?.portionId ?? portion.id;
+                  ingredient.quantity = selection?.quantity ?? grams / portion.grams;
+                }} />
+            {/key}
           {/if}
           <button class="quiet" type="button" onclick={() => ingredients = ingredients.filter((_, i) => i !== index)}>Remove</button>
           </div>

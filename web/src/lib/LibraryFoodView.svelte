@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import PortionReference from './PortionReference.svelte';
   import { api } from './api';
   import type { Food } from './food-search';
   import { forPortion } from './nutrition';
@@ -47,6 +48,7 @@
         {/each}</tbody>
       </table></div>
     {:else}<p>No reported nutrition information.</p>{/if}
+    {#if detail.portion_reference}<PortionReference reference={detail.portion_reference} />{/if}
     {#if recipe}
       <p>Makes {shown(recipe.servings)} servings; cooked yield {shown(recipe.cooked_grams)} g.
         {recipe.nutrition_basis === 'exported' ? 'Nutrition is from the authoritative workbook export.' : 'Nutrition is ingredient-calculated.'}</p>

@@ -246,6 +246,12 @@ configurable):
       are saved before confirmation. Live logs confirmed empty-unit parser
       rejection and an invalid Jev alias/chat integration; the corrected prompts
       and typed Decisions path were confirmed working in a live retry.
+- [x] Optional web-backed serving-size lookup for missing recipe volume measures:
+      separate OpenRouter task, real Exa search, provider-verified source excerpt,
+      automatic custom copy with unchanged per-100 g nutrition and the entered
+      quantity/measure selected. Original evidence survives edits and backups;
+      inline conversion adjustment preserves nutrition and diary history.
+      Local mock/regression tests cover the flow; live-provider testing pending.
 - [ ] Describe into a recipe.
 
 ### 6. Goals, check-ins, import
@@ -561,3 +567,4 @@ week**; support that as well as kg/week.
 - [ ] When searching for an item, the time of day should also factor into the match
     - It is most likely that the food item that was used around the same time is going to be used again (also use information about the number of times it's been imported)
 - [ ] When adding an ingredient, use the most recent quantity as the default entry, however, it should be time-specific. So adding milk to a breakfast uses the entry from the prior day in the morning, and adding milk to a evening snack should use the entry information from the prior evening (assuming it's added to both time points in both days)
+- [ ] Update all the edit/delete button actions so they use the icon and font layout used in the diary once an ingredient has been selected

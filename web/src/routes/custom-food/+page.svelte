@@ -9,6 +9,9 @@
   import { buildPortions, parseServingName, type MeasureInput } from '$lib/custom-portions';
   import { isMassOnly } from '$lib/portions';
   import ServingUnitPicker from '$lib/ServingUnitPicker.svelte';
+  import PortionReference from '$lib/PortionReference.svelte';
+  import type { PortionReference as Reference } from '$lib/serving-lookup';
+  let portionReference = $state<Reference | null>(null);
   import { readPhoto } from '$lib/photo';
   import AiWorking from '$lib/AiWorking.svelte';
   import { customFoodImportDraft, type CustomFoodImport } from '$lib/custom-food-import';
@@ -174,9 +177,10 @@
     }
     const from = editId || params.get('from');
     if (from && !stagingId) {
-      api<{ name: string; brand: string | null; barcodes: string[]; portions: { name: string; grams: number; is_label_serving: boolean }[];
+      api<{ portion_reference: Reference | null; name: string; brand: string | null; barcodes: string[]; portions: { name: string; grams: number; is_label_serving: boolean }[];
         nutrients: { key: string; amount_per_100g: number }[] }>(`/foods/${encodeURIComponent(from)}`)
         .then((food) => {
+          portionReference = food.portion_reference;
           const labelPortion = food.portions.find((p) => p.is_label_serving && !isMassOnly(p.name))
             || food.portions.find((p) => !['1 g', '1 oz', '100 g'].includes(p.name) && !isMassOnly(p.name));
           const mass = labelPortion?.grams ?? 100;
@@ -186,7 +190,7 @@
           const volume = real.find((p) => /^1 mL$/i.test(p.name));
           equivalents = [
             ...(measuredMass ? [] : [{ quantity: mass, label: 'g' }]),
-            ...(volume ? [{ quantity: 1, label: 'mL' }] : []),
+            ...(volume ? [{ quantity: mass / volume.grams, label: 'mL' }] : []),
             ...real.filter((p) => p !== labelPortion && !/^(?:1 mL|1 tsp|1 tbsp|1 cup)$/i.test(p.name)
               && Math.abs(p.grams - mass) < 0.001 && !['g', 'oz'].includes(parseServingName(p.name).label.toLowerCase()))
               .map((p) => parseServingName(p.name))
@@ -234,6 +238,7 @@
 <main>
   <AppHeader title={editId || stagingId ? 'Edit food' : 'Create food'} {date} />
   <p><a href={withReplacement(editId || stagingId ? '/library/custom' : date ? `/foods?date=${date}` : '/foods', replaceId)}>Cancel</a></p>
+  {#if portionReference}<PortionReference reference={portionReference} />{/if}
   <p>Copy amounts from the Nutrition Facts label <strong>per serving</strong>. Leave an unknown nutrient blank; enter 0 only when the label says zero.</p>
   <section class="card">
     <h2>Scan Nutrition Facts</h2>

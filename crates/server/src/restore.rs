@@ -620,6 +620,7 @@ fn with_legacy_favorites(backup: &Value) -> Value {
                         && food.get("source_id").is_some_and(Value::is_null)
                         && food.get("name").and_then(Value::as_str).is_some_and(|name| name.starts_with("Exported nutrient snapshot:"));
                     food.entry("library_hidden").or_insert(Value::from(i64::from(hidden)));
+                    food.entry("portion_reference").or_insert(Value::Null);
                 }
             }
         }

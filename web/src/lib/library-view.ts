@@ -1,8 +1,10 @@
 import type { NutrientPer100g } from './nutrition';
 import type { Portion } from './portions';
+import type { PortionReference } from './serving-lookup';
 import { requiredRecipeNutrients } from './recipe-nutrition';
 
 export interface LibraryFoodDetail {
+  portion_reference?: PortionReference | null;
   nutrients: NutrientPer100g[];
   portions: (Portion & { is_label_serving?: boolean })[];
 }

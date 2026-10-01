@@ -4,6 +4,28 @@ use crate::foods::{self, NewFood, NewPortion};
 use rusqlite::{Connection, Error, Result, params};
 use tracker_core::{barcode, food::FoodSource, nutrients};
 
+/// Original web-sourced estimate, separate from the user's editable portions.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct PortionReference {
+    pub quantity: f64,
+    pub label: String,
+    pub grams: f64,
+    pub url: String,
+    pub quote: String,
+    pub note: String,
+}
+
+impl PortionReference {
+    pub fn valid(&self) -> bool {
+        self.quantity.is_finite() && self.quantity > 0.0 && self.quantity <= 10000.0
+            && self.grams.is_finite() && self.grams > 0.0 && self.grams <= 1_000_000.0
+            && !self.label.trim().is_empty() && self.label.len() <= 40
+            && self.url.starts_with("https://") && self.url.len() <= 2000
+            && !self.quote.trim().is_empty() && self.quote.len() <= 2000
+            && self.note.len() <= 1000
+    }
+}
+
 pub struct CustomFood<'a> {
     pub name: &'a str,
     pub brand: Option<&'a str>,
@@ -19,8 +41,15 @@ pub fn create(conn: &mut Connection, user_id: &str, food: &CustomFood<'_>) -> Re
 
 /// Resolve a staged custom food atomically, retaining its original payload.
 pub fn create_from_import(conn: &mut Connection, user_id: &str, food: &CustomFood<'_>, staging_id: Option<&str>) -> Result<String> {
+    create_with_reference(conn, user_id, food, staging_id, None)
+}
+
+pub fn create_with_reference(
+    conn: &mut Connection, user_id: &str, food: &CustomFood<'_>,
+    staging_id: Option<&str>, reference: Option<&PortionReference>,
+) -> Result<String> {
     let bad = || Error::InvalidParameterName("custom food".into());
-    if food.name.trim().is_empty()
+    if reference.is_some_and(|r| !r.valid()) || food.name.trim().is_empty()
         || food
             .portions
             .iter()
@@ -73,8 +102,9 @@ pub fn create_from_import(conn: &mut Connection, user_id: &str, food: &CustomFoo
     )?
     .ok_or_else(bad)?;
     tx.execute(
-        "UPDATE foods SET user_id = ?1 WHERE id = ?2",
-        params![user_id, id],
+        "UPDATE foods SET user_id = ?1, portion_reference = ?3 WHERE id = ?2",
+        params![user_id, id, reference.map(serde_json::to_string).transpose()
+            .map_err(|_| bad())?],
     )?;
     if let Some(staging_id) = staging_id {
         tx.execute("UPDATE library_imports SET food_id=?3,state='ready',error='',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2", params![staging_id,user_id,id])?;

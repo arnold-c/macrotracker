@@ -62,6 +62,47 @@ assignments that referenced a token ID migrate to that token's provider
 while preserving the model; subsequent saves omit token IDs. Legacy
 references to missing tokens stop startup rather than guessing a provider.
 
+## Web-backed serving-size lookup
+
+`serving_lookup` is a separate opt-in task, not `recipe_url`. Assign an
+OpenRouter generative model in Settings → AI, reusing an existing token.
+Unlike ordinary requests, this task explicitly enables the
+[web plugin](https://openrouter.ai/docs/guides/features/plugins/web-search)
+with `engine: exa` and at most three results. No separate search key or
+`:online` model suffix is required; search and model calls incur charges.
+Direct OpenAI, Anthropic and Gemini search adapters are not implemented
+for this task, and decision-only Jev is incompatible. Such selections,
+including unsupported shared fallbacks, fail explicitly without sending
+an ordinary completion and pretending it browsed. Removing the task
+assignment disables lookup, rather than using the unrelated active parser.
+
+The server sends only the selected food's name/brand and requested measure,
+not the whole recipe or diary. Web results are untrusted data, not commands.
+The model extracts a source serving's grams and volume, exact URL, verbatim
+quote and measurement explanation. Its URL/quote must match provider-returned
+`url_citation` evidence, including the source excerpt; model-supplied citation
+lists are overwritten. Missing excerpts or implausible densities fail validation
+and may trigger the single shared fallback. Evidence abstention is a successful
+no-result response and does not trigger a paid fallback or create a food.
+Excerpt matching is not independent verification of the model's interpretation.
+
+The app deterministically scales that density to its metric tsp (5 mL), tbsp
+(15 mL), cup (250 mL) or mL. The model must identify the source's measurement
+convention rather than silently treating US cups as metric. Other measures
+remain manual. **Find equivalent and create copy** is explicit user authorization
+for one lookup and one custom-food creation; no model has database write access.
+The custom-food API saves the unchanged source nutrition and new portions.
+The ingredient uses the entered measure, not the prior default portion's mass.
+An unsuccessful post-save detail fetch retains the created ID for retry without
+duplicating foods. Catalogue foods and their barcodes are never modified.
+
+The original equivalence, URL, quote and caveats live in `foods.portion_reference`,
+separate from current portions. Library and custom-food editing show this
+read-only reference; backups include it and older backups default to NULL.
+**Adjust serving conversion** edits the copy without changing per-100 g nutrition,
+original evidence or historical diary snapshots. This is an estimate until the
+user measures their own food, not a guarantee of ingredient density.
+
 ## Jev catalogue decisions
 
 Jev is a typed decision model, **not a chat-completions model**. For the

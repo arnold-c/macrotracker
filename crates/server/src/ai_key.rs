@@ -534,7 +534,7 @@ mod tests {
     fn all_task_models_can_be_saved_without_tokens_including_the_classifier() {
         for provider in [Provider::Openai, Provider::Anthropic, Provider::Gemini, Provider::Openrouter] {
             let routing = Routing {
-                tasks: ["describe", "label_scan", "food_classifier", "recipe_url", "recipe_photo"]
+                tasks: ["describe", "label_scan", "food_classifier", "recipe_url", "recipe_photo", "serving_lookup"]
                     .map(|task| (task.into(), ModelSelection { provider, model: "my-new-model".into() })).into(),
                 fallback: Some(ModelSelection { provider, model: "backup-model".into() }),
             };

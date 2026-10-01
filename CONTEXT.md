@@ -26,6 +26,21 @@ macro targets weekly.
 - **Portion** — a named, human-friendly amount of a food with a gram
   weight: "1 medium", "1 slice", "1 scoop", "1 cup", "1 serving (label)".
   Grams, ounces and millilitres are portions too.
+- **Serving-size lookup** — an explicit recipe action that researches a missing
+  mass/volume equivalence and creates a custom copy with unchanged nutrition per
+  100 g. A separate, opt-in `serving_lookup` AI task uses OpenRouter's real web
+  search (Exa, up to three results), not the recipe URL parser or model memory.
+  Supports metric tsp (5 mL), tbsp (15 mL), cup (250 mL) and mL; source volume
+  conventions are reported and mass is scaled deterministically. Saving requires
+  a source URL and verbatim quote present in provider-returned search evidence.
+  This verifies the source excerpt, not the correctness of the model's reading;
+  conversions remain estimates. No reliable result means no copy. Clicking
+  **Find equivalent and create copy** authorizes lookup and creation, then selects
+  the entered measure rather than retaining a mismatched fallback mass. The
+  source reference is stored separately from editable portions, shown in recipe
+  review and Library, and included in backups. **Adjust serving conversion**
+  updates the copy in place while keeping per-100 g nutrition, original evidence
+  and historical diary snapshots unchanged. Other household labels remain manual.
 - **Default portion** — the portion pre-selected when logging a food.
   Chosen as: last portion used → label serving → most typical named
   portion → direct grams (100 g initially). Manual diary logging restores
@@ -156,7 +171,7 @@ macro targets weekly.
   basic nutrition and the user's last-use timestamp, not full nutrient
   profiles or previous quantities.
 - **AI task model** — a provider and freely entered model ID assigned to a
-  feature (label parsing, classification, describe or recipe import),
+  feature (label parsing, classification, describe, recipe import or serving-size lookup),
   independent of tokens. Model choices can be saved before credentials
   exist and survive token expiry, removal and rotation. At request time,
   the server uses a matching, unexpired active credential, otherwise the

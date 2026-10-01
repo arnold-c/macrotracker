@@ -22,6 +22,25 @@ fn seeded(conn: &Connection) {
 }
 
 #[test]
+fn serving_evidence_round_trips_and_old_backups_restore_without_it() {
+    let source = tracker_db::open_in_memory().unwrap(); seeded(&source);
+    let reference = serde_json::json!({"quantity":1,"label":"tsp","grams":2.8,
+        "url":"https://example.com/source","quote":"1 tsp weighs 2.8 g","note":"Level metric teaspoon."}).to_string();
+    source.execute("UPDATE foods SET portion_reference=?1 WHERE id='mine'",[&reference]).unwrap();
+    let backup = crate::import::backup(&source,"test").unwrap();
+    let mut target = tracker_db::open_in_memory().unwrap();
+    target.execute("INSERT INTO users(id) VALUES ('test')",[]).unwrap();
+    restore(&mut target,"test",&backup,&keep_all()).unwrap();
+    assert_eq!(target.query_row("SELECT portion_reference FROM foods WHERE id='mine'",[],|r| r.get::<_,String>(0)).unwrap(),reference);
+    let mut legacy = backup;
+    for food in legacy["tables"]["foods"].as_array_mut().unwrap() { food.as_object_mut().unwrap().remove("portion_reference"); }
+    let mut target = tracker_db::open_in_memory().unwrap();
+    target.execute("INSERT INTO users(id) VALUES ('test')",[]).unwrap();
+    restore(&mut target,"test",&legacy,&keep_all()).unwrap();
+    assert_eq!(target.query_row("SELECT portion_reference FROM foods WHERE id='mine'",[],|r| r.get::<_,Option<String>>(0)).unwrap(),None);
+}
+
+#[test]
 fn restores_library_queue_and_upgrades_pre_library_backups() {
     let source = tracker_db::open_in_memory().unwrap();
     seeded(&source);

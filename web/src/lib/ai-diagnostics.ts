@@ -5,7 +5,7 @@ export interface AiAttempt {
   outcome: 'succeeded' | 'failed' | 'skipped'; reason: string | null;
   elapsed_ms: number; endpoint_override: boolean; http_status: number | null;
   returned_model: string | null; request_id: string | null; debug_call_id?: string | null;
-  validation_error?: string | null; api?: 'generative' | 'decisions' | null;
+  validation_error?: string | null; api?: 'generative' | 'decisions' | 'web_search' | null;
 }
 export interface AiTrace { task: string; attempts: AiAttempt[] }
 export interface ClassifierReport {
@@ -54,12 +54,18 @@ export function attemptReason(attempt: AiAttempt): string {
     empty_search: 'A food search name was empty', search_too_long: 'A food search name exceeded the limit',
     invalid_amount: 'A food amount was missing, non-positive or outside the allowed range',
     unit_too_long: 'A food unit exceeded the limit', invalid_item_count: 'The model returned no foods or too many items',
-    unknown_choice: 'The decision was not one of the supplied catalogue options'
+    unknown_choice: 'The decision was not one of the supplied catalogue options',
+    unverified_source: 'The conversion source or quote was not present in the provider’s web-search evidence',
+    invalid_density: 'The source mass/volume equivalence was invalid or implausible',
+    invalid_mass: 'The converted serving mass was outside the allowed range',
+    invalid_source_url: 'The conversion source URL was not a valid HTTPS link',
+    invalid_source_excerpt: 'The conversion source excerpt or measurement explanation was missing or too long'
   };
   if (attempt.validation_error && validation[attempt.validation_error]) return validation[attempt.validation_error];
   const reasons: Record<string, string> = {
     invalid_model: 'Provider rejected the model ID; verify its exact spelling and aliases in Settings → AI',
     unsupported_model_task: 'Jev returns typed decisions, not text or images; no request sent for this task',
+    unsupported_search_provider: 'Web serving lookup requires an OpenRouter generative model; no request sent for this provider/model',
     provider_error: 'Provider reported an error in the response body',
     missing_credential: 'No unexpired token for this provider; no request sent',
     timeout: 'Request timed out', network_error: 'Could not reach endpoint', http_error: 'Endpoint returned an HTTP error',

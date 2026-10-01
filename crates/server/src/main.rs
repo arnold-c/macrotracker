@@ -12,6 +12,7 @@ mod label_scan;
 mod library;
 mod off;
 mod recipe_import;
+mod serving_lookup;
 mod restore;
 
 use std::{
@@ -307,6 +308,7 @@ struct NutrientAmount {
 
 #[derive(Serialize)]
 struct FoodDetail {
+    portion_reference: Option<tracker_db::custom_foods::PortionReference>,
     name: String,
     brand: Option<String>,
     barcodes: Vec<String>,
@@ -322,12 +324,14 @@ async fn food_detail(
 ) -> Result<Json<FoodDetail>, StatusCode> {
     let user_id = state.user_id.clone();
     let detail = with_db(state, move |conn| {
-        let food: Option<(String, Option<String>)> = conn.query_row(
-            "SELECT name,brand FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2)",
+        let food: Option<(String, Option<String>, Option<String>)> = conn.query_row(
+            "SELECT name,brand,portion_reference FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2)",
             tracker_db::rusqlite::params![id, user_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         ).optional()?;
-        let Some((name, brand)) = food else { return Ok(None); };
+        let Some((name, brand, reference)) = food else { return Ok(None); };
+        let portion_reference = reference.as_deref().map(serde_json::from_str)
+            .transpose().map_err(|_| tracker_db::rusqlite::Error::InvalidQuery)?;
         let mut portions: Vec<_> = foods::portions(conn, &id)?
             .into_iter()
             .map(|p| Portion {
@@ -372,6 +376,7 @@ async fn food_detail(
         let barcodes = conn.prepare("SELECT gtin FROM barcodes WHERE food_id=?1")?
             .query_map([&id], |row| row.get(0))?.collect::<tracker_db::rusqlite::Result<Vec<String>>>()?;
         Ok(Some(FoodDetail {
+            portion_reference,
             name,
             brand,
             barcodes,
@@ -1714,6 +1719,7 @@ struct CustomFoodPayload {
     portions: Vec<CustomPortion>,
     barcodes: Vec<String>,
     staging_id: Option<String>,
+    portion_reference: Option<tracker_db::custom_foods::PortionReference>,
 }
 
 async fn list_custom_foods(State(state): State<AppState>) -> Result<Json<Vec<Food>>, StatusCode> {
@@ -1798,7 +1804,7 @@ async fn create_custom_food(
             })
             .collect();
         let barcodes: Vec<_> = food.barcodes.iter().map(String::as_str).collect();
-        tracker_db::custom_foods::create_from_import(
+        tracker_db::custom_foods::create_with_reference(
             conn,
             &user_id,
             &tracker_db::custom_foods::CustomFood {
@@ -1809,6 +1815,7 @@ async fn create_custom_food(
                 barcodes: &barcodes,
             },
             food.staging_id.as_deref(),
+            food.portion_reference.as_ref(),
         )
     })
     .await?;
@@ -1890,6 +1897,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/ai/selection", axum::routing::put(ai_key::select))
         .route("/api/v1/ai/routing", axum::routing::put(ai_key::set_routing))
         .route("/api/v1/foods/classify", axum::routing::post(food_classifier::classify))
+        .route("/api/v1/foods/serving-lookup", axum::routing::post(serving_lookup::lookup))
         .route("/api/v1/foods/search", get(search))
         .route("/api/v1/favorites", get(list_favorites))
         .route(
@@ -2002,6 +2010,39 @@ mod tests {
     };
     use tower::ServiceExt;
     use tracker_core::food::FoodSource;
+
+    #[tokio::test]
+    async fn researched_copy_preserves_nutrition_evidence_and_later_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test')", []).unwrap();
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database.clone()), user_id:"test".into() });
+        let reference = serde_json::json!({"quantity":2.0,"label":"tsp","grams":5.6,
+            "url":"https://example.com/source","quote":"1 tsp weighs 2.8 g","note":"Metric level teaspoon estimate."});
+        let mut payload = serde_json::json!({"name":"Garlic powder copy","brand":null,"barcodes":[],
+            "nutrients":{"energy":331,"protein":16.6},"portions":[{"name":"2 tsp","grams":5.6,"is_label_serving":true}],
+            "portion_reference":reference});
+        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/custom-foods")
+            .header("content-type","application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let created: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(),usize::MAX).await.unwrap()).unwrap();
+        let id = created["id"].as_str().unwrap();
+        payload.as_object_mut().unwrap().remove("portion_reference");
+        payload["revise_history"] = serde_json::json!(false);
+        payload["portions"][0]["grams"] = serde_json::json!(6.0);
+        let response = router.clone().oneshot(Request::builder().method("PUT").uri(format!("/api/v1/custom-foods/{id}"))
+            .header("content-type","application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(),StatusCode::NO_CONTENT);
+        let response = router.oneshot(Request::builder().uri(format!("/api/v1/foods/{id}")).body(Body::empty()).unwrap()).await.unwrap();
+        let food: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(),usize::MAX).await.unwrap()).unwrap();
+        assert_eq!(food["portion_reference"],reference);
+        assert_eq!(food["portions"][0]["grams"],6.0);
+        assert!(food["nutrients"].as_array().unwrap().iter().any(|n| n["key"] == "energy" && n["amount_per_100g"] == 331.0));
+        let conn = tracker_db::open(&database).unwrap();
+        assert_eq!(conn.query_row("SELECT count(*) FROM foods",[],|r| r.get::<_,i64>(0)).unwrap(),1);
+    }
 
     #[test]
     fn run_web_launches_pass_cli_without_passing_a_secret_on_command_line() {

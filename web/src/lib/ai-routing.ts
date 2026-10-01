@@ -10,11 +10,13 @@ export const aiTasks = [
   { id: 'food_classifier', label: 'Food decision classifier' },
   { id: 'describe', label: 'AI describe (text parsing)' },
   { id: 'recipe_url', label: 'Recipe web-page parsing' },
-  { id: 'recipe_photo', label: 'Cookbook photo parsing' }
+  { id: 'recipe_photo', label: 'Cookbook photo parsing' },
+  { id: 'serving_lookup', label: 'Serving-size lookup (web search)' }
 ];
 
 /** Warn about known decision-only models without guessing or rewriting IDs. */
 export function modelWarning(task: string, selection: ModelSelection | null | undefined): string | null {
+  if (task === 'serving_lookup' && selection && selection.provider !== 'openrouter') return 'Serving-size lookup currently requires OpenRouter. Other providers are not silently treated as web-enabled.';
   if (!selection || selection.provider !== 'openrouter') return null;
   const model = selection.model.trim();
   if (model === 'typesafe/jev-latest') return 'The Jev latest alias needs its leading ~: use ~typesafe/jev-latest, or pin typesafe/jev-1.13.';

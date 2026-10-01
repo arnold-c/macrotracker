@@ -326,6 +326,10 @@ ALTER TABLE recipes ADD COLUMN reference_url TEXT;
     r#"
 ALTER TABLE goals ADD COLUMN target_weight_kg REAL CHECK (target_weight_kg > 0);
 "#,
+    r#"
+-- Original researched equivalence; food edits preserve this read-only evidence.
+ALTER TABLE foods ADD COLUMN portion_reference TEXT;
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

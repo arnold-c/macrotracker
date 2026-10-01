@@ -5,6 +5,8 @@
   import { api, ApiError, localDay } from '$lib/api';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import IngredientCopy from '$lib/IngredientCopy.svelte';
+  import PortionReference from '$lib/PortionReference.svelte';
+  import { describedSelection, selectedMeasure, type CopySelection, type PortionReference as Reference } from '$lib/serving-lookup';
   import FoodSearch from '$lib/FoodSearch.svelte';
   import LastUsed from '$lib/LastUsed.svelte';
   import AiWorking from '$lib/AiWorking.svelte';
@@ -19,7 +21,7 @@
   interface Row extends Proposal {
     id: string; foodId: string; selectedFood: Food | null; portions: Portion[];
     nutrients: NutrientPer100g[]; portionId: string; quantity: number; include: boolean;
-    lookup: string; results: Results | null; searching: boolean;
+    lookup: string; results: Results | null; searching: boolean; portionReference: Reference | null;
   }
 
   let date = $state('');
@@ -67,36 +69,34 @@
   }
   const shown = (value: number | undefined) => value === undefined ? '—' : String(Number(value.toFixed(1)));
 
-  function suggestedPortion(portions: Portion[], unit: string) {
-    const normalized = unit.toLowerCase().replace(/s$/, '');
-    if (normalized === 'g' || normalized === 'gram') return '1g';
-    if (normalized === 'oz' || normalized === 'ounce') return '1oz';
-    return portions.find((p) => p.name.toLowerCase().includes(normalized))?.id || '';
-  }
-
   async function select(row: Row, food: Food) {
     row.foodId = food.id;
     row.selectedFood = food;
     row.portions = [];
     row.nutrients = [];
     row.portionId = '';
+    row.portionReference = null;
     row.searching = false;
     try {
-      const detail = await api<{ portions: Portion[]; default_portion_id: string; nutrients: NutrientPer100g[] }>(`/foods/${food.id}`);
+      const detail = await api<{ portions: Portion[]; default_portion_id: string; nutrients: NutrientPer100g[]; portion_reference: Reference | null }>(`/foods/${food.id}`);
       if (row.foodId !== food.id) return;
       row.portions = detail.portions;
       row.nutrients = detail.nutrients;
-      row.portionId = suggestedPortion(detail.portions, row.unit) || detail.default_portion_id;
+      row.portionReference = detail.portion_reference;
+      const suggested = describedSelection(detail.portions, { quantity: row.amount, label: row.unit });
+      row.portionId = suggested?.portionId || detail.default_portion_id;
+      row.quantity = suggested?.quantity ?? row.amount;
     } catch { error = `Could not load portions for ${food.name}. Try replacing it.`; }
   }
 
-  async function useCustomCopy(row: Row, food: { id: string; name: string; brand: string | null }) {
+  async function useCustomCopy(row: Row, food: { id: string; name: string; brand: string | null }, selection?: CopySelection) {
     if (!row.selectedFood) return;
     const grams = rowGrams(row);
     await select(row, { ...row.selectedFood, ...food, source: 'custom' });
     if (row.foodId !== food.id) return;
     const portion = row.portions.find((item) => item.id === row.portionId);
-    if (portion && grams > 0) row.quantity = grams / portion.grams;
+    if (selection) { row.portionId = selection.portionId; row.quantity = selection.quantity; }
+    else if (portion && grams > 0) row.quantity = grams / portion.grams;
   }
 
   async function propose(event?: SubmitEvent) {
@@ -108,7 +108,7 @@
       parsing = proposals[0]?.parsing || null;
       rows = proposals.map((p) => ({ ...p, id: crypto.randomUUID(), foodId: '', selectedFood: null,
         portions: [], nutrients: [], portionId: '', quantity: p.amount, include: true,
-        lookup: p.search, results: null, searching: !p.matches.length }));
+        lookup: p.search, results: null, searching: !p.matches.length, portionReference: null }));
       await Promise.all(rows.map((row) => row.matches.length ? select(row, row.matches[0]) : Promise.resolve()));
     } catch (cause) {
       error = cause instanceof Error ? cause.message : 'Could not describe food';
@@ -240,10 +240,16 @@
                 </details>
               {/if}
             {:else}<p>Loading nutrition and portions…</p>{/if}
+            {#if row.portionReference}<PortionReference reference={row.portionReference} />{/if}
             {#if recipeMode && row.portions.length}
+              {#if !describedSelection(row.portions, { quantity: row.amount, label: row.unit })}
+                <p class="error">The matched food has no equivalent for {row.unit}. The selected portion above is a fallback, not the described measure. Add a measure below or adjust it manually.</p>
+              {/if}
               {#key row.foodId}
                 <IngredientCopy foodId={row.foodId} foodName={row.selectedFood.name}
-                  onCreated={(food) => { void useCustomCopy(row, food); }} />
+                  existingReference={row.portionReference} existingPortions={row.portions}
+                  requestedMeasure={row.portionReference ? selectedMeasure(row.portions, row.portionId, row.quantity) : { quantity: row.amount, label: row.unit }}
+                  onCreated={(food, selection) => useCustomCopy(row, food, selection)} />
               {/key}
             {/if}
           {/if}
