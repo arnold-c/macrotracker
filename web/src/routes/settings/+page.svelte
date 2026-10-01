@@ -7,6 +7,9 @@
   import { api } from '$lib/api';
   import { authentication } from '$lib/auth';
   import UserSettings from '$lib/UserSettings.svelte';
+  import RestoreReview from '$lib/RestoreReview.svelte';
+  import PersonalDataImport from '$lib/PersonalDataImport.svelte';
+  import type { Choice, RestoreReport } from '$lib/data-transfer';
   import AiRouting from '$lib/AiRouting.svelte';
   import AiLogging from '$lib/AiLogging.svelte';
   import type { AiRoutingConfig, Provider } from '$lib/ai-routing';
@@ -24,15 +27,6 @@
   interface ImportResult {
     profile: boolean; goal: boolean; weigh_ins: number; incomplete_days: number;
     targets: number; entries: number; foods: number; skipped: number; library_foods: number;
-  }
-  type Choice = 'keep' | 'replace';
-  interface TableStats { new: number; identical: number; replaced: number; kept: number; skipped: number }
-  interface Conflict {
-    id: string; table: string; label: string; replaceable: boolean; differing: string[];
-    existing: Record<string, unknown>; incoming: Record<string, unknown>;
-  }
-  interface RestoreReport {
-    tables: Record<string, TableStats>; conflicts: Conflict[]; conflict_total: number; unresolved: number;
   }
   interface AiKey { id: string; provider: Provider; created_at: string; last_used: string | null; expires_on: string | null }
   interface AiStatus { keys: AiKey[]; active_id: string | null; model: string; persistent: boolean; routing: AiRoutingConfig }
@@ -188,11 +182,6 @@
   const undecided = $derived(!restorePreview ? 0 : defaultChoice ? 0
     : restorePreview.conflict_total - restorePreview.conflicts.filter((c) => choices[c.id]).length);
 
-  function setAll(choice: Choice) {
-    defaultChoice = choice;
-    choices = {};
-  }
-
   async function restoreData() {
     if (!backupData || !restorePreview || undecided > 0 || busy) return;
     if (prompt('Restore merges the backup into your data using the decisions above. Type RESTORE to continue:') !== 'RESTORE') return;
@@ -210,8 +199,6 @@
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Restore failed'; }
     finally { busy = false; }
   }
-
-  const show = (value: unknown) => value === null || value === undefined ? '—' : String(value);
 
   async function resetData() {
     if (prompt('This permanently deletes your diary, weights, goals, custom foods and recipes. Download a backup first. Type RESET to continue:') !== 'RESET') return;
@@ -287,76 +274,26 @@
   {#if section === 'export'}
   <section class="card">
     <h2>Export history</h2>
-    <p>Download your user-owned data. JSON is restorable here; the CSV ZIP contains one table per file for spreadsheet use. Reference food catalogues are not included.</p>
-    <a class="action" href="/api/v1/data/export" download="fitness-tracker-backup.json">Download JSON backup</a>
+    <p>Personal JSON can be imported selectively into another account using Settings → Import. Recovery JSON preserves the original owner ID. Both include required catalogue foods, not the entire reference catalogues. Credentials and sessions are excluded.</p>
+    <a class="action" href="/api/v1/data/personal/export" download="fitness-tracker-personal-data.json">Export personal data (JSON)</a>
+    <a class="action" href="/api/v1/data/export" download="fitness-tracker-backup.json">Download JSON recovery backup</a>
     <a class="action" href="/api/v1/data/export/csv" download="fitness-tracker-csv-backup.zip">Download CSV tables (ZIP)</a>
   </section>
   {/if}
   {#if section === 'restore'}
   <section class="card">
     <h2>Restore JSON backup</h2>
-    <p>Restore merges a backup into your existing data. Identical rows are skipped, new rows are added, and rows that differ are shown below so you can choose which version to keep before anything is written. Import the reference food catalogues first if the backup uses them.</p>
+    <p>Restore merges a backup into your existing data. Identical rows are skipped, new rows are added, and rows that differ are shown below so you can choose which version to keep before anything is written. This recovery operation requires the original owner ID. To copy selected records into a different account, use Settings → Import → Personal JSON. Older backups may require reference catalogues; new backups include referenced foods.</p>
     <label>Backup (.json) <input type="file" accept=".json,application/json" onchange={(e) => chooseBackup(e.currentTarget.files?.[0] ?? null)} /></label>
     <button class="action" disabled={busy || !backupFile} onclick={checkBackup}>{busy && !restorePreview ? 'Checking…' : 'Check backup'}</button>
   </section>
   {#if restorePreview}
-    <section class="card" aria-label="Restore review">
-      <h2>Review restore</h2>
-      <div class="table-scroll"><table>
-        <thead><tr><th>Table</th><th>New</th><th>Identical (skipped)</th><th>Conflicts</th></tr></thead>
-        <tbody>
-          {#each Object.entries(restorePreview.tables).filter(([, t]) => t.new + t.identical + t.kept + t.replaced + t.skipped > 0) as [name, t]}
-            <tr><td>{name}</td><td>{t.new}</td><td>{t.identical}</td><td>{t.kept + t.replaced}</td></tr>
-          {/each}
-        </tbody>
-      </table></div>
-      {#if restorePreview.conflict_total === 0}
-        <p>No conflicts. New rows, if any, can be restored without replacing existing data.</p>
-      {:else}
-        <h3>{restorePreview.conflict_total} conflicts</h3>
-        <p>These rows exist in both places with different values. <strong>Keep existing</strong> leaves your current data alone; <strong>Use backup</strong> overwrites it. Rows that belong to someone else can only be kept.</p>
-        <p>
-          <button class="quiet" class:selected={defaultChoice === 'keep'} onclick={() => setAll('keep')}>Keep existing for all</button>
-          <button class="quiet" class:selected={defaultChoice === 'replace'} onclick={() => setAll('replace')}>Use backup for all</button>
-          {#if defaultChoice}<button class="quiet" onclick={() => { defaultChoice = ''; }}>Decide individually</button>{/if}
-        </p>
-        {#if restorePreview.conflicts.length < restorePreview.conflict_total}
-          <p>Showing the first {restorePreview.conflicts.length} of {restorePreview.conflict_total}. Choose a bulk option above to cover all of them.</p>
-        {/if}
-        <div class="table-scroll"><table>
-          <thead><tr><th>Record</th><th>Field</th><th>Existing</th><th>Backup</th><th>Decision</th></tr></thead>
-          <tbody>
-            {#each restorePreview.conflicts as conflict (conflict.id)}
-              {#each conflict.differing.length ? conflict.differing : ['id (already in use)'] as field, i}
-                <tr>
-                  {#if i === 0}<td rowspan={Math.max(1, conflict.differing.length)}>{conflict.label}</td>{/if}
-                  <td>{field}</td>
-                  <td>{show(conflict.existing[field])}</td>
-                  <td>{show(conflict.incoming[field])}</td>
-                  {#if i === 0}
-                    <td rowspan={Math.max(1, conflict.differing.length)}>
-                      <select aria-label={`Decision for ${conflict.label}`} disabled={!!defaultChoice}
-                        value={(defaultChoice === 'replace' && !conflict.replaceable ? 'keep' : defaultChoice) || choices[conflict.id] || ''}
-                        onchange={(e) => { const v = e.currentTarget.value as Choice | ''; if (v) choices[conflict.id] = v; else delete choices[conflict.id]; }}>
-                        <option value="">Choose…</option>
-                        <option value="keep">Keep existing</option>
-                        {#if conflict.replaceable}<option value="replace">Use backup</option>{/if}
-                      </select>
-                    </td>
-                  {/if}
-                </tr>
-              {/each}
-            {/each}
-          </tbody>
-        </table></div>
-      {/if}
-      {#if undecided > 0}<p role="status">{undecided} conflicts still need a decision.</p>{/if}
-      <button class="action" disabled={busy || undecided > 0} onclick={restoreData}>Restore…</button>
-      <button class="quiet" disabled={busy} onclick={() => { restorePreview = null; backupData = null; }}>Cancel</button>
-    </section>
+    <RestoreReview report={restorePreview} bind:choices bind:defaultChoice {busy}
+      onconfirm={restoreData} oncancel={() => { restorePreview = null; backupData = null; }} />
   {/if}
   {/if}
   {#if section === 'import'}
+  <PersonalDataImport />
   <form class="card import-form" onsubmit={inspect}>
     <h2>Import MacroFactor history</h2>
     <p>Choose the workbook for weight, profile, goal, targets, recipes and custom foods; choose the food-log CSV for diary entries. Files are parsed for review first, not imported automatically.</p>

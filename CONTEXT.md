@@ -37,6 +37,22 @@ macro targets weekly.
   rather than editing the shared item in place. Publication/version-update
   permissions remain to be defined.
 
+### Personal data portability
+
+- **Personal data import** — importing selected personal records from a JSON
+  export into the account currently signed in, including when the source and
+  destination accounts have different internal IDs. The file does not grant
+  access to or administrative permissions over its original account. Selection
+  covers diary records, Library foods/recipes, weigh-ins and goals/programs;
+  the imported records must retain their required food and program dependencies.
+  This is distinct from same-owner JSON recovery or a whole-instance SQLite
+  backup. Import merges by default, skips exact matches and flags differing
+  duplicates or obsolete child values for explicit keep/replace review. It
+  does not clear a category. Cross-account copies retain independent identity
+  with repeat-import detection; new diary-only dependencies remain hidden from
+  Library. “Goals & Programs” means program history and saved weekly targets,
+  not calculated progress charts. Usage: `docs/personal-data.md`.
+
 ### Food
 
 - **Food** — anything that can be logged. Has a name, an optional brand,

@@ -270,6 +270,9 @@ configurable):
 - [ ] Describe into a recipe.
 
 ### 6. Goals, check-ins, import
+- [x] Portable personal JSON export/import into the signed-in owner, with
+      category selection, automatic dependencies and keep/replace review;
+      original-owner recovery remains separate (`docs/personal-data.md`).
 - [x] Profile, goal setup, Monday check-in, targets history
       (API plus web setup/check-in; expenditure tuning still pending).
 - [ ] MacroFactor import; compare expenditure estimates (CSV food log

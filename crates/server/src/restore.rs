@@ -11,6 +11,8 @@
 //! source and source id), because re-importing MacroFactor data creates rows
 //! with fresh ids. Ids of matched rows are remapped for their child rows.
 
+mod portable;
+
 use crate::AppState;
 use axum::{
     Json, Router,
@@ -76,7 +78,7 @@ const SPECS: &[Spec] = &[
         &[],
     ),
     spec("logged_days", &["user_id", "local_date"], &[], false, &[]),
-    spec("goals", &["id"], &[], false, &[]),
+    spec("goals", &["id"], &["user_id", "started_on"], false, &[]),
     spec(
         "targets",
         &["id"],
@@ -781,6 +783,7 @@ pub(super) fn route() -> Router<AppState> {
     Router::new()
         .route("/api/v1/data/restore/preview", post(preview_handler))
         .route("/api/v1/data/restore", post(restore_handler))
+        .merge(portable::route())
         .layer(DefaultBodyLimit::max(MAX_BACKUP))
 }
 

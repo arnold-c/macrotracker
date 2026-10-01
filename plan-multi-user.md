@@ -200,9 +200,26 @@ Resolve these one at a time; agreed requirements above are not reopened.
 Shared client devices are out of scope, but browser drafts still need account
 namespacing/cleanup for logout, recovery or later sign-in as a different user.
 
-Account deletion/data retention and replacement-account restore can be
-specified later. Define them before shipping destructive account controls. Email login, SSO, offline sync and the future native iOS
-passkey association are not prerequisites for this first web release.
+### Personal JSON data portability (implemented)
+
+Users must be able to import selected personal JSON data into the account
+currently signed in, regardless of the source account's internal ID. Offer
+selection of diary records, custom foods/recipes, weigh-ins and goals/programs,
+with explicit handling of required dependencies. This is a personal-data copy,
+not a credential restore, account-role change or access to the source account.
+Keep same-owner JSON recovery and whole-instance SQLite backup distinct.
+The recovery web restore still requires the original owner ID. A separate
+personal export/import supports category selection, destination-scoped UUIDs,
+repeat imports and automatic dependencies without publishing personal copies.
+Merge is the default; differing duplicates and obsolete child values require
+keep/replace review before the atomic import. “Progress” means Goals & Programs;
+calculated charts are not imported. Profile/preferences are separate, optional
+categories. Exact matches are skipped. See `docs/personal-data.md` for category
+boundaries, duplicate identity and legacy-export limitations.
+
+Account deletion/data retention remains to be specified before shipping
+destructive account controls. Email login, SSO, offline sync and the future
+native iOS passkey association are not prerequisites for this first web release.
 
 ## Staged implementation
 

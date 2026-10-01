@@ -11,6 +11,10 @@ an absolute, stable path for scheduled jobs; rebuild it when updating the app.
 These instructions configure a schedule; **no schedule is installed by the
 application**, and no live database or private launch settings are changed.
 
+For selective, cross-account copying rather than disaster recovery, use the
+separate [personal JSON export/import](personal-data.md) in Settings. The
+scheduled commands below retain original-owner recovery semantics.
+
 ## What JSON protects
 
 The command uses the same snapshot-consistent JSON exporter as

@@ -1,0 +1,56 @@
+# Personal JSON export and import
+
+Use **Settings → Export → Export personal data (JSON)** to download personal
+records without credentials, sessions, account roles or AI settings. This is
+separate from the original-owner JSON recovery backup and whole-instance
+SQLite backups. Scheduled `backup` and `restore-backup` commands still use
+original-owner recovery semantics; they do not reassign an account.
+
+In **Settings → Import → Import personal JSON data**, choose the file and
+categories, then preview before confirming:
+
+- Diary entries, their recorded nutrient snapshots and day-completeness flags.
+- Library foods, recipes, favourites, portions, nutrients and provenance.
+- Weigh-ins (not weekly goal check-ins).
+- Goals & Programs, frozen priors, saved check-in targets and imported targets
+  and reference expenditure. Weight/expenditure charts are recalculated.
+- Profile and preferences, separately selectable and off by default.
+
+The destination is always the currently signed-in account, not the file's
+original owner. Cross-account copies use destination-scoped stable UUIDs, so
+reimporting the same source records is repeatable. Personal foods are never
+matched just by name or barcode, never linked to another user's private rows
+and never published to the shared catalogue. Referenced catalogue foods are
+bundled as hidden private nutrient snapshots instead of changing shared data.
+
+Selecting diary or recipes automatically includes required food/portion/nested
+recipe dependencies, including hidden diary variants. If Library is not chosen,
+new dependencies stay hidden; existing visible Library items are not hidden.
+Historical nutrient snapshots and original timestamps/local dates/time zones
+are retained. Background reconstruction queues and deleted top-level records
+are not portable personal records. Full recovery backups retain those instead.
+
+**Merge is the default.** Exact matches are skipped and shown in the summary;
+matching records with different values require a decision. Choose Keep existing
+or Use incoming per conflict, or explicitly choose a bulk policy. Missing
+nutrient/ingredient/barcode child values are also reviewed before removing
+obsolete values. Replacing a matching row does not clear an entire category or
+remove unrelated diary history. Nothing is written while conflicts remain
+undecided; the merge/removals commit atomically, with conflicts rechecked under
+SQLite's write transaction. Concurrent edits may require another preview.
+
+Duplicate identity uses record IDs and existing natural keys (weigh-in timestamp
+and time zone, program start date, saved-target week, etc.), not guesses from
+food names. Two independently created manual diary entries with different IDs
+are not automatically treated as duplicates merely because their times match.
+
+Both `fitness-tracker-personal-data-v1` exports and original-owner JSON recovery
+backups can be selected for personal import. Old files that omitted required
+catalogue dependencies fail safely; create a new export instead. Files must
+match the current schema or its supported additive legacy upgrades. Limit:
+512 MiB and five million source rows; recipe graphs must be acyclic and bounded
+to 32 levels. Protect JSON files as sensitive, unencrypted health information.
+
+Importing another account's data does not delete or disable that account.
+Account creation/administration is a separate feature. Test the import into a
+rehearsal instance first and preserve a backup before choosing replacements.

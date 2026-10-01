@@ -1,0 +1,284 @@
+//! Personal records copied into the authenticated owner's account, not a
+//! credential/account restore. Reuse the transactional review/merge engine.
+use super::*;
+use axum::routing::get;
+use sha2::{Digest, Sha256};
+
+const PORTABLE_FORMAT: &str = "fitness-tracker-personal-data-v1";
+const CATEGORIES: &[&str] = &["diary", "library", "weights", "programs", "profile", "preferences"];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportRequest {
+    backup: Value,
+    categories: Vec<String>,
+    #[serde(default)]
+    resolutions: Resolutions,
+    confirmation: Option<String>,
+}
+
+/// Stable, destination-scoped UUIDs make repeat imports idempotent without
+/// linking private records back to another account. Neither names nor barcodes
+/// are used to guess food identity.
+fn copy_id(destination: &str, source: &str, table: &str, id: &str) -> String {
+    let bytes = Sha256::digest(serde_json::to_vec(&(destination, source, table, id)).unwrap());
+    let mut uuid: [u8; 16] = bytes[..16].try_into().unwrap();
+    uuid[6] = (uuid[6] & 0x0f) | 0x80;
+    uuid[8] = (uuid[8] & 0x3f) | 0x80;
+    uuid::Uuid::from_bytes(uuid).to_string()
+}
+fn text<'a>(row: &'a Value, column: &str) -> Result<&'a str, String> {
+    row.get(column).and_then(Value::as_str).ok_or_else(|| format!("Missing {column}"))
+}
+fn live(row: &Value) -> bool { row.get("deleted_at").is_none_or(Value::is_null) }
+
+/// Validate the entire source before selection, then build a self-contained
+/// selected graph. References must be present in the file: never attach to a
+/// guessed database ID belonging to another user. Old recovery files are
+/// accepted only if they contain all referenced foods/portions.
+fn prepare(conn: &Connection, destination: &str, input: &Value, categories: &[String]) -> Result<Value, String> {
+    if categories.is_empty() || categories.iter().any(|c| !CATEGORIES.contains(&c.as_str())) {
+        return Err("Select at least one valid import category".into());
+    }
+    let mut backup = with_legacy_favorites(input);
+    let format = text(&backup, "format")?;
+    if !matches!(format, PORTABLE_FORMAT | FORMAT) { return Err("Unsupported personal data format".into()); }
+    backup["format"] = FORMAT.into();
+    let source = text(&backup, "user_id")?.to_owned();
+    validate(conn, &backup, &source)?;
+    let tables = backup["tables"].as_object().ok_or("Missing tables")?;
+    let selected = |category: &str| categories.iter().any(|c| c == category);
+    let mut output: Map<String, Value> = SPECS.iter().map(|s| (s.table.into(), Value::Array(vec![]))).collect();
+    let mut foods = BTreeSet::new();
+    let mut entries = BTreeSet::new();
+    if selected("diary") {
+        for entry in rows(tables, "log_entries")?.iter().filter(|r| live(r)) {
+            entries.insert(text(entry, "id")?.to_owned());
+            foods.insert(text(entry, "food_id")?.to_owned());
+        }
+    }
+    let library_roots: BTreeSet<String> = if selected("library") {
+        rows(tables, "foods")?.iter().filter(|f| live(f) && f["user_id"].as_str() == Some(&source)
+            && f["library_hidden"].as_i64() != Some(1)).map(|f| text(f, "id").map(str::to_owned)).collect::<Result<_, _>>()?
+    } else { BTreeSet::new() };
+    foods.extend(library_roots.iter().cloned());
+    if selected("library") {
+        for favorite in rows(tables, "favorite_foods")? { foods.insert(text(favorite, "food_id")?.to_owned()); }
+    }
+    let mut recipes = BTreeSet::new();
+    // Bound depth/work before importing nested recipes or diary variants.
+    let mut depth = 0;
+    loop {
+        depth += 1;
+        if depth > 32 { return Err("Recipe dependency graph exceeds 32 levels".into()); }
+        let before = (foods.len(), recipes.len());
+        for recipe in rows(tables, "recipes")? {
+            if foods.contains(text(recipe, "food_id")?) {
+                recipes.insert(text(recipe, "id")?.to_owned());
+                if let Some(original) = recipe["original_recipe_food_id"].as_str() { foods.insert(original.to_owned()); }
+            }
+        }
+        for ingredient in rows(tables, "recipe_ingredients")? {
+            if recipes.contains(text(ingredient, "recipe_id")?) { foods.insert(text(ingredient, "food_id")?.to_owned()); }
+        }
+        if before == (foods.len(), recipes.len()) { break; }
+    }
+    reject_recipe_cycles(tables, &recipes)?;
+    let source_foods: BTreeMap<_, _> = rows(tables, "foods")?.iter()
+        .map(|f| text(f, "id").map(|id| (id.to_owned(), f))).collect::<Result<_, _>>()?;
+    if foods.iter().any(|id| !source_foods.contains_key(id)) {
+        return Err("Missing food dependency. Create a new export with referenced catalogue foods included.".into());
+    }
+    // Private same-owner records retain identity; cross-account copies and
+    // bundled catalogue snapshots get scoped UUIDs, never shared ownership.
+    let mapped_id = |table: &str, id: &str| -> String {
+        let private = table != "foods" || source_foods.get(id).is_some_and(|f| !f["user_id"].is_null());
+        if source == destination && private { id.to_owned() } else { copy_id(destination, &source, table, id) }
+    };
+    let parent_ids: BTreeMap<&str, BTreeSet<&str>> = SPECS.iter().filter(|s| s.pk == ["id"])
+        .map(|s| rows(tables, s.table).and_then(|rs| rs.iter().map(|r| text(r, "id")).collect::<Result<BTreeSet<_>, _>>()).map(|ids| (s.table, ids)))
+        .collect::<Result<_, _>>()?;
+    let catalogue_portions: BTreeSet<&str> = rows(tables, "portions")?.iter()
+        .filter(|p| p["food_id"].as_str().and_then(|id| source_foods.get(id)).is_some_and(|f| f["user_id"].is_null()))
+        .map(|p| text(p, "id")).collect::<Result<_, _>>()?;
+    for spec in SPECS {
+        for row in rows(tables, spec.table)? {
+            let include = match spec.table {
+                "log_entries" => entries.contains(text(row, "id")?),
+                "log_nutrients" => entries.contains(text(row, "entry_id")?),
+                "logged_days" => selected("diary") && live(row),
+                "foods" => foods.contains(text(row, "id")?),
+                "food_nutrients" | "portions" | "barcodes" => foods.contains(text(row, "food_id")?),
+                "recipes" => recipes.contains(text(row, "id")?),
+                "recipe_ingredients" => recipes.contains(text(row, "recipe_id")?),
+                "favorite_foods" => selected("library"),
+                "weigh_ins" => selected("weights") && live(row),
+                "goals" | "targets" | "default_program_priors" | "historical_targets" | "reference_expenditure" => selected("programs") && live(row),
+                "profiles" => selected("profile") && live(row),
+                "preferences" => selected("preferences") && live(row),
+                // Background queues are operational state, not personal logs.
+                "library_imports" => false,
+                _ => false,
+            };
+            if !include { continue; }
+            let mut incoming = row.clone();
+            if spec.pk == ["id"] {
+                let id = text(row, "id")?;
+                // Catalogue portions must also be copied, even for same-owner
+                // imports; otherwise their IDs collide with shared portions.
+                let copied_portion = spec.table == "portions" && catalogue_portions.contains(id);
+                incoming["id"] = if copied_portion { copy_id(destination, &source, "portions", id) }
+                    else { mapped_id(spec.table, id) }.into();
+            }
+            if incoming.get("user_id").is_some() { incoming["user_id"] = destination.into(); }
+            for (column, parent) in spec.fks {
+                if let Some(id) = row[*column].as_str() {
+                    if !parent_ids.get(parent).is_some_and(|ids| ids.contains(id)) {
+                        return Err(format!("Missing {parent} dependency for {}", spec.table));
+                    }
+                    let copied_portion = *parent == "portions" && catalogue_portions.contains(id);
+                    incoming[*column] = if copied_portion { copy_id(destination, &source, parent, id) }
+                        else { mapped_id(parent, id) }.into();
+                }
+            }
+            if spec.table == "foods" {
+                if row["user_id"].is_null() {
+                    incoming["source"] = "import".into();
+                    incoming["catalogue"] = Value::Null;
+                }
+                if source != destination || row["user_id"].is_null() {
+                    incoming["source_id"] = format!("personal:{}", incoming["id"].as_str().unwrap()).into();
+                }
+                if !library_roots.contains(text(row, "id")?) {
+                    use tracker_db::rusqlite::OptionalExtension;
+                    let hidden: Option<i64> = conn.query_row("SELECT library_hidden FROM foods WHERE id=?1 AND user_id=?2",
+                        tracker_db::rusqlite::params![incoming["id"].as_str(), destination], |r| r.get(0))
+                        .optional().map_err(|e| e.to_string())?;
+                    incoming["library_hidden"] = hidden.unwrap_or(1).into();
+                }
+            }
+            output.get_mut(spec.table).unwrap().as_array_mut().unwrap().push(incoming);
+        }
+    }
+    let result = serde_json::json!({"format": FORMAT, "user_id": destination, "tables": output});
+    validate(conn, &result, destination)?;
+    Ok(result)
+}
+
+fn reject_recipe_cycles(tables: &Map<String, Value>, selected: &BTreeSet<String>) -> Result<(), String> {
+    let food_for_recipe: BTreeMap<_, _> = rows(tables, "recipes")?.iter()
+        .filter(|r| r["id"].as_str().is_some_and(|id| selected.contains(id)))
+        .map(|r| Ok((text(r, "id")?, text(r, "food_id")?))).collect::<Result<_, String>>()?;
+    let mut graph: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for ingredient in rows(tables, "recipe_ingredients")?.iter().filter(|r| live(r)) {
+        if let Some(food) = food_for_recipe.get(text(ingredient, "recipe_id")?) {
+            graph.entry(food).or_default().push(text(ingredient, "food_id")?);
+        }
+    }
+    fn visit<'a>(food: &'a str, graph: &BTreeMap<&'a str, Vec<&'a str>>, active: &mut BTreeSet<&'a str>, done: &mut BTreeSet<&'a str>) -> Result<(), String> {
+        if done.contains(food) { return Ok(()); }
+        if active.len() >= 32 || !active.insert(food) { return Err("Cyclic or overly deep recipe graph".into()); }
+        for child in graph.get(food).into_iter().flatten() { visit(child, graph, active, done)?; }
+        active.remove(food); done.insert(food); Ok(())
+    }
+    let mut done = BTreeSet::new();
+    for food in graph.keys() { visit(food, &graph, &mut BTreeSet::new(), &mut done)?; }
+    Ok(())
+}
+
+/// Missing child values are removals, not zeroes. They are explicit conflicts
+/// so replacing a snapshot cannot silently retain obsolete nutrient amounts.
+fn transfer(conn: &mut Connection, owner: &str, backup: &Value, resolutions: &Resolutions, apply: bool) -> Result<Report, String> {
+    validate(conn, backup, owner)?;
+    let tables = backup["tables"].as_object().ok_or("Missing tables")?;
+    let tx = conn.transaction_with_behavior(if apply { TransactionBehavior::Immediate } else { TransactionBehavior::Deferred })
+        .map_err(|e| e.to_string())?;
+    let mut report = process(&tx, owner, tables, resolutions, false)?;
+    let mut removals = Vec::new();
+    for (child, parent, foreign_key, identity) in [
+        ("food_nutrients", "foods", "food_id", "nutrient_key"),
+        ("barcodes", "foods", "food_id", "gtin"),
+        ("log_nutrients", "log_entries", "entry_id", "nutrient_key"),
+        ("recipe_ingredients", "recipes", "recipe_id", "position"),
+    ] {
+        let child_spec = SPECS.iter().find(|s| s.table == child).unwrap();
+        let parent_spec = SPECS.iter().find(|s| s.table == parent).unwrap();
+        let mut incoming_keys: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+        for row in rows(tables, child)? {
+            incoming_keys.entry(text(row, foreign_key)?).or_default().insert(row[identity].to_string());
+        }
+        for incoming_parent in rows(tables, parent)? {
+            let source_id = text(incoming_parent, "id")?;
+            let Some(existing_parent) = find(&tx, parent_spec, incoming_parent.as_object().ok_or("Invalid parent")?)? else { continue; };
+            if !row_ownership(&tx, parent_spec, &existing_parent, owner)?.0 { continue; }
+            let target_id = existing_parent["id"].as_str().ok_or("Missing parent ID")?;
+            let mut statement = tx.prepare(&format!("SELECT * FROM {child} WHERE {foreign_key}=?1")).map_err(|e| e.to_string())?;
+            let columns: Vec<String> = statement.column_names().iter().map(|s| s.to_string()).collect();
+            let existing = statement.query_map([target_id], |r| crate::import::row_to_object(r, &columns))
+                .map_err(|e| e.to_string())?.collect::<tracker_db::rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())?;
+            for row in existing {
+                if incoming_keys.get(source_id).is_some_and(|keys| keys.contains(&row[identity].to_string())) { continue; }
+                let key = child_spec.pk.iter().map(|k| row[*k].to_string()).collect::<Vec<_>>().join(":");
+                let id = format!("remove:{child}:{}", copy_id(owner, "removal", child, &key));
+                let choice = resolutions.choice(&id);
+                let stats = report.tables.entry(child).or_default();
+                if choice == Some(Choice::Replace) { stats.replaced += 1; removals.push((child_spec, row.clone())); }
+                else { stats.kept += 1; }
+                if choice.is_none() { report.unresolved += 1; }
+                add_conflict(&mut report, Conflict { id, table: child, label: format!("{child} · {} (absent from import)", row[identity]),
+                    replaceable: true, differing: vec!["record".into()],
+                    existing: Map::from_iter([("record".into(), Value::Object(row))]),
+                    incoming: Map::from_iter([("record".into(), Value::from("Remove this obsolete value"))]) });
+            }
+        }
+    }
+    if apply {
+        if report.unresolved > 0 { return Err(format!("{} conflicts still need a decision", report.unresolved)); }
+        process(&tx, owner, tables, resolutions, true)?;
+        for (spec, row) in removals {
+            let filter = spec.pk.iter().map(|c| format!("{c}=?")).collect::<Vec<_>>().join(" AND ");
+            let values = spec.pk.iter().map(|c| sql_value(&row[*c])).collect::<Result<Vec<_>, _>>()?;
+            tx.execute(&format!("DELETE FROM {} WHERE {filter}", spec.table), params_from_iter(values)).map_err(|e| e.to_string())?;
+        }
+        tx.commit().map_err(|e| e.to_string())?;
+    }
+    Ok(report)
+}
+
+async fn export_handler(State(state): State<AppState>) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let backup = blocking(state, |conn, owner| {
+        let mut backup = crate::import::backup(conn, owner)?;
+        backup["format"] = PORTABLE_FORMAT.into();
+        // Remove operational queues and tombstones via the same selection
+        // used by import, while keeping the source IDs in the export.
+        let all = CATEGORIES.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let mut selected = prepare(conn, owner, &backup, &all)?;
+        selected["format"] = PORTABLE_FORMAT.into();
+        Ok(selected)
+    }).await?;
+    Ok(([(axum::http::header::CONTENT_DISPOSITION, "attachment; filename=fitness-tracker-personal-data.json")], Json(backup)))
+}
+async fn preview_handler(State(state): State<AppState>, Json(input): Json<ImportRequest>) -> Result<Json<Report>, ApiError> {
+    blocking(state, move |conn, owner| {
+        let backup = prepare(conn, owner, &input.backup, &input.categories)?;
+        transfer(conn, owner, &backup, &Resolutions::default(), false)
+    }).await.map(Json)
+}
+async fn import_handler(State(state): State<AppState>, Json(input): Json<ImportRequest>) -> Result<Json<RestoreResult>, ApiError> {
+    if input.confirmation.as_deref() != Some("IMPORT") {
+        return Err((StatusCode::BAD_REQUEST, "Type IMPORT to confirm".into()));
+    }
+    blocking(state, move |conn, owner| {
+        let backup = prepare(conn, owner, &input.backup, &input.categories)?;
+        let report = transfer(conn, owner, &backup, &input.resolutions, true)?;
+        Ok(RestoreResult { rows: report.changed(), report })
+    }).await.map(Json)
+}
+pub(super) fn route() -> Router<AppState> {
+    Router::new().route("/api/v1/data/personal/export", get(export_handler))
+        .route("/api/v1/data/personal/preview", post(preview_handler))
+        .route("/api/v1/data/personal/import", post(import_handler))
+}
+
+#[cfg(test)]
+mod tests;
