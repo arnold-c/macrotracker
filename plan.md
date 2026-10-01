@@ -498,8 +498,11 @@ week**; support that as well as kg/week.
       extracted serving/nutrients prefilled. Saving resolves staging without
       logging; original MacroFactor serving and nutrition remain visible as
       a read-only reference during correction and subsequent edits.
-- [x] At the top of the diary, show each day in the week and highlight the current day
-    - [x] Be able to click on a different day to switch quickly within the week
+- [x] At the top of the diary, show a rolling seven-day preview with the
+      active date always fourth and highlight it.
+    - [x] Click a preview date to switch quickly; horizontal touch swipes,
+          Left/Right keyboard arrows and preview arrows move one day back/
+          forward without stopping at week, month or year boundaries.
     - [x] Be able to change the first day of the week in the settings (Sunday or Monday)
         - This will affect the check-in date for the program
     - [x] Should also be a date picker to switch to a different day not shown in the week (use a calendar icon)

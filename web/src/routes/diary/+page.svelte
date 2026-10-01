@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, ApiError, amount, localDay, type DiaryEntry, type TodaySummary } from '$lib/api';
+  import { api, ApiError, amount, localDay, moveDay, type DiaryEntry, type TodaySummary } from '$lib/api';
   import AppHeader from '$lib/AppHeader.svelte';
   import MacroSummary from '$lib/MacroSummary.svelte';
   import { calorieColor, diaryNutrients as keys, diaryProgress, diaryTotals } from '$lib/diary-totals';
   import { dragHandleZone, dragHandle } from 'svelte-dnd-action';
   import { holdToSelect, selectionHoldMs } from '$lib/hold-to-select';
+  import { swipeDays } from '$lib/swipe-days';
   import { Flame, Drumstick, Wheat, Droplet, GripVertical, ChevronDown, ChevronUp } from '@lucide/svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import EditDeleteAction from '$lib/EditDeleteAction.svelte';
@@ -260,6 +261,7 @@
       loading = true;
       entries = [];
       selected = [];
+      editing = '';
       summary = null;
     }
     try {
@@ -277,7 +279,12 @@
     }
   }
 
-  function selectDay(day: string) { if (day) { date = day; destination = nowLocal(); void load(day); } }
+  function selectDay(day: string) {
+    if (!day || transferring) return;
+    date = day;
+    destination = nowLocal();
+    void load(day);
+  }
   onMount(() => {
     updateOverview();
     selectDay(new URLSearchParams(window.location.search).get('date') || localDay(new Date()));
@@ -372,7 +379,7 @@
 
 <svelte:head><title>Diary · Fitness Tracker</title></svelte:head>
 <svelte:window onscroll={onScroll} onresize={onScroll} />
-<main class="diary-page">
+<main class="diary-page" use:swipeDays={{ enabled: !!date && !transferring, navigate: (direction) => selectDay(moveDay(date, direction)) }}>
   <AppHeader title="Diary" {date} />
   {#if date}
     <DiaryCalendar {date} start={weekStart} {loggedDates} {tones} onSelect={selectDay} onRange={loadBalances} />

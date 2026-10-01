@@ -176,7 +176,14 @@ macro targets weekly.
   subsequent taps toggle foods or entire hours instead of opening editors.
   Clearing selection returns to editing. Desktop retains food/hour
   checkboxes, and keyboard activation also selects while selection is active.
-  Swipes never select foods or open the editor.
+  Horizontal touch swipes navigate one local day: right goes back, left
+  goes forward, without selecting foods or opening editors. Vertical scrolls,
+  stationary holds, form controls and drag grips do not navigate. Left/Right
+  keyboard arrows and the preview's arrow buttons also move one day; typing
+  in an input retains its normal keyboard behavior. The rolling seven-day
+  preview always centers the active date in its fourth position, across week,
+  month and year boundaries. The preferred week start still governs the
+  expanded monthly calendar and check-ins, not this rolling preview.
   Reduced-motion preferences disable folding animation.
 - **Day** — a calendar day as seen by the phone. Each log entry and
   weigh-in records the phone's time zone when it was made and belongs

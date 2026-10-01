@@ -525,6 +525,7 @@ form .action.compact-save { width: auto; padding: 0.35rem 0.65rem; font-size: 0.
 .dnd-handle { cursor: grab; touch-action: none; }
 .dnd-handle-placeholder { opacity: 0.3; }
 .selection-hint { font-size: 0.8rem; color: var(--ink-soft); }
+.diary-page { touch-action: pan-y pinch-zoom; }
 @media (max-width: 899.98px) {
   .hour-block { grid-template-columns: minmax(0, 1fr); column-gap: 0; }
   .hour-block::before, .hour-label { display: none; }

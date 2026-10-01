@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ChevronLeft, ChevronRight, CalendarDays } from '@lucide/svelte';
   import { localDay, moveDay } from './api';
-  import { monthOf, weekOf, type WeekStart } from './diary-calendar';
+  import { centeredWeek, monthOf, weekOf, type WeekStart } from './diary-calendar';
   import { monthWindow, type BalanceTone } from './calendar-balance';
   import { arrowDirection } from './arrow-keys';
   let { date, start, loggedDates, tones = {}, onSelect, onRange }: {
@@ -26,22 +26,22 @@
     const direction = arrowDirection(event);
     if (!direction) return;
     event.preventDefault();
-    if (open) shiftMonth(direction);
-    else onSelect(moveDay(date, direction * 7));
+    onSelect(moveDay(date, direction));
+    open = false;
   }
 </script>
 <svelte:window onkeydown={arrowKey} />
 <nav aria-label="Diary week">
-  <button aria-label="Previous week" onclick={() => onSelect(moveDay(date, -7))}><ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" /></button>
+  <button aria-label="Previous day" onclick={() => onSelect(moveDay(date, -1))}><ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" /></button>
   <div class="week">
-    {#each weekOf(date, start) as day}
+    {#each centeredWeek(date) as day}
       <button class:logged={loggedDates.includes(day) && !tones[day]} data-tone={tones[day]} class:selected={day === date} class:today={day === localDay(new Date())}
         aria-pressed={day === date} aria-label={describe(day) ? `${day}, ${describe(day)}` : day} onclick={() => onSelect(day)}>
         <small>{weekday(day)}</small>{Number(day.slice(-2))}
       </button>
     {/each}
   </div>
-  <button aria-label="Next week" onclick={() => onSelect(moveDay(date, 7))}><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></button>
+  <button aria-label="Next day" onclick={() => onSelect(moveDay(date, 1))}><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></button>
   <button aria-label="Open calendar" aria-expanded={open} onclick={() => { month = `${date.slice(0, 7)}-01`; open = !open; if (open) onRange?.(...monthWindow(month)); }}><CalendarDays size={20} strokeWidth={1.5} aria-hidden="true" /></button>
 </nav>
 {#if open}
