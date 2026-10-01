@@ -7,7 +7,7 @@
   import { calorieColor, diaryNutrients as keys, diaryProgress, diaryTotals } from '$lib/diary-totals';
   import { dragHandleZone, dragHandle } from 'svelte-dnd-action';
   import { holdToSelect, selectionHoldMs } from '$lib/hold-to-select';
-  import { Flame, Drumstick, Wheat, Droplet, GripVertical } from '@lucide/svelte';
+  import { Flame, Drumstick, Wheat, Droplet, GripVertical, ChevronDown, ChevronUp } from '@lucide/svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import DiaryCalendar from '$lib/DiaryCalendar.svelte';
@@ -53,6 +53,21 @@
   let editQuantity = $state(1);
   let selected = $state<string[]>([]);
   let overviewFolded = $state(false);
+  let overviewMarker: HTMLElement | undefined;
+  let overviewManual = false;
+  let compactScreen = $state(false);
+  const compactViewport = '(max-width: 899.98px), (max-height: 900px)';
+  function toggleOverview() {
+    overviewManual = true;
+    overviewFolded = !overviewFolded;
+  }
+  function updateOverview() {
+    compactScreen = matchMedia(compactViewport).matches;
+    if (!overviewMarker || !compactScreen) return;
+    const top = overviewMarker.getBoundingClientRect().top;
+    if (top >= 0) overviewManual = false;
+    if (!overviewManual) overviewFolded = top < -64;
+  }
   const hasSelection = $derived(selected.length > 0);
   // Fold when selection starts, restore when it ends; allow manual expansion in between.
   $effect(() => { overviewFolded = hasSelection; });
@@ -114,7 +129,10 @@
       label.style.setProperty('--parallax', `${shift}px`);
     }
   }
-  const onScroll = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(parallax); };
+  const onScroll = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => { updateOverview(); parallax(); });
+  };
   $effect(() => { void groups; requestAnimationFrame(parallax); });
   const clickRow = (event: MouseEvent, entry: DiaryEntry) => {
     if ((event.target as HTMLElement).closest('input, button, a, form, label, .dnd-handle')) return;
@@ -200,6 +218,7 @@
 
   function selectDay(day: string) { if (day) { date = day; destination = nowLocal(); void load(day); } }
   onMount(() => {
+    updateOverview();
     selectDay(new URLSearchParams(window.location.search).get('date') || localDay(new Date()));
     void api<{ week_start: WeekStart }>('/preferences').then((preferences) => weekStart = preferences.week_start)
       .catch(() => { error = 'Could not load week preferences'; });
@@ -283,7 +302,7 @@
 {/snippet}
 
 <svelte:head><title>Diary · Fitness Tracker</title></svelte:head>
-<svelte:window onscroll={onScroll} />
+<svelte:window onscroll={onScroll} onresize={onScroll} />
 <main>
   <AppHeader title="Diary" {date} />
   {#if date}
@@ -291,15 +310,24 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if loading}<p aria-live="polite">Loading…</p>{/if}
     {#if summary}
+      <div bind:this={overviewMarker} class="overview-marker" aria-hidden="true"></div>
       <section class="card overview" class:folded={overviewFolded} aria-label="Daily totals">
         <div class="overview-toggle">
-          <span>{show(dailyValues[0])} kcal {totalsView}</span>
-          <button class="quiet" aria-expanded={!overviewFolded} aria-controls="daily-overview-details"
-            onclick={() => overviewFolded = !overviewFolded}>
-            {overviewFolded ? 'Show overview' : 'Fold overview'}
+          <button class="quiet caret-toggle" aria-expanded={!overviewFolded} aria-controls="daily-overview-details"
+            aria-label={overviewFolded ? 'Expand macro overview' : 'Collapse macro overview'} onclick={toggleOverview}>
+            {#if overviewFolded}<ChevronDown size={20} aria-hidden="true" />{:else}<ChevronUp size={20} aria-hidden="true" />{/if}
           </button>
         </div>
-        <div id="daily-overview-details" class="overview-details">
+        <div class="compact-progress" aria-hidden={!overviewFolded} inert={!overviewFolded}>
+          <div class="compact-bars">
+            {#if progress[0] !== undefined}<div class="energy">{@render meter(progress[0], 'Calories', caloriesTone)}</div>{/if}
+            {#each macroRows as macro (macro.name)}
+              {#if progress[macro.index] !== undefined}<div class={macro.cls}>{@render meter(progress[macro.index]!, macro.name)}</div>{/if}
+            {/each}
+          </div>
+        </div>
+        <div id="daily-overview-details" class="overview-details" inert={compactScreen && overviewFolded}>
+          <div class="overview-details-inner">
           <div class="tabs" role="tablist" aria-label="Daily nutrition">
             <button role="tab" aria-selected={totalsView === 'remaining'} onclick={() => totalsView = 'remaining'}>Remaining</button>
             <button role="tab" aria-selected={totalsView === 'consumed'} onclick={() => totalsView = 'consumed'}>Consumed</button>
@@ -335,6 +363,7 @@
           {:else if date === localDay(new Date())}
             <small>Today’s log is provisional; it will count after today.</small>
           {/if}
+          </div>
         </div>
         {#if selected.length}
           <div class="selection-bar" role="group" aria-label="Selected food actions">

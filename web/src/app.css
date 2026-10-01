@@ -399,14 +399,22 @@ input[type='date'] { padding: 0.5rem; max-width: 12rem; }
 .selection-bar input { margin: 0.25rem 0 0.5rem; max-width: 16rem; }
 .selection-bar .selected-actions { margin-top: 0; }
 .overview { max-height: 80vh; overflow-y: auto; }
-.overview-toggle { display: none; }
-@media (max-width: 899.98px) {
-  /* Keep foods visible below the sticky panel, including on short screens. */
+.overview-toggle, .compact-progress { display: none; }
+.caret-toggle { display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 899.98px), (max-height: 900px) {
+  /* Short laptops and narrow touch screens keep room for the diary. */
   .overview { max-height: 50vh; max-height: 50svh; padding: 0.75rem; }
-  .overview-toggle { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.85rem; }
-  .overview-toggle button { flex-shrink: 0; }
-  .overview.folded .overview-details { display: none; }
+  .overview-toggle { display: flex; justify-content: flex-end; }
+  .overview-details, .compact-progress { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 240ms ease, opacity 240ms ease; }
+  .overview-details-inner, .compact-bars { min-height: 0; overflow: hidden; }
+  .overview.folded .overview-details { grid-template-rows: 0fr; opacity: 0; }
+  .compact-progress { grid-template-rows: 0fr; opacity: 0; }
+  .overview.folded .compact-progress { grid-template-rows: 1fr; opacity: 1; }
+  .compact-bars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
   .overview.folded .selection-bar { margin-top: 0.5rem; padding-top: 0.5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .overview-details, .compact-progress { transition: none; }
 }
 .macros { flex-wrap: wrap; margin: 1rem 0; }
 .macro-bars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin: 1rem 0; }
