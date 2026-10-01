@@ -1,15 +1,16 @@
 export const selectionHoldMs = 450;
 const movementTolerance = 10;
-const interactive = 'input, button, a, form, label, .dnd-handle';
+const interactive = 'input, button:not(.entry-name), a, form, label, .dnd-handle';
 
-/** Touch rows select on a stationary hold, not a tap or swipe. Mouse/keyboard clicks are unchanged. */
+/** Touch holds select; taps reach the row editor. Swipes and post-hold clicks are suppressed. */
 export function holdToSelect(node: HTMLElement, select: () => void) {
   let onSelect = select;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pointer: { id: number; x: number; y: number } | undefined;
   let ignoreClickUntil = 0;
+  let suppressClick = false;
   const isInteractive = (event: Event) => (event.target as HTMLElement).closest(interactive);
-  const cancelHold = () => { clearTimeout(timer); timer = undefined; };
+  const cancelHold = () => { clearTimeout(timer); timer = undefined; suppressClick = true; };
 
   function start(event: PointerEvent) {
     if (event.pointerType !== 'touch') return;
@@ -18,7 +19,8 @@ export function holdToSelect(node: HTMLElement, select: () => void) {
     cancelHold();
     pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
     ignoreClickUntil = Infinity;
-    timer = setTimeout(() => { timer = undefined; onSelect(); }, selectionHoldMs);
+    suppressClick = false;
+    timer = setTimeout(() => { timer = undefined; suppressClick = true; onSelect(); }, selectionHoldMs);
     // Do not preventDefault or capture the pointer: the browser must remain free to scroll.
   }
   function move(event: PointerEvent) {
@@ -27,9 +29,11 @@ export function holdToSelect(node: HTMLElement, select: () => void) {
   }
   function finish(event: PointerEvent) {
     if (!pointer || event.pointerId !== pointer.id) return;
-    cancelHold();
+    if (event.type === 'pointercancel') suppressClick = true;
+    clearTimeout(timer);
+    timer = undefined;
     pointer = undefined;
-    ignoreClickUntil = Date.now() + 800;
+    ignoreClickUntil = suppressClick ? Date.now() + 800 : 0;
   }
   function click(event: MouseEvent) {
     if (event.detail === 0 || isInteractive(event)) return;

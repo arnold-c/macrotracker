@@ -43,7 +43,7 @@ describe('touch diary selection', () => {
     expect(down.defaultPrevented).toBe(false);
   });
 
-  it('does not select on a tap and suppresses the resulting row click', () => {
+  it('does not select on a tap and lets the row click open the editor', () => {
     const { row, select } = setup();
     row.dispatchEvent(pointer('pointerdown'));
     row.dispatchEvent(pointer('pointerup'));
@@ -53,8 +53,8 @@ describe('touch diary selection', () => {
     row.dispatchEvent(tap);
     vi.advanceTimersByTime(selectionHoldMs);
     expect(select).not.toHaveBeenCalled();
-    expect(tap.defaultPrevented).toBe(true);
-    expect(rowClick).not.toHaveBeenCalled();
+    expect(tap.defaultPrevented).toBe(false);
+    expect(rowClick).toHaveBeenCalledTimes(1);
   });
 
   it('does not toggle selection back off via the click following a long press', () => {
@@ -77,6 +77,10 @@ describe('touch diary selection', () => {
     vi.advanceTimersByTime(selectionHoldMs);
     expect(select).not.toHaveBeenCalled();
     expect(swipe.defaultPrevented).toBe(false);
+    row.dispatchEvent(pointer('pointerup'));
+    const afterSwipe = click();
+    row.dispatchEvent(afterSwipe);
+    expect(afterSwipe.defaultPrevented).toBe(true);
   });
 
   it('allows small finger movements during the hold', () => {
@@ -93,6 +97,9 @@ describe('touch diary selection', () => {
     row.dispatchEvent(pointer(type));
     vi.advanceTimersByTime(selectionHoldMs);
     expect(select).not.toHaveBeenCalled();
+    const afterGesture = click();
+    row.dispatchEvent(afterGesture);
+    expect(afterGesture.defaultPrevented).toBe(type === 'pointercancel');
   });
 
   it('cancels when the page scrolls', () => {
@@ -101,6 +108,10 @@ describe('touch diary selection', () => {
     window.dispatchEvent(new Event('scroll'));
     vi.advanceTimersByTime(selectionHoldMs);
     expect(select).not.toHaveBeenCalled();
+    row.dispatchEvent(pointer('pointerup'));
+    const afterScroll = click();
+    row.dispatchEvent(afterScroll);
+    expect(afterScroll.defaultPrevented).toBe(true);
   });
 
   it('cancels on a second finger', () => {
@@ -120,7 +131,7 @@ describe('touch diary selection', () => {
     row.dispatchEvent(tap);
     expect(select).not.toHaveBeenCalled();
     expect(tap.defaultPrevented).toBe(false);
-    expect(row.closest).toHaveBeenCalledWith('input, button, a, form, label, .dnd-handle');
+    expect(row.closest).toHaveBeenCalledWith('input, button:not(.entry-name), a, form, label, .dnd-handle');
   });
 
   it('preserves mouse and keyboard clicks, even immediately after a touch gesture', () => {

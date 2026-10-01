@@ -155,8 +155,8 @@ form .action { width: 100%; }
   color: var(--ink);
   font-size: 0.85rem;
 }
-.selected-actions button:hover:not(:disabled),
-.selected-actions button:focus-visible { background: var(--tint); border-color: var(--ink); }
+.selected-actions button:not(.danger):hover:not(:disabled),
+.selected-actions button:not(.danger):focus-visible { background: var(--tint); border-color: var(--ink); }
 
 /* Icon over a small label. Label reserves its bold width so hover does not shift layout. */
 .icon-action {
@@ -509,12 +509,11 @@ input[type='date'] { padding: 0.5rem; max-width: 12rem; }
 }
 .entry.selected { background: var(--tint); box-shadow: -1.25rem 0 0 var(--tint), 0 0 0 0 transparent; }
 .entry .entry-body { display: grid; gap: 0.2rem; flex: 1; min-width: 12rem; }
-.entry .entry-body strong { font-weight: 600; }
+.entry-name { border: 0; background: transparent; padding: 0; text-align: left; font-weight: 600; }
+.entry-name:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .entry-kcal { font-family: var(--font-serif); font-weight: 700; font-size: 1.6rem; line-height: 1; white-space: nowrap; }
 .entry-kcal small { font-family: var(--font-sans); font-size: 0.7rem; }
 .entry-actions { margin-left: auto; display: grid; justify-items: end; gap: 0.5rem; text-align: right; }
-.row-actions { display: flex; width: 100%; justify-content: flex-end; gap: 0.25rem; }
-.row-actions.unselected { visibility: hidden; }
 .edit-form { width: 100%; border-top: 1px solid var(--hairline); padding-top: 1rem; cursor: default; }
 .entry.dragging-placeholder { opacity: 0.5; }
 .dnd-handle, .dnd-handle-placeholder { color: var(--ink-soft); display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; min-height: 2.75rem; padding: 0; flex-shrink: 0; }

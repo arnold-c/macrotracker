@@ -144,7 +144,7 @@
   $effect(() => { void groups; requestAnimationFrame(parallax); });
   const clickRow = (event: MouseEvent, entry: DiaryEntry) => {
     if ((event.target as HTMLElement).closest('input, button, a, form, label, .dnd-handle')) return;
-    toggle([entry]);
+    if (!transferring) void edit(entry);
   };
   const allSelected = (items: DiaryEntry[]) => items.length > 0 && items.every((item) => selected.includes(item.id));
   const nowLocal = () => {
@@ -258,6 +258,7 @@
   });
 
   async function edit(entry: DiaryEntry) {
+    if (editing === entry.id || transferring) return;
     editing = entry.id;
     editPortions = [];
     editPortion = entry.portion_id;
@@ -272,7 +273,12 @@
           editQuantity = ml ? entry.grams / ml.grams : entry.grams;
         }
       }
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not load portions'; editing = ''; }
+    } catch (cause) {
+      if (editing === entry.id) {
+        error = cause instanceof Error ? cause.message : 'Could not load portions';
+        editing = '';
+      }
+    }
   }
 
   async function saveAmount(event: SubmitEvent, entry: DiaryEntry) {
@@ -299,12 +305,6 @@
       await load(date, true);
       error = cause instanceof Error ? cause.message : 'Could not remove selected entries';
     } finally { transferring = false; }
-  }
-
-  async function remove(entry: DiaryEntry) {
-    if (!confirm(`Remove ${entry.food_name}?`)) return;
-    try { await api<void>(`/diary/${entry.id}`, { method: 'DELETE' }); await load(date, true); }
-    catch (cause) { error = cause instanceof Error ? cause.message : 'Could not remove entry'; }
   }
 
   async function setIncomplete(incomplete: boolean) {
@@ -417,7 +417,7 @@
                   <button disabled={transferring || !destination} onclick={() => transfer(true)}>Copy</button>
                   <button disabled={transferring || $diaryQueue.busy || !destination} onclick={queueCopies}>Queue copies</button>
                   <button disabled={transferring} onclick={createRecipe}>Create recipe from items</button>
-                  <EditDeleteAction kind="delete" ariaLabel="Remove selected diary entries" disabled={transferring} onclick={removeSelected} />
+                  <EditDeleteAction kind="delete" ariaLabel="Remove selected diary entries" danger disabled={transferring} onclick={removeSelected} />
                 </div>
                 <small>Copy adds immediately. Queue copies lets you review amounts and add more foods first, using current food nutrition.</small>
               </div>
@@ -432,7 +432,7 @@
       {#if !loading && entries.length === 0}<p>No foods logged on this day.</p>{/if}
       {#if entries.length}
         <label><input type="checkbox" checked={allSelected(entries)} onchange={() => toggle(entries)} /> Select whole day</label>
-        <p class="selection-hint">Select foods with the checkboxes or hold a food on touch screens. Hold its grip to drag selected foods to another hour.</p>
+        <p class="selection-hint">Tap a food to edit its amount. Select foods with the checkboxes or hold a food on touch screens. Hold its grip to drag selected foods to another hour.</p>
       {/if}
       {#each groups as group (group.hour)}
         <section aria-label={`${group.hour}:00 food entries`} class="hour-block" class:drop-target={dropHour === group.hour}>
@@ -446,7 +446,7 @@
               dropTargetStyle: {}, dragDisabled: transferring || !selected.length, delayTouchStart: selectionHoldMs }}
             onconsider={(event) => considerDrop(group.hour, event)} onfinalize={(event) => finalizeDrop(group.hour, event)}>
         {#each group.items as entry (entry.id)}
-          <!-- Row click is a pointer convenience; the checkbox is the keyboard-accessible equivalent. -->
+          <!-- Row click edits; the food-name button provides the keyboard equivalent. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
           <li class="entry" data-entry-id={entry.id} class:selected={selected.includes(entry.id)} aria-label={entry.food_name}
             use:holdToSelect={() => { if (!selected.includes(entry.id) && !transferring) toggle([entry]); }}
@@ -461,7 +461,9 @@
             {/if}
             <label><input type="checkbox" checked={selected.includes(entry.id)} onchange={() => toggle([entry])} aria-label={`Select ${entry.food_name} at ${new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}`} /></label>
             <div class="entry-body">
-              <strong>{entry.food_name}</strong>
+              <button class="entry-name" aria-label={`Edit amount of ${entry.food_name}`} aria-expanded={editing === entry.id}
+                aria-controls={editing === entry.id && editPortions.length ? `edit-${entry.id}` : undefined}
+                disabled={transferring} onclick={() => edit(entry)}>{entry.food_name}</button>
               {#if entry.brand}<small>{entry.brand}</small>{/if}
               <small>{entry.portion_id === '1oz' ? `${Number(entry.quantity.toFixed(2))} oz`
                 : /^1\s*mL$/i.test(entry.portion_name)
@@ -476,13 +478,10 @@
             </div>
             <div class="entry-actions">
               <span class="entry-kcal">{show(amount(entry.nutrients, 'energy'))} <small>kcal</small></span>
-                <div class="row-actions" class:unselected={!selected.includes(entry.id)} inert={!selected.includes(entry.id)}>
-                  <EditDeleteAction kind="edit" ariaLabel={`Edit amount of ${entry.food_name}`} onclick={() => edit(entry)} />
-                  <EditDeleteAction kind="delete" ariaLabel={`Remove ${entry.food_name}`} onclick={() => remove(entry)} />
-                </div>
             </div>
+            {#if editing === entry.id && !editPortions.length}<small role="status">Loading serving options…</small>{/if}
             {#if editing === entry.id && editPortions.length}
-              <form class="edit-form" onsubmit={(event) => saveAmount(event, entry)}>
+              <form id={`edit-${entry.id}`} class="edit-form" onsubmit={(event) => saveAmount(event, entry)}>
                 <div class="selected-actions">
                   <a class="action" href={`/foods?date=${date}&replace=${encodeURIComponent(entry.id)}`}>Replace: search</a>
                   <a class="action" href={`/scan?date=${date}&replace=${encodeURIComponent(entry.id)}`}>Replace: barcode</a>

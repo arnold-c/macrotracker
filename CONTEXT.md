@@ -157,8 +157,12 @@ macro targets weekly.
   selected-food actions independently. Selection leaves the overview state
   and row position unchanged unless the actions cover the row, in which case
   it is placed just below them. The actions include **Unselect all**; folding
-  actions retains the selection and visible selected count. Reduced-motion
-  preferences disable folding animation.
+  actions retains the selection and visible selected count. The shared
+  **Remove** action is burgundy; rows have no separate Edit/Remove controls.
+  Tapping a row (or activating its food-name button by keyboard) opens its
+  inline quantity/serving editor, one entry at a time. Selection uses only
+  checkboxes or stationary touch holds; swipes never open the editor.
+  Reduced-motion preferences disable folding animation.
 - **Day** — a calendar day as seen by the phone. Each log entry and
   weigh-in records the phone's time zone when it was made and belongs
   to the phone's local date at that moment (midnight boundary).
