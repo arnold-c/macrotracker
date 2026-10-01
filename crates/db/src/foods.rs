@@ -285,14 +285,20 @@ pub fn favorite_ids(conn: &Connection, user_id: &str) -> Result<Vec<String>> {
         .query_map([user_id], |row| row.get(0))?.collect()
 }
 
+/// Live shared catalogue foods or the caller's private foods, including
+/// hidden history dependencies. An ID alone never grants access.
+pub fn available_to(conn: &Connection, user_id: &str, food_id: &str) -> Result<bool> {
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2))",
+        params![food_id,user_id], |row| row.get(0))
+}
+
 pub fn set_favorite(
     conn: &Connection,
     user_id: &str,
     food_id: &str,
     favorite: bool,
 ) -> Result<bool> {
-    if !conn.query_row("SELECT EXISTS(SELECT 1 FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2))",
-        params![food_id,user_id], |row| row.get::<_, bool>(0))? { return Ok(false); }
+    if !available_to(conn, user_id, food_id)? { return Ok(false); }
     if favorite {
         conn.execute(
             "INSERT OR IGNORE INTO favorite_foods(user_id,food_id) VALUES (?1,?2)",

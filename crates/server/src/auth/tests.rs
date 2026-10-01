@@ -2,6 +2,9 @@ use super::*;
 use axum::{body::{Body, to_bytes}, http::Request as HttpRequest};
 use tower::ServiceExt;
 
+#[path = "accounts_tests.rs"]
+mod account_management;
+
 const PASSWORD: &str = "initial test password";
 const ORIGIN: &str = "https://fitness.example.test";
 
@@ -151,7 +154,7 @@ fn restart_ignores_bootstrap_secrets_and_never_resets_a_changed_password() {
     ensure_account(&mut conn, "legacy", || panic!("Bootstrap secrets must not be read for an existing account")).unwrap();
     let saved: String = conn.query_row("SELECT password_hash FROM auth_accounts", [], |r| r.get(0)).unwrap();
     assert_eq!(original, saved);
-    assert!(ensure_account(&mut conn, "wrong", || panic!("Must not create another account")).is_err());
+    ensure_account(&mut conn, "unused-bootstrap-id", || panic!("Existing accounts determine ownership, not bootstrap environment")).unwrap();
 }
 
 #[tokio::test]
@@ -348,7 +351,7 @@ async fn username_change_handles_case_insensitive_collisions_and_case_only_renam
 }
 
 #[tokio::test]
-async fn disabled_accounts_and_other_user_sessions_cannot_use_the_fixed_owner_api() {
+async fn disabled_accounts_are_rejected_and_other_sessions_get_their_own_data() {
     let fixture = Fixture::new(false);
     let (cookie, _) = fixture.login().await;
     fixture.conn().execute("UPDATE auth_accounts SET disabled=1", []).unwrap();
@@ -358,7 +361,10 @@ async fn disabled_accounts_and_other_user_sessions_cannot_use_the_fixed_owner_ap
     bootstrap_account(&mut conn, "other", &Bootstrap { username: "other".into(), password: PASSWORD.into() }).unwrap();
     let other_token = token();
     insert_session(&conn, "other", &token_hash(&other_token)).unwrap();
-    assert_eq!(fixture.request("GET", "/api/v1/weigh-ins", Some(&format!("__Host-tracker_session={other_token}")), None, serde_json::Value::Null).await.status(), StatusCode::UNAUTHORIZED);
+    conn.execute("UPDATE auth_accounts SET must_change_password=0 WHERE user_id='other'", []).unwrap();
+    let response = fixture.request("GET", "/api/v1/weigh-ins", Some(&format!("__Host-tracker_session={other_token}")), None, serde_json::Value::Null).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json(response).await, serde_json::json!([]));
 }
 
 #[tokio::test]

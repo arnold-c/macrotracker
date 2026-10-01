@@ -393,6 +393,8 @@ fn id_collision_with_another_users_row_is_a_conflict_that_can_only_be_kept() {
     let report = preview(&mut conn, "test", &backup).unwrap();
     assert_eq!(report.conflict_total, 1);
     assert!(!report.conflicts[0].replaceable);
+    assert!(report.conflicts[0].existing.is_empty(), "Foreign personal data must not appear in review");
+    assert_eq!(report.conflicts[0].differing, vec!["ownership"]);
     let replace = Resolutions {
         default: Some(Choice::Replace),
         choices: HashMap::new(),
@@ -404,6 +406,33 @@ fn id_collision_with_another_users_row_is_a_conflict_that_can_only_be_kept() {
         })
         .unwrap();
     assert_eq!(owner, "other");
+}
+
+#[test]
+fn foreign_recipe_ingredient_ids_are_neither_disclosed_nor_replaced() {
+    let mut conn = tracker_db::open_in_memory().unwrap();
+    seeded(&conn);
+    conn.execute_batch("INSERT INTO recipes(id,user_id,food_id,cooked_grams,servings) VALUES ('mine-recipe','test','mine',100,1),('other-recipe','other','theirs',100,1);
+        INSERT INTO recipe_ingredients(id,recipe_id,food_id,grams,position) VALUES ('mine-child','mine-recipe','reference',100,0),('taken-child','other-recipe','theirs',77,0);").unwrap();
+    let mut backup = crate::import::backup(&conn, "test").unwrap();
+    backup["tables"]["recipe_ingredients"][0]["id"] = "taken-child".into();
+    backup["tables"]["recipe_ingredients"][0]["position"] = 1.into();
+    let report = preview(&mut conn, "test", &backup).unwrap();
+    assert_eq!(report.conflict_total, 1);
+    assert!(!report.conflicts[0].replaceable);
+    assert!(report.conflicts[0].existing.is_empty());
+    restore(&mut conn, "test", &backup, &Resolutions { default: Some(Choice::Replace), choices: HashMap::new() }).unwrap();
+    assert_eq!(conn.query_row("SELECT grams FROM recipe_ingredients WHERE id='taken-child'", [], |r| r.get::<_,f64>(0)).unwrap(), 77.0);
+}
+
+#[test]
+fn recovery_cannot_attach_guessed_foreign_dependencies() {
+    let mut conn = tracker_db::open_in_memory().unwrap();
+    seeded(&conn);
+    let mut backup = crate::import::backup(&conn, "test").unwrap();
+    backup["tables"]["log_entries"][0]["food_id"] = "theirs".into();
+    assert!(preview(&mut conn, "test", &backup).is_err());
+    assert!(restore(&mut conn, "test", &backup, &keep_all()).is_err());
 }
 
 #[test]

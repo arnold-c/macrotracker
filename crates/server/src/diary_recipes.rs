@@ -1,5 +1,6 @@
 //! Entry-scoped recipe editing, separate from Library recipe updates.
-use axum::{Json, extract::{Path, State}, http::StatusCode};
+use crate::request_context::OwnerState as State;
+use axum::{Json, extract::Path, http::StatusCode};
 use serde::Deserialize;
 use crate::{AppState, with_db};
 use tracker_db::diary_recipes::{self, DiaryRecipe, IngredientChange};

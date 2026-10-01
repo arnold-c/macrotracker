@@ -65,6 +65,21 @@ pub fn claim(conn: &mut Connection, user: &str) -> Result<Option<ImportItem>> {
     Ok(item)
 }
 
+/// Claim globally, but return the actual owner with the job. Disabled accounts
+/// do not run new AI work. One transaction keeps claims exclusive across users.
+pub fn claim_any(conn: &mut Connection) -> Result<Option<(String, ImportItem)>> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let item = tx.query_row("SELECT i.id,i.food_id,i.category,i.name,i.payload,i.state,i.error,i.user_id
+        FROM library_imports i JOIN auth_accounts a ON a.user_id=i.user_id
+        WHERE i.state='pending' AND a.disabled=0 ORDER BY i.updated_at,i.id LIMIT 1", [],
+        |r| Ok((r.get::<_,String>(7)?, import_row(r)?))).optional()?;
+    if let Some((owner, item)) = &item {
+        tx.execute("UPDATE library_imports SET state='running',error='' WHERE id=?1 AND user_id=?2", params![item.id,owner])?;
+    }
+    tx.commit()?;
+    Ok(item)
+}
+
 pub fn fail(conn: &Connection, user: &str, id: &str, error: &str) -> Result<()> {
     conn.execute("UPDATE library_imports SET state='needs_review',error=?3,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2 AND state='running'", params![id,user,error])?;
     Ok(())
@@ -85,6 +100,24 @@ pub fn delete(conn: &mut Connection, user: &str, id: &str) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn global_queue_claims_retain_owners_and_skip_disabled_accounts() {
+        let mut conn = crate::open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('a'),('b'),('disabled');
+            INSERT INTO auth_accounts(user_id,username,password_hash,disabled) VALUES ('a','a','hash',0),('b','b','hash',0),('disabled','disabled','hash',1);
+            INSERT INTO library_imports(id,user_id,category,name,payload,state,updated_at) VALUES
+                ('job-a','a','recipe','A','{}','pending','2026-01-02'),
+                ('job-b','b','recipe','B','{}','pending','2026-01-01'),
+                ('job-disabled','disabled','recipe','Disabled','{}','pending','2025-01-01');").unwrap();
+        let (owner, item) = claim_any(&mut conn).unwrap().unwrap();
+        assert_eq!(owner, "b"); assert_eq!(item.id, "job-b");
+        let (owner, item) = claim_any(&mut conn).unwrap().unwrap();
+        assert_eq!(owner, "a"); assert_eq!(item.id, "job-a");
+        assert!(claim_any(&mut conn).unwrap().is_none());
+        conn.execute("UPDATE auth_accounts SET disabled=0 WHERE user_id='disabled'", []).unwrap();
+        assert_eq!(claim_any(&mut conn).unwrap().unwrap().0, "disabled");
+    }
 
     #[test]
     fn serving_overviews_use_yield_and_labels_without_inventing_missing_macros() {

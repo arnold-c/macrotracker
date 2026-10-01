@@ -1,5 +1,6 @@
 //! Durable, sequential background recipe reconstruction and library management.
-use axum::{Json, Router, extract::{Path, State}, http::StatusCode, routing::{get, post}};
+use crate::request_context::OwnerState as State;
+use axum::{Json, Router, extract::Path, http::StatusCode, routing::{get, post}};
 use serde::{Deserialize, Serialize};
 use tracker_db::{foods, library, rusqlite::{OptionalExtension, params}};
 use tracker_import::macrofactor_library::LibraryRow;
@@ -85,20 +86,20 @@ pub fn route() -> Router<AppState> {
 /// Start once after migrations and AI initialization. Interrupted rows resume;
 /// failures stop in staging rather than endlessly spending tokens on retries.
 pub async fn start(state: AppState) -> Result<(),StatusCode> {
-    let user = state.user_id.clone();
     with_db(state.clone(), move |conn| {
-        conn.execute("UPDATE library_imports SET state='pending' WHERE user_id=?1 AND state='running'",[user.as_ref()])?;
+        conn.execute("UPDATE library_imports SET state='pending' WHERE state='running'", [])?;
         Ok(())
     }).await?;
     tokio::spawn(async move {
         loop {
-            let user = state.user_id.clone();
-            match with_db(state.clone(),move |conn| library::claim(conn,&user)).await {
-                Ok(Some(item)) => {
-                    if let Err(error) = reconstruct(state.clone(),&item).await {
-                        let user = state.user_id.clone();
+            match with_db(state.clone(), library::claim_any).await {
+                Ok(Some((user, item))) => {
+                    let mut owner = state.clone();
+                    owner.user_id = user.into();
+                    if let Err(error) = reconstruct(owner.clone(),&item).await {
+                        let user = owner.user_id.clone();
                         let id = item.id.clone();
-                        let _ = with_db(state.clone(),move |conn| library::fail(conn,&user,&id,&error)).await;
+                        let _ = with_db(owner,move |conn| library::fail(conn,&user,&id,&error)).await;
                     }
                 }
                 Ok(None) | Err(_) => tokio::time::sleep(std::time::Duration::from_secs(2)).await,

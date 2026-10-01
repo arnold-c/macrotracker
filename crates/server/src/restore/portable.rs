@@ -188,12 +188,73 @@ fn reject_recipe_cycles(tables: &Map<String, Value>, selected: &BTreeSet<String>
 
 /// Missing child values are removals, not zeroes. They are explicit conflicts
 /// so replacing a snapshot cannot silently retain obsolete nutrient amounts.
+// Merging unrelated program histories must not violate the non-overlapping
+// interval model. Do not silently truncate/resegment either person's history.
+fn validate_program_merge(conn: &Connection, owner: &str, tables: &Map<String, Value>, resolutions: &Resolutions) -> Result<(), String> {
+    let incoming = rows(tables, "goals")?;
+    if incoming.is_empty() { return Ok(()); }
+    let spec = SPECS.iter().find(|s| s.table == "goals").unwrap();
+    let mut projected: BTreeMap<String, Map<String, Value>> = conn.prepare("SELECT * FROM goals WHERE user_id=?1")
+        .map_err(|e| e.to_string()).and_then(|mut statement| {
+            let columns: Vec<String> = statement.column_names().iter().map(|s| s.to_string()).collect();
+            let values = statement.query_map([owner], |r| crate::import::row_to_object(r, &columns)).map_err(|e| e.to_string())?
+                .collect::<tracker_db::rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())?;
+            Ok(values.into_iter().map(|row| (row["id"].as_str().unwrap().to_owned(), row)).collect())
+        })?;
+    for (index, value) in incoming.iter().enumerate() {
+        let row = value.as_object().ok_or("Invalid goal")?;
+        let mut id = text(value, "id")?.to_owned();
+        if let Some(existing) = find(conn, spec, row)? {
+            if !row_ownership(conn, spec, &existing, owner)?.0 { continue; }
+            let conflict = format!("goals:{index}");
+            if resolutions.choice(&conflict) != Some(Choice::Replace) { continue; }
+            id = existing["id"].as_str().ok_or("Missing goal ID")?.to_owned();
+        }
+        projected.insert(id, row.clone());
+    }
+    let mut intervals = Vec::new();
+    for row in projected.values().filter(|r| r["deleted_at"].is_null()) {
+        let date = |column: &str| row[column].as_str().ok_or("Invalid program date").and_then(|s|
+            chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| "Invalid program date"));
+        let start = date("started_on")?;
+        let end = if row["ended_on"].is_null() { None } else { Some(date("ended_on")?) };
+        if end.is_some_and(|end| end < start) { return Err("Program ends before it starts".into()); }
+        intervals.push((start, end));
+    }
+    intervals.sort_by_key(|(start, _)| *start);
+    if intervals.windows(2).any(|pair| pair[0].1.is_none_or(|end| end >= pair[1].0)) {
+        return Err("Goals & Programs would overlap existing dated programs. Import other categories separately or reconcile program boundaries first; no records were changed.".into());
+    }
+    Ok(())
+}
+
 fn transfer(conn: &mut Connection, owner: &str, backup: &Value, resolutions: &Resolutions, apply: bool) -> Result<Report, String> {
     validate(conn, backup, owner)?;
     let tables = backup["tables"].as_object().ok_or("Missing tables")?;
     let tx = conn.transaction_with_behavior(if apply { TransactionBehavior::Immediate } else { TransactionBehavior::Deferred })
         .map_err(|e| e.to_string())?;
     let mut report = process(&tx, owner, tables, resolutions, false)?;
+    // Mirror parent remapping for natural-key matches before reviewing absent
+    // children; a re-import may have different source IDs for the same parent.
+    let mut remap: BTreeMap<(&str, String), String> = BTreeMap::new();
+    let mut matched: BTreeMap<(&str, String), Map<String, Value>> = BTreeMap::new();
+    for spec in SPECS.iter().filter(|s| s.pk == ["id"]) {
+        for source in rows(tables, spec.table)? {
+            let old = text(source, "id")?.to_owned();
+            let mut incoming = source.as_object().ok_or("Invalid parent")?.clone();
+            for (column, parent) in spec.fks {
+                if let Some(id) = source[*column].as_str() {
+                    if let Some(mapped) = remap.get(&(*parent, id.to_owned())) { incoming.insert((*column).into(), mapped.clone().into()); }
+                }
+            }
+            if let Some(existing) = find(&tx, spec, &incoming)? {
+                if row_ownership(&tx, spec, &existing, owner)?.0 {
+                    remap.insert((spec.table, old.clone()), existing["id"].as_str().ok_or("Missing parent ID")?.into());
+                    matched.insert((spec.table, old), existing);
+                }
+            }
+        }
+    }
     let mut removals = Vec::new();
     for (child, parent, foreign_key, identity) in [
         ("food_nutrients", "foods", "food_id", "nutrient_key"),
@@ -202,15 +263,13 @@ fn transfer(conn: &mut Connection, owner: &str, backup: &Value, resolutions: &Re
         ("recipe_ingredients", "recipes", "recipe_id", "position"),
     ] {
         let child_spec = SPECS.iter().find(|s| s.table == child).unwrap();
-        let parent_spec = SPECS.iter().find(|s| s.table == parent).unwrap();
         let mut incoming_keys: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
         for row in rows(tables, child)? {
             incoming_keys.entry(text(row, foreign_key)?).or_default().insert(row[identity].to_string());
         }
         for incoming_parent in rows(tables, parent)? {
             let source_id = text(incoming_parent, "id")?;
-            let Some(existing_parent) = find(&tx, parent_spec, incoming_parent.as_object().ok_or("Invalid parent")?)? else { continue; };
-            if !row_ownership(&tx, parent_spec, &existing_parent, owner)?.0 { continue; }
+            let Some(existing_parent) = matched.get(&(parent, source_id.to_owned())) else { continue; };
             let target_id = existing_parent["id"].as_str().ok_or("Missing parent ID")?;
             let mut statement = tx.prepare(&format!("SELECT * FROM {child} WHERE {foreign_key}=?1")).map_err(|e| e.to_string())?;
             let columns: Vec<String> = statement.column_names().iter().map(|s| s.to_string()).collect();
@@ -232,6 +291,7 @@ fn transfer(conn: &mut Connection, owner: &str, backup: &Value, resolutions: &Re
             }
         }
     }
+    if report.unresolved == 0 { validate_program_merge(&tx, owner, tables, resolutions)?; }
     if apply {
         if report.unresolved > 0 { return Err(format!("{} conflicts still need a decision", report.unresolved)); }
         process(&tx, owner, tables, resolutions, true)?;

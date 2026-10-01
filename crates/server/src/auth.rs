@@ -1,5 +1,7 @@
-//! Single-account authentication. The existing user ID remains the data owner.
+//! Password authentication with session-scoped personal data ownership.
 //! Security state is deliberately excluded from ordinary user backup/restore.
+mod accounts;
+
 use crate::{AppState, with_db};
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
 use axum::{
@@ -42,6 +44,7 @@ struct Session {
     must_change_password: bool,
 }
 
+#[derive(Debug)]
 struct AuthError(StatusCode, &'static str, &'static str);
 impl IntoResponse for AuthError {
     fn into_response(self) -> Response {
@@ -91,7 +94,7 @@ struct Bootstrap {
 }
 
 /// Bootstrap once, never overwrite an existing password on restart.
-/// Only the configured legacy user may sign in in this first release.
+/// TRACKER_USER_ID identifies the legacy owner only during first bootstrap.
 pub fn initialize(app: AppState) -> Result<AuthState, Box<dyn std::error::Error>> {
     let origin = std::env::var("TRACKER_AUTH_ORIGIN")
         .map_err(|_| "Set TRACKER_AUTH_ORIGIN to the app's canonical HTTPS origin (e.g. https://fitness.example.com)")?;
@@ -131,11 +134,11 @@ fn ensure_account(
 ) -> Result<(), String> {
     let account_count: i64 = conn.query_row("SELECT count(*) FROM auth_accounts", [], |row| row.get(0)).map_err(|e| e.to_string())?;
     if account_count > 0 {
-        let existing: bool = conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM auth_accounts WHERE user_id=?1 AND is_admin=1 AND disabled=0)",
-            [user_id], |row| row.get(0)).map_err(|e| e.to_string())?;
-        return if account_count == 1 && existing { Ok(()) } else {
-            Err("Single-account login requires TRACKER_USER_ID to identify the existing administrator account".into())
+        let administrator: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM auth_accounts WHERE is_admin=1 AND disabled=0)",
+            [], |row| row.get(0)).map_err(|e| e.to_string())?;
+        return if administrator { Ok(()) } else {
+            Err("No enabled administrator exists. Use the local recover-admin command".into())
         };
     }
     bootstrap_account(conn, user_id, &bootstrap()?)
@@ -193,6 +196,7 @@ pub fn protect(router: Router, state: AuthState) -> Router {
         .route("/api/v1/auth/logout", post(logout))
         .route("/api/v1/auth/password", post(change_password))
         .route("/api/v1/auth/username", post(change_username))
+        .merge(accounts::route())
         // Two 1024-byte passwords can expand sixfold when JSON-escaped.
         .layer(axum::extract::DefaultBodyLimit::max(16_384))
         .with_state(state.clone());
@@ -244,12 +248,11 @@ fn session_token(headers: &HeaderMap, name: &str) -> Option<String> {
 
 async fn session(state: &AuthState, headers: &HeaderMap) -> Result<Session, AuthError> {
     let hash = session_token(headers, state.cookie_name()).map(|token| token_hash(&token)).ok_or_else(unauthorized)?;
-    let owner = state.app.user_id.clone();
     with_db(state.app.clone(), move |conn| conn.query_row(
         "SELECT a.user_id,a.username,a.is_admin,a.must_change_password FROM auth_sessions s
          JOIN auth_accounts a ON a.user_id=s.user_id
-         WHERE s.token_hash=?1 AND s.expires_at>?2 AND a.disabled=0 AND a.user_id=?3",
-        params![hash, chrono::Utc::now().timestamp(), owner.as_ref()], |row| Ok(Session {
+         WHERE s.token_hash=?1 AND s.expires_at>?2 AND a.disabled=0",
+        params![hash, chrono::Utc::now().timestamp()], |row| Ok(Session {
             token_hash: hash.clone(), user_id: row.get(0)?, username: row.get(1)?,
             is_admin: row.get(2)?, must_change_password: row.get(3)?,
         })).optional())
@@ -265,13 +268,17 @@ async fn guard(State(state): State<AuthState>, mut request: Request, next: Next)
             }
             if path != "/api/v1/auth/login" {
                 let session = session(&state, request.headers()).await?;
-                if path.starts_with("/api/v1/ai/") && !session.is_admin {
+                if (path.starts_with("/api/v1/ai/") || path.starts_with("/api/v1/admin/")
+                    || path.starts_with("/api/v1/data/restore")) && !session.is_admin {
                     return Err(AuthError(StatusCode::FORBIDDEN, "admin_required", "Administrator access required."));
                 }
                 if session.must_change_password && !matches!(path.as_str(),
                     "/api/v1/auth/session" | "/api/v1/auth/password" | "/api/v1/auth/logout") {
                     return Err(AuthError(StatusCode::FORBIDDEN, "password_change_required", "Change your temporary password before continuing."));
                 }
+                let mut owner = state.app.clone();
+                owner.user_id = session.user_id.clone().into();
+                request.extensions_mut().insert(owner);
                 request.extensions_mut().insert(session);
             }
             Ok::<_, AuthError>(())
@@ -292,23 +299,22 @@ async fn login(State(state): State<AuthState>, Json(input): Json<Login>) -> Resu
     if input.username.len() > 64 || input.password.len() > MAX_PASSWORD_BYTES { return Err(invalid_credentials()); }
     let permit = state.permit_attempt()?;
     let dummy = state.dummy_hash.clone();
-    let owner = state.app.user_id.clone();
     let new_token = token();
     let hash = token_hash(&new_token);
     let result = with_db(state.app.clone(), move |conn| {
         let _permit = permit;
-        let account: Option<(String, bool)> = conn.query_row(
-            "SELECT password_hash,must_change_password FROM auth_accounts WHERE user_id=?1 AND username=?2 COLLATE NOCASE AND disabled=0",
-            params![owner.as_ref(), input.username], |row| Ok((row.get(0)?, row.get(1)?))).optional()?;
+        let account: Option<(String, String)> = conn.query_row(
+            "SELECT password_hash,user_id FROM auth_accounts WHERE username=?1 COLLATE NOCASE AND disabled=0",
+            params![input.username], |row| Ok((row.get(0)?, row.get(1)?))).optional()?;
         let password_hash = account.as_ref().map(|a| a.0.as_str()).unwrap_or(&dummy);
         let verified = verify_password(&input.password, password_hash);
-        let Some((password_hash, _)) = account.filter(|_| verified) else { return Ok(None); };
+        let Some((password_hash, owner)) = account.filter(|_| verified) else { return Ok(None); };
         // Recheck under the transaction: password changes racing a login must
         // not leave a session authenticated using the superseded password.
         let tx = conn.transaction()?;
         let account = tx.query_row(
             "SELECT user_id,username,is_admin,must_change_password FROM auth_accounts WHERE user_id=?1 AND password_hash=?2 AND username=?3 COLLATE NOCASE AND disabled=0",
-            params![owner.as_ref(), password_hash, input.username], |row| Ok(Session { token_hash: hash.clone(),
+            params![owner, password_hash, input.username], |row| Ok(Session { token_hash: hash.clone(),
                 user_id: row.get(0)?, username: row.get(1)?, is_admin: row.get(2)?, must_change_password: row.get(3)? })).optional()?;
         if let Some(ref account) = account { insert_session(&tx, &account.user_id, &hash)?; }
         tx.commit()?;

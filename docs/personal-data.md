@@ -39,6 +39,14 @@ remove unrelated diary history. Nothing is written while conflicts remain
 undecided; the merge/removals commit atomically, with conflicts rechecked under
 SQLite's write transaction. Concurrent edits may require another preview.
 
+Goals & Programs retain their dated boundaries; importing a different history
+must not silently truncate or resegment an existing program. Incompatible
+intervals (including two open-ended programs) are rejected atomically. Import
+other categories separately, or reconcile the program boundaries first. Matching
+start dates still use the normal keep/replace review; compatible non-overlapping
+archives can merge. Profile/preferences control future calculation defaults;
+select Preferences if you need the original week-start setting for saved check-ins.
+
 Duplicate identity uses record IDs and existing natural keys (weigh-in timestamp
 and time zone, program start date, saved-target week, etc.), not guesses from
 food names. Two independently created manual diary entries with different IDs
@@ -52,5 +60,8 @@ match the current schema or its supported additive legacy upgrades. Limit:
 to 32 levels. Protect JSON files as sensitive, unencrypted health information.
 
 Importing another account's data does not delete or disable that account.
-Account creation/administration is a separate feature. Test the import into a
+Account creation/administration is a separate feature in **Admin · Accounts**;
+account roles and credentials never come from this file. Original-owner web
+recovery is administrator-only; personal import is available to ordinary users.
+Test the import into a
 rehearsal instance first and preserve a backup before choosing replacements.

@@ -157,7 +157,7 @@ pub(crate) fn create_in(
     if ingredients.is_empty() || name.trim().is_empty() {
         return Err(bad());
     }
-    let (nutrients, masses) = derive(tx, cooked_grams, ingredients)?;
+    let (nutrients, masses) = derive(tx, user_id, cooked_grams, ingredients)?;
     let food_id = foods::insert_food(
         tx,
         &NewFood {
@@ -236,7 +236,7 @@ pub fn update_with_items(
     let Some(recipe_id) = recipe_id else {
         return Ok(false);
     };
-    let (mut nutrients, masses) = derive(&tx, cooked_grams, ingredients)?;
+    let (mut nutrients, masses) = derive(&tx, user_id, cooked_grams, ingredients)?;
     let (basis, old_yield): (String,f64) = tx.query_row("SELECT nutrition_basis,cooked_grams FROM recipes WHERE id=?1", [&recipe_id], |r| Ok((r.get(0)?,r.get(1)?)))?;
     if basis == "exported" && !use_ingredient_nutrition {
         nutrients = foods::nutrients(&tx,food_id)?.into_iter().filter_map(|(key,value)|
@@ -268,6 +268,7 @@ pub fn update_with_items(
 
 fn derive(
     conn: &Connection,
+    user_id: &str,
     cooked_grams: f64,
     ingredients: &[RecipeIngredient<'_>],
 ) -> Result<(Vec<(&'static str, f64)>, Vec<f64>)> {
@@ -275,6 +276,7 @@ fn derive(
     let mut profiles = Vec::new();
     let mut masses = Vec::new();
     for ingredient in ingredients {
+        if !foods::available_to(conn, user_id, ingredient.food_id)? { return Err(bad()); }
         let grams_per_portion =
             foods::grams_per_portion(conn, ingredient.food_id, ingredient.portion_id)?;
         let grams = tracker_core::portions::portion_grams(grams_per_portion, ingredient.quantity)

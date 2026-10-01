@@ -1,6 +1,7 @@
 //! Program dashboards use the same causal history as the main progress reports.
 use crate::{AppState, ExpenditurePoint, TrendPoint, expenditure_history_at, with_db};
-use axum::{Json, Router, extract::{Path, Query, State}, http::StatusCode, routing::{get, put}};
+use crate::request_context::OwnerState as State;
+use axum::{Json, Router, extract::{Path, Query}, http::StatusCode, routing::{get, put}};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use tracker_db::{programs::Program, rusqlite::Connection};

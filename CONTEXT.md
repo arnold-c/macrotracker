@@ -6,13 +6,14 @@ macro targets weekly.
 
 ## Glossary
 
-### Users and sharing (single-account password login implemented; remaining features planned)
+### Users and sharing (password accounts implemented; passkeys/sharing planned)
 
 - **User account** — one person's identity, with a username and password
   and planned optional passkeys as alternative sign-in methods for that same
-  account. The first authentication release supports one administrator's
-  password login and browser sessions, plus OS-authorized host-local
-  administrator recovery; setup is in `docs/authentication.md`. JSON backups
+  account. Password accounts, owner-scoped browser sessions, administrator
+  provisioning/web recovery and OS-authorized host-local administrator recovery
+  are implemented; setup is in `docs/authentication.md`. The original owner ID
+  remains stable; new additional accounts use server-generated UUIDv7 IDs. JSON backups
   retain personal records and referenced catalogue foods, but not credentials
   or sessions; scheduled backup/disaster restore are in `docs/backups.md`.
   Each person has a separate account, diary, weigh-ins, profile, goals,
@@ -20,9 +21,10 @@ macro targets weekly.
   personal records.
 - **Administrator** — a user permitted to create accounts and temporary
   passwords, authorize account recovery and manage instance-wide AI keys
-  and configuration. The planned multi-user release permits multiple
-  administrators, with administrator-authorized promotion/demotion and
-  protection against removing the last enabled administrator. Administrative
+  and configuration. Multiple administrators are supported, with password-
+  authorized promotion/demotion and atomic protection against demoting or
+  disabling the last enabled administrator. Disabling preserves personal data;
+  permanent deletion and temporary-password expiry remain planned. Administrative
   settings are unavailable to ordinary users; ordinary users can change their
   own password in their profile.
 - **Shared copy** — an explicitly shared food or recipe copied into another
@@ -51,7 +53,9 @@ macro targets weekly.
   does not clear a category. Cross-account copies retain independent identity
   with repeat-import detection; new diary-only dependencies remain hidden from
   Library. “Goals & Programs” means program history and saved weekly targets,
-  not calculated progress charts. Usage: `docs/personal-data.md`.
+  not calculated progress charts. Program intervals are preserved; incompatible
+  overlapping histories are rejected, not silently resegmented. Usage:
+  `docs/personal-data.md`.
 
 ### Food
 

@@ -1,5 +1,7 @@
 import { writable } from 'svelte/store';
 import { ApiError } from './api';
+import { preparePrivateOwner } from './private-owner';
+import { clearRecipePhotos } from './recipe-photo-draft';
 
 export interface Account {
   user_id: string;
@@ -26,6 +28,12 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>;
 }
+async function acceptOwner(owner: string, attempt: number): Promise<boolean> {
+  if (typeof window === 'undefined') return attempt === generation;
+  const result = await preparePrivateOwner(owner, clearRecipePhotos, () => attempt === generation);
+  if (result === 'reload') { window.location.replace('/'); return false; }
+  return result === 'ready' && attempt === generation;
+}
 function broadcast() {
   try { localStorage.setItem(sessionEventKey, crypto.randomUUID()); } catch { /* Cookies work without local storage. */ }
 }
@@ -35,7 +43,9 @@ export async function refreshSession(): Promise<void> {
   const attempt = ++generation;
   try {
     const account = await request<Account>('session');
-    if (attempt === generation) authentication.set({ ready: true, account, error: '' });
+    if (attempt === generation && await acceptOwner(account.user_id, attempt)) {
+      authentication.set({ ready: true, account, error: '' });
+    }
   } catch (error) {
     if (attempt !== generation) return;
     if (error instanceof ApiError && error.status === 401) {
@@ -50,9 +60,10 @@ async function updateAccount(path: string, body: unknown): Promise<void> {
   credentialRequests++;
   try {
     const account = await request<Account>(path, body);
-    if (attempt !== generation) return;
+    broadcast(); // Cookie changes must notify other tabs even if this tab reloads.
+    if (attempt !== generation) { refreshPending = true; return; }
+    if (!await acceptOwner(account.user_id, attempt)) return;
     authentication.set({ ready: true, account, error: '' });
-    broadcast();
   } finally {
     credentialRequests--;
     if (!credentialRequests && refreshPending) {

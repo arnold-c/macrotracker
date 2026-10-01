@@ -54,6 +54,9 @@ pub fn add_entry(conn: &mut Connection, entry: &NewEntry<'_>) -> Result<String> 
         ));
     }
     let tx = conn.transaction()?;
+    if !foods::available_to(&tx, entry.user_id, entry.food_id)? {
+        return Err(Error::InvalidParameterName("food is not available to this user".into()));
+    }
     let portion_grams = foods::grams_per_portion(&tx, entry.food_id, entry.portion_id)?;
     let grams = tracker_core::portions::portion_grams(portion_grams, entry.quantity)
         .filter(|g| *g > 0.0)
@@ -277,7 +280,7 @@ pub fn replace_food(conn: &mut Connection, user_id: &str, id: &str, food_id: &st
     let tx = conn.transaction()?;
     let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM log_entries WHERE id=?1 AND user_id=?2 AND deleted_at IS NULL)", params![id,user_id], |row| row.get(0))?;
     if !exists { return Ok(false); }
-    let available: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2))", params![food_id,user_id], |row| row.get(0))?;
+    let available = foods::available_to(&tx, user_id, food_id)?;
     if !available { return Err(Error::InvalidParameterName("food".into())); }
     let grams = tracker_core::portions::portion_grams(foods::grams_per_portion(&tx, food_id, portion_id)?, quantity)
         .filter(|g| *g > 0.0).ok_or_else(|| Error::InvalidParameterName("quantity".into()))?;

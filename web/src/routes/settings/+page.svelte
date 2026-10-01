@@ -9,6 +9,7 @@
   import UserSettings from '$lib/UserSettings.svelte';
   import RestoreReview from '$lib/RestoreReview.svelte';
   import PersonalDataImport from '$lib/PersonalDataImport.svelte';
+  import AdminAccounts from '$lib/AdminAccounts.svelte';
   import type { Choice, RestoreReport } from '$lib/data-transfer';
   import AiRouting from '$lib/AiRouting.svelte';
   import AiLogging from '$lib/AiLogging.svelte';
@@ -218,6 +219,7 @@
   <AppHeader title="Settings" />
   <SettingsTabs current={section} />
   {#if section === 'user'}<UserSettings />{/if}
+  {#if section === 'accounts' && $authentication.account?.is_admin}<AdminAccounts />{/if}
   {#if section === 'ai' && $authentication.account?.is_admin}
   <section class="card" aria-label="AI credentials">
     <h2>Administrator · AI credentials and task models</h2>
@@ -280,7 +282,7 @@
     <a class="action" href="/api/v1/data/export/csv" download="fitness-tracker-csv-backup.zip">Download CSV tables (ZIP)</a>
   </section>
   {/if}
-  {#if section === 'restore'}
+  {#if section === 'restore' && $authentication.account?.is_admin}
   <section class="card">
     <h2>Restore JSON backup</h2>
     <p>Restore merges a backup into your existing data. Identical rows are skipped, new rows are added, and rows that differ are shown below so you can choose which version to keep before anything is written. This recovery operation requires the original owner ID. To copy selected records into a different account, use Settings → Import → Personal JSON. Older backups may require reference catalogues; new backups include referenced foods.</p>
@@ -393,5 +395,4 @@
   table { border-collapse: collapse; width: 100%; }
   td, th { padding: .3rem; border-bottom: 1px solid #aaa5; text-align: left; }
   td input { min-width: 5rem; max-width: 11rem; }
-  .selected { font-weight: 700; text-decoration: underline; }
 </style>

@@ -1,5 +1,6 @@
 // Cookbook photos can exceed sessionStorage's quota. Keep them in IndexedDB
 // only while navigating through Describe; saved photos belong to the recipe.
+import { privateOwner } from './private-owner';
 function photoStore(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('recipe-photo-drafts', 1);
@@ -24,6 +25,8 @@ export async function clearRecipePhotos(): Promise<void> {
 }
 
 export async function storeRecipePhoto(image: string): Promise<string> {
+  const owner = privateOwner();
+  if (!owner) throw new Error('Sign in before storing a recipe photo.');
   const database = await photoStore();
   const key = crypto.randomUUID();
   try {
@@ -38,7 +41,7 @@ export async function storeRecipePhoto(image: string): Promise<string> {
         if (row.value.createdAt < Date.now() - 86_400_000) row.delete();
         row.continue();
       };
-      store.put({ image, createdAt: Date.now() }, key);
+      store.put({ image, owner, createdAt: Date.now() }, key);
       transaction.oncomplete = () => resolve();
       transaction.onabort = () => reject(transaction.error);
       transaction.onerror = () => reject(transaction.error);
@@ -48,6 +51,8 @@ export async function storeRecipePhoto(image: string): Promise<string> {
 }
 
 export async function takeRecipePhoto(key: string): Promise<string> {
+  const owner = privateOwner();
+  if (!owner) throw new Error('Sign in before opening a recipe photo.');
   const database = await photoStore();
   try {
     return await new Promise<string>((resolve, reject) => {
@@ -55,7 +60,7 @@ export async function takeRecipePhoto(key: string): Promise<string> {
       const store = transaction.objectStore('photos');
       const request = store.get(key);
       store.delete(key);
-      transaction.oncomplete = () => request.result?.image
+      transaction.oncomplete = () => request.result?.image && request.result.owner === owner
         ? resolve(request.result.image) : reject(new Error('The original recipe photo draft is missing. Import the photo again.'));
       transaction.onabort = () => reject(transaction.error);
       transaction.onerror = () => reject(transaction.error);

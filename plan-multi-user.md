@@ -1,8 +1,10 @@
 # Multi-user implementation plan (draft)
 
-Status: the first single-administrator password/session slice is implemented;
-host-local administrator recovery is also implemented. Passkeys, additional
-accounts, web recovery tools and sharing remain planned.
+Status: multiple password accounts, session-derived ownership, administrator
+provisioning/promotion/demotion/disable/web recovery and host-local recovery
+are implemented. Personal JSON portability is implemented separately. Passkeys,
+permanent deletion, temporary-password expiry and food/recipe sharing remain
+planned.
 See `docs/authentication.md` for deployment setup and review assumptions.
 Confirmed requirements are recorded below; implementation recommendations and
 remaining choices are explicitly distinguished.
@@ -41,21 +43,31 @@ See `CONTEXT.md`, `plan.md` and ADRs 0004 and 0009 for existing semantics.
   Separate `auth_accounts` and `auth_sessions` tables now hold credentials and
   revocable browser sessions. Foods and personal records already carry
   ownership; reference foods have a NULL owner (ADR 0004).
-- `crates/server/src/main.rs`: one `AppState.user_id`, initialized from
-  `TRACKER_USER_ID` (default `single-user`), identifies every request.
-  `crates/server/src/auth.rs` now wraps the router with password/session
-  authentication and requires that session's user to match this configured
-  owner. Moving to per-request multi-user context remains follow-up work.
+- `crates/server/src/request_context.rs`: personal handlers require an
+  authenticated owner context installed by `auth.rs`, cloned per request from
+  the verified session. Production rejects missing context; only unprotected
+  unit-test fixtures have a configured-owner fallback. `TRACKER_USER_ID`
+  (default `single-user`) selects the original owner during first bootstrap,
+  not the owner of subsequent requests. Existing accounts/records keep IDs.
 - `crates/db/src/recipes.rs`: ingredients reference food IDs. Copying just
   a recipe row would leave shared mutable custom-food/nested-recipe links.
-- `crates/server/src/ai_key.rs`: credentials, task routing and fallback are
-  a process-wide single-user store. They need an explicit multi-user policy.
-- `crates/server/src/library.rs`: background reconstruction currently runs
-  for the configured user. Jobs must retain their actual owner's context.
-- User backup/restore already scopes records, but restore currently requires
-  the same user ID. Account recovery and food sharing are separate operations.
-- Browser drafts/queues/photos and preferences must be audited for account
-  switching; server ownership checks alone cannot prevent local leakage.
+- `crates/server/src/ai_key.rs`: credentials, task routing and fallback remain
+  instance-wide, administrator-managed services usable by ordinary users.
+  Metadata/configuration/payload diagnostics require administrator permissions.
+- `crates/server/src/library.rs`: background reconstruction claims pending jobs
+  across enabled accounts transactionally and retains each job's actual owner.
+  Disabled accounts receive no new claims; in-flight work can finish scoped to
+  its original owner.
+- Same-owner recovery remains distinct, and its web routes require admin rights.
+  Portable personal import copies selected records into the verified session's
+  owner, including when source/destination IDs differ. Foreign food/recipe IDs,
+  omitted legacy references and child-record ownership are checked; review never
+  exposes private foreign-row values. Incompatible program timelines are rejected.
+- Browser account switches clear drafts/photos and reload in-memory queues/pages;
+  a pending marker triggers another cleanup after reload to discard late writes.
+  Photo reads verify owner metadata. Same-owner expiry can preserve drafts;
+  non-sensitive presentation preferences remain browser-local. Shared physical
+  client devices remain out of scope.
 
 ## Recommended design
 
@@ -174,7 +186,7 @@ This is a logical catalogue; a separate physical database is not required.
 
 Confirmed: account creation/recovery, administrator-role assignment/removal
 and AI key management are admin-only. Multiple administrators are supported
-in the planned multi-user release, not only the original bootstrap account.
+now, not only the original bootstrap account.
 Protect the last enabled administrator against deletion, disabling and demotion;
 role changes take effect on subsequent API requests, not just after a new login.
 Move key metadata, add/remove/select controls, provider endpoints and task/model
@@ -230,15 +242,15 @@ native iOS passkey association are not prerequisites for this first web release.
    configure the actual hostname and review these lifecycle defaults.
    Record accepted vocabulary in `CONTEXT.md`; add an ADR only for a
    consequential trade-off once accepted.
-2. **Structural preparation.** Separate shared server resources from a
+2. **Structural preparation (implemented).** Separate shared server resources from a
    request's user context; pass owner context through background jobs and AI
    calls. Keep current single-user behavior during this refactor and run
    focused regression tests before introducing authentication.
-3. **Ownership audit and migration.** Test all reads/writes and foreign-ID
+3. **Ownership audit and migration (password-account slice implemented).** Test all reads/writes and foreign-ID
    inputs, including search, barcode, recipe dependencies, import/export,
    restore/reset and historical recalculation. Bind the existing user ID to
    the first account without rewriting its records; take a full backup first.
-4. **Accounts/passwords/sessions.** Add append-only schema migrations for
+4. **Accounts/passwords/sessions (implemented except credential expiry/tokens).** Add append-only schema migrations for
    account metadata, credentials, sessions and provisioning/recovery tokens.
    Protect every data API; allow only deliberate authentication/bootstrap
    routes unauthenticated. Disable the global-user bypass in deployed mode.
@@ -247,6 +259,9 @@ native iOS passkey association are not prerequisites for this first web release.
    for recovery. Add administrator-role assignment/removal with recent
    authentication, support multiple administrators and atomically protect the
    last enabled administrator. Move AI settings behind admin API authorization.
+   The additional-account release reuses existing auth tables; existing owner IDs
+   and records are not rewritten. Deletion/retention and temporary-password expiry
+   still need defined policies; no provisioning/recovery token delivery is shipped.
 5. **Passkeys.** Add enrollment, sign-in and credential management using the
    final domain. Test password/passkey access, multiple credentials, expired
    challenges, replay, wrong origin/RP ID and recovery. Validate on actual
@@ -255,7 +270,7 @@ native iOS passkey association are not prerequisites for this first web release.
    permissions, preview and atomic dependency import. Preserve existing diary
    snapshot and recipe-edit defaults. Keep accepted copies self-contained in
    user backups; restore must not grant rights over another user's originals.
-7. **Client and deployment hardening.** Namespace or clear browser queues,
+7. **Client and deployment hardening (client safeguards implemented; operator checks pending).** Namespace or clear browser queues,
    recipe/photo drafts and caches on logout/account change. Ignore stale
    responses from the previous session. Do not cache private API responses
    across accounts. Verify backups, rollback and session revocation before

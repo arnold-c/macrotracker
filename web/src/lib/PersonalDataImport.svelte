@@ -1,5 +1,6 @@
 <script lang="ts">
   import RestoreReview from './RestoreReview.svelte';
+  import { api } from './api';
   import { importCategories, type ImportCategory, type Choice, type RestoreReport } from './data-transfer';
   let file = $state<File | null>(null);
   let categories = $state<ImportCategory[]>(['diary', 'library', 'weights', 'programs']);
@@ -12,12 +13,10 @@
   let message = $state('');
   function invalidate() { report = null; backup = null; choices = {}; defaultChoice = ''; message = ''; }
   async function request<T>(action: string, extra: object = {}): Promise<T> {
-    const response = await fetch(`/api/v1/data/personal/${action}`, {
+    return api<T>(`/data/personal/${action}`, {
       method: 'POST', credentials: 'same-origin', cache: 'no-store',
       headers: { 'content-type': 'application/json' }, body: JSON.stringify({ backup, categories, ...extra })
     });
-    if (!response.ok) throw new Error(await response.text() || `Import failed (${response.status})`);
-    return response.json() as Promise<T>;
   }
   async function inspect() {
     if (!file || !categories.length || busy) return;
@@ -48,6 +47,7 @@
   <h2>Import personal JSON data</h2>
   <p>Copy selected data into the account you are signed in to, even if the export belongs to a different account. No passwords, sessions or administrator roles are imported.</p>
   <p>Required food/portion/recipe dependencies are included automatically. Diary-only dependencies remain hidden from Library. Goals &amp; Programs includes saved check-in targets; charts are recalculated from your resulting data. Import never clears an entire category.</p>
+  <p>Overlapping program histories are rejected, not silently resegmented. Select Preferences if you need the original week-start setting for saved check-ins.</p>
   <label>Personal export or JSON recovery backup <input type="file" accept=".json,application/json" disabled={busy}
     onchange={(e) => { file = e.currentTarget.files?.[0] ?? null; invalidate(); }} /></label>
   <fieldset disabled={busy}>

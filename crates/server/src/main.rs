@@ -19,6 +19,8 @@ mod off;
 mod recipe_import;
 mod serving_lookup;
 mod restore;
+mod request_context;
+use request_context::OwnerState as State;
 
 use std::{
     net::SocketAddr,
@@ -29,7 +31,7 @@ use std::{
 
 use axum::{
     Json, Router,
-    extract::{Path, Query, State},
+    extract::{Path, Query},
     http::StatusCode,
     routing::get,
 };
@@ -2096,7 +2098,7 @@ mod tests {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
-        for path in ["/", "/foods", "/settings"] {
+        for path in ["/", "/foods", "/settings", "/settings/accounts"] {
             let response = router
                 .clone()
                 .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())

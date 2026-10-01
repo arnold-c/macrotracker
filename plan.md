@@ -20,7 +20,8 @@ decisions in `docs/adr/`.
 - kg by default; lb as a preference.
 - Days follow the phone's local date and time zone (midnight boundary).
 - Web app first (mobile-first, installable), over Tailscale HTTPS.
-- Later: Tauri iOS app, iPhone widgets, offline logging, more users.
+- Multiple password accounts; passkeys and independent food/recipe sharing later.
+- Later: Tauri iOS app, iPhone widgets and offline logging.
 
 Out of scope for now: quick add, exercise tracking, social features.
 
@@ -60,7 +61,8 @@ data/                 raw downloads and exports (gitignored)
   record points the app subdomain at the Mac mini's reserved Tailscale IP.
   Browser login uses the app's own password/session identity, not Tailscale
   headers. Single-account setup and required environment variables are in
-  `docs/authentication.md`; passkeys and additional users remain planned.
+  `docs/authentication.md`; multiple password users and administrators are
+  supported, while passkeys and food/recipe sharing remain planned.
 - **Frontend**: SvelteKit, mobile-first; barcode scanning via
   `zxing-wasm` (Safari lacks `BarcodeDetector`); Tauri's barcode
   plugin replaces it in the iOS app.
@@ -177,7 +179,7 @@ configurable):
       wired up; validate and calibrate the model).
 
 ### 2. Server and schema
-- [x] Single-administrator password login on the existing user ID; Argon2id,
+- [x] Password login preserves the original owner ID; Argon2id,
       persistent HttpOnly HTTPS session cookies, mandatory temporary-password
       replacement, profile username/password changes, logout and admin-only AI settings.
       Host-local administrator password recovery revokes all sessions;
@@ -297,10 +299,16 @@ configurable):
 - [ ] Tauri 2 iOS shell, native barcode scanner.
 - [ ] WidgetKit widget (today's calories/macros, trend weight).
 
-### 8. Later
+### 8. Additional users and later work
+- [x] Multiple password accounts and administrators, UUIDv7 provisioning,
+      current-password authorization for recovery/promotion/demotion/disable,
+      session-derived personal ownership and atomic last-enabled-admin protection.
+      Disabled users retain records. Browser owner switches clear/reload private
+      drafts/queues/photos; background jobs use their actual owner's context.
+      Setup: `docs/authentication.md`; remaining stages: `plan-multi-user.md`.
+- [ ] Temporary-password expiry, permanent account deletion/retention policies.
+- [ ] Passkeys and independent food/recipe sharing; published catalogue later.
 - [ ] Offline logging and sync.
-- [ ] Additional users: draft account, password/passkey and independent
-      food/recipe sharing plan in `plan-multi-user.md`; decisions pending.
 
 ## Food data spike (results)
 
@@ -616,3 +624,12 @@ week**; support that as well as kg/week.
 - Add a small blue warning over the "Goals and Progress" button at the start of the week (as defined in user settings) to remind you to check in with the goal prorgess
     - Clicking on it brings you directly into the check in
         - This has a separate page that shows you your new weekly expenditure estimate, whether it's gone up, down, or is flat relative to last week, the same stats for your trend weight, and what this means for your coming week's calorie goals.
+        - went on mobile if you click on a food items quantity box then it should immediately enter into edit mode and select the whole text so it is possible to quickly remove and replace the text values
+        - when items are searched to be added to the diary they should be ignored if they do not have the minimum necessary, macro details, EG calories, carbs, fat, and protein
+        - need to get rid of all of the tax descriptions throughout the diary and various other locations instead create a small tutorials/instructional set of pages that can be accessed through the sidebar
+        - when adding food items to the diary using the various search items, whether that is directly searching for food items or using the replace functionality if it has been added via AI, describe the default viewing should show the macro information. It shouldn’t need to be manually to every time.
+        - in the settings, the administrator setting should be grouped into their own page not included in the normal settings flow the AI and the user account should still have their own administrative pages though
+        - in the administrative user accounts page it should be possible to see who has an account within the system as well as revoking/deleting their access and exporting a particular users data via this administrative page
+        - the administrative settings also needs to have a mechanism to access logs for every AI use case both for the general set up, but also on a per user basis the log files produced should be user specific
+        - went on mobile and clicking on a text box to edit or send some texts don’t zoom in
+        - create macaroni, specific progress versus target plots like the calorie expenditure pot except it should show the daily macro nutrient consumption versus the daily target set for the program. There should be a toggle button that switches between raw total comparisons and a deficit surplus plot much like the calorie surplus plot.

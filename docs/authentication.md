@@ -1,10 +1,12 @@
-# Browser authentication (single-account release)
+# Browser authentication and multiple accounts
 
-The web app now requires a password login. This first slice supports **one
-administrator account**, attached to the existing data owner's user ID. It
-adds no registration or account-switching API. Multiple accounts, passkeys,
-web administrator-assisted recovery and recipe sharing remain follow-up work in
-`../plan-multi-user.md`.
+The web app requires a password login. The first administrator keeps the
+existing data owner's user ID; additional accounts receive generated UUIDv7
+IDs. Each authenticated session selects its own diary, weights, programs,
+profile, Library, imports and exports. No open registration or identity headers
+are accepted. Administrators provision accounts and manage roles/recovery in
+Settings. Passkeys, permanent account deletion and recipe sharing remain
+follow-up work in `../plan-multi-user.md`.
 
 ## First launch
 
@@ -29,9 +31,11 @@ agent cannot edit the protected `.env/` directory, so these private launch
 values still need to be supplied by the operator; no live account was seeded
 by the agent.
 
-`TRACKER_USER_ID` keeps its existing meaning and defaults to `single-user`.
-Use the same value as your current server/data owner. The JSON user backup's
-`user_id` identifies that owner. Bootstrap refuses a previously populated
+`TRACKER_USER_ID` defaults to `single-user` and identifies the legacy data
+owner **during first bootstrap only**. Use your existing owner's value for
+that launch. Afterwards, SQLite accounts and verified sessions determine
+ownership; this variable does not select or override signed-in users. The
+JSON user backup's `user_id` identifies its original owner. Bootstrap refuses a previously populated
 `users` table if the selected ID is absent; it does not reassign records or
 silently create a different owner. Do not change this ID to the login username.
 
@@ -67,8 +71,18 @@ password, `TRACKER_AUTH_ORIGIN`, AI credentials, or `pass-cli`:
 ```
 
 Use the built server binary and the actual database path and existing
-`TRACKER_USER_ID` (not the username). The command reads a new temporary
-password twice from the controlling terminal with echo disabled. Passwords
+user ID (not the username). For the original owner this was `TRACKER_USER_ID`;
+additional administrators have UUIDs shown in Admin · Accounts or their JSON
+backup's `user_id`. If necessary, inspect account metadata locally without
+reading hashes:
+
+```sh
+sqlite3 /path/to/tracker.sqlite \
+  'SELECT user_id, username FROM auth_accounts WHERE is_admin=1;'
+```
+
+`recover-admin` reads a new temporary password twice from the controlling
+terminal with echo disabled. Passwords
 must contain at least 12 Unicode characters, at most 1024 UTF-8 bytes, and
 not be all whitespace. There is no password argument or piped-input option,
 so the secret does not enter shell history or process arguments. On macOS and
@@ -120,6 +134,49 @@ server-side session design, not a signed client-side JWT. The existing
 credentials. Environment variables are injected only when executing the
 server, not into the frontend build.
 
+## Administrator account management
+
+**Settings → Admin · Accounts** is available to enabled administrators who
+have completed temporary-password setup. All mutations require the acting
+administrator's current password and exact browser Origin; permissions, live
+session and the verified password hash are rechecked under a SQLite write
+transaction. Password verification shares the instance-wide attempt limit.
+
+- **Create account**: choose a unique username, temporary password and optional
+  Administrator role. A UUIDv7 owner ID is generated on the server; no existing
+  records are reassigned. Give the password to its recipient privately. They
+  must replace it before using private APIs.
+- **Make administrator / Demote to user**: multiple administrators are allowed,
+  not just the bootstrap account. Existing sessions use the updated role on
+  their next API request. Demotion does not remove personal data or the ability
+  to log in as an ordinary user.
+- **Disable / Enable account**: disabling blocks sign-in, revokes every target
+  session atomically and stops new background reconstruction claims. Personal
+  records and credentials remain; already-running work may finish in that
+  owner's context. Enabling is explicit and does not reset the password.
+- **Reset password**: set a new temporary password, revoke every target session
+  and require replacement on next login. This works for ordinary users and
+  administrators. It does not change roles or re-enable a disabled account.
+- The **last enabled administrator cannot be demoted or disabled**. Concurrent
+  administrative operations enforce this invariant in the same transaction.
+  You may demote/disable yourself only after another enabled administrator
+  exists; verify their login/password replacement first.
+- There is no permanent account deletion or data-retention policy yet. Disable
+  an obsolete account instead. The original ID need not be renamed to a UUID.
+
+To migrate your personal records to a new account, export personal JSON, create
+and sign in to the new account, and use **Settings → Import** to copy selected
+records. Verify the result before disabling the original account. This does
+not grant administrator rights; assign those separately. See
+[personal-data.md](personal-data.md). Original-owner recovery JSON restore is
+now administrator-only because it can restore shared catalogue records;
+ordinary users use the separate private-copy personal import instead.
+
+All accounts use the same origin and shared administrator-managed AI service.
+An administrator sees account metadata, not other users' diaries through the
+normal APIs. The host operator still has access to SQLite, backups, AI vaults
+and any enabled diagnostic logs. Keep those security-sensitive files private.
+
 ## User and administrator settings
 
 - **Settings → User** shows the account, logout, username-change and
@@ -144,8 +201,12 @@ server, not into the frontend build.
 - Logout revokes this session, clears tab drafts and recipe photo drafts, and
   reloads the app to discard in-memory private page/queue state. Display
   preferences remain. Unsaved drafts will be lost on explicit logout.
-- A session expiring does not erase tab drafts: this single-account release
-  lets the same person sign back in. This is not a shared-device design.
+- Session expiry may preserve tab drafts for the **same owner**. Signing in as
+  a different owner clears tab drafts/photo drafts and reloads private page/queue
+  state; photo reads also check their recorded owner. Other tabs recheck sessions
+  after notifications and when returning to a tab. The first launch after this
+  upgrade clears legacy unscoped drafts. Physical shared-device use remains
+  outside the product requirements.
 
 Ordinary JSON/CSV backups exclude credentials and sessions. Restoring/resetting
 personal data does not reset your login. A whole-instance SQLite backup does
@@ -186,14 +247,15 @@ actual backend port; `web/vite.config.ts` currently points at port 3000.
 - Temporary passwords require immediate replacement; users can subsequently
   change them in their profile. No temporary-password expiry is implemented
   yet; bootstrap happens locally with the operator's supplied secret.
-- Only one configured administrator may log in. The existing fixed data-owner
-  context is deliberately retained for this slice, with sessions checked
-  against that owner. Per-request multi-user ownership is the next phase.
+- Each request resolves ownership from its verified session, not a global
+  owner setting. Foreign food/recipe IDs and restore dependencies are checked;
+  conflicts belonging to another account do not expose its private row values.
 - The exact production hostname was not provided. It must be configured before
   launch; passkeys should later use that same stable hostname.
-- Admin account creation/recovery screens remain deferred; there is no web
-  recovery path. Use the host-local `recover-admin` operation above for a
-  forgotten administrator password. Do not delete credentials or change
-  `TRACKER_USER_ID` as an improvised recovery step.
+- Other administrators can authorize web password recovery in Admin · Accounts.
+  Use the host-local `recover-admin` operation above when no administrator can
+  sign in. Do not delete credentials or change `TRACKER_USER_ID` as an improvised
+  recovery step. Temporary-password expiry remains unimplemented for both
+  bootstrap and administrator-created credentials.
 - Live browser/Caddy validation and iPhone testing are still required; tests
   exercise session handling, origin checks and data preservation locally.

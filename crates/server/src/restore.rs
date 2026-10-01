@@ -13,10 +13,10 @@
 
 mod portable;
 
-use crate::AppState;
+use crate::{AppState, request_context::OwnerState as State};
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, State},
+    extract::DefaultBodyLimit,
     http::StatusCode,
     routing::post,
 };
@@ -281,6 +281,9 @@ fn validate(conn: &Connection, backup: &Value, user_id: &str) -> Result<(), Stri
     }
     let backed_up_foods: BTreeSet<_> = rows(tables, "foods")?.iter()
         .filter_map(|food| food.get("id").and_then(Value::as_str)).collect();
+    let parent_ids: BTreeMap<&str, BTreeSet<&str>> = SPECS.iter().filter(|s| s.pk == ["id"])
+        .map(|s| rows(tables, s.table).map(|rs| (s.table, rs.iter().filter_map(|r| r.get("id").and_then(Value::as_str)).collect())))
+        .collect::<Result<_, _>>()?;
     let mut count = 0;
     for spec in SPECS {
         let table = spec.table;
@@ -315,6 +318,17 @@ fn validate(conn: &Connection, backup: &Value, user_id: &str) -> Result<(), Stri
                 && !object.get("food_id").and_then(Value::as_str).is_some_and(|id| backed_up_foods.contains(id)) {
                 return Err(format!("Missing backed-up food for {table}"));
             }
+            if spec.pk == ["id"] && !object.get("id").and_then(Value::as_str).is_some_and(|id| !id.is_empty()) {
+                return Err(format!("Missing text ID in {table}"));
+            }
+            for (column, parent) in spec.fks {
+                if let Some(id) = object.get(*column).and_then(Value::as_str) {
+                    if !parent_ids.get(parent).is_some_and(|ids| ids.contains(id))
+                        && !authorized_reference(conn, parent, id, user_id)? {
+                        return Err(format!("Missing or unauthorized {parent} dependency in {table}"));
+                    }
+                }
+            }
             if object
                 .values()
                 .any(|value| !value.is_null() && !value.is_string() && !value.is_number())
@@ -324,6 +338,20 @@ fn validate(conn: &Connection, backup: &Value, user_id: &str) -> Result<(), Stri
         }
     }
     Ok(())
+}
+
+/// Old recovery files may omit shared catalogue rows. Existing references
+/// must still belong to this owner or the shared catalogue, never another user.
+fn authorized_reference(conn: &Connection, parent: &str, id: &str, owner: &str) -> Result<bool, String> {
+    let sql = match parent {
+        "foods" => "SELECT EXISTS(SELECT 1 FROM foods WHERE id=?1 AND (user_id IS NULL OR user_id=?2))",
+        "portions" => "SELECT EXISTS(SELECT 1 FROM portions p JOIN foods f ON f.id=p.food_id WHERE p.id=?1 AND (f.user_id IS NULL OR f.user_id=?2))",
+        "recipes" => "SELECT EXISTS(SELECT 1 FROM recipes WHERE id=?1 AND user_id=?2)",
+        "goals" => "SELECT EXISTS(SELECT 1 FROM goals WHERE id=?1 AND user_id=?2)",
+        "log_entries" => "SELECT EXISTS(SELECT 1 FROM log_entries WHERE id=?1 AND user_id=?2)",
+        _ => return Err("Unsupported dependency".into()),
+    };
+    conn.query_row(sql, tracker_db::rusqlite::params![id,owner], |r| r.get(0)).map_err(|e| e.to_string())
 }
 
 fn sql_value(value: &Value) -> Result<SqlValue, String> {
@@ -513,6 +541,17 @@ fn row_ownership(conn: &Connection, spec: &Spec, row: &Map<String, Value>, user_
             .map_err(|e| e.to_string())?;
         return Ok((owner.as_deref() == Some(user_id), owner.is_none()));
     }
+    let private_parent = match spec.table {
+        "recipe_ingredients" => Some(("recipes", "recipe_id")),
+        "log_nutrients" => Some(("log_entries", "entry_id")),
+        _ => None,
+    };
+    if let Some((table, column)) = private_parent {
+        let id = row.get(column).and_then(Value::as_str).ok_or("Missing parent ID")?;
+        let owner: String = conn.query_row(&format!("SELECT user_id FROM {table} WHERE id=?1"), [id], |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+        return Ok((owner == user_id, false));
+    }
     Ok(match row.get("user_id") {
         None => (true, false),
         Some(Value::Null) => (false, true),
@@ -574,10 +613,10 @@ fn process(
                     // Other users' rows are never modified or attached to.
                     // Shared catalogue rows are immutable restore targets.
                     let (owned, shared) = row_ownership(conn, spec, &existing, user_id)?;
-                    let (_, incoming_shared) = row_ownership(conn, spec, &incoming, user_id)?;
                     // Shared catalogue matches remain valid references, even
                     // when a newer catalogue differs. They cannot be replaced.
                     let same_parent = existing.get("food_id") == incoming.get("food_id");
+                    let incoming_shared = incoming.get("user_id").map_or(shared && same_parent, Value::is_null);
                     map_id(if owned || (shared && incoming_shared && same_parent) {
                         existing
                             .get("id")
@@ -613,8 +652,8 @@ fn process(
                             id,
                             table: spec.table,
                             replaceable: owned,
-                            differing,
-                            existing,
+                            differing: if !owned && !shared { vec!["ownership".into()] } else { differing },
+                            existing: if !owned && !shared { Map::new() } else { existing },
                             incoming,
                         },
                     );

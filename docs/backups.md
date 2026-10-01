@@ -44,7 +44,10 @@ and test a new backup after updating; old files cannot gain missing data.
 ## Make a backup now
 
 Replace these example paths and `single-user` with your actual paths and
-**existing data owner's ID** (`TRACKER_USER_ID`, not the login username):
+**existing data owner's ID**, not their login username. For the original
+owner this is the bootstrap `TRACKER_USER_ID`; additional accounts have UUIDs
+shown in **Settings → Admin · Accounts** or the backup's `user_id`. Schedule
+separate commands/folders for each owner's personal JSON:
 
 ```sh
 /absolute/path/tracker-server backup \

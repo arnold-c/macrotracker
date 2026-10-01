@@ -1,6 +1,7 @@
 //! Read-only web-sourced mass/volume proposals. Saving uses the custom-food API.
 use crate::{AppState, ai, with_db};
-use axum::{Json, extract::State, http::StatusCode};
+use crate::request_context::OwnerState as State;
+use axum::{Json, http::StatusCode};
 use serde::{Deserialize, Serialize};
 use tracker_db::{custom_foods::PortionReference, rusqlite::OptionalExtension};
 

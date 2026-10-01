@@ -133,6 +133,47 @@ fn obsolete_snapshot_values_are_reviewed_then_removed_only_with_explicit_replace
     assert_eq!(conn.query_row("SELECT count(*) FROM log_nutrients", [], |r| r.get::<_,i64>(0)).unwrap(), 1);
 }
 
+#[test]
+fn incompatible_program_timelines_are_rejected_atomically_instead_of_resegmented() {
+    let source = source();
+    let backup = crate::import::backup(&source, "alice").unwrap();
+    let mut conn = destination();
+    conn.execute("INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on) VALUES ('future','bob',0,1.5,0.8,'2027-01-01')", []).unwrap();
+    let prepared = prepare(&conn, "bob", &backup, &categories(&["programs", "weights"])).unwrap();
+    assert!(transfer(&mut conn, "bob", &prepared, &Resolutions::default(), false).err().unwrap().contains("overlap"));
+    assert!(transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).is_err());
+    assert_eq!(conn.query_row("SELECT count(*) FROM goals WHERE user_id='bob'", [], |r| r.get::<_,i64>(0)).unwrap(), 1);
+    assert_eq!(conn.query_row("SELECT count(*) FROM weigh_ins WHERE user_id='bob'", [], |r| r.get::<_,i64>(0)).unwrap(), 0);
+    let mut compatible = backup;
+    compatible["tables"]["goals"][0]["ended_on"] = "2026-12-31".into();
+    let prepared = prepare(&conn, "bob", &compatible, &categories(&["programs", "weights"])).unwrap();
+    transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).unwrap();
+    assert_eq!(conn.query_row("SELECT count(*) FROM goals WHERE user_id='bob'", [], |r| r.get::<_,i64>(0)).unwrap(), 2);
+}
+
+#[test]
+fn absent_recipe_children_are_reviewed_after_natural_parent_id_remapping() {
+    let source = source();
+    let mut backup = crate::import::backup(&source, "alice").unwrap();
+    backup["user_id"] = "bob".into();
+    for table in backup["tables"].as_object_mut().unwrap().values_mut() {
+        for row in table.as_array_mut().unwrap() {
+            if row["user_id"] == "alice" { row["user_id"] = "bob".into(); }
+        }
+    }
+    backup["tables"]["foods"].as_array_mut().unwrap().iter_mut().find(|f| f["id"] == "food").unwrap()["source_id"] = "canonical".into();
+    let mut conn = destination();
+    conn.execute_batch("INSERT INTO foods(id,user_id,source,source_id,name) VALUES ('local-food','bob','custom','canonical','Soup');
+        INSERT INTO foods(id,source,name) VALUES ('local-ref','cnf','Banana');
+        INSERT INTO recipes(id,user_id,food_id,cooked_grams,servings) VALUES ('local-recipe','bob','local-food',118,1);
+        INSERT INTO recipe_ingredients(id,recipe_id,food_id,grams,position) VALUES ('local-first','local-recipe','local-ref',118,0),('local-obsolete','local-recipe','local-ref',20,1);").unwrap();
+    let prepared = prepare(&conn, "bob", &backup, &categories(&["library"])).unwrap();
+    let report = transfer(&mut conn, "bob", &prepared, &Resolutions::default(), false).unwrap();
+    assert!(report.conflicts.iter().any(|c| c.id.starts_with("remove:recipe_ingredients:")));
+    transfer(&mut conn, "bob", &prepared, &Resolutions { default: Some(Choice::Replace), choices: HashMap::new() }, true).unwrap();
+    assert_eq!(conn.query_row("SELECT count(*) FROM recipe_ingredients WHERE recipe_id='local-recipe'", [], |r| r.get::<_,i64>(0)).unwrap(), 1);
+}
+
 #[tokio::test]
 async fn personal_export_is_importable_and_api_uses_its_owner_not_the_file_owner() {
     let dir = tempfile::tempdir().unwrap();
