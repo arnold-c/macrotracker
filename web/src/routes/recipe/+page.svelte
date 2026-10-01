@@ -11,6 +11,7 @@
   import { forPortion, type NutrientPer100g } from '$lib/nutrition';
   import { ingredientNutritionIssues, recipeNutrition } from '$lib/recipe-nutrition';
   import PortionPicker from '$lib/PortionPicker.svelte';
+  import IngredientCopy from '$lib/IngredientCopy.svelte';
   import { initialPortion, type Portion } from '$lib/portions';
 
   type RecipeSource = { kind: 'url'; url: string } | { kind: 'photo'; image: string };
@@ -423,6 +424,15 @@
             <PortionPicker portions={ingredient.portions} group={`recipe-${index}`}
               bind:portionId={ingredient.portionId} bind:quantity={ingredient.quantity} />
           {:else}<p>Loading portions…</p>{/if}
+          {#if ingredient.food_id}
+            <IngredientCopy foodId={ingredient.food_id} foodName={ingredient.name} onCreated={(food) => {
+              const grams = ingredientGrams(ingredient);
+              ingredient.food_id = food.id; ingredient.name = food.name; ingredient.brand = food.brand;
+              ingredient.portions = food.portions;
+              const portion = food.portions[0];
+              ingredient.portionId = portion.id; ingredient.quantity = grams / portion.grams;
+            }} />
+          {/if}
           <button class="quiet" type="button" onclick={() => ingredients = ingredients.filter((_, i) => i !== index)}>Remove</button>
           </div>
         </details>

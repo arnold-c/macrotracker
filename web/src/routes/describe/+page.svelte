@@ -4,6 +4,7 @@
   import { goto } from '$app/navigation';
   import { api, ApiError, localDay } from '$lib/api';
   import PortionPicker from '$lib/PortionPicker.svelte';
+  import IngredientCopy from '$lib/IngredientCopy.svelte';
   import FoodSearch from '$lib/FoodSearch.svelte';
   import LastUsed from '$lib/LastUsed.svelte';
   import AiWorking from '$lib/AiWorking.svelte';
@@ -86,6 +87,15 @@
       row.nutrients = detail.nutrients;
       row.portionId = suggestedPortion(detail.portions, row.unit) || detail.default_portion_id;
     } catch { error = `Could not load portions for ${food.name}. Try replacing it.`; }
+  }
+
+  async function useCustomCopy(row: Row, food: { id: string; name: string; brand: string | null }) {
+    if (!row.selectedFood) return;
+    const grams = rowGrams(row);
+    await select(row, { ...row.selectedFood, ...food, source: 'custom' });
+    if (row.foodId !== food.id) return;
+    const portion = row.portions.find((item) => item.id === row.portionId);
+    if (portion && grams > 0) row.quantity = grams / portion.grams;
   }
 
   async function propose(event: SubmitEvent) {
@@ -229,6 +239,12 @@
                 </details>
               {/if}
             {:else}<p>Loading nutrition and portions…</p>{/if}
+            {#if recipeMode && row.portions.length}
+              {#key row.foodId}
+                <IngredientCopy foodId={row.foodId} foodName={row.selectedFood.name}
+                  onCreated={(food) => { void useCustomCopy(row, food); }} />
+              {/key}
+            {/if}
           {/if}
         {/if}
       </section>
