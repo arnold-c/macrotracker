@@ -301,7 +301,22 @@ pub fn transfer_entries(
     time_zone: &str,
     copy: bool,
 ) -> Result<bool> {
+    let eaten_ats = vec![eaten_at.to_owned(); ids.len()];
+    transfer_entries_at(conn, user_id, ids, &eaten_ats, local_date, time_zone, copy)
+}
+
+/// Transfer with an individual destination timestamp for every selected entry.
+pub fn transfer_entries_at(
+    conn: &mut Connection,
+    user_id: &str,
+    ids: &[String],
+    eaten_ats: &[String],
+    local_date: &str,
+    time_zone: &str,
+    copy: bool,
+) -> Result<bool> {
     if ids.is_empty()
+        || ids.len() != eaten_ats.len()
         || ids.len() > 500
         || ids.iter().collect::<std::collections::HashSet<_>>().len() != ids.len()
     {
@@ -318,7 +333,7 @@ pub fn transfer_entries(
             return Ok(false);
         }
     }
-    for id in ids {
+    for (id, eaten_at) in ids.iter().zip(eaten_ats) {
         if copy {
             let new_id = Uuid::now_v7().to_string();
             tx.execute(
@@ -504,6 +519,15 @@ mod tests {
         let copied = entries_for_day(&conn, "a", "2026-01-02").unwrap();
         assert_ne!(copied[0].id, id);
         assert_eq!(copied[0].nutrients[0].amount, 50.0);
+        let ids = vec![id.clone(), copied[0].id.clone()];
+        let times = vec!["2026-01-03T12:00:00Z".into(), "2026-01-03T14:00:42Z".into()];
+        assert!(!transfer_entries_at(&mut conn, "a", &[id.clone(), "missing".into()],
+            &times, "2026-01-03", "UTC", true).unwrap());
+        assert!(entries_for_day(&conn, "a", "2026-01-03").unwrap().is_empty());
+        assert!(transfer_entries_at(&mut conn, "a", &ids, &times, "2026-01-03", "UTC", true).unwrap());
+        let copies = entries_for_day(&conn, "a", "2026-01-03").unwrap();
+        assert_eq!(copies.iter().map(|entry| entry.eaten_at.clone()).collect::<Vec<_>>(), times);
+        assert!(copies.iter().all(|entry| entry.nutrients[0].amount == 50.0));
         assert!(transfer_entries(
             &mut conn, "a", &[id], destination, "2026-01-02", "UTC", false
         ).unwrap());

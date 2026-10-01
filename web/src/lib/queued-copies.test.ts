@@ -35,9 +35,21 @@ describe('queued diary copies', () => {
 
   it('loads each food once while retaining multiple selected entries in order', async () => {
     const load = vi.fn().mockResolvedValue(portions);
-    const drafts = await queuedCopies([entry, { ...entry, id: 'second', quantity: 3 }], destination, load);
+    const drafts = await queuedCopies([entry, { ...entry, id: 'second', quantity: 3,
+      eaten_at: '2026-09-28T19:15:00Z' }], destination, load);
     expect(load).toHaveBeenCalledTimes(1);
     expect(drafts.map((draft) => draft.quantity)).toEqual([2, 3]);
+    expect(drafts[0].eaten_at).toBe(drafts[1].eaten_at);
+  });
+
+  it('keeps individual source wall-clock times when the destination time is blank', async () => {
+    const drafts = await queuedCopies([entry, { ...entry, id: 'second',
+      eaten_at: '2026-09-28T19:15:42Z', time_zone: 'America/New_York' }], '2026-09-30T', async () => portions);
+    expect(drafts.map((draft) => {
+      const when = new Date(draft.eaten_at);
+      return [when.getHours(), when.getMinutes(), when.getSeconds()];
+    })).toEqual([[8, 30, 0], [15, 15, 42]]);
+    expect(drafts.map((draft) => draft.local_date)).toEqual(['2026-09-30', '2026-09-30']);
   });
 
   it('converts legacy masses and retired portions to editable grams', async () => {

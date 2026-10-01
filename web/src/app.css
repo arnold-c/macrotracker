@@ -410,7 +410,29 @@ input[type='date'] { padding: 0.5rem; max-width: 12rem; }
 .selection-bar { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--hairline-strong); display: grid; gap: 0.25rem; }
 .selection-bar label { display: block; }
 .selection-bar input { margin: 0.25rem 0 0.5rem; max-width: 16rem; }
-.selection-bar .selected-actions { margin-top: 0; }
+.selection-bar .selected-actions { margin: 0.5rem 0; flex-wrap: nowrap; align-items: center; --selection-action-height: 2.25rem; }
+.selection-bar .selected-actions button { height: var(--selection-action-height); }
+.selection-bar .selected-actions .selection-remove { display: inline-flex; align-items: center; justify-content: center; width: var(--selection-action-height); flex: 0 0 var(--selection-action-height); padding: 0; background: #661b32; color: #fff; }
+.selection-bar .selected-actions .selection-remove:hover:not(:disabled),
+.selection-bar .selected-actions .selection-remove:focus-visible { background: #4c1123; }
+.copy-actions { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr) auto auto; align-items: center; gap: 0.4rem; }
+.selection-bar .copy-actions input { width: 100%; min-width: 0; max-width: none; margin: 0; }
+.destination-time { position: relative; min-width: 0; }
+.destination-time.empty:not(:focus-within) input { color: transparent; }
+.time-placeholder { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.destination-time:focus-within .time-placeholder { display: none; }
+.copy-actions button { border: 1px solid var(--hairline-strong); border-radius: var(--radius); background: transparent; padding: 0.5rem; font-size: 0.85rem; white-space: nowrap; }
+.selection-bar .unselect-items { background: var(--macro-fat); color: #fff; border-color: var(--macro-fat); }
+.selection-bar .selected-actions .unselect-items:hover:not(:disabled),
+.selection-bar .selected-actions .unselect-items:focus-visible { background: #31516a; color: #fff; border-color: #31516a; }
+@media (max-width: 599.98px) {
+  .copy-actions { gap: 0.25rem; }
+  .selection-bar .copy-actions input { padding: 0.35rem 0.15rem; font-size: 0.7rem; }
+  .time-placeholder { font-size: 0.7rem; }
+  .copy-actions button { padding: 0.4rem 0.25rem; font-size: 0.7rem; }
+  .selection-bar .selected-actions { gap: 0.25rem; --selection-action-height: 1.9rem; }
+  .selection-bar .selected-actions button { padding: 0.4rem 0.3rem; font-size: 0.7rem; }
+}
 .selection-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .selection-details { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 240ms ease, opacity 240ms ease; }
 .selection-details.folded { grid-template-rows: 0fr; opacity: 0; }

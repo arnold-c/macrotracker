@@ -641,6 +641,7 @@ async fn update_diary_amount(
 struct DiaryTransfer {
     ids: Vec<String>,
     eaten_at: String,
+    eaten_ats: Option<Vec<String>>,
     local_date: String,
     time_zone: String,
     copy: bool,
@@ -650,15 +651,17 @@ async fn transfer_diary_entries(
     State(state): State<AppState>,
     Json(transfer): Json<DiaryTransfer>,
 ) -> Result<StatusCode, StatusCode> {
+    let eaten_ats = transfer.eaten_ats.unwrap_or_else(|| vec![transfer.eaten_at; transfer.ids.len()]);
     if transfer.ids.is_empty() || transfer.ids.len() > 500
-        || !valid_local_day(&transfer.eaten_at, &transfer.local_date, &transfer.time_zone)
+        || eaten_ats.len() != transfer.ids.len()
+        || !eaten_ats.iter().all(|when| valid_local_day(when, &transfer.local_date, &transfer.time_zone))
     {
         return Err(StatusCode::BAD_REQUEST);
     }
     let user_id = state.user_id.clone();
     if with_db(state, move |conn| {
-        tracker_db::diary::transfer_entries(conn, &user_id, &transfer.ids,
-            &transfer.eaten_at, &transfer.local_date, &transfer.time_zone, transfer.copy)
+        tracker_db::diary::transfer_entries_at(conn, &user_id, &transfer.ids,
+            &eaten_ats, &transfer.local_date, &transfer.time_zone, transfer.copy)
     }).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {

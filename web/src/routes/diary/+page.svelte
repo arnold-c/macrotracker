@@ -9,15 +9,15 @@
   import { holdToSelect, selectionHoldMs } from '$lib/hold-to-select';
   import { armDiaryDrag, beginHeldDiaryDrag } from '$lib/held-diary-drag';
   import { swipeDays } from '$lib/swipe-days';
-  import { Flame, Drumstick, Wheat, Droplet, ChevronDown, ChevronUp } from '@lucide/svelte';
+  import { Flame, Drumstick, Wheat, Droplet, ChevronDown, ChevronUp, Trash2 } from '@lucide/svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
-  import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import DiaryCalendar from '$lib/DiaryCalendar.svelte';
   import DiaryQueue from '$lib/DiaryQueue.svelte';
   import DiaryRecipeEdit from '$lib/DiaryRecipeEdit.svelte';
   import { recipeDraft, type DiaryRecipe, type RecipeDetails, type RecipeMode } from '$lib/diary-recipes';
   import { diaryQueue } from '$lib/diary-queue';
   import { queuedCopies } from '$lib/queued-copies';
+  import { destinationTimes, entryTime } from '$lib/diary-destination';
   import { selectionScrollDelta } from '$lib/diary-selection-scroll';
   import type { Portion } from '$lib/portions';
   import { balanceTones, monthWindow, type BalanceTone, type DayBalance } from '$lib/calendar-balance';
@@ -84,7 +84,9 @@
   const hasSelection = $derived(selected.length > 0);
   $effect(() => { if (!hasSelection) { actionsFolded = false; selectionActionsVisible = false; } });
   // Selection does not change the overview's expanded state.
-  let destination = $state('');
+  let destinationDate = $state('');
+  let destinationTime = $state('');
+  let timeChosen = false;
   let transferring = $state(false);
   const hourOf = (entry: DiaryEntry) => new Intl.DateTimeFormat('en-GB', {
     hour: '2-digit', hourCycle: 'h23', timeZone: entry.time_zone
@@ -199,11 +201,6 @@
     if (hasSelection || event.detail === 0) void toggle(items);
   }
   const allSelected = (items: DiaryEntry[]) => items.length > 0 && items.every((item) => selected.includes(item.id));
-  const nowLocal = () => {
-    const now = new Date();
-    const pad = (value: number) => String(value).padStart(2, '0');
-    return `${localDay(now)}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  };
   async function toggle(items: DiaryEntry[], reveal = true) {
     const adding = !allSelected(items);
     const rows = [...(timeline?.querySelectorAll<HTMLElement>('.entry') ?? [])];
@@ -213,13 +210,18 @@
     const previousTop = row?.getBoundingClientRect().top;
     const startingSelection = selected.length === 0;
     if (startingSelection) {
-      destination = nowLocal();
+      destinationDate = localDay(new Date());
+      timeChosen = false;
       editing = '';
     }
     const ids = new Set(selected);
     if (allSelected(items)) items.forEach((item) => ids.delete(item.id));
     else items.forEach((item) => ids.add(item.id));
     selected = [...ids];
+    if (!timeChosen) {
+      const item = entries.find((entry) => selected.includes(entry.id));
+      destinationTime = selected.length === 1 && item ? entryTime(item).slice(0, 5) : '';
+    }
     selectionActionsVisible = reveal && selected.length > 0;
     if (reveal) await adjustSelectionViewport(row, previousTop, adding, startingSelection);
     else await tick();
@@ -250,24 +252,24 @@
     parallax();
   }
   async function transfer(copy: boolean) {
-    if (!destination || !selected.length) return;
-    const when = new Date(destination);
-    if (Number.isNaN(when.getTime())) { error = 'Choose a valid destination'; return; }
+    if (!destinationDate || !selected.length) return;
     transferring = true; error = '';
     try {
+      const items = entries.filter((entry) => selected.includes(entry.id));
+      const times = destinationTimes(items, destinationDate, destinationTime);
       await api<void>('/diary/transfer', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ids: selected, eaten_at: when.toISOString(),
-          local_date: localDay(when), time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, copy }) });
+        body: JSON.stringify({ ids: items.map((item) => item.id), ...times[0],
+          eaten_ats: times.map((when) => when.eaten_at), copy }) });
       selected = [];
       await load(date, true);
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not transfer entries'; }
     finally { transferring = false; }
   }
   async function queueCopies() {
-    if (!destination || !selected.length || transferring || $diaryQueue.busy) return;
+    if (!destinationDate || !selected.length || transferring || $diaryQueue.busy) return;
     const items = entries.filter((entry) => selected.includes(entry.id));
     if (!items.length) return;
-    const target = destination;
+    const target = `${destinationDate}T${destinationTime}`;
     transferring = true; error = '';
     try {
       const drafts = await queuedCopies(items, target, async (foodId) => {
@@ -277,7 +279,7 @@
       diaryQueue.hydrate(sessionStorage);
       diaryQueue.add(drafts);
       selected = [];
-      await goto(`/foods?date=${encodeURIComponent(drafts[0].local_date)}&time=${encodeURIComponent(target.split('T')[1])}`);
+      await goto(`/foods?date=${encodeURIComponent(drafts[0].local_date)}${destinationTime ? `&time=${encodeURIComponent(destinationTime)}` : ''}`);
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not queue copied foods'; }
     finally { transferring = false; }
   }
@@ -328,7 +330,6 @@
   function selectDay(day: string) {
     if (!day || transferring) return;
     date = day;
-    destination = nowLocal();
     void load(day);
   }
   onMount(() => {
@@ -499,7 +500,23 @@
             </div>
             <div id="selected-food-action-details" class="selection-details" class:folded={actionsFolded} inert={actionsFolded}>
               <div class="selection-details-inner">
-                <label>Destination date and time <input type="datetime-local" bind:value={destination} /></label>
+                <div class="copy-actions">
+                  <input type="date" aria-label="Destination date" bind:value={destinationDate} disabled={transferring} />
+                  <span class="destination-time" class:empty={!destinationTime}>
+                    <input type="time" aria-label="Destination time (blank preserves original times)" bind:value={destinationTime}
+                      disabled={transferring} oninput={() => { timeChosen = true; }} />
+                    {#if !destinationTime}<span class="time-placeholder" aria-hidden="true">--:--</span>{/if}
+                  </span>
+                  <button disabled={transferring || !destinationDate} onclick={() => transfer(true)}>Copy</button>
+                  <button disabled={transferring || $diaryQueue.busy || !destinationDate} onclick={queueCopies}>Queue copies</button>
+                </div>
+                <div class="selected-actions">
+                  <button class="unselect-items" disabled={transferring} onclick={() => toggle(entries.filter((entry) => selected.includes(entry.id)))}>Unselect items</button>
+                  <button disabled={transferring || !destinationDate} onclick={() => transfer(false)}>Reassign</button>
+                  <button disabled={transferring} onclick={createRecipe}>Create recipe</button>
+                  <button class="selection-remove danger" type="button" aria-label="Remove selected diary entries" title="Remove selected diary entries"
+                    disabled={transferring} onclick={removeSelected}><Trash2 size={18} strokeWidth={1.5} aria-hidden="true" /></button>
+                </div>
                 {#if entries.some((entry) => selected.includes(entry.id) && entry.is_recipe)}
                   <label>Recipes in the new recipe
                     <select bind:value={recipeMode} disabled={transferring}>
@@ -508,14 +525,7 @@
                     </select>
                   </label>
                 {/if}
-                <div class="selected-actions">
-                  <button class="quiet" disabled={transferring} onclick={() => toggle(entries.filter((entry) => selected.includes(entry.id)))}>Unselect all</button>
-                  <button disabled={transferring || !destination} onclick={() => transfer(false)}>Reassign</button>
-                  <button disabled={transferring || !destination} onclick={() => transfer(true)}>Copy</button>
-                  <button disabled={transferring || $diaryQueue.busy || !destination} onclick={queueCopies}>Queue copies</button>
-                  <button disabled={transferring} onclick={createRecipe}>Create recipe from items</button>
-                  <EditDeleteAction kind="delete" ariaLabel="Remove selected diary entries" danger disabled={transferring} onclick={removeSelected} />
-                </div>
+                {#if !destinationTime}<small>--:-- keeps each item’s original time on the destination date. Choose a time to use it for all items.</small>{/if}
                 <small>Copy adds immediately. Queue copies lets you review amounts and add more foods first, using current food nutrition.</small>
               </div>
             </div>
