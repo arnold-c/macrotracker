@@ -533,9 +533,9 @@ input[type='date'] { padding: 0.5rem; max-width: 12rem; }
 .amount-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
 form .action.compact-save { width: auto; padding: 0.35rem 0.65rem; font-size: 0.75rem; letter-spacing: 0.02em; }
 .entry.dragging-placeholder { opacity: 0.5; }
-.dnd-handle, .dnd-handle-placeholder { color: var(--ink-soft); display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; min-height: 2.75rem; padding: 0; flex-shrink: 0; }
-.dnd-handle { cursor: grab; touch-action: none; }
-.dnd-handle-placeholder { opacity: 0.3; }
+/* No visible drag grip or reserved space. Keyboard users can still focus Move. */
+.diary-drag-start:focus-visible { position: static; width: auto; height: auto; clip-path: none;
+  white-space: normal; padding: .3rem .5rem; background: var(--paper); }
 .selection-hint { font-size: 0.8rem; color: var(--ink-soft); }
 .diary-page { touch-action: pan-y pinch-zoom; }
 @media (max-width: 899.98px) {

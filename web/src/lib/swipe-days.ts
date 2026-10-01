@@ -4,7 +4,7 @@ type Direction = -1 | 1;
 type Options = { navigate: (direction: Direction) => void; enabled: boolean };
 const movementTolerance = 10;
 const swipeDistance = 60;
-const interactive = 'input, textarea, select, form, a, button:not(.entry-name):not(.hour-select), .dnd-handle, [contenteditable]';
+const interactive = 'input, textarea, select, form, a, button:not(.entry-name):not(.hour-select), .diary-drag-start, [contenteditable]';
 
 /** Horizontal touch swipes change days, without consuming scrolls, holds or form gestures. */
 export function swipeDays(node: HTMLElement, options: Options) {

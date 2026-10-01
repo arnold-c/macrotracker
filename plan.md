@@ -560,9 +560,11 @@ week**; support that as well as kg/week.
       header, then toggle foods/hours with taps instead of editing. Only
       Select whole day retains a checkbox; desktop keeps row/hour checkboxes.
       Swipes never select. A single food hold selects and arms dragging:
-      continue moving without lifting to reassign it, or release to keep it
-      selected. Only selected rows have active drag grips; canceled drags
-      leave the diary unchanged.
+      continue moving without lifting to reassign it. Show selection actions
+      only after a stationary release; any held movement keeps them hidden,
+      including moving away and back. Remove visible grips and left spacers;
+      retain selected-row mouse dragging and a keyboard-only Move action.
+      Canceled drags leave the diary unchanged.
 - [x] Disable text selection and long-press callouts across the touch UI,
       while retaining native text selection in inputs, textareas and editable
       text regions. Keep mouse/desktop text selection unchanged.

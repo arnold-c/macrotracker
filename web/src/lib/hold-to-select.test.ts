@@ -131,7 +131,7 @@ describe('touch diary selection', () => {
     row.dispatchEvent(tap);
     expect(select).not.toHaveBeenCalled();
     expect(tap.defaultPrevented).toBe(false);
-    expect(row.closest).toHaveBeenCalledWith('input, button:not(.entry-name):not(.hour-select), a, form, label, .dnd-handle');
+    expect(row.closest).toHaveBeenCalledWith('input, button:not(.entry-name):not(.hour-select), a, form, label, .diary-drag-start');
   });
 
   it('suppresses the post-hold tap on hour headers just like food rows', () => {
@@ -143,7 +143,7 @@ describe('touch diary selection', () => {
     row.dispatchEvent(tap);
     expect(select).toHaveBeenCalledTimes(1);
     expect(tap.defaultPrevented).toBe(true);
-    expect(row.closest).toHaveBeenCalledWith('input, button:not(.entry-name):not(.hour-select), a, form, label, .dnd-handle');
+    expect(row.closest).toHaveBeenCalledWith('input, button:not(.entry-name):not(.hour-select), a, form, label, .diary-drag-start');
   });
 
   it('preserves mouse and keyboard clicks, even immediately after a touch gesture', () => {

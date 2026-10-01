@@ -118,7 +118,7 @@ describe('diary day swipes', () => {
     send('pointerdown');
     send('pointerup', { clientX: 100 });
     expect(navigate).not.toHaveBeenCalled();
-    expect(surface.closest).toHaveBeenCalledWith('input, textarea, select, form, a, button:not(.entry-name):not(.hour-select), .dnd-handle, [contenteditable]');
+    expect(surface.closest).toHaveBeenCalledWith('input, textarea, select, form, a, button:not(.entry-name):not(.hour-select), .diary-drag-start, [contenteditable]');
   });
 
   it('does not block a separate control tap after a swipe', () => {

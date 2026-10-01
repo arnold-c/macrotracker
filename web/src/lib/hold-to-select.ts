@@ -1,6 +1,6 @@
 export const selectionHoldMs = 450;
 const movementTolerance = 10;
-const interactive = 'input, button:not(.entry-name):not(.hour-select), a, form, label, .dnd-handle';
+const interactive = 'input, button:not(.entry-name):not(.hour-select), a, form, label, .diary-drag-start';
 
 export type SelectionHold = { x: number; y: number; isActive: () => boolean };
 type Select = (hold: SelectionHold) => void;

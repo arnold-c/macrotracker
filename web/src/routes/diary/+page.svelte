@@ -7,9 +7,9 @@
   import { calorieColor, diaryNutrients as keys, diaryProgress, diaryTotals } from '$lib/diary-totals';
   import { dragHandleZone, dragHandle, TRIGGERS } from 'svelte-dnd-action';
   import { holdToSelect, selectionHoldMs } from '$lib/hold-to-select';
-  import { beginHeldDiaryDrag } from '$lib/held-diary-drag';
+  import { armDiaryDrag, beginHeldDiaryDrag } from '$lib/held-diary-drag';
   import { swipeDays } from '$lib/swipe-days';
-  import { Flame, Drumstick, Wheat, Droplet, GripVertical, ChevronDown, ChevronUp } from '@lucide/svelte';
+  import { Flame, Drumstick, Wheat, Droplet, ChevronDown, ChevronUp } from '@lucide/svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import DiaryCalendar from '$lib/DiaryCalendar.svelte';
@@ -80,8 +80,9 @@
   }
   let overviewPanel = $state<HTMLElement>();
   let actionsFolded = $state(false);
+  let selectionActionsVisible = $state(false);
   const hasSelection = $derived(selected.length > 0);
-  $effect(() => { if (!hasSelection) actionsFolded = false; });
+  $effect(() => { if (!hasSelection) { actionsFolded = false; selectionActionsVisible = false; } });
   // Selection does not change the overview's expanded state.
   let destination = $state('');
   let transferring = $state(false);
@@ -101,24 +102,45 @@
   // Drag and drop between hours of the current day; drops land on the top of the hour.
   let dropHour = $state('');
   let dragCanceled = false;
-  function holdEntry(node: HTMLElement, entry: DiaryEntry) {
-    let item = entry;
+  let suppressEntryClickUntil = 0;
+  type HoldItems = { items: DiaryEntry[]; draggable: boolean };
+  function holdItems(node: HTMLElement, options: HoldItems) {
+    let current = options;
     const action = holdToSelect(node, async (hold) => {
       if (transferring) return;
-      if (!selected.includes(item.id)) await toggle([item]);
-      else await tick();
-      if (!transferring) beginHeldDiaryDrag(node, hold, () => { dragCanceled = true; });
+      const { items, draggable } = current;
+      const gesture = beginHeldDiaryDrag(node, hold, {
+        onRelease(moved) {
+          if (!moved && !transferring && items.some((item) => selected.includes(item.id))) {
+            void revealSelection(node);
+          }
+        },
+        onCancel() { dragCanceled = true; selectionActionsVisible = false; }
+      });
+      if (!allSelected(items)) await toggle(items, false);
+      else { selectionActionsVisible = false; await tick(); }
+      if (draggable && !transferring) gesture?.arm();
     });
-    return { update(entry: DiaryEntry) { item = entry; }, destroy: action.destroy };
+    return { update(options: HoldItems) { current = options; }, destroy: action.destroy };
+  }
+  function startMouseDrag(event: MouseEvent, entry: DiaryEntry) {
+    if (event.button !== 0 || transferring || !selected.includes(entry.id)) return;
+    if ((event.target as HTMLElement).closest('input, button:not(.entry-name), a, form, label, .diary-drag-start')) return;
+    armDiaryDrag(event.currentTarget as HTMLElement, { x: event.clientX, y: event.clientY });
   }
   function considerDrop(hour: string, event: CustomEvent<{ items: DiaryEntry[]; info: { trigger: string } }>) {
-    if (event.detail.info.trigger === TRIGGERS.DRAG_STARTED) dragCanceled = false;
+    if (event.detail.info.trigger === TRIGGERS.DRAG_STARTED) {
+      dragCanceled = false;
+      selectionActionsVisible = false;
+      suppressEntryClickUntil = Date.now() + 800;
+    }
     dropHour = hour;
     const group = groups.find((g) => g.hour === hour);
     if (group) group.items = event.detail.items;
   }
   async function finalizeDrop(hour: string, event: CustomEvent<{ items: DiaryEntry[]; info: { id: string } }>) {
     dropHour = '';
+    suppressEntryClickUntil = Date.now() + 800;
     if (dragCanceled) { groups = groupEntries(entries); return; }
     const group = groups.find((g) => g.hour === hour);
     if (group) group.items = event.detail.items;
@@ -164,11 +186,11 @@
   };
   $effect(() => { void groups; requestAnimationFrame(parallax); });
   const clickRow = (event: MouseEvent, entry: DiaryEntry) => {
-    if ((event.target as HTMLElement).closest('input, button, a, form, label, .dnd-handle')) return;
-    activateEntry(entry);
+    if ((event.target as HTMLElement).closest('input, button, a, form, label, .diary-drag-start')) return;
+    activateEntry(entry, event);
   };
-  function activateEntry(entry: DiaryEntry) {
-    if (transferring) return;
+  function activateEntry(entry: DiaryEntry, event?: MouseEvent) {
+    if (transferring || (event?.detail !== 0 && Date.now() < suppressEntryClickUntil)) return;
     if (hasSelection) void toggle([entry]);
     else void edit(entry);
   }
@@ -182,7 +204,7 @@
     const pad = (value: number) => String(value).padStart(2, '0');
     return `${localDay(now)}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
   };
-  async function toggle(items: DiaryEntry[]) {
+  async function toggle(items: DiaryEntry[], reveal = true) {
     const adding = !allSelected(items);
     const rows = [...(timeline?.querySelectorAll<HTMLElement>('.entry') ?? [])];
     const row = adding
@@ -198,6 +220,16 @@
     if (allSelected(items)) items.forEach((item) => ids.delete(item.id));
     else items.forEach((item) => ids.add(item.id));
     selected = [...ids];
+    selectionActionsVisible = reveal && selected.length > 0;
+    if (reveal) await adjustSelectionViewport(row, previousTop, adding, startingSelection);
+    else await tick();
+  }
+  async function revealSelection(row: HTMLElement) {
+    const previousTop = row.getBoundingClientRect().top;
+    selectionActionsVisible = selected.length > 0;
+    await adjustSelectionViewport(row, previousTop, true, true);
+  }
+  async function adjustSelectionViewport(row: HTMLElement | undefined, previousTop: number | undefined, adding: boolean, startingSelection: boolean) {
     await tick();
     // The capped overview has its own scroll area: reveal actions without
     // folding the macros or scrolling the diary itself.
@@ -455,7 +487,7 @@
           {/if}
           </div>
         </div>
-        {#if selected.length}
+        {#if selected.length && selectionActionsVisible}
           <div class="selection-bar" role="group" aria-label="Selected food actions">
             <div class="selection-heading">
               <strong>{selected.length} selected</strong>
@@ -497,7 +529,7 @@
       {#if !loading && entries.length === 0}<p>No foods logged on this day.</p>{/if}
       {#if entries.length}
         <label><input type="checkbox" checked={allSelected(entries)} onchange={() => toggle(entries)} /> Select whole day</label>
-        <p class="selection-hint">Tap a food to edit its amount. Hold a food or hour header to start selecting, then tap foods or hours to toggle selection. Unselect all to return to editing. To move a food, keep holding and drag it to another hour without lifting your finger.</p>
+        <p class="selection-hint">Tap a food to edit its amount. Hold a food or hour header to start selecting, then tap foods or hours to toggle selection. Release a stationary hold to show selected-food actions. Any drag movement keeps the actions hidden, even if you return to the starting position. To move a food, keep holding and drag it to another hour without lifting your finger.</p>
       {/if}
       {#each groups as group (group.hour)}
         <section aria-label={`${group.hour}:00 food entries`} class="hour-block" class:drop-target={dropHour === group.hour}>
@@ -505,7 +537,7 @@
           <!-- The hour button provides keyboard selection; touch starts with a hold. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <header class="hour-header" class:selected={allSelected(group.items)}
-            use:holdToSelect={() => { if (!allSelected(group.items) && !transferring) toggle(group.items); }}
+            use:holdItems={{ items: group.items, draggable: false }}
             onclick={(event) => clickHour(event, group.items)}>
             <label class="desktop-selection"><input type="checkbox" checked={allSelected(group.items)} disabled={transferring} onchange={() => toggle(group.items)} aria-label={`Select all entries at ${group.hour}:00`} /></label>
             <button class="hour-select" aria-label={`Select all entries at ${group.hour}:00`} aria-pressed={allSelected(group.items)} disabled={transferring}>
@@ -521,21 +553,18 @@
           <!-- Row and food-name clicks select in selection mode, otherwise edit. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
           <li class="entry" data-entry-id={entry.id} class:selected={selected.includes(entry.id)} aria-label={entry.food_name}
-            use:holdEntry={entry}
-            onclick={(event) => clickRow(event, entry)}>
+            use:holdItems={{ items: [entry], draggable: true }}
+            onmousedown={(event) => startMouseDrag(event, entry)} onclick={(event) => clickRow(event, entry)}>
             {#if selected.includes(entry.id)}
-              <span class="dnd-handle" use:dragHandle role="button" tabindex="0" aria-disabled={transferring}
-                aria-label={`Drag selected foods using ${entry.food_name}`} title="Hold to drag selected foods">
-                <GripVertical size={16} strokeWidth={1.5} aria-hidden="true" />
-              </span>
-            {:else}
-              <span class="dnd-handle-placeholder" aria-hidden="true"><GripVertical size={16} strokeWidth={1.5} /></span>
+              <!-- No visible grip/spacer; retain a keyboard-accessible move action. -->
+              <span class="diary-drag-start sr-only" use:dragHandle role="button" tabindex="0" aria-disabled={transferring}
+                aria-label={`Move selected foods using ${entry.food_name}`}>Move selected foods</span>
             {/if}
             <label class="desktop-selection"><input type="checkbox" checked={selected.includes(entry.id)} disabled={transferring} onchange={() => toggle([entry])} aria-label={`Select ${entry.food_name} at ${new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}`} /></label>
             <div class="entry-body">
               <button class="entry-name" aria-label={hasSelection ? `Select ${entry.food_name}` : `Edit amount of ${entry.food_name}`} aria-pressed={hasSelection ? selected.includes(entry.id) : undefined} aria-expanded={editing === entry.id}
                 aria-controls={editing === entry.id && editPortions.length ? `edit-${entry.id}` : undefined}
-                disabled={transferring} onclick={() => activateEntry(entry)}>{entry.food_name}</button>
+                disabled={transferring} onclick={(event) => activateEntry(entry, event)}>{entry.food_name}</button>
               {#if entry.recipe_modified}<small>One-time recipe edit</small>{/if}
               {#if entry.brand}<small>{entry.brand}</small>{/if}
               <small>{entry.portion_id === '1oz' ? `${Number(entry.quantity.toFixed(2))} oz`

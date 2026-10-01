@@ -175,14 +175,19 @@ macro targets weekly.
   touch holds on a food or hour header start selection and close the editor;
   subsequent taps toggle foods or entire hours instead of opening editors.
   A food hold also arms dragging: keep the same finger down and move it to
-  another hour to reassign the selection, or release without moving to leave
-  it selected. No second hold is needed. Native scrolling/swiping before the
-  hold threshold does not select or drag; canceled drags do not reassign foods.
+  another hour to reassign the selection. Selected-food actions stay hidden
+  during the hold and appear only on a stationary release. Any movement during
+  the held gesture keeps them hidden, even after returning to the original
+  position, and is tracked across selection rendering and row replacement.
+  No second hold is needed. Rows have no visible drag grips or left spacers;
+  selected rows support mouse dragging and a keyboard-only Move action that
+  becomes visible on focus. Native scrolling/swiping before the hold threshold
+  does not select or drag; canceled drags do not reassign foods.
   Clearing selection returns to editing. Desktop retains food/hour
   checkboxes, and keyboard activation also selects while selection is active.
   Horizontal touch swipes navigate one local day: right goes back, left
   goes forward, without selecting foods or opening editors. Vertical scrolls,
-  stationary holds, form controls and drag grips do not navigate. Left/Right
+  stationary holds, form controls and the keyboard Move action do not navigate. Left/Right
   keyboard arrows and the preview's arrow buttons also move one day; typing
   in an input retains its normal keyboard behavior. The rolling seven-day
   preview always centers the active date in its fourth position, across week,
