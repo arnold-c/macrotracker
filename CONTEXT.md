@@ -100,6 +100,11 @@ macro targets weekly.
   imported foods, not editable reference catalogues. Workbook rows belong
   to `recipe` or `custom`; diary-only reconstructions remain `import`.
   Internal exported nutrient snapshots are hidden from Library and search.
+  Edit/Delete/Remove controls across the app share the diary's pencil/trash
+  icon-over-small-label layout, including queue, recipe, import, weight,
+  program and credential actions. Accessible names identify the target;
+  confirmations and disabled states remain unchanged. Library Delete stays
+  deep burgundy at the far right.
   Deletion removes a food from Library and future searches, preserving
   diary entries, their portions and nutrient snapshots. Clicking a Library
   item name toggles a read-only inline view of its nutrition and, for

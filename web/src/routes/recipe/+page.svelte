@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import AppHeader from '$lib/AppHeader.svelte';
@@ -447,7 +448,7 @@
                 }} />
             {/key}
           {/if}
-          <button class="quiet" type="button" onclick={() => ingredients = ingredients.filter((_, i) => i !== index)}>Remove</button>
+          <EditDeleteAction kind="delete" ariaLabel={`Remove ${ingredient.name} from recipe`} onclick={() => ingredients = ingredients.filter((_, i) => i !== index)} />
           </div>
         </details>
       {/each}

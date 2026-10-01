@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EditDeleteAction from './EditDeleteAction.svelte';
   import { api } from './api';
   let { id, targetKg, unit, onSaved }: {
     id: string; targetKg: number | null; unit: 'kg' | 'lb'; onSaved: (kg: number) => void;
@@ -41,7 +42,7 @@
       <button type="button" disabled={busy} onclick={() => { editing = false; error = ''; }}>Cancel</button>
     </form>
   {:else}
-    <button type="button" onclick={() => { draftKg = targetKg; editing = true; error = ''; message = ''; }}>Edit target weight</button>
+    <EditDeleteAction kind="edit" label="Edit target weight" onclick={() => { draftKg = targetKg; editing = true; error = ''; message = ''; }} />
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}

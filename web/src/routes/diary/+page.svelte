@@ -7,8 +7,9 @@
   import { calorieColor, diaryNutrients as keys, diaryProgress, diaryTotals } from '$lib/diary-totals';
   import { dragHandleZone, dragHandle } from 'svelte-dnd-action';
   import { holdToSelect, selectionHoldMs } from '$lib/hold-to-select';
-  import { Flame, Drumstick, Wheat, Droplet, Pencil, Trash2, GripVertical } from '@lucide/svelte';
+  import { Flame, Drumstick, Wheat, Droplet, GripVertical } from '@lucide/svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
+  import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import DiaryCalendar from '$lib/DiaryCalendar.svelte';
   import DiaryQueue from '$lib/DiaryQueue.svelte';
   import { diaryQueue } from '$lib/diary-queue';
@@ -344,7 +345,7 @@
               <button disabled={transferring || !destination} onclick={() => transfer(true)}>Copy</button>
               <button disabled={transferring || $diaryQueue.busy || !destination} onclick={queueCopies}>Queue copies</button>
               <button disabled={transferring} onclick={createRecipe}>Create recipe from items</button>
-              <button disabled={transferring} onclick={removeSelected}>Remove</button>
+              <EditDeleteAction kind="delete" ariaLabel="Remove selected diary entries" disabled={transferring} onclick={removeSelected} />
             </div>
             <small>Copy adds immediately. Queue copies lets you review amounts and add more foods first, using current food nutrition.</small>
           </div>
@@ -403,12 +404,8 @@
               <span class="entry-kcal">{show(amount(entry.nutrients, 'energy'))} <small>kcal</small></span>
               {#if selected.includes(entry.id)}
                 <div class="row-actions">
-                  <button class="icon-action" aria-label={`Edit amount of ${entry.food_name}`} onclick={() => edit(entry)}>
-                    <Pencil size={18} strokeWidth={1.5} aria-hidden="true" /><span class="icon-label" data-label="Edit">Edit</span>
-                  </button>
-                  <button class="icon-action" aria-label={`Remove ${entry.food_name}`} onclick={() => remove(entry)}>
-                    <Trash2 size={18} strokeWidth={1.5} aria-hidden="true" /><span class="icon-label" data-label="Remove">Remove</span>
-                  </button>
+                  <EditDeleteAction kind="edit" ariaLabel={`Edit amount of ${entry.food_name}`} onclick={() => edit(entry)} />
+                  <EditDeleteAction kind="delete" ariaLabel={`Remove ${entry.food_name}`} onclick={() => remove(entry)} />
                 </div>
               {/if}
             </div>

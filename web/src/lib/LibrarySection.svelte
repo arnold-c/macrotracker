@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EditDeleteAction from './EditDeleteAction.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import AppHeader from '$lib/AppHeader.svelte';
@@ -80,9 +81,9 @@
           <strong>{item.name}</strong>
           <p>{item.state === 'running' ? 'Reconstructing ingredients…' : item.state === 'pending' ? 'Queued for ingredient reconstruction' : item.error}</p>
           {#if item.food_id}
-            <a href={editLink({ id: item.food_id, source: item.category })}>Review / edit</a>
+            <EditDeleteAction kind="edit" label="Review / edit" ariaLabel={`Review / edit ${item.name}`} href={editLink({ id: item.food_id, source: item.category })} />
           {:else if item.category === 'custom'}
-            <a href={`/custom-food?staging=${encodeURIComponent(item.id)}`}>Edit</a>
+            <EditDeleteAction kind="edit" ariaLabel={`Edit ${item.name}`} href={`/custom-food?staging=${encodeURIComponent(item.id)}`} />
           {:else}
             <p>Import with AI uses the listed ingredients as-is. Recipe weight is calculated from their total mass.</p>
             {#if rows[item.id].ingredients}<details open><summary>Exported ingredients</summary><pre>{rows[item.id].ingredients}</pre></details>{/if}
@@ -91,7 +92,7 @@
             <div class="staging-actions">
             {#if item.category !== 'custom'}<button class="library-ai-import" disabled={busy} onclick={() => item.food_id ? change(`/library/staging/${encodeURIComponent(item.id)}/retry`, 'POST', {}) : buildManually(item, true)}>{item.food_id ? 'Retry AI reconstruction' : 'Import with AI'}</button>{/if}
             {#if !item.food_id && item.category === 'recipe'}<button disabled={busy} onclick={() => buildManually(item)}>Build recipe manually</button>{/if}
-            {#if !item.food_id}<button disabled={busy} onclick={() => { if (confirm(`Discard staged import ${item.name}?`)) void change(`/library/staging/${encodeURIComponent(item.id)}`, 'DELETE'); }}>Discard</button>{/if}
+            {#if !item.food_id}<EditDeleteAction kind="delete" label="Discard" ariaLabel={`Discard staged import ${item.name}`} disabled={busy} onclick={() => { if (confirm(`Discard staged import ${item.name}?`)) void change(`/library/staging/${encodeURIComponent(item.id)}`, 'DELETE'); }} />{/if}
             </div>
           {/if}
         </div>
@@ -124,8 +125,8 @@
             </div>
             {food.brand || ''}
           </div>
-          <a href={editLink(food)}>Edit</a>
-          <button class="library-delete" aria-label={`Delete ${food.name}`} disabled={busy} onclick={() => remove(food)}>Delete</button>
+          <EditDeleteAction kind="edit" ariaLabel={`Edit ${food.name}`} href={editLink(food)} />
+          <EditDeleteAction kind="delete" label="Delete" ariaLabel={`Delete ${food.name}`} danger disabled={busy} onclick={() => remove(food)} />
         </div>
         <div id={`library-view-${food.id}`} hidden={!expandedIds.includes(food.id)}>
           {#if expandedIds.includes(food.id)}<LibraryFoodView {food} />{/if}
@@ -149,8 +150,6 @@
   .staging-actions button { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; margin: 0; padding: .75rem 1.5rem; border: 1px solid var(--ink); border-radius: 0; font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; }
   .library-ai-import { background: var(--ink); color: var(--paper); }
   .library-ai-import:hover:not(:disabled), .library-ai-import:focus-visible { background: var(--ink-hover); }
-  .library-delete { margin: 0; background: #661b32; border-color: #661b32; color: #fff; }
-  .library-delete:hover, .library-delete:focus-visible { background: #4c1123; border-color: #4c1123; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .attention { border: 2px solid #d9730d; background: #fff1e0; padding: 1rem; margin-bottom: 1.5rem; }
   .attention summary { color: #8a3f00; font-weight: 600; cursor: pointer; }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import AppHeader from '$lib/AppHeader.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -313,7 +314,7 @@
             <ServingUnitPicker value={measure.label} options={suggestedLabels} caption="Unit or label"
               onChange={(label) => updateEquivalent(index, { label })} />
           </div>
-          <button class="quiet" type="button" onclick={() => equivalents = equivalents.filter((_, position) => position !== index)}>Remove measure</button>
+          <EditDeleteAction kind="delete" label="Remove measure" ariaLabel={`Remove measure ${index + 1}`} onclick={() => equivalents = equivalents.filter((_, position) => position !== index)} />
         </div>
       {/each}
       <button class="quiet" type="button" onclick={() => equivalents = [...equivalents,

@@ -4,6 +4,7 @@
   import { diaryQueue } from './diary-queue';
   import { portionLabel } from './portions';
   import PortionPicker from './PortionPicker.svelte';
+  import EditDeleteAction from './EditDeleteAction.svelte';
 
   let { date, onLogged }: { date: string; onLogged?: (complete: boolean) => void | Promise<void> } = $props();
   let expanded = $state<string[]>([]);
@@ -47,11 +48,11 @@
             {#if item.brand}<small>{item.brand}</small>{/if}
             <p>{item.quantity} {portion && ['1g', '1oz'].includes(portion.id) ? portionLabel(portion) : `× ${portion?.name ?? 'Choose a serving'}`} · {new Date(item.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: item.time_zone })}</p>
             <div class="queue-actions">
-              <button type="button" class="quiet" aria-expanded={expanded.includes(item.id)} aria-controls={`queue-edit-${item.id}`}
-                onclick={() => expanded = expanded.includes(item.id) ? expanded.filter((id) => id !== item.id) : [...expanded, item.id]}>
-                {expanded.includes(item.id) ? 'Hide amount / serving' : 'Edit amount / serving'}
-              </button>
-              <button type="button" class="quiet" aria-label={`Remove ${item.name} from queue`} onclick={() => remove(item.id)}>Remove</button>
+              <EditDeleteAction kind="edit" label={expanded.includes(item.id) ? 'Hide' : 'Edit'}
+                ariaLabel={`${expanded.includes(item.id) ? 'Hide' : 'Edit'} amount / serving of ${item.name}`}
+                expanded={expanded.includes(item.id)} controls={`queue-edit-${item.id}`}
+                onclick={() => expanded = expanded.includes(item.id) ? expanded.filter((id) => id !== item.id) : [...expanded, item.id]} />
+              <EditDeleteAction kind="delete" ariaLabel={`Remove ${item.name} from queue`} onclick={() => remove(item.id)} />
             </div>
             {#if expanded.includes(item.id)}
               <div id={`queue-edit-${item.id}`}>

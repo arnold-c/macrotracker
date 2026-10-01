@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import AppHeader from '$lib/AppHeader.svelte';
   import SettingsTabs from '$lib/SettingsTabs.svelte';
   import { page as route } from '$app/state';
@@ -271,7 +272,7 @@
             <td>{new Date(key.created_at).toLocaleString()}</td>
             <td>{key.last_used ? new Date(key.last_used).toLocaleString() : 'Never'}</td>
             <td>{key.expires_on || '—'}</td>
-            <td><button class="quiet" disabled={aiBusy} onclick={() => removeAiKey(key.id)}>Remove</button></td>
+            <td><EditDeleteAction kind="delete" ariaLabel={`Remove ${key.provider} credential`} disabled={aiBusy} onclick={() => removeAiKey(key.id)} /></td>
           </tr>
         {/each}</tbody>
       </table></div>
@@ -380,7 +381,7 @@
             <label>{food.recipe ? 'Total cooked weight (g)' : 'Exported serving weight (g)'} <input type="number" min="0.01" step="any" bind:value={food.grams} /></label>
             <label>{food.recipe ? 'Number of servings' : 'Exported serving quantity'} <input type="number" min="0.01" step="any" bind:value={food.servings} /></label>
             {#if food.notes}<details><summary>Ingredients</summary><pre style="white-space: pre-wrap">{food.notes}</pre></details>{/if}
-            <button onclick={() => { if (preview) preview.library = preview.library.filter((_, index) => index !== i); }}>Remove {food.name}</button>
+            <EditDeleteAction kind="delete" ariaLabel={`Remove ${food.name} from import`} onclick={() => { if (preview) preview.library = preview.library.filter((_, index) => index !== i); }} />
           </div>
         {/each}
       {/if}
@@ -390,7 +391,7 @@
           {#each preview.weights as weight, i}<tr>
             <td><input aria-label={`Weight date ${i + 1}`} type="date" bind:value={weight.date} /></td>
             <td><input aria-label={`Weight kg ${i + 1}`} type="number" min="0.01" step="any" bind:value={weight.kg} /></td>
-            <td><button class="quiet" onclick={() => preview!.weights.splice(i, 1)}>Remove</button></td>
+            <td><EditDeleteAction kind="delete" ariaLabel={`Remove imported weigh-in ${i + 1}`} onclick={() => { preview!.weights.splice(i, 1); }} /></td>
           </tr>{/each}
         </tbody></table></div>
       {/if}
@@ -408,7 +409,7 @@
               <td><input aria-label={`Quantity ${i + 1}`} type="number" min="0.01" step="any" bind:value={row.quantity} /></td>
               <td><input aria-label={`Grams per serving ${i + 1}`} type="number" min="0.01" step="any" bind:value={row.grams_per_serving} /></td>
               <td><input aria-label={`Calories ${i + 1}`} type="number" min="0" step="any" bind:value={row.nutrients['Calories (kcal)']} /></td>
-              <td><button class="quiet" onclick={() => { preview!.rows.splice(i, 1); if (page * pageSize >= preview!.rows.length) page = Math.max(0, page - 1); }}>Remove</button></td>
+              <td><EditDeleteAction kind="delete" ariaLabel={`Remove import row ${i + 1}`} onclick={() => { preview!.rows.splice(i, 1); if (page * pageSize >= preview!.rows.length) page = Math.max(0, page - 1); }} /></td>
             </tr>
           {/each}
         </tbody></table></div>

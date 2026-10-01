@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EditDeleteAction from './EditDeleteAction.svelte';
   import { api, ApiError } from './api';
   import { buildPortions, type MeasureInput } from './custom-portions';
   import type { NutrientPer100g } from './nutrition';
@@ -96,7 +97,11 @@
 </script>
 
 {#if !open}
-  <button class="quiet" type="button" onclick={start}>{existingReference ? 'Adjust serving conversion' : 'Create custom copy / add measure'}</button>
+  {#if existingReference}
+    <EditDeleteAction kind="edit" label="Adjust serving conversion" onclick={start} />
+  {:else}
+    <button class="quiet" type="button" onclick={start}>Create custom copy / add measure</button>
+  {/if}
 {:else}
   <section class="card">
     <p>{existingReference ? 'Adjust this custom food’s conversion without changing its nutrition per 100 g or historical diary snapshots. The original researched reference stays unchanged.' : 'Create your own food with the same nutrition. The original catalogue entry stays unchanged; this recipe will use your copy.'}</p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EditDeleteAction from './EditDeleteAction.svelte';
   import { api } from './api';
   let { id, label, onDeleted }: { id: string; label: string; onDeleted: () => void | Promise<void> } = $props();
   let busy = $state(false);
@@ -15,6 +16,6 @@
   }
 </script>
 {#if id !== 'default'}
-  <button type="button" class="quiet" disabled={busy} aria-label={`Delete ${label}`} onclick={remove}>{busy ? 'Deleting…' : 'Delete program'}</button>
+  <EditDeleteAction kind="delete" label={busy ? 'Deleting…' : 'Delete program'} disabled={busy} ariaLabel={`Delete ${label}`} onclick={remove} />
   {#if error}<p role="alert" class="error">{error}</p>{/if}
 {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import { onMount } from 'svelte';
   import AppHeader from '$lib/AppHeader.svelte';
   import ProgressTabs from '$lib/ProgressTabs.svelte';
@@ -129,8 +130,8 @@
             <button type="button" disabled={busy} onclick={() => { editing = null; error = ''; }}>Cancel</button>
           </form>
         {:else}
-          <button class="quiet" aria-label={`Edit weigh-in from ${measurement.local_date}`} disabled={busy} onclick={() => { error = ''; editWeight(measurement); }}>Edit</button>
-          <button class="quiet" aria-label={`Delete weigh-in from ${measurement.local_date}`} disabled={busy} onclick={() => remove(measurement.id)}>Delete</button>
+          <EditDeleteAction kind="edit" ariaLabel={`Edit weigh-in from ${measurement.local_date}`} disabled={busy} onclick={() => { error = ''; editWeight(measurement); }} />
+          <EditDeleteAction kind="delete" label="Delete" ariaLabel={`Delete weigh-in from ${measurement.local_date}`} disabled={busy} onclick={() => remove(measurement.id)} />
         {/if}</li>
     {/each}</ul>
   </section>
