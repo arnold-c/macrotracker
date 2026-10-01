@@ -78,6 +78,18 @@ button:disabled { opacity: 0.5; cursor: default; }
 .axis-title { letter-spacing: 0.08em; fill: var(--ink-soft); }
 svg text { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
 
+/* Holds belong to the touch UI, not the browser's text-selection menu.
+   Explicitly opt editable fields back in, including their nested content. */
+@media (pointer: coarse) {
+  * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea, [contenteditable]:not([contenteditable='false']),
+  [contenteditable]:not([contenteditable='false']) * {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+}
+
 h1, h2, h3, .hero-number {
   font-family: var(--font-serif);
   font-weight: 700;
@@ -556,10 +568,6 @@ form .action.compact-save { width: auto; padding: 0.35rem 0.65rem; font-size: 0.
   .hour-header .macro-chip, .hour-header .macro-chip b { color: inherit; }
   .hour-header :focus-visible { outline-color: var(--paper); }
   .hour-block .entry.selected { box-shadow: none; }
-}
-@media (pointer: coarse) {
-  .entry, .hour-header { -webkit-touch-callout: none; user-select: none; }
-  .entry input, .entry select { user-select: auto; }
 }
 
 /* ==========================================================================

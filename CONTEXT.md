@@ -184,7 +184,11 @@ macro targets weekly.
   preview always centers the active date in its fourth position, across week,
   month and year boundaries. The preferred week start still governs the
   expanded monthly calendar and check-ins, not this rolling preview.
-  Reduced-motion preferences disable folding animation.
+  On touch devices, app text cannot be selected and long-press callouts
+  are disabled, including in the sticky overview and selection actions.
+  Inputs, textareas and editable text regions retain native selection and
+  callouts for editing/copying entered text. Mouse/desktop text selection
+  is unchanged. Reduced-motion preferences disable folding animation.
 - **Day** — a calendar day as seen by the phone. Each log entry and
   weigh-in records the phone's time zone when it was made and belongs
   to the phone's local date at that moment (midnight boundary).

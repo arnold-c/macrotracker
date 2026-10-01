@@ -561,6 +561,9 @@ week**; support that as well as kg/week.
       Select whole day retains a checkbox; desktop keeps row/hour checkboxes.
       Swipes never select. Only selected rows have active drag grips, with a
       touch hold delay before dragging.
+- [x] Disable text selection and long-press callouts across the touch UI,
+      while retaining native text selection in inputs, textareas and editable
+      text regions. Keep mouse/desktop text selection unchanged.
 - [x] Manual food logging offers Log and Queue; date-specific tab-local
       queues support collapsed quantity/serving edits and logging all staged
       foods without repeating the add-food flow. Queues are also accessible
