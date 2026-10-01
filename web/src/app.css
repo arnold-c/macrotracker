@@ -399,6 +399,10 @@ input[type='date'] { padding: 0.5rem; max-width: 12rem; }
 .selection-bar label { display: block; }
 .selection-bar input { margin: 0.25rem 0 0.5rem; max-width: 16rem; }
 .selection-bar .selected-actions { margin-top: 0; }
+.selection-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.selection-details { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 240ms ease, opacity 240ms ease; }
+.selection-details.folded { grid-template-rows: 0fr; opacity: 0; }
+.selection-details-inner { min-height: 0; overflow: hidden; }
 .overview { max-height: 80vh; overflow-y: auto; }
 .overview-toggle, .compact-progress { display: none; }
 .caret-toggle { display: inline-flex; align-items: center; justify-content: center; }
@@ -415,7 +419,7 @@ input[type='date'] { padding: 0.5rem; max-width: 12rem; }
   .overview.folded .selection-bar { margin-top: 0.5rem; padding-top: 0.5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .overview-details, .compact-progress { transition: none; }
+  .overview-details, .compact-progress, .selection-details { transition: none; }
 }
 .macros { flex-wrap: wrap; margin: 1rem 0; }
 .macro-bars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin: 1rem 0; }

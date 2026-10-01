@@ -54,7 +54,7 @@
   let editQuantity = $state(1);
   let selected = $state<string[]>([]);
   let overviewFolded = $state(false);
-  let overviewMarker: HTMLElement | undefined;
+  let overviewMarker = $state<HTMLElement>();
   let overviewManual = false;
   let selectionScrolling = false;
   let compactScreen = $state(false);
@@ -70,7 +70,10 @@
     if (top >= 0) overviewManual = false;
     if (!overviewManual) overviewFolded = top < -64;
   }
-  let overviewPanel: HTMLElement | undefined;
+  let overviewPanel = $state<HTMLElement>();
+  let actionsFolded = $state(false);
+  const hasSelection = $derived(selected.length > 0);
+  $effect(() => { if (!hasSelection) actionsFolded = false; });
   // Selection does not change the overview's expanded state.
   let destination = $state('');
   let transferring = $state(false);
@@ -156,12 +159,21 @@
       ? rows.find((element) => items.some((item) => item.id === element.dataset.entryId))
       : rows.find((element) => element.getBoundingClientRect().bottom > (overviewPanel?.getBoundingClientRect().bottom ?? 0));
     const previousTop = row?.getBoundingClientRect().top;
-    if (!selected.length) destination = nowLocal();
+    const startingSelection = selected.length === 0;
+    if (startingSelection) destination = nowLocal();
     const ids = new Set(selected);
     if (allSelected(items)) items.forEach((item) => ids.delete(item.id));
     else items.forEach((item) => ids.add(item.id));
     selected = [...ids];
     await tick();
+    // The capped overview has its own scroll area: reveal actions without
+    // folding the macros or scrolling the diary itself.
+    if (startingSelection && overviewPanel) {
+      const actions = overviewPanel.querySelector<HTMLElement>('.selection-bar');
+      if (actions && actions.getBoundingClientRect().bottom > overviewPanel.getBoundingClientRect().bottom) {
+        overviewPanel.scrollTop += actions.getBoundingClientRect().top - overviewPanel.getBoundingClientRect().top - 12;
+      }
+    }
     if (!row || previousTop === undefined || !row.isConnected) return;
     const currentTop = row.getBoundingClientRect().top;
     const panelBottom = overviewPanel?.getBoundingClientRect().bottom ?? 0;
@@ -388,16 +400,28 @@
         </div>
         {#if selected.length}
           <div class="selection-bar" role="group" aria-label="Selected food actions">
-            <strong>{selected.length} selected</strong>
-            <label>Destination date and time <input type="datetime-local" bind:value={destination} /></label>
-            <div class="selected-actions">
-              <button disabled={transferring || !destination} onclick={() => transfer(false)}>Reassign</button>
-              <button disabled={transferring || !destination} onclick={() => transfer(true)}>Copy</button>
-              <button disabled={transferring || $diaryQueue.busy || !destination} onclick={queueCopies}>Queue copies</button>
-              <button disabled={transferring} onclick={createRecipe}>Create recipe from items</button>
-              <EditDeleteAction kind="delete" ariaLabel="Remove selected diary entries" disabled={transferring} onclick={removeSelected} />
+            <div class="selection-heading">
+              <strong>{selected.length} selected</strong>
+              <button class="quiet caret-toggle" aria-expanded={!actionsFolded} aria-controls="selected-food-action-details"
+                aria-label={actionsFolded ? 'Expand selected food actions' : 'Collapse selected food actions'}
+                onclick={() => actionsFolded = !actionsFolded}>
+                {#if actionsFolded}<ChevronDown size={20} aria-hidden="true" />{:else}<ChevronUp size={20} aria-hidden="true" />{/if}
+              </button>
             </div>
-            <small>Copy adds immediately. Queue copies lets you review amounts and add more foods first, using current food nutrition.</small>
+            <div id="selected-food-action-details" class="selection-details" class:folded={actionsFolded} inert={actionsFolded}>
+              <div class="selection-details-inner">
+                <label>Destination date and time <input type="datetime-local" bind:value={destination} /></label>
+                <div class="selected-actions">
+                  <button class="quiet" disabled={transferring} onclick={() => toggle(entries.filter((entry) => selected.includes(entry.id)))}>Unselect all</button>
+                  <button disabled={transferring || !destination} onclick={() => transfer(false)}>Reassign</button>
+                  <button disabled={transferring || !destination} onclick={() => transfer(true)}>Copy</button>
+                  <button disabled={transferring || $diaryQueue.busy || !destination} onclick={queueCopies}>Queue copies</button>
+                  <button disabled={transferring} onclick={createRecipe}>Create recipe from items</button>
+                  <EditDeleteAction kind="delete" ariaLabel="Remove selected diary entries" disabled={transferring} onclick={removeSelected} />
+                </div>
+                <small>Copy adds immediately. Queue copies lets you review amounts and add more foods first, using current food nutrition.</small>
+              </div>
+            </div>
           </div>
         {/if}
       </section>

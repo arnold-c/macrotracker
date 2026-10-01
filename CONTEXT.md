@@ -151,6 +151,14 @@ macro targets weekly.
   the original nutrient snapshots. Retired/bare measures fall back to direct
   amounts preserving the source mass. This is separate from Library import
   staging and is not offline sync.
+- **Diary controls** — on narrow (under 900 px) or short (at most 900 px
+  high) viewports, scrolling folds the sticky macro overview smoothly into
+  bare progress bars. Up/down carets collapse/expand the overview and the
+  selected-food actions independently. Selection leaves the overview state
+  and row position unchanged unless the actions cover the row, in which case
+  it is placed just below them. The actions include **Unselect all**; folding
+  actions retains the selection and visible selected count. Reduced-motion
+  preferences disable folding animation.
 - **Day** — a calendar day as seen by the phone. Each log entry and
   weigh-in records the phone's time zone when it was made and belongs
   to the phone's local date at that moment (midnight boundary).
