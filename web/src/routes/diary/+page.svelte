@@ -470,7 +470,7 @@
         <section aria-label={`${group.hour}:00 food entries`} class="hour-block" class:drop-target={dropHour === group.hour}>
           <div class="hour-label" aria-hidden="true">{group.hour}:00</div>
           <header class="hour-header">
-            <label><input type="checkbox" checked={allSelected(group.items)} onchange={() => toggle(group.items)} aria-label={`Select all entries at ${group.hour}:00`} /> <span class="label">Select hour</span></label>
+            <label><input type="checkbox" checked={allSelected(group.items)} onchange={() => toggle(group.items)} aria-label={`Select all entries at ${group.hour}:00`} /> <span class="hour-header-time">{group.hour}:00</span><span class="label">Select hour</span></label>
             <MacroSummary values={{ energy: group.totals[0], protein: group.totals[1], carbohydrate: group.totals[2], fat: group.totals[3] }} />
           </header>
           <ul aria-label={`Drag selected foods at ${group.hour}:00`}

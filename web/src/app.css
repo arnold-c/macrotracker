@@ -493,6 +493,7 @@ input[type='date'] { padding: 0.5rem; max-width: 12rem; }
   border: 0;
   padding-bottom: 0.25rem;
 }
+.hour-header-time { display: none; }
 .hour-header .num { font-size: 0.85rem; font-weight: 600; }
 .hour-block ul { margin: 0; }
 .hour-block label { cursor: pointer; }
@@ -522,6 +523,35 @@ form .action.compact-save { width: auto; padding: 0.35rem 0.65rem; font-size: 0.
 .dnd-handle { cursor: grab; touch-action: none; }
 .dnd-handle-placeholder { opacity: 0.3; }
 .selection-hint { font-size: 0.8rem; color: var(--ink-soft); }
+@media (max-width: 899.98px) {
+  .hour-block { grid-template-columns: minmax(0, 1fr); column-gap: 0; }
+  .hour-block::before, .hour-label { display: none; }
+  .hour-block > ul { grid-column: 1; padding-left: 0; }
+  .hour-block > .hour-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-column: 1;
+    justify-items: start;
+    padding: 0.65rem 0.75rem;
+    background: #3a3a3a;
+    color: var(--paper);
+    gap: 0.5rem;
+  }
+  .hour-header > label { grid-row: 1; display: inline-flex; align-items: center; gap: 0.5rem; }
+  .hour-header > .chips { grid-row: 2; }
+  .hour-header .label { display: none; }
+  .hour-header-time {
+    display: inline;
+    font-family: var(--font-serif);
+    font-size: 2.5rem;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .hour-header .macro-chip, .hour-header .macro-chip b { color: inherit; }
+  .hour-header :focus-visible { outline-color: var(--paper); }
+  .hour-block .entry.selected { box-shadow: none; }
+}
 @media (pointer: coarse) {
   .entry { -webkit-touch-callout: none; user-select: none; }
   .entry input, .entry select { user-select: auto; }

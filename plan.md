@@ -478,6 +478,10 @@ week**; support that as well as kg/week.
         - [x] Copy to date and time
         - [x] Create a recipe from items
     - [x] Should display the hour's calories and macros at the top of each hour's entries
+    - [x] On mobile, delimit hours with a dark grey header containing the
+          time in large serif type on the first row and reversed-colour
+          summary macros on a dedicated second row; remove the side time
+          strip while retaining the desktop timeline.
 - [x] In the diary view at the top there should be information displayed about calories/macros remaining for the day
     - Consumed should be the 2nd view in the tabset
 - [x] Should be able to import recipes and custom foods that have been exported by macrofactor
