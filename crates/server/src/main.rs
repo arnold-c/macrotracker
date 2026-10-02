@@ -1,5 +1,6 @@
 //! Food and diary API; every SQLite operation runs off the async executor.
 
+use crate::request_context::no_content_or_not_found;
 mod ai;
 mod ai_debug;
 mod ai_key;
@@ -213,14 +214,11 @@ async fn remove_favorite(state: Owner, Path(id): Path<String>) -> Result<StatusC
     favorite(state, id, false).await
 }
 async fn favorite(state: Owner, id: String, value: bool) -> Result<StatusCode, StatusCode> {
-    if state
-        .db(move |conn, user_id| foods::set_favorite(conn, user_id, &id, value))
-        .await?
-    {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(StatusCode::NOT_FOUND)
-    }
+    no_content_or_not_found(
+        state
+            .db(move |conn, user_id| foods::set_favorite(conn, user_id, &id, value))
+            .await?,
+    )
 }
 
 async fn barcode(state: Owner, Path(code): Path<String>) -> Result<Json<Vec<Food>>, StatusCode> {
@@ -633,33 +631,30 @@ async fn update_diary_amount(
     Path(id): Path<String>,
     Json(amount): Json<DiaryAmount>,
 ) -> Result<StatusCode, StatusCode> {
-    if state
-        .db(move |conn, user_id| {
-            if let Some(food_id) = amount.food_id {
-                tracker_db::diary::replace_food(
-                    conn,
-                    user_id,
-                    &id,
-                    &food_id,
-                    &amount.portion_id,
-                    amount.quantity,
-                )
-            } else {
-                tracker_db::diary::update_amount(
-                    conn,
-                    user_id,
-                    &id,
-                    &amount.portion_id,
-                    amount.quantity,
-                )
-            }
-        })
-        .await?
-    {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(StatusCode::NOT_FOUND)
-    }
+    no_content_or_not_found(
+        state
+            .db(move |conn, user_id| {
+                if let Some(food_id) = amount.food_id {
+                    tracker_db::diary::replace_food(
+                        conn,
+                        user_id,
+                        &id,
+                        &food_id,
+                        &amount.portion_id,
+                        amount.quantity,
+                    )
+                } else {
+                    tracker_db::diary::update_amount(
+                        conn,
+                        user_id,
+                        &id,
+                        &amount.portion_id,
+                        amount.quantity,
+                    )
+                }
+            })
+            .await?,
+    )
 }
 
 #[derive(Deserialize)]
@@ -688,38 +683,32 @@ async fn transfer_diary_entries(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    if state
-        .db(move |conn, user_id| {
-            tracker_db::diary::transfer_entries_at(
-                conn,
-                user_id,
-                &transfer.ids,
-                &eaten_ats,
-                &transfer.local_date,
-                &transfer.time_zone,
-                transfer.copy,
-            )
-        })
-        .await?
-    {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(StatusCode::NOT_FOUND)
-    }
+    no_content_or_not_found(
+        state
+            .db(move |conn, user_id| {
+                tracker_db::diary::transfer_entries_at(
+                    conn,
+                    user_id,
+                    &transfer.ids,
+                    &eaten_ats,
+                    &transfer.local_date,
+                    &transfer.time_zone,
+                    transfer.copy,
+                )
+            })
+            .await?,
+    )
 }
 
 async fn delete_diary_entry(
     state: Owner,
     Path(id): Path<String>,
 ) -> Result<StatusCode, StatusCode> {
-    if state
-        .db(move |conn, user_id| tracker_db::diary::delete_entry(conn, user_id, &id))
-        .await?
-    {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(StatusCode::NOT_FOUND)
-    }
+    no_content_or_not_found(
+        state
+            .db(move |conn, user_id| tracker_db::diary::delete_entry(conn, user_id, &id))
+            .await?,
+    )
 }
 
 #[derive(Deserialize)]
@@ -779,37 +768,31 @@ async fn update_weight(
     Json(weight): Json<NewWeight>,
 ) -> Result<StatusCode, StatusCode> {
     weight.validate()?;
-    if state
-        .db(move |conn, user_id| {
-            tracker_db::weigh_ins::update(
-                conn,
-                &id,
-                &tracker_db::weigh_ins::NewWeighIn {
-                    user_id: user_id,
-                    measured_at: &weight.measured_at,
-                    local_date: &weight.local_date,
-                    time_zone: &weight.time_zone,
-                    kg: weight.kg,
-                },
-            )
-        })
-        .await?
-    {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(StatusCode::NOT_FOUND)
-    }
+    no_content_or_not_found(
+        state
+            .db(move |conn, user_id| {
+                tracker_db::weigh_ins::update(
+                    conn,
+                    &id,
+                    &tracker_db::weigh_ins::NewWeighIn {
+                        user_id: user_id,
+                        measured_at: &weight.measured_at,
+                        local_date: &weight.local_date,
+                        time_zone: &weight.time_zone,
+                        kg: weight.kg,
+                    },
+                )
+            })
+            .await?,
+    )
 }
 
 async fn delete_weight(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
-    if state
-        .db(move |conn, user_id| tracker_db::weigh_ins::delete(conn, user_id, &id))
-        .await?
-    {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(StatusCode::NOT_FOUND)
-    }
+    no_content_or_not_found(
+        state
+            .db(move |conn, user_id| tracker_db::weigh_ins::delete(conn, user_id, &id))
+            .await?,
+    )
 }
 
 #[derive(Serialize)]
@@ -1701,11 +1684,7 @@ async fn set_recipe_reference_url(
             )
         })
         .await?;
-    Ok(if found {
-        StatusCode::NO_CONTENT
-    } else {
-        StatusCode::NOT_FOUND
-    })
+    no_content_or_not_found(found)
 }
 
 async fn get_recipe(
@@ -1762,11 +1741,7 @@ async fn edit_recipe(
             )
         })
         .await?;
-    if found {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(StatusCode::NOT_FOUND)
-    }
+    no_content_or_not_found(found)
 }
 
 async fn list_recipes(state: Owner) -> Result<Json<Vec<Food>>, StatusCode> {
@@ -1878,11 +1853,7 @@ async fn edit_custom_food(
             )
         })
         .await?;
-    if found {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(StatusCode::NOT_FOUND)
-    }
+    no_content_or_not_found(found)
 }
 
 async fn create_custom_food(

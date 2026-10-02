@@ -1,5 +1,6 @@
 //! Durable, sequential background recipe reconstruction and library management.
 use crate::AppState;
+use crate::request_context::no_content_or_not_found;
 use crate::{Food, Owner, with_db};
 use axum::{
     Json, Router,
@@ -46,14 +47,11 @@ async fn list(state: Owner) -> Result<Json<Library>, StatusCode> {
         .await
 }
 async fn delete(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
-    if state
-        .db(move |conn, user| library::delete(conn, user, &id))
-        .await?
-    {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(StatusCode::NOT_FOUND)
-    }
+    no_content_or_not_found(
+        state
+            .db(move |conn, user| library::delete(conn, user, &id))
+            .await?,
+    )
 }
 #[derive(Deserialize)]
 struct Retry {
@@ -91,11 +89,7 @@ async fn retry(
 }
 async fn dismiss(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
     let found = state.db(move |conn, user| Ok(conn.execute("UPDATE library_imports SET state='dismissed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2 AND food_id IS NULL",params![id,user])? > 0)).await?;
-    if found {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(StatusCode::NOT_FOUND)
-    }
+    no_content_or_not_found(found)
 }
 async fn staged(
     state: Owner,

@@ -459,7 +459,7 @@ Starting counts in `crates/server/src`: ~60 `state.user_id.clone()`, ~40
 - [ ] Add a `LocalDate` serde newtype (validated `YYYY-MM-DD`) for path and
       query parameters so invalid dates are rejected during extraction with
       the same `400` status. Check-ins keep their structured `Problem` errors.
-- [ ] Add `fn no_content_or_not_found(found: bool)` (or equivalent) and use it
+- [x] Add `fn no_content_or_not_found(found: bool)` (or equivalent) and use it
       wherever a boolean "found" maps to `204`/`404`.
 - [x] Deduplicate weigh-in validation between `add_weight` and
       `update_weight`, and diary local-day validation callers.
@@ -483,6 +483,11 @@ All personal-handler owner-ID clones are gone. Auth session bookkeeping keeps
 its own token/account copies; the global worker uses user-free DB context.
 Import confirmation retains its distinct detailed-error mapping and moves
 Owner fields instead of cloning them. Gate `20261002T223824Z-92331` passed.
+
+Empty mutation responses now share `no_content_or_not_found` at all fourteen
+204/404 mappings. Other outcomes (e.g. staging retry's 202, or JSON payload
+lookups) retain their distinct policies. Boolean and endpoint tests passed:
+`20261002T224135Z-94248`, exit 0.
 
 ### 2C. Remove transport types that mirror db types
 

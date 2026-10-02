@@ -6,8 +6,17 @@ use axum::{
     http::{StatusCode, request::Parts},
 };
 
-/// The existing UTC fallback is explicit and remains unchanged until the
-/// separately tested report-date policy change in Phase 3.
+/// Standard empty response for owner-scoped mutations.
+pub(crate) fn no_content_or_not_found(found: bool) -> Result<StatusCode, StatusCode> {
+    if found {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
+}
+
+/// The existing UTC fallback remains unchanged until the separate Phase 3
+/// date-policy change.
 pub(crate) fn utc_today() -> chrono::NaiveDate {
     chrono::Utc::now().date_naive()
 }
@@ -87,6 +96,12 @@ mod tests {
     use super::*;
     use axum::{Router, body::Body, http::Request, routing::get};
     use tower::ServiceExt;
+
+    #[test]
+    fn found_status_mapping_preserves_empty_success_and_missing_statuses() {
+        assert_eq!(no_content_or_not_found(true), Ok(StatusCode::NO_CONTENT));
+        assert_eq!(no_content_or_not_found(false), Err(StatusCode::NOT_FOUND));
+    }
 
     #[test]
     fn report_today_preserves_the_existing_date_policy() {

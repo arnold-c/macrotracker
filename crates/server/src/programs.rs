@@ -1,5 +1,6 @@
 //! Program dashboards use the same causal history as the main progress reports.
 use crate::AppState;
+use crate::request_context::no_content_or_not_found;
 use crate::{ExpenditurePoint, Owner, TrendPoint, expenditure_history_at};
 use axum::{
     Json, Router,
@@ -178,14 +179,11 @@ async fn delete(state: Owner, Path(id): Path<String>) -> Result<StatusCode, Stat
     if id == "default" {
         return Err(StatusCode::BAD_REQUEST);
     }
-    if state
-        .db(move |conn, user| tracker_db::programs::delete(conn, user, &id))
-        .await?
-    {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(StatusCode::NOT_FOUND)
-    }
+    no_content_or_not_found(
+        state
+            .db(move |conn, user| tracker_db::programs::delete(conn, user, &id))
+            .await?,
+    )
 }
 
 #[derive(Deserialize)]
@@ -201,16 +199,13 @@ async fn set_target_weight(
     if id == "default" || !target.target_weight_kg.is_finite() || target.target_weight_kg <= 0.0 {
         return Err(StatusCode::BAD_REQUEST);
     }
-    if state
-        .db(move |conn, user| {
-            tracker_db::programs::set_target_weight(conn, user, &id, target.target_weight_kg)
-        })
-        .await?
-    {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(StatusCode::NOT_FOUND)
-    }
+    no_content_or_not_found(
+        state
+            .db(move |conn, user| {
+                tracker_db::programs::set_target_weight(conn, user, &id, target.target_weight_kg)
+            })
+            .await?,
+    )
 }
 
 pub fn route() -> Router<AppState> {
