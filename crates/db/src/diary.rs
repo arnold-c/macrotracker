@@ -15,7 +15,7 @@ pub struct NewEntry<'a> {
     pub time_zone: &'a str,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, serde::Serialize)]
 pub struct Entry {
     pub id: String,
     pub food_id: String,
@@ -34,7 +34,7 @@ pub struct Entry {
     pub nutrients: Vec<EntryNutrient>,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, serde::Serialize)]
 pub struct EntryNutrient {
     pub key: String,
     pub amount: f64,

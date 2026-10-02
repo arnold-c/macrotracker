@@ -4,7 +4,8 @@ Status: revised execution plan. Phase 0's Rust formatting step is complete
 (revision `mrqoytqk`, "fmt: all rust files"; the backend watcher passed on a
 run started after it). Execution started: Phases 1A–1C are implemented except for AI entry-point
 cleanup (scheduled in Phase 5). Phase 2D is implemented independently;
-Phases 2A–2C and later work remain pending.
+Phase 2C is implemented with byte-exact response characterization before
+removing the copies. Phases 2A–2B and later work remain pending.
 See the execution record below for validation and tooling constraints.
 
 Purpose: make the codebase as simple and understandable as possible by
@@ -341,13 +342,19 @@ Starting counts in `crates/server/src`: ~60 `state.user_id.clone()`, ~40
 
 ### 2C. Remove transport types that mirror db types
 
-- [ ] Where a server struct is a field-for-field copy of a db struct
+- [x] Where a server struct is a field-for-field copy of a db struct
       (candidates: `DiaryEntry`/`DiaryNutrient`, `Weight`, `ProfilePayload`),
       derive `Serialize` on the db type and delete the copy.
-- [ ] Keep server types where JSON differs: e.g. `DailySummary` stores
+- [x] Keep server types where JSON differs: e.g. `DailySummary` stores
       nutrients as `(String, f64)` tuples but responds with `{key, amount}`
       objects; `Food` applies USDA display-name formatting.
-- [ ] Add response-shape tests before each removal (invariant 11).
+- [x] Add response-shape tests before each removal (invariant 11).
+
+Execution note (2C): the real profile, weigh-in list and diary endpoints
+are pinned against literal response bytes (including field order, nulls,
+booleans and nutrient objects). Characterization passed before removal
+(`20261002T201836Z-9918`). The db types now serialize directly; profile
+also deserializes directly with the existing handler/db validation intact.
 
 ### 2D. Move inline SQL out of handlers
 

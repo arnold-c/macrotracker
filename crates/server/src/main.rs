@@ -452,60 +452,6 @@ struct CreatedEntry {
     id: String,
 }
 
-#[derive(Serialize)]
-struct DiaryEntry {
-    id: String,
-    food_id: String,
-    food_name: String,
-    is_recipe: bool,
-    recipe_modified: bool,
-    can_share: bool,
-    brand: Option<String>,
-    portion_id: String,
-    portion_name: String,
-    quantity: f64,
-    grams: f64,
-    eaten_at: String,
-    local_date: String,
-    time_zone: String,
-    nutrients: Vec<DiaryNutrient>,
-}
-
-#[derive(Serialize)]
-struct DiaryNutrient {
-    key: String,
-    amount: f64,
-}
-
-impl From<tracker_db::diary::Entry> for DiaryEntry {
-    fn from(entry: tracker_db::diary::Entry) -> Self {
-        Self {
-            id: entry.id,
-            food_id: entry.food_id,
-            food_name: entry.food_name,
-            is_recipe: entry.is_recipe,
-            recipe_modified: entry.recipe_modified,
-            can_share: entry.can_share,
-            brand: entry.brand,
-            portion_id: entry.portion_id,
-            portion_name: entry.portion_name,
-            quantity: entry.quantity,
-            grams: entry.grams,
-            eaten_at: entry.eaten_at,
-            local_date: entry.local_date,
-            time_zone: entry.time_zone,
-            nutrients: entry
-                .nutrients
-                .into_iter()
-                .map(|n| DiaryNutrient {
-                    key: n.key,
-                    amount: n.amount,
-                })
-                .collect(),
-        }
-    }
-}
-
 #[derive(Deserialize)]
 struct DiaryParams {
     date: String,
@@ -545,13 +491,13 @@ async fn add_diary_entry(
 async fn diary_for_day(
     State(state): State<AppState>,
     Query(params): Query<DiaryParams>,
-) -> Result<Json<Vec<DiaryEntry>>, StatusCode> {
+) -> Result<Json<Vec<tracker_db::diary::Entry>>, StatusCode> {
     let user_id = state.user_id.clone();
     let entries = with_db(state, move |conn| {
         tracker_db::diary::entries_for_day(conn, &user_id, &params.date)
     })
     .await?;
-    Ok(Json(entries.into_iter().map(DiaryEntry::from).collect()))
+    Ok(Json(entries))
 }
 
 #[derive(Deserialize)]
@@ -752,25 +698,6 @@ struct NewWeight {
     kg: f64,
 }
 
-#[derive(Serialize)]
-struct Weight {
-    id: String,
-    measured_at: String,
-    local_date: String,
-    kg: f64,
-}
-
-impl From<tracker_db::weigh_ins::WeighIn> for Weight {
-    fn from(weight: tracker_db::weigh_ins::WeighIn) -> Self {
-        Self {
-            id: weight.id,
-            measured_at: weight.measured_at,
-            local_date: weight.local_date,
-            kg: weight.kg,
-        }
-    }
-}
-
 async fn add_weight(
     State(state): State<AppState>,
     Json(weight): Json<NewWeight>,
@@ -798,13 +725,13 @@ async fn add_weight(
     Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
 }
 
-async fn list_weights(State(state): State<AppState>) -> Result<Json<Vec<Weight>>, StatusCode> {
+async fn list_weights(State(state): State<AppState>) -> Result<Json<Vec<tracker_db::weigh_ins::WeighIn>>, StatusCode> {
     let user_id = state.user_id.clone();
     let weights = with_db(state, move |conn| {
         tracker_db::weigh_ins::list(conn, &user_id)
     })
     .await?;
-    Ok(Json(weights.into_iter().map(Weight::from).collect()))
+    Ok(Json(weights))
 }
 
 async fn update_weight(
@@ -1312,46 +1239,24 @@ async fn weight_trend(
     ))
 }
 
-#[derive(Serialize, Deserialize)]
-struct ProfilePayload {
-    formula_sex: String,
-    birth_date: String,
-    height_cm: f64,
-    activity_factor: f64,
-}
-
-async fn get_profile(State(state): State<AppState>) -> Result<Json<ProfilePayload>, StatusCode> {
+async fn get_profile(State(state): State<AppState>) -> Result<Json<tracker_db::profile::Profile>, StatusCode> {
     let user_id = state.user_id.clone();
     let profile = with_db(state, move |conn| tracker_db::profile::get(conn, &user_id))
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
-    Ok(Json(ProfilePayload {
-        formula_sex: profile.formula_sex,
-        birth_date: profile.birth_date,
-        height_cm: profile.height_cm,
-        activity_factor: profile.activity_factor,
-    }))
+    Ok(Json(profile))
 }
 
 async fn put_profile(
     State(state): State<AppState>,
-    Json(profile): Json<ProfilePayload>,
+    Json(profile): Json<tracker_db::profile::Profile>,
 ) -> Result<StatusCode, StatusCode> {
     if NaiveDate::parse_from_str(&profile.birth_date, "%Y-%m-%d").is_err() {
         return Err(StatusCode::BAD_REQUEST);
     }
     let user_id = state.user_id.clone();
     with_db(state, move |conn| {
-        tracker_db::profile::save(
-            conn,
-            &user_id,
-            &tracker_db::profile::Profile {
-                formula_sex: profile.formula_sex,
-                birth_date: profile.birth_date,
-                height_cm: profile.height_cm,
-                activity_factor: profile.activity_factor,
-            },
-        )
+        tracker_db::profile::save(conn, &user_id, &profile)
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -2252,6 +2157,35 @@ mod tests {
     };
     use tower::ServiceExt;
     use tracker_core::food::FoodSource;
+
+    #[tokio::test]
+    async fn personal_read_responses_keep_exact_json_shapes() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute_batch(
+            "INSERT INTO users(id) VALUES ('test');
+             INSERT INTO profiles(user_id,formula_sex,birth_date,height_cm,activity_factor)
+             VALUES ('test','female','1990-01-01',165,1.3);
+             INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)
+             VALUES ('weight','test','2026-01-01T12:00:00Z','2026-01-01','UTC',80.2);
+             INSERT INTO foods(id,source,name) VALUES ('food','cnf','Food');
+             INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
+             VALUES ('entry','test','food',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC');
+             INSERT INTO log_nutrients(entry_id,nutrient_key,amount) VALUES ('entry','energy',100);",
+        ).unwrap();
+        let router = app(AppState { database: Arc::new(database), user_id: "test".into() });
+        for (path, expected) in [
+            ("/api/v1/profile", r#"{"formula_sex":"female","birth_date":"1990-01-01","height_cm":165.0,"activity_factor":1.3}"#),
+            ("/api/v1/weigh-ins", r#"[{"id":"weight","measured_at":"2026-01-01T12:00:00Z","local_date":"2026-01-01","kg":80.2}]"#),
+            ("/api/v1/diary?date=2026-01-01", r#"[{"id":"entry","food_id":"food","food_name":"Food","is_recipe":false,"recipe_modified":false,"can_share":false,"brand":null,"portion_id":"100g","portion_name":"100 g","quantity":1.0,"grams":100.0,"eaten_at":"2026-01-01T12:00:00Z","local_date":"2026-01-01","time_zone":"UTC","nutrients":[{"key":"energy","amount":100.0}]}]"#),
+        ] {
+            let response = router.clone().oneshot(Request::builder().uri(path).body(Body::empty()).unwrap()).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            assert_eq!(body.as_ref(), expected.as_bytes(), "{path}");
+        }
+    }
 
     #[tokio::test]
     async fn researched_copy_preserves_nutrition_evidence_and_later_edits() {

@@ -12,7 +12,7 @@ pub struct NewWeighIn<'a> {
     pub kg: f64,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, serde::Serialize)]
 pub struct WeighIn {
     pub id: String,
     pub measured_at: String,
