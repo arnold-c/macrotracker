@@ -27,7 +27,8 @@ fn reported_backup() -> Value {
 #[test]
 fn repaired_history_exports_and_round_trips_with_retained_version_targets() {
     let backup = reported_backup();
-    // Recovery of an older JSON uses exactly the same repair as startup.
+    // Recovery compatibility remains explicit; personal import only sees the
+    // canonical export, never the older JSON.
     let mut recovered = tracker_db::open_in_memory().unwrap();
     assert_eq!(restore_fresh(&mut recovered,&backup).unwrap(),"alice");
     let exported = crate::import::backup(&recovered,"alice").unwrap();
@@ -40,16 +41,70 @@ fn repaired_history_exports_and_round_trips_with_retained_version_targets() {
     assert_eq!(version["superseded"],1);
     assert_eq!(exported["tables"]["targets"][0]["goal_id"],"zero-day");
     assert_eq!(exported["tables"]["targets"][0]["calories"],backup["tables"]["targets"][0]["calories"]);
-    for input in [&backup,&exported] {
-        let mut conn = destination();
-        let prepared = prepare(&conn,"bob",input,&categories(&["programs"])).unwrap();
-        assert_eq!(transfer(&mut conn,"bob",&prepared,&Resolutions::default(),false).unwrap().unresolved,0);
-        transfer(&mut conn,"bob",&prepared,&Resolutions::default(),true).unwrap();
-        assert_eq!(transfer(&mut conn,"bob",&prepared,&Resolutions::default(),true).unwrap().changed(),0);
-        assert_eq!(tracker_db::programs::timeline(&conn,"bob","2026-10-01").unwrap().len(),2);
-        assert_eq!(conn.query_row("SELECT count(*) FROM goals WHERE user_id='bob'",[],|r|r.get::<_,i64>(0)).unwrap(),3);
-        assert_eq!(conn.query_row("SELECT goal_id FROM targets WHERE user_id='bob'",[],|r|r.get::<_,String>(0)).unwrap(),copy_id("bob","alice","goals","zero-day"));
+    let mut conn = destination();
+    let prepared = prepare(&conn,"bob",&exported,&categories(&["programs"])).unwrap();
+    assert_eq!(transfer(&mut conn,"bob",&prepared,&Resolutions::default(),false).unwrap().unresolved,0);
+    transfer(&mut conn,"bob",&prepared,&Resolutions::default(),true).unwrap();
+    assert_eq!(transfer(&mut conn,"bob",&prepared,&Resolutions::default(),true).unwrap().changed(),0);
+    assert_eq!(tracker_db::programs::timeline(&conn,"bob","2026-10-01").unwrap().len(),2);
+    assert_eq!(conn.query_row("SELECT count(*) FROM goals WHERE user_id='bob'",[],|r|r.get::<_,i64>(0)).unwrap(),3);
+    assert_eq!(conn.query_row("SELECT goal_id FROM targets WHERE user_id='bob'",[],|r|r.get::<_,String>(0)).unwrap(),copy_id("bob","alice","goals","zero-day"));
+}
+
+#[test]
+fn personal_import_rejects_legacy_programs_without_repairing_or_writing() {
+    let backup = reported_backup();
+    let original = backup.clone();
+    let conn = destination();
+    let before = crate::import::backup(&conn,"bob").unwrap();
+    let error = prepare(&conn,"bob",&backup,&categories(&["programs"])).unwrap_err();
+    assert!(error.contains("canonical history"));
+    assert!(error.contains("Create a new export"));
+    assert_eq!(backup,original);
+    assert_eq!(crate::import::backup(&conn,"bob").unwrap(),before);
+}
+
+#[test]
+fn personal_import_does_not_repair_bad_intervals_even_with_canonical_metadata() {
+    let mut backup = reported_backup();
+    for row in backup["tables"]["goals"].as_array_mut().unwrap() {
+        row["superseded"] = 0.into();
     }
+    let original = backup.clone();
+    let mut conn = destination();
+    let before = crate::import::backup(&conn,"bob").unwrap();
+    let prepared = prepare(&conn,"bob",&backup,&categories(&["programs","weights"])).unwrap();
+    assert!(transfer(&mut conn,"bob",&prepared,&Resolutions::default(),false).is_err());
+    assert!(transfer(&mut conn,"bob",&prepared,&Resolutions::default(),true).is_err());
+    assert_eq!(backup,original);
+    assert_eq!(crate::import::backup(&conn,"bob").unwrap(),before);
+    // A schema-valid file with bad program dates can still supply unrelated
+    // categories, without changing or importing its goal history.
+    let weights = prepare(&conn,"bob",&backup,&categories(&["weights"])).unwrap();
+    transfer(&mut conn,"bob",&weights,&Resolutions::default(),true).unwrap();
+    assert_eq!(conn.query_row("SELECT count(*) FROM goals WHERE user_id='bob'",[],|r|r.get::<_,i64>(0)).unwrap(),0);
+}
+
+#[tokio::test]
+async fn personal_endpoints_reject_legacy_program_metadata_with_an_actionable_error() {
+    use axum::{body::Body,http::{Request,StatusCode}};
+    use tower::ServiceExt;
+    let dir = tempfile::tempdir().unwrap();
+    let database = dir.path().join("canonical-only.sqlite");
+    let conn = tracker_db::open(&database).unwrap();
+    conn.execute("INSERT INTO users(id) VALUES ('bob')",[]).unwrap();
+    let before = crate::import::backup(&conn,"bob").unwrap();
+    let app = crate::app(AppState { database:database.into(),user_id:"bob".into() });
+    let body = serde_json::json!({"backup":reported_backup(),"categories":["programs"],"confirmation":"IMPORT"}).to_string();
+    for endpoint in ["preview","import"] {
+        let response = app.clone().oneshot(Request::builder().method("POST")
+            .uri(format!("/api/v1/data/personal/{endpoint}"))
+            .header("content-type","application/json").body(Body::from(body.clone())).unwrap()).await.unwrap();
+        assert_eq!(response.status(),StatusCode::BAD_REQUEST);
+        let bytes = axum::body::to_bytes(response.into_body(),usize::MAX).await.unwrap();
+        assert!(String::from_utf8(bytes.to_vec()).unwrap().contains("Create a new export"));
+    }
+    assert_eq!(crate::import::backup(&conn,"bob").unwrap(),before);
 }
 
 fn boundary_change() -> (Connection, Value, Resolutions) {

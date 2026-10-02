@@ -11,6 +11,8 @@ pub mod goals;
 pub mod historical_targets;
 pub mod preferences;
 pub mod profile;
+#[doc(hidden)]
+pub mod program_history;
 pub mod programs;
 pub mod recipes;
 pub mod reference_expenditure;

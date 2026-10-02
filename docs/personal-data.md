@@ -55,11 +55,15 @@ They remain in exports so saved-target references can round-trip. With no
 recorded data, a pending configuration has null dates and `superseded=0`;
 copying one onto existing recorded data binds it to that account's coverage.
 
-Older files without this metadata use the same evidence-based repair as the
-migration, before category selection: placeholder starts use the source's
-recorded coverage, and an empty version with a valid same-start successor
-becomes superseded. IDs and numeric values are never rewritten by that repair.
-Unknown backwards intervals and overlapping histories remain invalid. See
+Personal import requires canonical program history with `superseded` metadata.
+It does not infer dates, repair backwards intervals or convert old versions.
+Export again from the upgraded source instance if Goals & Programs is rejected;
+other categories may still be imported separately. Valid superseded versions
+remain supported and retain their saved-target references.
+
+The one-time database migration and original-owner recovery retain legacy
+compatibility so older disaster-recovery backups remain usable. That repair is
+not part of normal personal import. See
 [program history repair](program-history-repair.md) for upgrade precautions.
 
 Duplicate identity uses record IDs and existing natural keys (weigh-in timestamp

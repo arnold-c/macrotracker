@@ -1,7 +1,12 @@
-//! The same evidenced interval repair as the DB migration, for older backups.
+//! Recovery-only compatibility for older original-owner backups.
+//! Personal import does not call this module; it accepts canonical history.
 use super::*;
 
-pub(super) fn normalize(tables: &mut Map<String, Value>) {
+pub(super) fn repair_recovery_history(tables: &mut Map<String, Value>) {
+    if !tables.get("goals").and_then(Value::as_array).is_some_and(|goals|
+        goals.iter().any(|row| !row.as_object().is_some_and(|row| row.contains_key("superseded")))) {
+        return;
+    }
     let mut first: BTreeMap<String,String> = BTreeMap::new();
     for table in ["log_entries", "weigh_ins", "logged_days"] {
         for row in tables.get(table).and_then(Value::as_array).into_iter().flatten() {
@@ -32,7 +37,7 @@ pub(super) fn normalize(tables: &mut Map<String, Value>) {
             let itself = row.get("deleted_at").is_none_or(Value::is_null)
                 && start.is_some_and(|start| end.is_none_or(|end| end >= start));
             let count = successors.get(&(owner.into(),start.unwrap_or_default().into())).copied().unwrap_or_default();
-            let (start,end,superseded) = tracker_db::programs::repair_legacy_interval(
+            let (start,end,superseded) = tracker_db::program_history::repair_legacy_interval(
                 start,end,first.get(owner).map(String::as_str),count > usize::from(itself));
             row.insert("started_on".into(),start.into());
             row.insert("ended_on".into(),end.into());

@@ -718,8 +718,8 @@ fn add_conflict(report: &mut Report, conflict: Conflict) {
     }
 }
 
-/// Upgrade only known additive schema changes; other mismatches still fail.
-fn with_legacy_favorites(backup: &Value) -> Value {
+/// Additive defaults only: never repair personal program dates or versions.
+fn with_additive_defaults(backup: &Value) -> Value {
     let mut normalized = backup.clone();
     if let Some(tables) = normalized.get_mut("tables").and_then(Value::as_object_mut) {
         for table in ["favorite_foods", "library_imports"] {
@@ -762,7 +762,6 @@ fn with_legacy_favorites(backup: &Value) -> Value {
                 }
             }
         }
-        program_history::normalize(tables);
         if let Some(imports) = tables.get_mut("library_imports").and_then(Value::as_array_mut) {
             for item in imports {
                 if item.get("state").and_then(Value::as_str)==Some("running") {
@@ -774,9 +773,18 @@ fn with_legacy_favorites(backup: &Value) -> Value {
     normalized
 }
 
-/// Compare a backup with the database without writing anything.
+/// Original-owner recovery alone supports older program-history metadata.
+fn recovery_backup(backup: &Value) -> Value {
+    let mut normalized = with_additive_defaults(backup);
+    if let Some(tables) = normalized.get_mut("tables").and_then(Value::as_object_mut) {
+        program_history::repair_recovery_history(tables);
+    }
+    normalized
+}
+
+/// Compare a recovery backup with the database without writing anything.
 fn preview(conn: &mut Connection, user_id: &str, backup: &Value) -> Result<Report, String> {
-    let backup = with_legacy_favorites(backup);
+    let backup = recovery_backup(backup);
     validate(conn, &backup, user_id)?;
     let tables = backup["tables"].as_object().ok_or("Missing tables")?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
@@ -790,7 +798,7 @@ fn restore(
     backup: &Value,
     resolutions: &Resolutions,
 ) -> Result<Report, String> {
-    let backup = with_legacy_favorites(backup);
+    let backup = recovery_backup(backup);
     validate(conn, &backup, user_id)?;
     let tables = backup["tables"].as_object().ok_or("Missing tables")?;
     let tx = conn

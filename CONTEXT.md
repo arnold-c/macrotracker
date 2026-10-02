@@ -374,6 +374,8 @@ macro targets weekly.
   Evidence of same-day supersession retires the empty version, not its targets;
   unknown malformed or overlapping histories fail atomically rather than
   inventing dates. Database constraints enforce valid non-overlapping intervals.
+  Personal import accepts canonical metadata only, without legacy date repair;
+  upgrade/recovery compatibility remains isolated to those operations.
 - **Superseded goal version** — retained configuration with `superseded=1`
   and null start/end dates. It is not a program interval, but keeps its ID,
   numeric values and saved-target references in both export formats.

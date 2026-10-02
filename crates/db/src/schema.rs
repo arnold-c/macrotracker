@@ -400,7 +400,7 @@ fn repair_program_intervals(conn: &Connection) -> Result<()> {
             r.get::<_,Option<String>>(2)?,r.get::<_,Option<String>>(3)?,r.get::<_,bool>(4)?)))?
         .collect::<Result<Vec<_>>>()?;
     for (id,start,end,first,successor) in intervals {
-        let (start,end,superseded) = crate::programs::repair_legacy_interval(start.as_deref(),end.as_deref(),first.as_deref(),successor);
+        let (start,end,superseded) = crate::program_history::repair_legacy_interval(start.as_deref(),end.as_deref(),first.as_deref(),successor);
         conn.execute("INSERT INTO repaired_program_intervals VALUES (?1,?2,?3,?4)",
             rusqlite::params![id,start,end,superseded])?;
     }

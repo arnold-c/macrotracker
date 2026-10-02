@@ -26,8 +26,10 @@ an interval: retain its ID, priors and target references with `superseded=1`
 and null dates, rather than create a backwards interval or silently delete it.
 Unknown malformed/overlapping histories fail the transactional migration.
 Database constraints and triggers guard every writer, including raw restore
-and import paths. Legacy JSON uses the same evidence-based repair. See
-[upgrade procedure](../program-history-repair.md).
+and import paths. Original-owner recovery of legacy JSON retains the same
+evidence-based repair; normal personal import requires canonical metadata
+and never repairs program dates. Compatibility is confined to upgrade and
+recovery modules. See [upgrade procedure](../program-history-repair.md).
 
 Run the causal filter independently within each interval, then concatenate
 its outputs for main reports. New program priors and observations cannot

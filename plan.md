@@ -545,7 +545,9 @@ week**; support that as well as kg/week.
       including importer paths. Export must faithfully round-trip valid stored
       history, not merely hide invalid rows. Pending configurations without
       data use null dates; retained superseded versions have null dates and
-      `superseded=1`. Shared evidence-based repair also supports older JSON.
+      `superseded=1`. Shared evidence-based repair supports older JSON only
+      in original-owner recovery. Personal import is canonical-only; legacy
+      repair is isolated from normal queries and personal import.
       Rehearsed on isolated fixtures, not production data; upgrade precautions
       in `docs/program-history-repair.md`.
 - [x] Preserve prior program estimates when starting a new program; provide a default maintenance interval and dated program dashboards with weight/expenditure changes and bounded plots.

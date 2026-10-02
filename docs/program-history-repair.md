@@ -34,10 +34,15 @@ replacements in restore are staged only inside their atomic transaction,
 so compatible reviewed batches do not fail on temporary overlaps.
 
 Both recovery and personal JSON export read this canonical storage.
-Supported older JSON without `superseded` metadata uses the same repair
-function, based on **source** coverage before selecting categories or
-changing owners. Current-format malformed intervals are rejected, not
-silently labelled legacy. Repeat import retains identity and references.
+Personal import requires canonical program metadata and never repairs old
+or malformed program history. Use a new export from the upgraded source
+instance. Other categories can still be imported without Goals & Programs.
+Repeat import retains identity and references.
+
+Only original-owner recovery of older JSON without `superseded` metadata
+uses the migration's repair function, based on source coverage. This
+compatibility is isolated from normal program queries and personal import;
+current-format malformed intervals are rejected, not silently labelled legacy.
 
 ## Before upgrading the deployed instance
 

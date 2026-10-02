@@ -40,14 +40,18 @@ fn prepare(conn: &Connection, destination: &str, input: &Value, categories: &[St
     if categories.is_empty() || categories.iter().any(|c| !CATEGORIES.contains(&c.as_str())) {
         return Err("Select at least one valid import category".into());
     }
-    let mut backup = with_legacy_favorites(input);
+    let mut backup = with_additive_defaults(input);
     let format = text(&backup, "format")?;
     if !matches!(format, PORTABLE_FORMAT | FORMAT) { return Err("Unsupported personal data format".into()); }
     backup["format"] = FORMAT.into();
     let source = text(&backup, "user_id")?.to_owned();
-    validate(conn, &backup, &source)?;
     let tables = backup["tables"].as_object().ok_or("Missing tables")?;
     let selected = |category: &str| categories.iter().any(|c| c == category);
+    if selected("programs") && rows(tables,"goals")?.iter().any(|row|
+        !matches!(row["superseded"].as_i64(),Some(0 | 1))) {
+        return Err("Goals & Programs requires canonical history with superseded metadata. Create a new export from the upgraded source instance; personal import does not repair legacy history.".into());
+    }
+    validate(conn, &backup, &source)?;
     let destination_first = if selected("programs") {
         tracker_db::programs::first_recorded_day(conn,destination).map_err(|e| e.to_string())?
     } else { None };
