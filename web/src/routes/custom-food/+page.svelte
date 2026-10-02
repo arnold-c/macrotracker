@@ -26,6 +26,7 @@
     'fibre', 'sugars', 'protein', 'cholesterol', 'sodium', 'potassium', 'calcium', 'iron']);
   let definitions = $state<Definition[]>([]);
   let date = $state('');
+  let time = $state('');
   let barcode = $state('');
   let name = $state('');
   let brand = $state('');
@@ -156,6 +157,7 @@
     mounted = true;
     const params = new URLSearchParams(window.location.search);
     date = params.get('date') || localDay(new Date());
+    time = params.get('time') || '';
     replaceId = params.get('replace') || '';
     barcode = params.get('barcode') || '';
     name = params.get('name') || '';
@@ -228,7 +230,7 @@
           method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...food, staging_id: stagingId || undefined })
         });
         if (stagingId) { await goto('/library/custom'); return; }
-        await goto(withReplacement(`/foods?date=${date}&selected=${encodeURIComponent(created.id)}&name=${encodeURIComponent(name.trim())}`, replaceId));
+        await goto(withReplacement(`/foods?date=${date}&selected=${encodeURIComponent(created.id)}&name=${encodeURIComponent(name.trim())}`, replaceId, time));
       }
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save food'; }
     finally { busy = false; }
@@ -238,7 +240,7 @@
 <svelte:head><title>{editId || stagingId ? 'Edit' : 'Create'} food · Fitness Tracker</title></svelte:head>
 <main>
   <AppHeader title={editId || stagingId ? 'Edit food' : 'Create food'} {date} />
-  <p><a href={withReplacement(editId || stagingId ? '/library/custom' : date ? `/foods?date=${date}` : '/foods', replaceId)}>Cancel</a></p>
+  <p><a href={withReplacement(editId || stagingId ? '/library/custom' : date ? `/foods?date=${date}` : '/foods', replaceId, time)}>Cancel</a></p>
   {#if portionReference}<PortionReference reference={portionReference} />{/if}
   <p>Copy amounts from the Nutrition Facts label <strong>per serving</strong>. Leave an unknown nutrient blank; enter 0 only when the label says zero.</p>
   <section class="card">

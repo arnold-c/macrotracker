@@ -53,10 +53,86 @@ pub fn set_week_start(conn: &Connection, user_id: &str, start: &str) -> Result<(
     Ok(())
 }
 
+pub fn diary_show_all_hours(conn: &Connection, user_id: &str) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT diary_show_all_hours FROM preferences WHERE user_id=?1 AND deleted_at IS NULL",
+        [user_id], |row| row.get(0),
+    ).optional()?.unwrap_or(false))
+}
+
+pub fn set_diary_show_all_hours(conn: &Connection, user_id: &str, show: bool) -> Result<()> {
+    conn.execute(
+        "INSERT INTO preferences(user_id,weight_unit,diary_show_all_hours) VALUES (?1,'kg',?2)
+         ON CONFLICT(user_id) DO UPDATE SET diary_show_all_hours=excluded.diary_show_all_hours,
+         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),deleted_at=NULL",
+        params![user_id, show],
+    )?;
+    Ok(())
+}
+
+pub fn diary_hour_range(conn: &Connection, user_id: &str) -> Result<(u8, u8)> {
+    Ok(conn.query_row(
+        "SELECT diary_start_hour,diary_end_hour FROM preferences WHERE user_id=?1 AND deleted_at IS NULL",
+        [user_id], |row| Ok((row.get(0)?, row.get(1)?)),
+    ).optional()?.unwrap_or((0, 23)))
+}
+
+pub fn set_diary_hour_range(conn: &Connection, user_id: &str, start: u8, end: u8) -> Result<()> {
+    if start > 23 || end > 23 {
+        return Err(Error::InvalidParameterName("diary_hour_range".into()));
+    }
+    conn.execute(
+        "INSERT INTO preferences(user_id,weight_unit,diary_start_hour,diary_end_hour) VALUES (?1,'kg',?2,?3)
+         ON CONFLICT(user_id) DO UPDATE SET diary_start_hour=excluded.diary_start_hour,
+         diary_end_hour=excluded.diary_end_hour,
+         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),deleted_at=NULL",
+        params![user_id, start, end],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::open_in_memory;
+
+    #[test]
+    fn diary_range_defaults_validates_and_preserves_preferences() {
+        let conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user'), ('other')", []).unwrap();
+        assert_eq!(diary_hour_range(&conn, "user").unwrap(), (0, 23));
+        set_weight_unit(&conn, "user", WeightUnit::Pound).unwrap();
+        set_week_start(&conn, "user", "sunday").unwrap();
+        set_diary_show_all_hours(&conn, "user", true).unwrap();
+        set_diary_hour_range(&conn, "user", 7, 0).unwrap();
+        assert_eq!(diary_hour_range(&conn, "user").unwrap(), (7, 0));
+        assert_eq!(diary_hour_range(&conn, "other").unwrap(), (0, 23));
+        assert_eq!(weight_unit(&conn, "user").unwrap(), WeightUnit::Pound);
+        assert_eq!(week_start(&conn, "user").unwrap(), "sunday");
+        assert!(diary_show_all_hours(&conn, "user").unwrap());
+        assert!(set_diary_hour_range(&conn, "user", 24, 0).is_err());
+        assert!(set_diary_hour_range(&conn, "user", 7, 24).is_err());
+        set_diary_show_all_hours(&conn, "user", false).unwrap();
+        assert_eq!(diary_hour_range(&conn, "user").unwrap(), (7, 0));
+    }
+
+    #[test]
+    fn all_hours_defaults_off_and_preserves_other_preferences() {
+        let conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user'), ('other')", []).unwrap();
+        assert!(!diary_show_all_hours(&conn, "user").unwrap());
+        set_weight_unit(&conn, "user", WeightUnit::Pound).unwrap();
+        set_week_start(&conn, "user", "sunday").unwrap();
+        set_diary_show_all_hours(&conn, "user", true).unwrap();
+        assert!(diary_show_all_hours(&conn, "user").unwrap());
+        assert!(!diary_show_all_hours(&conn, "other").unwrap());
+        assert_eq!(weight_unit(&conn, "user").unwrap(), WeightUnit::Pound);
+        assert_eq!(week_start(&conn, "user").unwrap(), "sunday");
+        set_weight_unit(&conn, "user", WeightUnit::Kilogram).unwrap();
+        assert!(diary_show_all_hours(&conn, "user").unwrap());
+        set_diary_show_all_hours(&conn, "user", false).unwrap();
+        assert!(!diary_show_all_hours(&conn, "user").unwrap());
+    }
 
     #[test]
     fn week_start_defaults_and_preserves_weight_unit() {

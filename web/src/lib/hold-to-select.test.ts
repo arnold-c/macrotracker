@@ -122,7 +122,7 @@ describe('touch diary selection', () => {
     expect(select).not.toHaveBeenCalled();
   });
 
-  it('leaves checkboxes, buttons, edit forms and drag grips alone', () => {
+  it('leaves checkboxes, buttons, edit forms, drag grips and add menus alone', () => {
     const { row, select } = setup();
     row.closest.mockReturnValue({});
     row.dispatchEvent(pointer('pointerdown'));
@@ -131,7 +131,7 @@ describe('touch diary selection', () => {
     row.dispatchEvent(tap);
     expect(select).not.toHaveBeenCalled();
     expect(tap.defaultPrevented).toBe(false);
-    expect(row.closest).toHaveBeenCalledWith('input, button:not(.entry-name):not(.hour-select), a, form, label, .diary-drag-start');
+    expect(row.closest).toHaveBeenCalledWith('input, button:not(.entry-name):not(.hour-select), a, form, label, .diary-drag-start, .add-menu');
   });
 
   it('suppresses the post-hold tap on hour headers just like food rows', () => {
@@ -143,7 +143,7 @@ describe('touch diary selection', () => {
     row.dispatchEvent(tap);
     expect(select).toHaveBeenCalledTimes(1);
     expect(tap.defaultPrevented).toBe(true);
-    expect(row.closest).toHaveBeenCalledWith('input, button:not(.entry-name):not(.hour-select), a, form, label, .diary-drag-start');
+    expect(row.closest).toHaveBeenCalledWith('input, button:not(.entry-name):not(.hour-select), a, form, label, .diary-drag-start, .add-menu');
   });
 
   it('preserves mouse and keyboard clicks, even immediately after a touch gesture', () => {

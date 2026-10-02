@@ -367,6 +367,12 @@ CREATE TABLE shared_food_copies (
 ) WITHOUT ROWID;
 "#,
     include_str!("program_week_targets.sql"),
+    "ALTER TABLE preferences ADD COLUMN diary_show_all_hours INTEGER NOT NULL DEFAULT 0
+     CHECK (diary_show_all_hours IN (0, 1));",
+    "ALTER TABLE preferences ADD COLUMN diary_start_hour INTEGER NOT NULL DEFAULT 0
+     CHECK (diary_start_hour BETWEEN 0 AND 23);
+     ALTER TABLE preferences ADD COLUMN diary_end_hour INTEGER NOT NULL DEFAULT 23
+     CHECK (diary_end_hour BETWEEN 0 AND 23);",
 ];
 
 /// Applies every migration newer than the database's `user_version`.

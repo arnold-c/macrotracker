@@ -504,6 +504,11 @@ week**; support that as well as kg/week.
     - [x] If a barcode is scanned and not recognized then it should switch to the page to create a custom food
 - [x] It should be possible to use the camera app directly for the nutrition label, rather than importing a picture, like the barcode scanner
 - [x] When a weight is edited, it should occur in-place, rather than in a section at the top of the page
+- [x] Optional account setting shows empty diary hours within an inclusive
+      start/end range (all 24 by default; midnight-wrapping ranges supported).
+      Logged foods outside the range stay visible. Hour headers offer only
+      food search, barcode scan and describe, defaulting food logging to the
+      selected date and hour, including subsequent custom-food handoffs.
 - [x] Place eat food entry in the diary on a timeline, grouping by 1hr blocks
     - [x] Allow the selection of multiple items in the diary, both by toggling an individual item, but also by clicking on a toggle by the grouped hour block to select all of its items quickly (as well as a toggle for the whole day) allowing for:
         - [x] Reassign to a different date and time

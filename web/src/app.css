@@ -568,7 +568,7 @@ form .action.compact-save { width: auto; padding: 0.35rem 0.65rem; font-size: 0.
   .hour-block > ul { grid-column: 1; padding-left: 0; }
   .hour-block > .hour-header {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-column: 1;
     justify-items: start;
     padding: 0.65rem 0.75rem;
@@ -579,7 +579,7 @@ form .action.compact-save { width: auto; padding: 0.35rem 0.65rem; font-size: 0.
   .diary-page .desktop-selection { display: none; }
   .hour-header > .hour-select { grid-row: 1; width: 100%; }
   .hour-header.selected { box-shadow: inset 4px 0 0 var(--paper); }
-  .hour-header > .chips { grid-row: 2; }
+  .hour-header > .chips { grid-row: 2; grid-column: 1 / -1; }
   .hour-header .label { display: none; }
   .hour-header-time {
     display: inline;

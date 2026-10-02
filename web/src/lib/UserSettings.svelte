@@ -3,19 +3,27 @@
   import AccountSettings from './AccountSettings.svelte';
   import { api, apiOptional } from './api';
   import type { WeekStart } from './diary-calendar';
+  import { diaryHourLabel, type DiaryHourPreferences } from './diary-hours';
+  const hours = Array.from({ length: 24 }, (_, hour) => hour);
   interface Profile { formula_sex: 'male' | 'female'; birth_date: string; height_cm: number; activity_factor: number }
   let profile = $state<Profile>({ formula_sex: 'female', birth_date: '', height_cm: 170, activity_factor: 1.4 });
   let weekStart = $state<WeekStart>('monday');
+  let showAllHours = $state(false);
+  let startHour = $state(0);
+  let endHour = $state(23);
   let loading = $state(true);
   let loaded = $state(false);
   let busy = $state(false);
   let error = $state('');
   let message = $state('');
   onMount(() => {
-    void Promise.all([apiOptional<Profile>('/profile'), api<{ week_start: WeekStart }>('/preferences')])
+    void Promise.all([apiOptional<Profile>('/profile'), api<DiaryHourPreferences & { week_start: WeekStart }>('/preferences')])
       .then(([savedProfile, preferences]) => {
         if (savedProfile) profile = savedProfile;
         weekStart = preferences.week_start;
+        showAllHours = preferences.diary_show_all_hours;
+        startHour = preferences.diary_start_hour;
+        endHour = preferences.diary_end_hour;
         loaded = true;
       }).catch(() => error = 'Could not load user settings. Reload before saving.')
       .finally(() => loading = false);
@@ -28,6 +36,18 @@
       await api('/profile', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(profile) });
       message = 'Profile saved. Existing program priors are unchanged.';
     } catch { error = 'Could not save profile'; }
+    finally { busy = false; }
+  }
+  async function saveDiaryHours() {
+    if (!loaded || busy) return;
+    busy = true; error = ''; message = '';
+    try {
+      const preferences = await api<{ weight_unit: string }>('/preferences');
+      await api('/preferences', { method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ weight_unit: preferences.weight_unit, diary_show_all_hours: showAllHours,
+          diary_start_hour: startHour, diary_end_hour: endHour }) });
+      message = 'Diary display preference saved.';
+    } catch { error = 'Could not save diary display preference'; }
     finally { busy = false; }
   }
   async function saveWeekStart() {
@@ -57,6 +77,19 @@
     <label>Activity factor <input type="number" min="1" max="3" step="0.05" required bind:value={profile.activity_factor} /></label>
     <button class="action" type="submit" disabled={busy || !loaded}>Save profile</button>
   </form>
+  <section class="card" aria-label="Diary display preferences">
+    <h2>Diary display</h2>
+    <label><input type="checkbox" bind:checked={showAllHours} /> Show empty hours in the selected range</label>
+    <label>First hour <select bind:value={startHour} disabled={!showAllHours || busy}>
+      {#each hours as hour}<option value={hour}>{diaryHourLabel(hour)}</option>{/each}
+    </select></label>
+    <label>Last hour (inclusive) <select bind:value={endHour} disabled={!showAllHours || busy}>
+      {#each hours as hour}<option value={hour}>{diaryHourLabel(hour)}</option>{/each}
+    </select></label>
+    <p>Both endpoints are included. Choose 7 AM to Midnight to show those hours, or Midnight to 11 PM for all 24. Ranges can cross midnight; headers stay in date order, with midnight at the start of the selected day. Hours with logged foods always remain visible.</p>
+    <p>Each hour’s plus menu offers food search, barcode scan and Describe food, defaulting to that date and hour.</p>
+    <button disabled={busy || !loaded} onclick={saveDiaryHours}>Save diary display preference</button>
+  </section>
   <section class="card" aria-label="Week preferences">
     <h2>Diary & program week</h2>
     <label>First day of week <select bind:value={weekStart}>

@@ -11,6 +11,7 @@
 
   // Self-host the decoder: no CDN request or internet connection while scanning.
   let date = $state('');
+  let time = $state('');
   let video: HTMLVideoElement;
   let stream: MediaStream | undefined;
   let timer: ReturnType<typeof setTimeout>;
@@ -24,6 +25,7 @@
     prepareZXingModule({ overrides: { locateFile: () => wasmUrl } });
     const params = new URLSearchParams(window.location.search);
     date = params.get('date') || localDay(new Date());
+    time = params.get('time') || '';
     replaceId = params.get('replace') || '';
     canvas = document.createElement('canvas');
     return () => { mounted = false; stop(); };
@@ -74,7 +76,7 @@
           const code = matches.find((match) => /^\d{8,14}$/.test(match.text))?.text;
           if (code && active) {
             stop();
-            await goto(withReplacement(`/foods?date=${date}&barcode=${encodeURIComponent(code)}`, replaceId));
+            await goto(withReplacement(`/foods?date=${date}&barcode=${encodeURIComponent(code)}`, replaceId, time));
             return;
           }
         }
@@ -92,7 +94,7 @@
 <main>
   <AppHeader title="Scan barcode" {date} />
   {#if !replaceId}<DiaryDateTime bind:date showTime={false} />{/if}
-  <p><a href={withReplacement(date ? `/foods?date=${date}` : '/foods', replaceId)}>Search foods instead</a></p>
+  <p><a href={withReplacement(date ? `/foods?date=${date}` : '/foods', replaceId, time)}>Search foods instead</a></p>
   <p>Point the camera at a food's barcode. Scanning works on HTTPS or localhost.</p>
   {#if error}<p role="alert" class="error">{error}</p>{/if}
   <video bind:this={video} playsinline muted aria-label="Barcode camera preview"></video>

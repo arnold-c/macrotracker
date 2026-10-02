@@ -56,7 +56,7 @@
       const matches = await api<Food[]>(`/foods/barcode/${encodeURIComponent(code)}`);
       const preferred = preferredBarcodeMatch(matches);
       if (preferred) await choose(preferred);
-      else if (!matches.length) await goto(withReplacement(`/custom-food?date=${encodeURIComponent(date)}&barcode=${encodeURIComponent(code)}`, replaceId));
+      else if (!matches.length) await goto(withReplacement(`/custom-food?date=${encodeURIComponent(date)}&barcode=${encodeURIComponent(code)}`, replaceId, time));
       else results = { custom: matches, common: [], branded: [] };
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Barcode lookup failed'; }
   }
@@ -124,24 +124,24 @@
   <AppHeader title={replaceId ? 'Replace diary food' : 'Add food'} {date} />
   {#if replaceId}<p>The selected food will replace the existing entry in place, preserving its date and time.</p>
     <a href={`/diary?date=${date}`}>Cancel replacement</a>
-    <a href={withReplacement(`/scan?date=${date}`, replaceId)}>Barcode scan</a>
-    <a href={withReplacement(`/custom-food?date=${date}`, replaceId)}>Label scan</a>
+    <a href={withReplacement(`/scan?date=${date}`, replaceId, time)}>Barcode scan</a>
+    <a href={withReplacement(`/custom-food?date=${date}`, replaceId, time)}>Label scan</a>
   {/if}
   {#if !replaceId}<DiaryDateTime bind:date bind:time disabled={busy || $diaryQueue.busy} />{/if}
   <FoodSearch bind:query bind:results {time} onSelect={choose} onInput={searchInput} showResults={!selected} barcode={!!scannedBarcode} />
   {#if error}<p class="error" role="alert">{error}</p>
-    {#if scannedBarcode && !selected}<p><a href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`, replaceId)}>Create food or scan its label</a></p>{/if}
+    {#if scannedBarcode && !selected}<p><a href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`, replaceId, time)}>Create food or scan its label</a></p>{/if}
   {/if}
   {#if scannedBarcode && results && !selected && !results.custom.length && !results.common.length && !results.branded.length}
-    <a class="action" href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`, replaceId)}>Create food or scan its label for this barcode</a>
+    <a class="action" href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`, replaceId, time)}>Create food or scan its label for this barcode</a>
   {/if}
-  {#if !selected}<p><a href={withReplacement(date ? `/custom-food?date=${date}` : '/custom-food', replaceId)}>Create a custom food</a></p>{/if}
+  {#if !selected}<p><a href={withReplacement(date ? `/custom-food?date=${date}` : '/custom-food', replaceId, time)}>Create a custom food</a></p>{/if}
   {#if selected}
     <button class="quiet" onclick={() => { selected = null; detail = null; }}>← Results</button>
     <h2>{selected.name}</h2>
     <LastUsed foodId={selected.id} />
     {#if scannedBarcode}
-      <p>Not the right nutrition or serving size? <a href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}&from=${encodeURIComponent(selected.id)}&name=${encodeURIComponent(selected.name)}&brand=${encodeURIComponent(selected.brand || '')}`, replaceId)}>Create a corrected food for this barcode</a>. It will be offered first next time you scan.</p>
+      <p>Not the right nutrition or serving size? <a href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}&from=${encodeURIComponent(selected.id)}&name=${encodeURIComponent(selected.name)}&brand=${encodeURIComponent(selected.brand || '')}`, replaceId, time)}>Create a corrected food for this barcode</a>. It will be offered first next time you scan.</p>
     {/if}
     {#if detail}
       <form class="card" onsubmit={log}>

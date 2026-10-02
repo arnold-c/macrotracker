@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import { BookOpen, ChartLine, Target, Library, Plus, Settings, Utensils, Scale,
-    ScanBarcode, Sparkles, PackagePlus, ChefHat, ChevronLeft, ChevronRight,
+  import { BookOpen, ChartLine, Target, Library, Settings, ChevronLeft, ChevronRight,
     ChevronUp, ChevronDown } from '@lucide/svelte';
+  import AddMenu from './AddMenu.svelte';
   import { activeSection } from './navigation';
   import { api, apiOptional, localDay } from './api';
   import { checkInDue, type CheckInTarget } from './weekly-check-in';
@@ -92,20 +92,7 @@
     {#if missingWeighIn}
       <a class="weigh-in-reminder" href="/weight/new" aria-label="No weigh-in today. Add a weigh-in" title="No weigh-in today — add a weigh-in">!</a>
     {/if}
-  <details class="add-menu">
-    <summary class="icon-action" aria-label="Add items" title="Add items">
-      <Plus size={22} strokeWidth={1.5} aria-hidden="true" />
-      <span class="icon-label" data-label="Add">Add</span>
-    </summary>
-    <div class="add-options">
-      <a href={dated('/foods')}><Utensils size={18} strokeWidth={1.5} aria-hidden="true" />Add food to diary</a>
-      <a href="/weight/new"><Scale size={18} strokeWidth={1.5} aria-hidden="true" />Add weigh-in</a>
-      <a href={dated('/scan')}><ScanBarcode size={18} strokeWidth={1.5} aria-hidden="true" />Scan barcode</a>
-      <a href={dated('/describe')}><Sparkles size={18} strokeWidth={1.5} aria-hidden="true" />Describe food</a>
-      <a href={dated('/custom-food')}><PackagePlus size={18} strokeWidth={1.5} aria-hidden="true" />Create custom food</a>
-      <a href="/recipe"><ChefHat size={18} strokeWidth={1.5} aria-hidden="true" />Create recipe</a>
-    </div>
-  </details>
+  <AddMenu date={selectedDate} />
   </div>
 </nav>
 <button class="nav-toggle" type="button" onclick={toggle} aria-controls="main-nav"

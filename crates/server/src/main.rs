@@ -1499,15 +1499,23 @@ struct PreferencesPayload {
     weight_unit: String,
     #[serde(default)]
     week_start: Option<String>,
+    #[serde(default)]
+    diary_show_all_hours: Option<bool>,
+    #[serde(default)]
+    diary_start_hour: Option<u8>,
+    #[serde(default)]
+    diary_end_hour: Option<u8>,
 }
 
 async fn get_preferences(
     State(state): State<AppState>,
 ) -> Result<Json<PreferencesPayload>, StatusCode> {
     let user_id = state.user_id.clone();
-    let (unit, week_start) = with_db(state, move |conn| {
+    let (unit, week_start, diary_show_all_hours, (start_hour, end_hour)) = with_db(state, move |conn| {
         Ok((tracker_db::preferences::weight_unit(conn, &user_id)?,
-            tracker_db::preferences::week_start(conn, &user_id)?))
+            tracker_db::preferences::week_start(conn, &user_id)?,
+            tracker_db::preferences::diary_show_all_hours(conn, &user_id)?,
+            tracker_db::preferences::diary_hour_range(conn, &user_id)?))
     })
     .await?;
     Ok(Json(PreferencesPayload {
@@ -1517,6 +1525,9 @@ async fn get_preferences(
         }
         .into(),
         week_start: Some(week_start),
+        diary_show_all_hours: Some(diary_show_all_hours),
+        diary_start_hour: Some(start_hour),
+        diary_end_hour: Some(end_hour),
     }))
 }
 
@@ -1529,6 +1540,10 @@ async fn put_preferences(
         "lb" => tracker_core::units::WeightUnit::Pound,
         _ => return Err(StatusCode::BAD_REQUEST),
     };
+    if payload.diary_start_hour.is_some_and(|hour| hour > 23)
+        || payload.diary_end_hour.is_some_and(|hour| hour > 23) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     if payload.week_start.as_deref().is_some_and(|start| !matches!(start, "monday" | "sunday")) {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -1538,6 +1553,14 @@ async fn put_preferences(
         tracker_db::preferences::set_weight_unit(&tx, &user_id, unit)?;
         if let Some(start) = payload.week_start {
             tracker_db::preferences::set_week_start(&tx, &user_id, &start)?;
+        }
+        if let Some(show) = payload.diary_show_all_hours {
+            tracker_db::preferences::set_diary_show_all_hours(&tx, &user_id, show)?;
+        }
+        if payload.diary_start_hour.is_some() || payload.diary_end_hour.is_some() {
+            let (start, end) = tracker_db::preferences::diary_hour_range(&tx, &user_id)?;
+            tracker_db::preferences::set_diary_hour_range(&tx, &user_id,
+                payload.diary_start_hour.unwrap_or(start), payload.diary_end_hour.unwrap_or(end))?;
         }
         tx.commit()
     })
@@ -2969,6 +2992,15 @@ mod tests {
         let initial: serde_json::Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(initial["weight_unit"], "kg");
+        assert_eq!(initial["diary_show_all_hours"], false);
+        assert_eq!(initial["diary_start_hour"], 0);
+        assert_eq!(initial["diary_end_hour"], 23);
+        let response = router.clone().oneshot(
+            Request::builder().method("PUT").uri("/api/v1/preferences")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"weight_unit":"kg","diary_show_all_hours":true,"diary_start_hour":7,"diary_end_hour":0}"#)).unwrap()
+        ).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
         let response = router
             .clone()
             .oneshot(
@@ -2994,6 +3026,37 @@ mod tests {
         let saved: serde_json::Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(saved["weight_unit"], "lb");
+        assert_eq!(saved["diary_show_all_hours"], true);
+        assert_eq!(saved["diary_start_hour"], 7);
+        assert_eq!(saved["diary_end_hour"], 0);
+    }
+
+    #[tokio::test]
+    async fn diary_hour_range_validates_and_updates_individual_endpoints() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        drop(conn);
+        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        for (payload, status) in [
+            (r#"{"weight_unit":"kg","diary_start_hour":7}"#, StatusCode::NO_CONTENT),
+            (r#"{"weight_unit":"kg","diary_end_hour":0}"#, StatusCode::NO_CONTENT),
+            (r#"{"weight_unit":"lb","diary_start_hour":24}"#, StatusCode::BAD_REQUEST),
+            (r#"{"weight_unit":"lb","diary_end_hour":24}"#, StatusCode::BAD_REQUEST),
+        ] {
+            let response = router.clone().oneshot(Request::builder().method("PUT")
+                .uri("/api/v1/preferences").header("content-type", "application/json")
+                .body(Body::from(payload)).unwrap()).await.unwrap();
+            assert_eq!(response.status(), status);
+        }
+        let response = router.oneshot(Request::builder().uri("/api/v1/preferences")
+            .body(Body::empty()).unwrap()).await.unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(
+            &to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        assert_eq!(saved["diary_start_hour"], 7);
+        assert_eq!(saved["diary_end_hour"], 0);
+        assert_eq!(saved["weight_unit"], "kg");
     }
 
     #[tokio::test]

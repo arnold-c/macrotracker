@@ -219,6 +219,18 @@ macro targets weekly.
   the original nutrient snapshots. Retired/bare measures fall back to direct
   amounts preserving the source mass. This is separate from Library import
   staging and is not offline sync.
+- **Diary hours** — entries are grouped by their recorded local hour. By
+  default only populated hours appear. Settings → User can enable empty
+  hours within a saved inclusive start/end clock-hour range (default 00–23).
+  A range such as 07–00 wraps through midnight and includes both endpoints;
+  headers stay in chronological order within the selected date, so 00:00 is
+  the start of that date, not tomorrow. Populated hours outside the range
+  remain visible. These display preferences belong to the account.
+  Each hour header's Add menu offers only food search, barcode scan and
+  describe. Those flows and subsequent custom-food handoffs default to the
+  selected diary date and that hour's `HH:00`, with the final logging
+  date/time still editable. The main Add menu retains all its options.
+  Empty hours are display/drop targets, not logged intake or selectable foods.
 - **Diary controls** — on narrow (under 900 px) or short (at most 900 px
   high) viewports, scrolling folds the sticky macro overview smoothly into
   bare progress bars. Folding preserves the expanded page's scroll range,
