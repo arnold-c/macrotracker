@@ -1,0 +1,845 @@
+# Codebase simplification plan
+
+Status: revised execution plan. Phase 0's Rust formatting step is complete
+(revision `mrqoytqk`, "fmt: all rust files"; the backend watcher passed on a
+run started after it). No other implementation has started.
+
+Purpose: make the codebase as simple and understandable as possible by
+removing duplicated implementation and repeated computation, concentrating
+domain knowledge and state ownership, and making the repository easy to
+navigate, without losing existing functionality. This supplements `plan.md`;
+its domain requirements and `CONTEXT.md` remain authoritative. Read the
+relevant `docs/adr/` decisions before each phase.
+
+## How to read this plan
+
+Each phase states its **end state**, the **concrete deletions** it should
+produce, the **tests** that protect it, and **measurable acceptance**. The
+non-negotiable invariants are stated once below and apply to every phase;
+phases do not restate them. Line references describe the reviewed starting
+point; re-check current files before each phase.
+
+## Agreed scope and decisions
+
+- Keep the existing Rust workspace: `core`, `db`, `server`, and `import`.
+  Do not add crates, a generic repository framework, or a new application
+  architecture merely to reorganize existing code.
+- Keep SvelteKit routes and external HTTP paths stable during structural work.
+  Additive request parameters/endpoints are allowed when documented; removing
+  an endpoint requires an audit and explicit user approval.
+- Front-load low-risk, high-value work: safety fixes and deletions, backend
+  handler foundations, then reporting consolidation, before frontend moves.
+  Frontend test rewrites happen just in time, not as an up-front phase.
+- Remove the legacy trend comparison without creating a replacement.
+  `compare_trend` compares the old interpolated EWMA, not the application's
+  model trend. `compare_expenditure` uses the current filter but compares
+  expenditure, not tissue weight. The user no longer needs the trend
+  comparison. Keep causal fallback and model correctness tests; do not tune
+  the model as part of this cleanup.
+- The user has removed root `.yarnrc.yml`, `package.json`, `package-lock.json`,
+  and `yarn.lock`. Preserve those deletions. JavaScript dependency ownership
+  belongs in `web/`; do not recreate a root package.
+- Correct stale documentation, but distinguish original decision history from
+  misleading descriptions of the current implementation.
+- A smaller file count is not the objective. A module earns its place when its
+  interface hides meaningful behavior. Do not replace duplication with
+  pass-through modules, and merge existing modules that are only a few lines
+  with no independent purpose.
+- Do not generate TypeScript types from Rust (ts-rs, specta, etc.) in this
+  work; the build complexity outweighs the gain at this size. Revisit later.
+
+## Non-negotiable invariants
+
+Every phase must preserve these unless a separate behavioral change is
+explicitly agreed and tested:
+
+1. Nutrient profiles use the canonical per-100 g basis. Unknown nutrients are
+   not zero; recipe fibre/sugars have their documented special handling.
+2. Diary timestamps, recorded local dates/time zones, and nutrient snapshots
+   retain their meanings. Editing a food changes history only through the
+   existing explicit recalculation choice.
+3. Ownership comes from verified sessions. Bootstrap owner configuration is
+   not a request identity. Ordinary users cannot manage instance AI credentials,
+   accounts, recovery, or diagnostic payload logs.
+4. Programs remain canonical, non-overlapping chronological intervals with
+   frozen priors and program/week-scoped saved targets. New programs do not
+   rewrite earlier inference. Legacy repair stays confined to upgrade/recovery.
+5. Manual logging restores time-aware last-used quantities. Describe preserves
+   stated amounts. Saved recipe editing preserves ingredient masses. One-time
+   recipe edits use the logged serving and immutable hidden variants.
+6. Exported workbook recipe nutrition remains authoritative until the explicit
+   switch to ingredient-calculated nutrition. Provenance remains independent
+   of editable ingredient amounts.
+7. AI parsing, classification, web lookup, and fallback retain their distinct
+   capabilities, confirmation rules, diagnostics, cost/retry limits, and owner
+   attribution. Batch reconstruction remains the documented exception.
+8. Diary queues are tab-local and date-scoped. Successful logs leave the queue;
+   failed/uncommitted drafts remain. Queued copies and immediate snapshot copies
+   are not interchangeable.
+9. Personal import, original-owner recovery, direct sharing, and whole-instance
+   backup retain separate policies. Credentials and sessions never enter
+   personal JSON exports.
+10. Touch, keyboard, reduced-motion, accessibility, and account-switch cleanup
+    behavior remain intact.
+11. JSON response shapes are unchanged by structural revisions. Where a server
+    transport type is removed in favour of serializing a db type, the emitted
+    JSON must be byte-for-byte equivalent and covered by a response test.
+
+Do not touch production databases, personal exports, `.env/`, credentials,
+Caddy, backup schedules, or live AI providers for this work. Use isolated
+synthetic fixtures, temporary directories, and local provider mocks.
+
+## Review findings and where they are resolved
+
+Original review findings:
+
+| Finding | Phase |
+| --- | --- |
+| R1. Reduce responsibilities in server `main.rs` | 2, 3, 4 |
+| R2. Consolidate reporting/inference/targets | 3 |
+| R3. Remove MacroFactor CSV round-trip | 7 |
+| R4. Share OFF normalization | 6 |
+| R5. Separate Settings and Administration | 11 |
+| R6. Consolidate reviewed food selection and recipe drafts | 10 |
+| R7. Feature-oriented frontend directories | 9 |
+| R8. Concentrate chart/diary interaction state | 12, 13 |
+| R9. Centralize personal-data format/table knowledge | 8 |
+| R10. Replace implementation-text tests | Just-in-time rule; 9–13 |
+| Smaller: compatibility-wrapper chains | 5 |
+| Smaller: legacy trend comparison | 1 |
+| Smaller: stale documentation | Inline updates; 14 |
+| Smaller: root/web JavaScript tooling ownership | 0, 14 |
+
+Additional findings from the second review:
+
+| Finding | Phase |
+| --- | --- |
+| N1. Report history recomputed per day and per request (`diary_balance` runs a full inference per day; Progress page and every `TimeChart` refetch `/programs`) | 3, 12 |
+| N2. Inconsistent "today": some endpoints use the phone date, others silently use the server's UTC date | 3 (characterize, then behavioral fix) |
+| N3. Two unnamed daily-intake policies and a dead branch in `expenditure_history_at` | 1 (dead branch), 3 (policies) |
+| N4. Causal fallback written 3×, same-day weight averaging 3×, EWMA `0.1` repeated | 1, 3 |
+| N5. Handler boilerplate: owner clone, date parsing, `found → 204/404`, `today` defaulting, duplicated validation | 2 |
+| N6. Server transport types that mirror db types field for field | 2 |
+| N7. Wrapper chains across search, recipes, goals, check-ins, diary, summary, AI | 5 |
+| N8. SQL split across crates (server `library.rs` job state machine; inline SQL in handlers and reporting) | 2, 3, 4 |
+| N9. MacroFactor workbook round-tripped through the browser as `number[]`, written to temp files repeatedly, and import order duplicated between CLI and web | 7, 11 |
+| N10. Ignored catalogue spike test deletes `data/spike.sqlite`, the default development database | 1 |
+| N11. Formatting never scheduled | 0 (Rust done; frontend pending) |
+| N12. Bootstrap/session owner distinction enforced only by convention | 2 |
+| N13. Frontend: repeated JSON request boilerplate, repeated time-zone lookup, duplicated wire types, very small single-function modules, OFF nutrient set differs between adapters | 6, 9 |
+
+## Execution and validation rules
+
+- Begin each phase with `jj status` and a check of the current files.
+- Keep moves, behavior-preserving consolidation, and intentional behavior changes
+  in separate small revisions. Never combine formatting with moves.
+- Use `component: brief summary` revision titles. Explain purpose and whether
+  the change is structural or behavioral in the body; wrap at 72 columns.
+- Prefer explicit imports. Avoid wildcard parent imports, barrel re-export
+  chains, generic `utils/` dumping grounds, and interfaces for hypothetical
+  adapters. Remove temporary bridges before a phase ends.
+- If a behavioral discrepancy appears, characterize it with a test first and
+  record it in this plan rather than silently choosing a side.
+- Update test import paths and the architecture map when files move. Update
+  behavior documentation in the same revision as any approved behavior change.
+
+### Just-in-time test conversion
+
+Do not rewrite all source-text (`?raw`) tests up front. Before moving or
+restructuring a module, convert only the tests that would obstruct that move:
+
+- Classify each assertion as behavior, deliberate static restriction (e.g. a
+  forbidden viewport setting), or incidental spelling. Keep the first two.
+- Prefer extracting component state into a `.svelte.ts` module (Svelte 5 runes)
+  or a pure TypeScript function and testing that without a DOM.
+- Add a DOM-capable Vitest environment only when an interaction genuinely
+  cannot be tested otherwise; review the dependency before installing and do
+  not introduce a second test framework.
+- Interaction coverage must not be replaced solely with static markup checks.
+
+### Test gates
+
+`.pi/test-watch/` exists with `backend` and `frontend` suites. For covered
+changes, use the suite's `status` file instead of launching duplicate runs.
+After the final edit for a gate, require a completed successful run whose
+`started_at` is later than that edit. A missing, running, or stale result is
+not a pass; a later `finished_at` alone is insufficient. Read the named log on
+failure.
+
+If a watcher does not cover a relevant test/configuration, run it explicitly:
+
+- Rust: targeted `cargo test -p tracker-core`, `-p tracker-db`,
+  `-p tracker-import`, or `-p tracker-server`, with filters where helpful.
+- Web: from `web/`, targeted Vitest tests during development; the complete
+  `yarn test` gate includes Vitest, Svelte checks, and a production build.
+- Embedded frontend routes: `cargo test -p tracker-server --features web` when
+  not covered by the backend watcher. Confirm watcher commands in their logs.
+- Never run ignored tests that touch `data/` (see Phase 1) and never treat
+  ignored tests or live-browser checks as automated passes. List manual checks
+  separately.
+
+Documentation-only revisions need content/link review, not a runtime suite.
+
+### Query-count instrumentation
+
+Phases 3 and 4 assert query counts rather than wall-clock time. Use
+`rusqlite`'s trace/profile hook (or a counting wrapper in test code only) to
+count statements per request in synthetic fixtures. Do not add production
+instrumentation for this.
+
+## Phase 0 — Baseline and tooling decisions
+
+Preparation; no behavioral changes.
+
+Done:
+
+- [x] One-off `cargo fmt` across all Rust files (`mrqoytqk`). Backend watcher
+      passed on a run started after it.
+
+Remaining:
+
+- [ ] Preserve the user's root manifest/lockfile deletions; record any other
+      in-flight work.
+- [ ] Record current watcher results and commands as the baseline.
+- [ ] Decide the single frontend formatter: either declare `prettier` and
+      `prettier-plugin-svelte` in `web/package.json` and move `.prettierrc`
+      into `web/` (or point to it explicitly), or remove `.prettierrc`. Today
+      `TimeChart.svelte` is Prettier-formatted (double quotes) while other Svelte
+      files are not. Dependency installation needs approval.
+- [ ] If a formatter is adopted, apply it in one formatting-only revision
+      before any frontend file moves.
+- [ ] Inventory: public HTTP routes and which frontend code calls each;
+      CLI/maintenance commands; backup format names; session/local storage
+      keys; module entry points. Flag endpoints with no caller for later
+      review (e.g. `GET /api/v1/summary/{date}` has no frontend caller).
+      Do not remove any endpoint without user approval.
+- [ ] Inventory `?raw` tests and what each intends to protect, for use by
+      the just-in-time rule.
+
+Acceptance: baseline recorded; one frontend formatting invocation is
+documented and works from `web/`; endpoint inventory exists in this plan or
+an appendix.
+
+## Phase 1 — Safety fixes and pure deletions
+
+Low risk, independent of later phases.
+
+### 1A. Catalogue loading must not delete the development database
+
+Today bulk catalogue loading (USDA/CNF/OFF) only runs through the ignored test
+`spike_all` in `crates/import/src/fdc.rs`. Its helper `spike::fresh_db`
+deletes `data/<name>`, and `spike_all` uses `spike.sqlite`, which is the default
+`TRACKER_DATABASE` in `.cargo/config.toml` and the database used in
+`docs/backups.md` examples. Running ignored import tests can therefore wipe it.
+
+- [ ] Add a `tracker-import catalogue <data-dir> <database>` subcommand that
+      runs the existing CNF/FDC/OFF importers in their current order, without
+      changing importer behavior.
+- [ ] The command refuses to run against a database containing any personal
+      rows (users with diary, weigh-in, recipe, or account data) unless an
+      explicit `--allow-existing` flag is given, and never deletes files.
+- [ ] Change ignored spike tests to write to a temporary directory; remove
+      `fresh_db`'s file deletion. Keep them ignored.
+- [ ] Update `plan.md`'s "Food data spike" instructions to the new command.
+
+### 1B. Remove the legacy trend comparison and interpolated trend
+
+- [ ] Remove `TrendComparison`, `compare_trend`, and its ignored test from
+      `crates/import/src/macrofactor.rs`.
+- [ ] Re-audit callers, then remove `trend_weights` and tests exclusive to it
+      from `crates/core/src/trend.rs`.
+- [ ] Replace any mixed legacy tests with direct `causal_trend_weights` tests:
+      input validation, same-day averaging, gaps, and causality.
+- [ ] Keep `compare_expenditure` and current filter tests.
+
+### 1C. Delete dead code found in review
+
+- [ ] In `expenditure_history_at`, the `entry_count == 0 => Some(0.0)` branch
+      is unreachable because `DailySummary::logged` already requires
+      `entry_count > 0`. Remove it, with a test pinning current behavior for
+      empty, explicitly complete, and incomplete days.
+- [ ] Remove AI test-only entry points that duplicate `execute` once Phase 5
+      consolidates the request API (track here, do it there).
+
+Acceptance: no code path deletes files under `data/`; catalogue loading has a
+real command; no interpolated trend implementation or trend comparison remains;
+the dead intake branch is gone with behavior pinned by tests.
+
+## Phase 2 — Backend handler foundations
+
+Structural. Removes repeated handler code before anything is moved.
+
+### 2A. Make owner identity a type, not a convention
+
+Today `AppState { database, user_id }` is both the router state (holding the
+bootstrap owner) and the per-request owner inserted by `auth::protect`;
+`request_context::OwnerState` picks the request extension, with a
+`#[cfg(test)]` fallback to router state.
+
+- [ ] Split into router state without a user (`AppState { database }`) and an
+      `Owner { database, user_id }` extractor available only from the verified
+      request extension. Bootstrap-only code (`auth::initialize`,
+      `library::start`) receives the bootstrap ID explicitly.
+- [ ] Replace the test fallback with a small test helper that wraps a router
+      and injects an `Owner` extension, so tests no longer depend on a
+      production code path that only exists under `cfg(test)`.
+- [ ] Keep authenticated application tests that exercise the real
+      `auth::protect` path.
+
+### 2B. Small shared handler helpers
+
+Starting counts in `crates/server/src`: ~60 `state.user_id.clone()`, ~40
+`NaiveDate::parse_from_str`, ~35 hand-written `found → 204 / 404` branches.
+
+- [ ] `Owner` exposes a `db(|conn, user| ...)` helper that wraps the existing
+      `with_db` (keep `spawn_blocking`, one connection per request, and the
+      current error-to-status mapping).
+- [ ] Add a `LocalDate` serde newtype (validated `YYYY-MM-DD`) for path and
+      query parameters so invalid dates are rejected during extraction with
+      the same `400` status. Check-ins keep their structured `Problem` errors.
+- [ ] Add `fn no_content_or_not_found(found: bool)` (or equivalent) and use it
+      wherever a boolean "found" maps to `204`/`404`.
+- [ ] Deduplicate weigh-in validation between `add_weight` and
+      `update_weight`, and diary local-day validation callers.
+- [ ] Do not change `today` defaulting yet; centralize it in one function so
+      Phase 3 can change it in one place.
+
+### 2C. Remove transport types that mirror db types
+
+- [ ] Where a server struct is a field-for-field copy of a db struct
+      (candidates: `DiaryEntry`/`DiaryNutrient`, `Weight`, `ProfilePayload`),
+      derive `Serialize` on the db type and delete the copy.
+- [ ] Keep server types where JSON differs: e.g. `DailySummary` stores
+      nutrients as `(String, f64)` tuples but responds with `{key, amount}`
+      objects; `Food` applies USDA display-name formatting.
+- [ ] Add response-shape tests before each removal (invariant 11).
+
+### 2D. Move inline SQL out of handlers
+
+- [ ] Move into `tracker-db`: `food_detail`'s food/barcode queries,
+      `diary_dates`, `diary_balance`'s date query, and the
+      `import::save` weigh-in existence check.
+- [ ] Reporting SQL (macro first-date query, prior-freeze `UPDATE goals`) moves
+      in Phase 3; library job SQL moves in Phase 4.
+
+Acceptance: no handler clones the owner ID manually; date parsing and
+found-status mapping each have one implementation; owner identity in personal
+handlers can only come from the verified request; JSON responses unchanged.
+
+## Phase 3 — Reporting module and consolidation
+
+Addresses R2, N1–N4, part of N8. Highest-value backend phase. Do the
+structural move first, then consolidation in separate revisions, then each
+behavioral correction in its own revision.
+
+Starting implementation: `formula_prior_for`, `program_prior`,
+`expenditure_history(_at)`, `target_for_day(_at/_with_history)`,
+`program_week_start`, `weight_trend`, `today_summary`, `diary_balance`,
+`expenditure_series`, `week_target`, `preview_prior` in `main.rs`;
+`programs.rs`, `check_ins.rs`, `macro_reports.rs`; `db/summary.rs`.
+
+### 3A. Move (structural)
+
+- [ ] Create `crates/server/src/reporting.rs` (or `reporting/` if it grows)
+      holding evidence preparation, history assembly, causal fallback, and
+      target policy. Route handlers for these endpoints stay thin.
+- [ ] Replace `use super::*` in `check_ins.rs` and `macro_reports.rs` and
+      `crate::` root-private imports in `programs.rs` with explicit imports
+      from `reporting`.
+
+### 3B. One implementation of each rule (structural)
+
+- [ ] **Causal fallback**: one function fills missing model `trend_kg` from
+      `causal_trend_weights`; replace the three copies in `today_summary`,
+      `weight_trend`, and `programs::reports`.
+- [ ] **Same-day averaging**: one `tracker-core` function produces daily mean
+      weights; used by `causal_trend_weights` and evidence preparation.
+- [ ] **EWMA constant**: one named constant replaces the repeated `0.1`.
+- [ ] **Daily intake policies**: name the two existing policies in one place
+      and test them:
+      - *model evidence*: day is `logged` (before today, non-empty, not marked
+        incomplete); used by inference;
+      - *display intake*: non-empty and not marked incomplete, including today;
+        used by macro and balance views.
+- [ ] **Prior freezing**: move the `UPDATE goals SET prior_mean…` into
+      `tracker-db` next to `freeze_default_prior`; keep it inside the existing
+      transaction boundaries and distinct from pure projections.
+- [ ] Keep numeric inference in `core`, SQL in `db`, orchestration in
+      `reporting`.
+
+### 3C. Remove repeated computation (structural; equivalence-tested)
+
+Starting behavior:
+
+- `diary_balance` calls `target_for_day_at` per day without a history, so a
+  100-day range runs up to 100 full inferences.
+- `today_summary` infers twice (target, then trend) and loads weights again.
+- `macro_reports` calls `program_week_start` and `programs::for_date` per day.
+- `expenditure_history_at` runs three queries per day over the whole history.
+- `programs` list/detail build every program's full report to return a list
+  or a single program.
+
+Work:
+
+- [ ] Compute one history per request and pass it to every target/trend
+      lookup in that request (`diary_balance`, `today_summary`, macro reports).
+- [ ] Load daily summaries for a date range in one query (preserving
+      completeness and the all-entries-known nutrient rule), and preferences
+      and the program timeline once per request.
+- [ ] Separate program summary projection from full report materialization;
+      `GET /programs` returns summaries without building every chart series;
+      detail builds one program.
+- [ ] Equivalence tests compare old and new outputs on synthetic fixtures
+      before the old path is deleted.
+- [ ] Query-count tests: `/diary/balance` and `/summary/today` do not scale
+      inference with the number of days; history evidence loads in a bounded
+      number of queries.
+- [ ] Do not add a process-wide cache.
+
+### 3D. Make "today" explicit (characterize, then behavioral)
+
+Current date policies:
+
+| Endpoint | `today` source |
+| --- | --- |
+| `/expenditure`, `/summary/today`, `/diary/macros`, `/diary/balance` | phone (`today` query), UTC fallback |
+| `/weight-trend` | server UTC (`expenditure_history`) |
+| `/targets/{date}` | server UTC (`target_for_day`) |
+| `/check-ins/{date}` | server UTC (`expenditure_history`) via `preceding` |
+| `/programs`, `/programs/{id}` | the `date` parameter itself is treated as today |
+| `/summary/{date}` | server UTC (`summary::for_day`) |
+| `POST /goal` future-start check | server UTC |
+
+Effects: near midnight outside UTC, the Weight page and Expenditure page can
+show different model histories; in zones ahead of UTC a check-in can exclude
+yesterday's intake because the server still considers it "today".
+
+- [ ] Characterize each case with a test using fixed dates.
+- [ ] Behavioral revision (needs approval): accept an optional `today` on
+      `/weight-trend`, `/targets/{date}`, and check-ins (additive), send it from
+      the frontend, and use the calculation date as the evidence boundary for
+      check-ins. Keep current-week versus historical check-in evidence limits.
+- [ ] Remove the server-clock variants (`expenditure_history`,
+      `target_for_day`, `summary::for_day`) once no caller remains; the server
+      clock fallback lives in exactly one function.
+- [ ] Document the program-report date policy explicitly rather than changing
+      it unless the user approves.
+
+### 3E. One Progress request (additive, optional)
+
+- [ ] The Progress dashboard currently calls `/summary/today`, `/expenditure`,
+      `/weight-trend`, and `/programs`, each recomputing history. Evaluate an
+      additive endpoint returning these together from one history. Adopt only
+      if it removes frontend orchestration as well as server work; keep the
+      existing endpoints for other views.
+
+Tests throughout: prior-only/missing data, carried uncertainty, program
+isolation, historical edits, default and deleted programs, preferred week
+start, saved/inferred/imported target precedence (including default
+maintenance and mid-week restarts), and fallback. Cross-view tests show
+summary, trend, program dashboard, macro report, and check-in agree when their
+date policies agree.
+
+Acceptance:
+
+- `causal_trend_weights` is called from one server location.
+- No server-clock `_at`/non-`_at` pairs remain; one function owns the fallback.
+- Query-count tests pass for balance and today summary.
+- No model constants, evidence thresholds, estimates, program semantics, or
+  uncertainty interpretation change.
+
+## Phase 4 — Finish splitting the server
+
+Addresses R1 and the rest of N8. Structural.
+
+- [ ] Extract remaining handler groups from `main.rs` into feature modules,
+      each owning its route registration and transport types: foods
+      (search, favorites, barcode, detail, nutrients, usage), diary, weigh-ins,
+      profile/preferences, goals/targets, recipes, custom foods.
+- [ ] Leave startup, maintenance dispatch, the `--with-pass-cli` launcher,
+      embedded web asset hosting, and route composition in clearly named entry
+      modules (`main.rs` plus e.g. `web_assets.rs`).
+- [ ] Move the library-import job state machine SQL from
+      `crates/server/src/library.rs` into `tracker-db::library`, which already
+      owns `claim`, `fail`, `delete`, and `reviewed` for the same table. The
+      server keeps scheduling and AI calls only.
+- [ ] Move `main.rs` tests with their handlers; keep authenticated application
+      tests.
+- [ ] Introduce a small Rust test fixture module per crate for repeated setup
+      (users, foods with nutrients, weigh-ins, programs); there are ~20 copies of
+      `INSERT INTO users(id) VALUES ('test-user')` in `main.rs` tests alone. If
+      fixtures are needed across crates, use a `test-support` feature on
+      `tracker-db` rather than duplicating them.
+
+Acceptance: `main.rs` contains only module declarations, startup, and route
+composition (target: under ~150 lines outside tests). No feature module uses
+`use super::*`. No `conn.execute`/`query_row`/`prepare` in server feature
+modules except `restore`, `maintenance`, `auth`, and personal-data export
+until Phase 8. HTTP paths, payloads, status codes, body limits, auth wrapping,
+and embedded asset behavior unchanged.
+
+## Phase 5 — Collapse wrapper chains into explicit inputs
+
+Addresses the wrapper-chain finding and N7. Structural, per chain.
+
+Chains found:
+
+| Area | Functions |
+| --- | --- |
+| Search | `search_groups` → `_filtered` → `_at_time` → `_for_logging` |
+| Recipes | `create` / `create_with_items` / `create_in`; `update` / `update_with_basis` / `update_with_items` (11 positional arguments, two bools) |
+| Custom foods | `create` / `create_from_import` / `create_with_reference` |
+| Goals | `set_goal` / `set_percent_goal` / `start_program` / `start_program_with_target` |
+| Check-ins | `check_in` / `check_in_at` |
+| Diary | `transfer_entries` / `transfer_entries_at`; `last_used` / `last_used_at_time` |
+| Summary | `for_day` / `for_day_at` (removed in Phase 3) |
+| AI | `request` / `request_traced` / `request_checked` (+ test-only `request_with`, `request_checked_with`) |
+
+- [ ] For each chain, introduce one input struct (e.g. `SearchQuery`,
+      `RecipeInput`, `ProgramStart`) with named fields and defaults, and one
+      function. Replace positional booleans with named fields or enums.
+- [ ] Preserve meaningful policy that a wrapper encoded. In particular,
+      `recipes::update_with_basis` keeps the saved item yield and import source;
+      express that as an explicit field (e.g. `keep existing` versus `replace`)
+      rather than deleting the behavior.
+- [ ] AI: keep one validator signature (`Result<(), &'static str>`), with the
+      text, web, and choice inputs as the distinct capabilities. Tests call
+      `execute` through a single test hook.
+- [ ] Move test-only setup to fixtures when tests are the only reason a
+      wrapper exists.
+
+Acceptance: each listed area has one public entry point per operation; no db
+function takes more than one positional boolean; preserved defaults are tested.
+
+## Phase 6 — Consolidate Open Food Facts normalization
+
+Addresses R4 and part of N13. Structural first; output differences are
+documented behavioral changes.
+
+Starting files: `crates/server/src/off.rs`, `crates/import/src/off.rs`.
+
+Known difference: the CSV table maps more nutrients than the HTTP adapter
+(ALA, EPA, DHA, soluble and insoluble fibre, chromium, molybdenum, chloride).
+The HTTP request already fetches all `nutriments`, so unification will add
+these to barcode lookups.
+
+- [ ] Characterize HTTP and CSV outputs on equivalent synthetic inputs first.
+- [ ] Put shared normalization in `tracker-import` (the server already depends
+      on it): nutrient mapping, unit conversion, kcal/kJ fallback and
+      plausibility limit, brand extraction, barcode storage exceptions (8-digit
+      codes), and serving interpretation. Keep transport/I/O out of `core`.
+- [ ] Shape: the normalizer takes a field lookup keyed by OFF field name
+      (e.g. `Fn(&str) -> Option<f64>` / `Option<&str>`). The CSV adapter
+      resolves header indices once and looks up by index; the HTTP adapter
+      reads JSON. Do not build JSON objects per CSV row.
+- [ ] Keep HTTP rate limiting, timeouts, miss behavior, and deduplication;
+      keep CSV streaming, gzip, and country filtering.
+- [ ] Separate behavioral revision: adopt the larger nutrient set for HTTP,
+      documented and tested.
+- [ ] Tests: kcal/kJ fallback, zero versus missing nutrients, mg/µg
+      conversion, eight-digit barcodes, absent servings, volume without density.
+
+Acceptance: one nutrient table and one normalization implementation, exercised
+by both adapters.
+
+## Phase 7 — MacroFactor import without round-trips
+
+Addresses R3 and N9.
+
+Starting behavior:
+
+- The preview returns the entire workbook to the browser as
+  `workbook: number[]` (JSON numbers, up to 32 MB uploaded), and the browser
+  sends it back on confirm.
+- The server writes the workbook to temporary files three or four times
+  (weights, library, profile/targets/partial days, goal).
+- Confirmed food rows are re-serialized to CSV (`csv_from_preview`), written to
+  a temporary file, and re-parsed by `macrofactor_food_log::import`.
+- Workbook import order is written twice: `crates/import/src/main.rs` and
+  `crates/server/src/import.rs::save`.
+
+Work, structural first:
+
+- [ ] Move food-log record parsing/validation into `tracker-import`; preview
+      and confirm use the same parsed-record type and validation. The server
+      still revalidates client-edited preview values. Separate canonical
+      nutrient keys from source header labels without changing the preview
+      payload.
+- [ ] Save reviewed records directly; delete `csv_from_preview` and food-log
+      temporary-file plumbing. The CSV CLI becomes an adapter over parse+save,
+      preserving filename/row-index identity; add reimport tests first.
+- [ ] Open the workbook once from memory (calamine supports readers over a
+      `Cursor`) and pass the opened workbook to each import function instead of
+      a `&Path`. Remove the remaining temporary files.
+- [ ] One workbook import function owns ordering for both CLI and web: dated
+      diary/weight evidence before binding the undated goal configuration,
+      with an option for the web flow's edited weights to replace workbook
+      weights.
+- [ ] Behavioral/contract revision (needs approval): stop round-tripping the
+      workbook through the browser. Options: a short-lived, owner-scoped server
+      staging ID, or the browser re-uploading the original file with the
+      confirmed rows. Document the request change. Until then, at minimum
+      keep it out of deep Svelte reactivity (Phase 11).
+- [ ] Characterize partial failure across workbook categories; do not claim
+      whole-import atomicity unless deliberately implemented separately.
+- [ ] Tests: snapshots, unknown nutrients, edited and skipped rows, invalid
+      and ambiguous local times, limits, repeated imports, owner separation.
+
+Acceptance: no temporary files or CSV re-serialization in the import path;
+CLI and web share the workbook ordering function; repeat-import semantics
+unchanged.
+
+## Phase 8 — Give personal-data formats one home
+
+Addresses R9. Structural isolation before deduplicating policies.
+
+Personal export currently lives in `crates/server/src/import.rs` alongside
+MacroFactor ingestion; table lists are repeated in `import.rs` (`USER_TABLES`),
+`restore.rs` (`spec(...)` list and a second name list), `restore/portable.rs`,
+and maintenance reset ordering.
+
+- [ ] Separate MacroFactor ingestion from personal export/reset/recovery.
+- [ ] Inventory export table lists, restore specs, ownership checks,
+      dependencies, defaults, format identifiers, and reset ordering.
+- [ ] Consolidate shared table knowledge where semantics match; encode
+      differing operation policies explicitly.
+- [ ] Preserve foreign-key ordering, natural-key/NULL identity rules,
+      tombstones, dependency bundling, hidden variants, consistent snapshots,
+      portable identity remapping, graph limits, cycle rejection, conflict
+      preview/revalidation, keep/replace review, obsolete child removal,
+      atomic writes, canonical-only program import, fresh-database restore
+      refusal-to-overwrite, and recovery-only compatibility upgrades.
+- [ ] Tests: table coverage and round-trips across all personal categories;
+      credential/session exclusion; foreign owner rejection; repeat import;
+      malformed dependencies; overlapping programs; concurrent changes;
+      rollback.
+- [ ] Migrations unchanged.
+
+Acceptance: a test fails if a personal table is added to the schema without
+being classified for export, restore, and reset.
+
+## Phase 9 — Frontend foundations and feature directories
+
+Addresses R7, R10 (just in time), and N13.
+
+### 9A. Shared request and date helpers
+
+- [ ] Add `postJson`/`putJson` (or a `json(body)` init helper) to `api.ts`;
+      replace the ~45 hand-written `content-type`/`JSON.stringify` blocks.
+      Never set JSON content type for `FormData`.
+- [ ] One `deviceTimeZone()` helper replaces the five
+      `Intl.DateTimeFormat().resolvedOptions().timeZone` lookups.
+- [ ] One helper builds report query strings with the phone's `today`.
+
+### 9B. Feature directories
+
+Suggested organization (adapt to actual dependencies):
+
+```text
+web/src/lib/
+  diary/        # entries, queue, calendar, selection, gestures
+  foods/        # search, portions, usage, custom foods, nutrition display
+  recipes/      # drafts, provenance, import/review, ingredient editing
+  progress/
+    charts/     # chart math, view state, rendering
+  accounts/     # authentication, owner cleanup, user/admin accounts
+  ai/           # routing, credentials UI, diagnostics, logging
+  data-transfer/# personal import, recovery review, export UI
+  ui/           # genuinely shared navigation and presentation
+```
+
+- [ ] Move one feature group per revision, colocating tests; update imports
+      directly with no permanent re-export bridges.
+- [ ] Merge single-function modules into their feature module when they have
+      no independent consumer (candidates: `barcode.ts`, `food-search.ts`,
+      `diary-selection-scroll.ts`, `food-time.ts`, `nutrition.ts`,
+      `report-colors.ts`, `weigh-in-reminder.ts`, `diary-add-link.ts`,
+      `food-replacement.ts`). Keep their tests as behavior tests of the
+      merged module.
+- [ ] Put wire types beside the owning feature (one `Portion`, one
+      `TrendPoint`, one weight `Unit`, etc.) instead of per-route copies.
+- [ ] Keep route wrappers that genuinely select a view.
+
+Acceptance: no `fetch(` outside `api.ts` and `auth.ts`; no duplicated wire
+type definitions across routes; each feature's implementation and tests live
+together.
+
+## Phase 10 — Reviewed food/ingredient selection and recipe drafts
+
+Addresses R6.
+
+Starting implementation: foods/describe/recipe routes, `DiaryRecipeEdit.svelte`,
+`IngredientCopy.svelte`, portion/nutrition helpers, recipe draft/photo storage
+(`recipe-draft`, `recipe-described`, `recipe-from-diary` session keys written
+from `describe`, `recipe`, `diary`, and `LibrarySection`).
+
+- [ ] One food-detail module: types, loading (portions and nutrients from the
+      single detail response), stale-response protection, loading/error/retry,
+      quantity validation, selected-mass calculation, replacement behavior.
+- [ ] Keep amount initialization explicit per flow (manual logging, describe,
+      saved recipes, one-time edits); never overwrite reviewed amounts.
+- [ ] No unbounded global detail cache; if deduplicating in-flight reads,
+      account for meal-time context, owner changes, and mutable definitions.
+- [ ] Share nutrient display definitions where presentation is identical.
+      Failed requests are not empty nutrient profiles.
+- [ ] One draft/handoff module owns creation, validation, reading,
+      consumption, and clearing for all three session keys, including
+      malformed data; keep photos in IndexedDB with owner verification and
+      account-switch cleanup.
+- [ ] Preserve yield/item yield, source text/mass, exported references,
+      staging identity, saved recipe identity, and custom-copy retry identity.
+- [ ] Characterize browser recipe nutrition against Rust derivation with
+      shared examples; do not add WASM.
+- [ ] Tests: late replacement responses, time-specific defaults, source
+      preservation, missing macros, copy retries, draft round-trips, malformed
+      drafts, navigation, reload, owner-switch cleanup.
+
+Acceptance: no route reads or writes recipe draft session keys directly.
+
+## Phase 11 — Separate Settings and Administration
+
+Addresses R5 and part of N9.
+
+`routes/settings/+page.svelte` interprets all settings/admin pathnames, holds
+AI, import, restore, and account state together, and issues five direct
+`fetch` calls that bypass `api()` (and therefore its 401/password-change
+handling).
+
+- [ ] Extract User, AI credentials, MacroFactor import, export, recovery, and
+      reset views into their feature modules; routes select views.
+- [ ] Ordinary settings must not fetch administrator AI metadata.
+- [ ] Route all requests through `api()` (with `FormData` support). Preserve
+      plain-text validation messages, structured details, no-store, cookies,
+      and destructive-operation confirmations. Keep auth transport distinct
+      where needed to avoid refresh loops.
+- [ ] Keep the MacroFactor preview's workbook bytes out of deep reactive state
+      (`$state.raw` or a non-reactive variable) until Phase 7 removes the
+      round-trip.
+- [ ] Tests: ordinary/admin navigation, unauthorized responses, session expiry
+      during import/recovery/reset, required password replacement,
+      previews/conflicts, credential operations, destructive confirmations.
+
+Acceptance: each settings view loads only its own state; no direct `fetch`.
+
+## Phase 12 — Chart interaction and report policy
+
+Addresses the chart half of R8 and the frontend half of N1.
+
+- [ ] Load program spans once per report page and pass them to charts;
+      `TimeChart` no longer fetches `/programs` itself (today each chart without
+      a `programs` prop issues its own request).
+- [ ] Move report visit/default policy out of generic chart rendering.
+- [ ] Concentrate range/end selection, linked windows, navigation, pan/zoom,
+      and gesture lifecycle in one chart interaction module (`.svelte.ts`),
+      tested without the full route.
+- [ ] Keep axis/line/tooltip/window math modules that have leverage; keep SVG
+      rendering in the component, without many shallow markup modules.
+- [ ] Preserve program bounds, report visit retention, All time versus 3M
+      defaults, gaps, carried dotted lines, bands, isolated markers, zero line,
+      and tooltips.
+- [ ] Tests: pointer cancel/release, pinch, wheel anchoring, keyboard
+      navigation, synchronized windows, resize, fixed axes, report/program
+      transitions. Check keyboard/responsive behavior in a real browser.
+
+Acceptance: one `/programs` request per report page load; rendering does not
+know how the report was loaded.
+
+## Phase 13 — Diary selection and gesture lifecycle (optional, last)
+
+Highest risk relative to code removed; requires real-device validation. Do it
+only after Phases 0–12 and only when phone testing is available.
+
+- [ ] One owner of selection/anchor, held gesture, click suppression, drag
+      cancellation, and selection-actions visibility.
+- [ ] Separate interaction orchestration from transfer/logging operations;
+      preserve ordering around `tick`, row replacement, and async reloads.
+- [ ] Preserve native pre-threshold scrolling, same-finger hold-and-drag,
+      cancellation, stationary-release actions, mouse dragging, keyboard Move,
+      swipe navigation, sticky overview state, scroll preservation, and
+      reduced motion.
+- [ ] Tests: full sequences including move away/back, rerender during hold,
+      selected-hour toggles, canceled transfers, date changes, stale loads.
+- [ ] Manual checks on a real phone plus mouse/keyboard; synthetic pointer
+      tests alone do not validate iPhone behavior.
+
+Acceptance: less state choreography in the diary route with identical
+interaction sequences and logging/copy semantics.
+
+## Phase 14 — Documentation and remaining tooling
+
+Documentation also changes inline with each phase.
+
+- [ ] ADR 0001: current SQLite implementation is `rusqlite`, not `sqlx`;
+      preserve historical rationale.
+- [ ] ADR 0006: administration and payload-log browsing/toggling require
+      enabled administrator sessions.
+- [ ] Align Settings versus Administration wording across `CONTEXT.md`,
+      `plan.md`, authentication, backups, and AI docs.
+- [ ] Remove trend-comparison instructions; label retained accuracy figures
+      as historical.
+- [ ] Document the date policy table from Phase 3D as implemented.
+- [ ] Update the architecture/path map; document the catalogue command.
+- [ ] Review `plan-ui-redesign.md` and other plans for misleading status
+      claims; mark historical descriptions explicitly.
+- [ ] Review glossary labels; keep pending passkeys, offline work, and
+      calibration limitations.
+- [ ] Record load-bearing policy changes (date policy, workbook staging) as
+      ADR amendments; file moves alone need no ADR.
+- [ ] Confirm `web/package.json` and `web/yarn.lock` are the sole JS
+      manifest/lockfile; audit build scripts, editor/agent config, and docs for
+      root package assumptions. Confirm root `.yarn/` and `node_modules/` are
+      local artifacts before proposing cleanup; never delete them blindly.
+- [ ] Ensure `crates/server/build.rs` tracks the frontend inputs actually used
+      (including web-local formatter/config files if relevant); plain Rust
+      tests still need no Node.
+- [ ] Validate a clean web install/check/build from `web/` (with approval for
+      installation). If blocked by network policy, report that rather than
+      claiming validation.
+
+## Phase 15 — Final regression and completion review
+
+- [ ] Fresh completed watcher runs after the final edits; run uncovered suites
+      explicitly, including `--features web`.
+- [ ] Rehearse synthetic personal export/import, same-owner recovery, and
+      fresh-database restore, including recipe provenance and program history.
+- [ ] Check authenticated owner isolation and admin permissions through the
+      real auth layer after all moves.
+- [ ] Real-browser smoke checks: search/describe/recipe handoff, diary queue
+      and retry, Settings/Admin, chart navigation, touch/keyboard diary actions.
+      Record device checks still outstanding.
+- [ ] Review `jj diff` for accidental schema/model/HTTP-contract changes and
+      confirm the root deletions remain.
+- [ ] Update this plan's checkboxes and summarize retained duplication,
+      deferred work, approved behavioral corrections, and test evidence. Do not
+      imply calibration or live-provider validation.
+
+## Measurable completion criteria
+
+The work is complete when every finding above has an implemented resolution
+or an evidence-based reason to keep specific code, and:
+
+- `main.rs` is entry point and route composition only (under ~150 lines
+  outside tests).
+- `causal_trend_weights` has one server call site; same-day weight averaging
+  and the EWMA constant each have one definition.
+- No server-clock date variants remain; one function owns the fallback, and
+  the date policy table is documented and tested.
+- Query-count tests show `/diary/balance` and `/summary/today` do not repeat
+  inference per day, and history evidence loads in bounded queries.
+- One `/programs` request per report page load.
+- No `conn.execute`/`query_row`/`prepare` in server feature modules other than
+  the documented exceptions (`restore`, `maintenance`, `auth`).
+- No `use super::*` in server feature modules.
+- Each wrapper chain in Phase 5 has one entry point per operation; no db
+  function takes more than one positional boolean.
+- One OFF nutrient table and normalizer; no CSV re-serialization or temporary
+  files in MacroFactor import; CLI and web share workbook ordering.
+- A schema-coverage test classifies every personal table for export, restore,
+  and reset.
+- No `fetch(` outside `api.ts`/`auth.ts`; no direct recipe-draft session
+  access outside the draft module; no duplicated wire types across routes.
+- No code path deletes files under `data/`; catalogue loading has a real
+  command.
+- Documentation and web-local tooling match the repository.
+- Domain invariants are protected by passing tests and recorded manual checks,
+  not assumed from smaller files.
