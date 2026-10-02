@@ -453,7 +453,7 @@ Fix gate: `20261002T223146Z-88094`, exit 0.
 Starting counts in `crates/server/src`: ~60 `state.user_id.clone()`, ~40
 `NaiveDate::parse_from_str`, ~35 hand-written `found → 204 / 404` branches.
 
-- [ ] `Owner` exposes a `db(|conn, user| ...)` helper that wraps the existing
+- [x] `Owner` exposes a `db(|conn, user| ...)` helper that wraps the existing
       `with_db` (keep `spawn_blocking`, one connection per request, and the
       current error-to-status mapping).
 - [ ] Add a `LocalDate` serde newtype (validated `YYYY-MM-DD`) for path and
@@ -476,6 +476,13 @@ Execution note: request `today` validation/defaulting is centralized in
 legacy report/target wrappers and future-goal validation. Accepted spelling
 and omitted-date UTC behavior are preserved, not silently canonicalized or
 changed to the report end date. Backend `20261002T213121Z-51569` passed.
+
+Execution note: personal queries now use `Owner::db`, which moves ownership
+into the existing blocking connection helper and supplies a borrowed user ID.
+All personal-handler owner-ID clones are gone. Auth session bookkeeping keeps
+its own token/account copies; the global worker uses user-free DB context.
+Import confirmation retains its distinct detailed-error mapping and moves
+Owner fields instead of cloning them. Gate `20261002T223824Z-92331` passed.
 
 ### 2C. Remove transport types that mirror db types
 

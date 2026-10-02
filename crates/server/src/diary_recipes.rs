@@ -1,12 +1,12 @@
 //! Entry-scoped recipe editing, separate from Library recipe updates.
-use crate::{Owner, with_db};
+use crate::Owner;
 use axum::{Json, extract::Path, http::StatusCode};
 use serde::Deserialize;
 use tracker_db::diary_recipes::{self, DiaryRecipe, IngredientChange};
 
 pub async fn get(state: Owner, Path(id): Path<String>) -> Result<Json<DiaryRecipe>, StatusCode> {
-    let user = state.user_id.clone();
-    with_db(state, move |conn| diary_recipes::get(conn, &user, &id))
+    state
+        .db(move |conn, user| diary_recipes::get(conn, user, &id))
         .await?
         .map(Json)
         .ok_or(StatusCode::NOT_FOUND)
@@ -22,11 +22,9 @@ pub async fn save(
     Path(id): Path<String>,
     Json(changes): Json<Changes>,
 ) -> Result<StatusCode, StatusCode> {
-    let user = state.user_id.clone();
-    if with_db(state, move |conn| {
-        diary_recipes::save(conn, &user, &id, &changes.ingredients)
-    })
-    .await?
+    if state
+        .db(move |conn, user| diary_recipes::save(conn, user, &id, &changes.ingredients))
+        .await?
     {
         Ok(StatusCode::NO_CONTENT)
     } else {

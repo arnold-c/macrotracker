@@ -165,12 +165,11 @@ pub(super) async fn check_in(
                 )),
             )
         })?;
-    let user = state.user_id.clone();
-    let result = with_db(state, move |conn| {
+    let result = state.db(move |conn, user| {
         // Keep program selection, inference and the saved target consistent
         // even if another tab starts or edits a program during confirmation.
         let tx = conn.transaction_with_behavior(tracker_db::rusqlite::TransactionBehavior::Immediate)?;
-        let result = calculate(&tx, &user, week, as_of)?;
+        let result = calculate(&tx, user, week, as_of)?;
         if result.is_ok() { tx.commit()?; }
         Ok(result)
     }).await.map_err(|status| (

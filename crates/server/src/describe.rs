@@ -7,7 +7,6 @@ use tracker_db::foods;
 use crate::{
     Food, Owner, ai,
     food_classifier::{Recommendation, Status as ClassifierStatus},
-    with_db,
 };
 
 #[derive(Deserialize)]
@@ -231,34 +230,35 @@ async fn match_items<Fut>(
 where
     Fut: std::future::Future<Output = Result<Recommendation, StatusCode>> + Send + 'static,
 {
-    let user_id = state.user_id.clone();
-    let mut proposals: Vec<Proposal> = with_db(state.clone(), move |conn| {
-        result
-            .items
-            .into_iter()
-            .map(|item| {
-                let groups = foods::search_groups(conn, &user_id, &item.search, 5)?;
-                let matches = groups
-                    .custom
-                    .into_iter()
-                    .chain(groups.common)
-                    .chain(groups.branded)
-                    .map(Food::from)
-                    .collect();
-                Ok(Proposal {
-                    search: item.search,
-                    amount: item.amount,
-                    unit: item.unit,
-                    source_grams: stated_grams(&item.source_text),
-                    source_text: item.source_text,
-                    matches,
-                    classifier: Recommendation::skipped(ClassifierStatus::NoCandidates),
-                    parsing: None,
+    let mut proposals: Vec<Proposal> = state
+        .clone()
+        .db(move |conn, user_id| {
+            result
+                .items
+                .into_iter()
+                .map(|item| {
+                    let groups = foods::search_groups(conn, user_id, &item.search, 5)?;
+                    let matches = groups
+                        .custom
+                        .into_iter()
+                        .chain(groups.common)
+                        .chain(groups.branded)
+                        .map(Food::from)
+                        .collect();
+                    Ok(Proposal {
+                        search: item.search,
+                        amount: item.amount,
+                        unit: item.unit,
+                        source_grams: stated_grams(&item.source_text),
+                        source_text: item.source_text,
+                        matches,
+                        classifier: Recommendation::skipped(ClassifierStatus::NoCandidates),
+                        parsing: None,
+                    })
                 })
-            })
-            .collect()
-    })
-    .await?;
+                .collect()
+        })
+        .await?;
     // Keep independent item decisions, but do not add all their latencies.
     // Limit in-flight decisions to avoid flooding a provider with 20 requests.
     let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(3));

@@ -395,8 +395,7 @@ async fn confirm(
     state: Owner,
     Json(preview): Json<Preview>,
 ) -> Result<Json<ImportResult>, (StatusCode, String)> {
-    let user_id = state.user_id.clone();
-    let database = state.database.clone();
+    let Owner { user_id, database } = state;
     tokio::task::spawn_blocking(move || {
         let mut conn = tracker_db::open_existing(&database).map_err(|e| e.to_string())?;
         save(&mut conn, &user_id, preview)
@@ -548,11 +547,11 @@ fn csv_backup(conn: &Connection, user_id: &str) -> Result<Vec<u8>, String> {
 }
 
 async fn export_csv(state: Owner) -> Result<impl IntoResponse, StatusCode> {
-    let user_id = state.user_id.clone();
-    let archive = crate::with_db(state, move |conn| {
-        csv_backup(conn, &user_id).map_err(tracker_db::rusqlite::Error::InvalidParameterName)
-    })
-    .await?;
+    let archive = state
+        .db(move |conn, user_id| {
+            csv_backup(conn, user_id).map_err(tracker_db::rusqlite::Error::InvalidParameterName)
+        })
+        .await?;
     Ok((
         [
             (header::CONTENT_TYPE, "application/zip"),
@@ -566,11 +565,11 @@ async fn export_csv(state: Owner) -> Result<impl IntoResponse, StatusCode> {
 }
 
 async fn export(state: Owner) -> Result<impl IntoResponse, StatusCode> {
-    let user_id = state.user_id.clone();
-    let data = crate::with_db(state, move |conn| {
-        backup(conn, &user_id).map_err(tracker_db::rusqlite::Error::InvalidParameterName)
-    })
-    .await?;
+    let data = state
+        .db(move |conn, user_id| {
+            backup(conn, user_id).map_err(tracker_db::rusqlite::Error::InvalidParameterName)
+        })
+        .await?;
     Ok((
         [
             (header::CONTENT_TYPE, "application/json"),
@@ -602,8 +601,9 @@ async fn reset(state: Owner, Json(request): Json<ResetRequest>) -> Result<Status
     if request.confirmation != "RESET" {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let user_id = state.user_id.clone();
-    crate::with_db(state, move |conn| clear_user(conn, &user_id)).await?;
+    state
+        .db(move |conn, user_id| clear_user(conn, user_id))
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

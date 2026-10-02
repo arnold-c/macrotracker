@@ -1,6 +1,6 @@
 //! Ordinary authenticated users may deliver independent Library copies.
 use crate::AppState;
-use crate::{Owner, with_db};
+use crate::Owner;
 use axum::{
     Json, Router,
     http::StatusCode,
@@ -18,29 +18,27 @@ struct Share {
 }
 
 async fn recipients(state: Owner) -> Result<Json<Vec<sharing::Recipient>>, StatusCode> {
-    let sender = state.user_id.clone();
-    with_db(state, move |conn| {
-        sharing::recipients(conn, &sender).map(Json)
-    })
-    .await
+    state
+        .db(move |conn, sender| sharing::recipients(conn, sender).map(Json))
+        .await
 }
 
 async fn share(
     state: Owner,
     Json(request): Json<Share>,
 ) -> Result<Json<Vec<sharing::Delivery>>, StatusCode> {
-    let sender = state.user_id.clone();
-    with_db(state, move |conn| {
-        sharing::share(
-            conn,
-            &sender,
-            &request.food_ids,
-            &request.recipient_ids,
-            request.include_photos,
-        )
-        .map(Json)
-    })
-    .await
+    state
+        .db(move |conn, sender| {
+            sharing::share(
+                conn,
+                sender,
+                &request.food_ids,
+                &request.recipient_ids,
+                request.include_photos,
+            )
+            .map(Json)
+        })
+        .await
 }
 
 pub fn route() -> Router<AppState> {

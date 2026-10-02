@@ -27,27 +27,29 @@ struct LibraryFood {
 }
 
 async fn list(state: Owner) -> Result<Json<Library>, StatusCode> {
-    let user = state.user_id.clone();
-    with_db(state, move |conn| {
-        Ok(Json(Library {
-            foods: library::foods(conn, &user)?
-                .into_iter()
-                .map(|food| {
-                    let serving = library::serving_summary(conn, &food)?;
-                    Ok(LibraryFood {
-                        food: Food::from(food),
-                        serving,
+    state
+        .db(move |conn, user| {
+            Ok(Json(Library {
+                foods: library::foods(conn, user)?
+                    .into_iter()
+                    .map(|food| {
+                        let serving = library::serving_summary(conn, &food)?;
+                        Ok(LibraryFood {
+                            food: Food::from(food),
+                            serving,
+                        })
                     })
-                })
-                .collect::<tracker_db::rusqlite::Result<Vec<_>>>()?,
-            staging: library::imports(conn, &user)?,
-        }))
-    })
-    .await
+                    .collect::<tracker_db::rusqlite::Result<Vec<_>>>()?,
+                staging: library::imports(conn, user)?,
+            }))
+        })
+        .await
 }
 async fn delete(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
-    let user = state.user_id.clone();
-    if with_db(state, move |conn| library::delete(conn, &user, &id)).await? {
+    if state
+        .db(move |conn, user| library::delete(conn, user, &id))
+        .await?
+    {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(StatusCode::NOT_FOUND)
@@ -64,12 +66,11 @@ async fn retry(
     Path(id): Path<String>,
     Json(request): Json<Retry>,
 ) -> Result<StatusCode, StatusCode> {
-    let user = state.user_id.clone();
-    let found = with_db(state,move |conn| {
-        let item = library::imports(conn,&user)?.into_iter().find(|item| item.id == id && item.state == "needs_review");
+    let found = state.db(move |conn, user| {
+        let item = library::imports(conn,user)?.into_iter().find(|item| item.id == id && item.state == "needs_review");
         let Some(item) = item else { return Ok(false); };
         if item.food_id.is_some() || (item.category == "recipe" && request.grams.is_none() && request.name.is_none() && request.servings.is_none()) {
-            conn.execute("UPDATE library_imports SET state='pending',error='',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2",params![id,user.as_ref()])?;
+            conn.execute("UPDATE library_imports SET state='pending',error='',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2",params![id,user])?;
         } else {
             let mut row: LibraryRow = serde_json::from_str(&item.payload).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
             if row.recipe != (item.category == "recipe") { return Err(tracker_db::rusqlite::Error::InvalidParameterName("Cannot change staged category".into())); }
@@ -77,8 +78,8 @@ async fn retry(
             if let Some(name) = request.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) { row.name = name.to_owned(); }
             if request.grams.is_some() { row.grams = request.grams; }
             if let Some(servings) = request.servings { row.servings = servings; }
-            tracker_import::macrofactor_library::save(conn,&user,&[row]).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
-            if renamed { conn.execute("UPDATE library_imports SET state='dismissed' WHERE id=?1 AND user_id=?2",params![id,user.as_ref()])?; }
+            tracker_import::macrofactor_library::save(conn,user,&[row]).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
+            if renamed { conn.execute("UPDATE library_imports SET state='dismissed' WHERE id=?1 AND user_id=?2",params![id,user])?; }
         }
         Ok(true)
     }).await?;
@@ -89,8 +90,7 @@ async fn retry(
     }
 }
 async fn dismiss(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
-    let user = state.user_id.clone();
-    let found = with_db(state,move |conn| Ok(conn.execute("UPDATE library_imports SET state='dismissed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2 AND food_id IS NULL",params![id,user.as_ref()])? > 0)).await?;
+    let found = state.db(move |conn, user| Ok(conn.execute("UPDATE library_imports SET state='dismissed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2 AND food_id IS NULL",params![id,user])? > 0)).await?;
     if found {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -101,8 +101,8 @@ async fn staged(
     state: Owner,
     Path(id): Path<String>,
 ) -> Result<Json<library::ImportItem>, StatusCode> {
-    let user = state.user_id.clone();
-    with_db(state, move |conn| library::imports(conn, &user))
+    state
+        .db(move |conn, user| library::imports(conn, user))
         .await?
         .into_iter()
         .find(|item| item.id == id)
@@ -114,13 +114,13 @@ async fn import_reference(
     state: Owner,
     Path(id): Path<String>,
 ) -> Result<Json<Option<LibraryRow>>, StatusCode> {
-    let user = state.user_id.clone();
-    let payload = with_db(state, move |conn| {
-        conn.query_row(
+    let payload = state
+        .db(move |conn, user| {
+            conn.query_row(
         "SELECT payload FROM library_imports WHERE food_id=?1 AND user_id=?2 AND category='custom'",
-        params![id,user.as_ref()], |r| r.get::<_,String>(0)).optional()
-    })
-    .await?;
+        params![id,user], |r| r.get::<_,String>(0)).optional()
+        })
+        .await?;
     let row = payload
         .map(|payload| serde_json::from_str(&payload))
         .transpose()
@@ -160,9 +160,9 @@ pub async fn start(state: AppState) -> Result<(), StatusCode> {
                         .scope(owner.user_id.to_string(), reconstruct(owner.clone(), &item))
                         .await
                     {
-                        let user = owner.user_id.clone();
                         let id = item.id.clone();
-                        let _ = with_db(owner, move |conn| library::fail(conn, &user, &id, &error))
+                        let _ = owner
+                            .db(move |conn, user| library::fail(conn, user, &id, &error))
                             .await;
                     }
                 }
@@ -202,16 +202,15 @@ async fn apply(
     item: &library::ImportItem,
     proposals: Vec<crate::describe::Proposal>,
 ) -> Result<(), String> {
-    let user = state.user_id.clone();
     let item = item.clone();
-    with_db(state,move |conn| {
+    state.db(move |conn, user| {
         let tx = conn.transaction()?;
         // Staged recipes can be rebuilt directly from their ingredient list.
         if item.food_id.is_none() {
-            let active: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM library_imports WHERE id=?1 AND user_id=?2 AND state='running')", params![item.id,user.as_ref()], |r| r.get(0))?;
+            let active: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM library_imports WHERE id=?1 AND user_id=?2 AND state='running')", params![item.id,user], |r| r.get(0))?;
             if !active { return Ok(Ok(())); }
             let mut row: LibraryRow = serde_json::from_str(&item.payload).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
-            let ingredients = match resolve(&tx, &user, "", &proposals) {
+            let ingredients = match resolve(&tx, user, "", &proposals) {
                 Ok(ingredients) if !ingredients.is_empty() => ingredients,
                 Ok(_) => return Ok(Err("No ingredients reconstructed".into())),
                 Err(error) => return Ok(Err(error)),
@@ -229,7 +228,7 @@ async fn apply(
             // transaction so its normal identity/collision checks still apply.
             tx.execute("UPDATE library_imports SET state='needs_review' WHERE id=?1", [&item.id])?;
             tx.commit()?;
-            tracker_import::macrofactor_library::save(conn, &user, &[row]).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
+            tracker_import::macrofactor_library::save(conn, user, &[row]).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
             let food: Option<String> = conn.query_row("SELECT food_id FROM library_imports WHERE id=?1", [&item.id], |r| r.get(0))?;
             let Some(food) = food else { return Ok(Err("Import could not be saved. Check the staging error.".into())); };
             let tx = conn.transaction()?;
@@ -242,13 +241,13 @@ async fn apply(
             return Ok(Ok(()));
         }
         // Editing, deleting or resetting during an AI call wins over its result.
-        let food: Option<String> = tx.query_row("SELECT i.food_id FROM library_imports i JOIN foods f ON f.id=i.food_id WHERE i.id=?1 AND i.user_id=?2 AND i.state='running' AND f.deleted_at IS NULL",params![item.id,user.as_ref()],|r| r.get(0)).optional()?;
+        let food: Option<String> = tx.query_row("SELECT i.food_id FROM library_imports i JOIN foods f ON f.id=i.food_id WHERE i.id=?1 AND i.user_id=?2 AND i.state='running' AND f.deleted_at IS NULL",params![item.id,user],|r| r.get(0)).optional()?;
         let Some(food) = food else { return Ok(Ok(())); };
-        let ingredients = match resolve(&tx,&user,&food,&proposals) {
+        let ingredients = match resolve(&tx,user,&food,&proposals) {
             Ok(ingredients) => ingredients,
             Err(error) => return Ok(Err(error)),
         };
-        let recipe: String = tx.query_row("SELECT id FROM recipes WHERE food_id=?1 AND user_id=?2 AND deleted_at IS NULL",params![food,user.as_ref()],|r| r.get(0))?;
+        let recipe: String = tx.query_row("SELECT id FROM recipes WHERE food_id=?1 AND user_id=?2 AND deleted_at IS NULL",params![food,user],|r| r.get(0))?;
         tx.execute("UPDATE recipe_ingredients SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE recipe_id=?1 AND deleted_at IS NULL",[&recipe])?;
         for (position,(id,grams)) in ingredients.iter().enumerate() {
             tx.execute("INSERT INTO recipe_ingredients(id,recipe_id,food_id,grams,position) VALUES (?1,?2,?3,?4,?5)",params![uuid::Uuid::now_v7().to_string(),recipe,id,grams,position])?;

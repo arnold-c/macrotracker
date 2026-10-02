@@ -171,26 +171,26 @@ async fn search(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let user_id = state.user_id.clone();
-    let found = with_db(state, move |conn| {
-        let mut groups = foods::SearchGroups::default();
-        for source in sources.split(',').filter(|s| !s.is_empty()) {
-            let found = foods::search_groups_for_logging(
-                conn,
-                &user_id,
-                &params.q,
-                limit,
-                &[source],
-                minute,
-                params.complete_macros.unwrap_or(false),
-            )?;
-            groups.custom.extend(found.custom);
-            groups.common.extend(found.common);
-            groups.branded.extend(found.branded);
-        }
-        Ok(groups)
-    })
-    .await?;
+    let found = state
+        .db(move |conn, user_id| {
+            let mut groups = foods::SearchGroups::default();
+            for source in sources.split(',').filter(|s| !s.is_empty()) {
+                let found = foods::search_groups_for_logging(
+                    conn,
+                    user_id,
+                    &params.q,
+                    limit,
+                    &[source],
+                    minute,
+                    params.complete_macros.unwrap_or(false),
+                )?;
+                groups.custom.extend(found.custom);
+                groups.common.extend(found.common);
+                groups.branded.extend(found.branded);
+            }
+            Ok(groups)
+        })
+        .await?;
     Ok(Json(SearchResponse {
         custom: found.custom.into_iter().map(Food::from).collect(),
         common: found.common.into_iter().map(Food::from).collect(),
@@ -199,9 +199,10 @@ async fn search(
 }
 
 async fn list_favorites(state: Owner) -> Result<Json<Vec<String>>, StatusCode> {
-    let user_id = state.user_id.clone();
     Ok(Json(
-        with_db(state, move |conn| foods::favorite_ids(conn, &user_id)).await?,
+        state
+            .db(move |conn, user_id| foods::favorite_ids(conn, user_id))
+            .await?,
     ))
 }
 
@@ -212,11 +213,9 @@ async fn remove_favorite(state: Owner, Path(id): Path<String>) -> Result<StatusC
     favorite(state, id, false).await
 }
 async fn favorite(state: Owner, id: String, value: bool) -> Result<StatusCode, StatusCode> {
-    let user_id = state.user_id.clone();
-    if with_db(state, move |conn| {
-        foods::set_favorite(conn, &user_id, &id, value)
-    })
-    .await?
+    if state
+        .db(move |conn, user_id| foods::set_favorite(conn, user_id, &id, value))
+        .await?
     {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -240,27 +239,28 @@ async fn barcode_with_source(
         return Err(StatusCode::BAD_REQUEST);
     }
     let local_candidates = candidates.clone();
-    let user_id = state.user_id.clone();
-    let found = with_db(state.clone(), move |conn| {
-        let mut result = Vec::new();
-        for candidate in local_candidates {
-            for food in foods::barcode_matches_for_user(conn, &user_id, &candidate)? {
-                if !result
-                    .iter()
-                    .any(|existing: &foods::FoodSummary| existing.id == food.id)
-                {
-                    result.push(food);
+    let found = state
+        .clone()
+        .db(move |conn, user_id| {
+            let mut result = Vec::new();
+            for candidate in local_candidates {
+                for food in foods::barcode_matches_for_user(conn, user_id, &candidate)? {
+                    if !result
+                        .iter()
+                        .any(|existing: &foods::FoodSummary| existing.id == food.id)
+                    {
+                        result.push(food);
+                    }
                 }
             }
-        }
-        result.sort_by_key(|food| match food.source.as_str() {
-            "custom" => 0,
-            "off" => 1,
-            _ => 2,
-        });
-        Ok(result)
-    })
-    .await?;
+            result.sort_by_key(|food| match food.source.as_str() {
+                "custom" => 0,
+                "off" => 1,
+                _ => 2,
+            });
+            Ok(result)
+        })
+        .await?;
     if !found.is_empty() {
         return Ok(Json(found.into_iter().map(Food::from).collect()));
     }
@@ -278,22 +278,22 @@ async fn barcode_with_source(
     {
         return Ok(Json(vec![]));
     }
-    let user_id = state.user_id.clone();
-    let found = with_db(state, move |conn| {
-        let gtin = &product.barcodes[0];
-        let inserted = foods::insert_food(conn, &product)?;
-        if let Some(id) = inserted {
-            Ok(vec![foods::FoodSummary {
-                id,
-                name: product.name,
-                brand: product.brand,
-                source: product.source.as_str().into(),
-            }])
-        } else {
-            foods::barcode_matches_for_user(conn, &user_id, gtin)
-        }
-    })
-    .await?;
+    let found = state
+        .db(move |conn, user_id| {
+            let gtin = &product.barcodes[0];
+            let inserted = foods::insert_food(conn, &product)?;
+            if let Some(id) = inserted {
+                Ok(vec![foods::FoodSummary {
+                    id,
+                    name: product.name,
+                    brand: product.brand,
+                    source: product.source.as_str().into(),
+                }])
+            } else {
+                foods::barcode_matches_for_user(conn, user_id, gtin)
+            }
+        })
+        .await?;
     Ok(Json(found.into_iter().map(Food::from).collect()))
 }
 
@@ -358,87 +358,87 @@ async fn food_detail(
         .as_deref()
         .map(|time| tracker_db::diary::clock_minute(time).ok_or(StatusCode::BAD_REQUEST))
         .transpose()?;
-    let user_id = state.user_id.clone();
-    let detail = with_db(state, move |conn| {
-        let Some(foods::DetailMetadata {
-            name,
-            brand,
-            portion_reference: reference,
-        }) = foods::detail_metadata(conn, &user_id, &id)?
-        else {
-            return Ok(None);
-        };
-        let portion_reference = reference
-            .as_deref()
-            .map(serde_json::from_str)
-            .transpose()
-            .map_err(|_| tracker_db::rusqlite::Error::InvalidQuery)?;
-        let mut portions: Vec<_> = foods::portions(conn, &id)?
-            .into_iter()
-            .map(|p| Portion {
-                id: p.id,
-                name: p.name,
-                grams: p.grams,
-                is_label_serving: p.is_label_serving,
-            })
-            .collect();
-        portions.push(Portion {
-            id: foods::GRAMS_1_ID.into(),
-            name: "1 g".into(),
-            grams: 1.0,
-            is_label_serving: false,
-        });
-        portions.push(Portion {
-            id: foods::OUNCES_1_ID.into(),
-            name: "1 oz".into(),
-            grams: tracker_core::units::FoodUnit::Ounce
-                .to_grams(1.0, None)
-                .unwrap(),
-            is_label_serving: false,
-        });
-        portions.push(Portion {
-            id: foods::GRAMS_100_ID.into(),
-            name: "100 g".into(),
-            grams: 100.0,
-            is_label_serving: false,
-        });
-        let nutrients = foods::nutrients(conn, &id)?
-            .into_iter()
-            .map(|(key, amount_per_100g)| NutrientAmount {
-                key,
-                amount_per_100g,
-            })
-            .collect();
-        let usage = tracker_db::diary::last_used_at_time(conn, &user_id, &id, minute)?;
-        let default_portion_id = foods::default_portion_for_usage(
-            conn,
-            &id,
-            usage.as_ref().map(|usage| usage.portion_id.as_str()),
-        )?
-        .map_or_else(|| foods::GRAMS_1_ID.into(), |p| p.id);
-        let default_quantity = usage
-            .filter(|usage| usage.portion_id == default_portion_id)
-            .map_or(
-                if default_portion_id == foods::GRAMS_1_ID {
-                    100.0
-                } else {
-                    1.0
-                },
-                |usage| usage.quantity,
-            );
-        let barcodes = foods::barcodes(conn, &id)?;
-        Ok(Some(FoodDetail {
-            portion_reference,
-            name,
-            brand,
-            barcodes,
-            portions,
-            default_portion_id,
-            default_quantity,
-            nutrients,
-        }))
-    })
-    .await?;
+    let detail = state
+        .db(move |conn, user_id| {
+            let Some(foods::DetailMetadata {
+                name,
+                brand,
+                portion_reference: reference,
+            }) = foods::detail_metadata(conn, user_id, &id)?
+            else {
+                return Ok(None);
+            };
+            let portion_reference = reference
+                .as_deref()
+                .map(serde_json::from_str)
+                .transpose()
+                .map_err(|_| tracker_db::rusqlite::Error::InvalidQuery)?;
+            let mut portions: Vec<_> = foods::portions(conn, &id)?
+                .into_iter()
+                .map(|p| Portion {
+                    id: p.id,
+                    name: p.name,
+                    grams: p.grams,
+                    is_label_serving: p.is_label_serving,
+                })
+                .collect();
+            portions.push(Portion {
+                id: foods::GRAMS_1_ID.into(),
+                name: "1 g".into(),
+                grams: 1.0,
+                is_label_serving: false,
+            });
+            portions.push(Portion {
+                id: foods::OUNCES_1_ID.into(),
+                name: "1 oz".into(),
+                grams: tracker_core::units::FoodUnit::Ounce
+                    .to_grams(1.0, None)
+                    .unwrap(),
+                is_label_serving: false,
+            });
+            portions.push(Portion {
+                id: foods::GRAMS_100_ID.into(),
+                name: "100 g".into(),
+                grams: 100.0,
+                is_label_serving: false,
+            });
+            let nutrients = foods::nutrients(conn, &id)?
+                .into_iter()
+                .map(|(key, amount_per_100g)| NutrientAmount {
+                    key,
+                    amount_per_100g,
+                })
+                .collect();
+            let usage = tracker_db::diary::last_used_at_time(conn, user_id, &id, minute)?;
+            let default_portion_id = foods::default_portion_for_usage(
+                conn,
+                &id,
+                usage.as_ref().map(|usage| usage.portion_id.as_str()),
+            )?
+            .map_or_else(|| foods::GRAMS_1_ID.into(), |p| p.id);
+            let default_quantity = usage
+                .filter(|usage| usage.portion_id == default_portion_id)
+                .map_or(
+                    if default_portion_id == foods::GRAMS_1_ID {
+                        100.0
+                    } else {
+                        1.0
+                    },
+                    |usage| usage.quantity,
+                );
+            let barcodes = foods::barcodes(conn, &id)?;
+            Ok(Some(FoodDetail {
+                portion_reference,
+                name,
+                brand,
+                barcodes,
+                portions,
+                default_portion_id,
+                default_quantity,
+                nutrients,
+            }))
+        })
+        .await?;
     detail.map(Json).ok_or(StatusCode::NOT_FOUND)
 }
 
@@ -489,22 +489,22 @@ async fn add_diary_entry(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let user_id = state.user_id.clone();
-    let id = with_db(state, move |conn| {
-        tracker_db::diary::add_entry(
-            conn,
-            &tracker_db::diary::NewEntry {
-                user_id: &user_id,
-                food_id: &entry.food_id,
-                portion_id: &entry.portion_id,
-                quantity: entry.quantity,
-                eaten_at: &entry.eaten_at,
-                local_date: &entry.local_date,
-                time_zone: &entry.time_zone,
-            },
-        )
-    })
-    .await?;
+    let id = state
+        .db(move |conn, user_id| {
+            tracker_db::diary::add_entry(
+                conn,
+                &tracker_db::diary::NewEntry {
+                    user_id: user_id,
+                    food_id: &entry.food_id,
+                    portion_id: &entry.portion_id,
+                    quantity: entry.quantity,
+                    eaten_at: &entry.eaten_at,
+                    local_date: &entry.local_date,
+                    time_zone: &entry.time_zone,
+                },
+            )
+        })
+        .await?;
     Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
 }
 
@@ -512,11 +512,9 @@ async fn diary_for_day(
     state: Owner,
     Query(params): Query<DiaryParams>,
 ) -> Result<Json<Vec<tracker_db::diary::Entry>>, StatusCode> {
-    let user_id = state.user_id.clone();
-    let entries = with_db(state, move |conn| {
-        tracker_db::diary::entries_for_day(conn, &user_id, &params.date)
-    })
-    .await?;
+    let entries = state
+        .db(move |conn, user_id| tracker_db::diary::entries_for_day(conn, user_id, &params.date))
+        .await?;
     Ok(Json(entries))
 }
 
@@ -534,26 +532,24 @@ async fn food_usage(
     if ids.len() > 500 || ids.iter().any(|id| id.is_empty() || id.len() > 100) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let user_id = state.user_id.clone();
     Ok(Json(
-        with_db(state, move |conn| {
-            ids.into_iter()
-                .map(|id| {
-                    tracker_db::diary::last_used(conn, &user_id, &id).map(|usage| (id, usage))
-                })
-                .collect()
-        })
-        .await?,
+        state
+            .db(move |conn, user_id| {
+                ids.into_iter()
+                    .map(|id| {
+                        tracker_db::diary::last_used(conn, user_id, &id).map(|usage| (id, usage))
+                    })
+                    .collect()
+            })
+            .await?,
     ))
 }
 
 async fn diary_dates(state: Owner) -> Result<Json<Vec<String>>, StatusCode> {
-    let user_id = state.user_id.clone();
     Ok(Json(
-        with_db(state, move |conn| {
-            tracker_db::diary::dates(conn, &user_id, None)
-        })
-        .await?,
+        state
+            .db(move |conn, user_id| tracker_db::diary::dates(conn, user_id, None))
+            .await?,
     ))
 }
 
@@ -588,39 +584,40 @@ async fn diary_balance(
         return Err(StatusCode::BAD_REQUEST);
     }
     let today = reporting_today(params.today)?;
-    let user_id = state.user_id.clone();
     Ok(Json(
-        with_db(state, move |conn| {
-            let dates = tracker_db::diary::dates(
-                conn,
-                &user_id,
-                Some((&from.to_string(), &to.to_string())),
-            )?;
-            dates
-                .into_iter()
-                .map(|date| {
-                    let day = NaiveDate::parse_from_str(&date, "%Y-%m-%d").unwrap_or(from);
-                    let summary = tracker_db::summary::for_day_at(conn, &user_id, &date, &today)?;
-                    let intake_kcal = (!summary.incomplete)
-                        .then(|| {
-                            summary
-                                .nutrients
-                                .iter()
-                                .find(|(key, _)| key == "energy")
-                                .map(|(_, kcal)| *kcal)
+        state
+            .db(move |conn, user_id| {
+                let dates = tracker_db::diary::dates(
+                    conn,
+                    user_id,
+                    Some((&from.to_string(), &to.to_string())),
+                )?;
+                dates
+                    .into_iter()
+                    .map(|date| {
+                        let day = NaiveDate::parse_from_str(&date, "%Y-%m-%d").unwrap_or(from);
+                        let summary =
+                            tracker_db::summary::for_day_at(conn, user_id, &date, &today)?;
+                        let intake_kcal = (!summary.incomplete)
+                            .then(|| {
+                                summary
+                                    .nutrients
+                                    .iter()
+                                    .find(|(key, _)| key == "energy")
+                                    .map(|(_, kcal)| *kcal)
+                            })
+                            .flatten();
+                        let target_kcal =
+                            target_for_day_at(conn, user_id, day, &today)?.map(|t| t.calories);
+                        Ok(DayBalance {
+                            date,
+                            intake_kcal,
+                            target_kcal,
                         })
-                        .flatten();
-                    let target_kcal =
-                        target_for_day_at(conn, &user_id, day, &today)?.map(|t| t.calories);
-                    Ok(DayBalance {
-                        date,
-                        intake_kcal,
-                        target_kcal,
                     })
-                })
-                .collect()
-        })
-        .await?,
+                    .collect()
+            })
+            .await?,
     ))
 }
 
@@ -636,28 +633,28 @@ async fn update_diary_amount(
     Path(id): Path<String>,
     Json(amount): Json<DiaryAmount>,
 ) -> Result<StatusCode, StatusCode> {
-    let user_id = state.user_id.clone();
-    if with_db(state, move |conn| {
-        if let Some(food_id) = amount.food_id {
-            tracker_db::diary::replace_food(
-                conn,
-                &user_id,
-                &id,
-                &food_id,
-                &amount.portion_id,
-                amount.quantity,
-            )
-        } else {
-            tracker_db::diary::update_amount(
-                conn,
-                &user_id,
-                &id,
-                &amount.portion_id,
-                amount.quantity,
-            )
-        }
-    })
-    .await?
+    if state
+        .db(move |conn, user_id| {
+            if let Some(food_id) = amount.food_id {
+                tracker_db::diary::replace_food(
+                    conn,
+                    user_id,
+                    &id,
+                    &food_id,
+                    &amount.portion_id,
+                    amount.quantity,
+                )
+            } else {
+                tracker_db::diary::update_amount(
+                    conn,
+                    user_id,
+                    &id,
+                    &amount.portion_id,
+                    amount.quantity,
+                )
+            }
+        })
+        .await?
     {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -691,19 +688,19 @@ async fn transfer_diary_entries(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let user_id = state.user_id.clone();
-    if with_db(state, move |conn| {
-        tracker_db::diary::transfer_entries_at(
-            conn,
-            &user_id,
-            &transfer.ids,
-            &eaten_ats,
-            &transfer.local_date,
-            &transfer.time_zone,
-            transfer.copy,
-        )
-    })
-    .await?
+    if state
+        .db(move |conn, user_id| {
+            tracker_db::diary::transfer_entries_at(
+                conn,
+                user_id,
+                &transfer.ids,
+                &eaten_ats,
+                &transfer.local_date,
+                &transfer.time_zone,
+                transfer.copy,
+            )
+        })
+        .await?
     {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -715,11 +712,9 @@ async fn delete_diary_entry(
     state: Owner,
     Path(id): Path<String>,
 ) -> Result<StatusCode, StatusCode> {
-    let user_id = state.user_id.clone();
-    if with_db(state, move |conn| {
-        tracker_db::diary::delete_entry(conn, &user_id, &id)
-    })
-    .await?
+    if state
+        .db(move |conn, user_id| tracker_db::diary::delete_entry(conn, user_id, &id))
+        .await?
     {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -752,31 +747,29 @@ async fn add_weight(
     Json(weight): Json<NewWeight>,
 ) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
     weight.validate()?;
-    let user_id = state.user_id.clone();
-    let id = with_db(state, move |conn| {
-        tracker_db::weigh_ins::add(
-            conn,
-            &tracker_db::weigh_ins::NewWeighIn {
-                user_id: &user_id,
-                measured_at: &weight.measured_at,
-                local_date: &weight.local_date,
-                time_zone: &weight.time_zone,
-                kg: weight.kg,
-            },
-        )
-    })
-    .await?;
+    let id = state
+        .db(move |conn, user_id| {
+            tracker_db::weigh_ins::add(
+                conn,
+                &tracker_db::weigh_ins::NewWeighIn {
+                    user_id: user_id,
+                    measured_at: &weight.measured_at,
+                    local_date: &weight.local_date,
+                    time_zone: &weight.time_zone,
+                    kg: weight.kg,
+                },
+            )
+        })
+        .await?;
     Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
 }
 
 async fn list_weights(
     state: Owner,
 ) -> Result<Json<Vec<tracker_db::weigh_ins::WeighIn>>, StatusCode> {
-    let user_id = state.user_id.clone();
-    let weights = with_db(state, move |conn| {
-        tracker_db::weigh_ins::list(conn, &user_id)
-    })
-    .await?;
+    let weights = state
+        .db(move |conn, user_id| tracker_db::weigh_ins::list(conn, user_id))
+        .await?;
     Ok(Json(weights))
 }
 
@@ -786,21 +779,21 @@ async fn update_weight(
     Json(weight): Json<NewWeight>,
 ) -> Result<StatusCode, StatusCode> {
     weight.validate()?;
-    let user_id = state.user_id.clone();
-    if with_db(state, move |conn| {
-        tracker_db::weigh_ins::update(
-            conn,
-            &id,
-            &tracker_db::weigh_ins::NewWeighIn {
-                user_id: &user_id,
-                measured_at: &weight.measured_at,
-                local_date: &weight.local_date,
-                time_zone: &weight.time_zone,
-                kg: weight.kg,
-            },
-        )
-    })
-    .await?
+    if state
+        .db(move |conn, user_id| {
+            tracker_db::weigh_ins::update(
+                conn,
+                &id,
+                &tracker_db::weigh_ins::NewWeighIn {
+                    user_id: user_id,
+                    measured_at: &weight.measured_at,
+                    local_date: &weight.local_date,
+                    time_zone: &weight.time_zone,
+                    kg: weight.kg,
+                },
+            )
+        })
+        .await?
     {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -809,11 +802,9 @@ async fn update_weight(
 }
 
 async fn delete_weight(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
-    let user_id = state.user_id.clone();
-    if with_db(state, move |conn| {
-        tracker_db::weigh_ins::delete(conn, &user_id, &id)
-    })
-    .await?
+    if state
+        .db(move |conn, user_id| tracker_db::weigh_ins::delete(conn, user_id, &id))
+        .await?
     {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -839,11 +830,9 @@ async fn day_summary(
     state: Owner,
     Path(date): Path<String>,
 ) -> Result<Json<DailySummary>, StatusCode> {
-    let user_id = state.user_id.clone();
-    let summary = with_db(state, move |conn| {
-        tracker_db::summary::for_day(conn, &user_id, &date)
-    })
-    .await?;
+    let summary = state
+        .db(move |conn, user_id| tracker_db::summary::for_day(conn, user_id, &date))
+        .await?;
     Ok(Json(DailySummary {
         entry_count: summary.entry_count,
         logged: summary.logged,
@@ -872,18 +861,18 @@ async fn today_summary(
     let day =
         NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     let today = reporting_today(params.today)?;
-    let user_id = state.user_id.clone();
-    let (summary, target, weights, inferred_trend) = with_db(state, move |conn| {
-        Ok((
-            tracker_db::summary::for_day_at(conn, &user_id, &params.date, &today)?,
-            target_for_day_at(conn, &user_id, day, &today)?,
-            tracker_db::weigh_ins::list(conn, &user_id)?,
-            expenditure_history_at(conn, &user_id, day, &today)?
-                .last()
-                .and_then(|p| p.trend_kg),
-        ))
-    })
-    .await?;
+    let (summary, target, weights, inferred_trend) = state
+        .db(move |conn, user_id| {
+            Ok((
+                tracker_db::summary::for_day_at(conn, user_id, &params.date, &today)?,
+                target_for_day_at(conn, user_id, day, &today)?,
+                tracker_db::weigh_ins::list(conn, user_id)?,
+                expenditure_history_at(conn, user_id, day, &today)?
+                    .last()
+                    .and_then(|p| p.trend_kg),
+            ))
+        })
+        .await?;
     let measurements: Vec<_> = weights
         .into_iter()
         .filter_map(|weight| {
@@ -922,11 +911,9 @@ struct Completeness {
 
 async fn clear_day(state: Owner, Path(date): Path<String>) -> Result<StatusCode, StatusCode> {
     NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let user_id = state.user_id.clone();
-    with_db(state, move |conn| {
-        tracker_db::summary::clear_override(conn, &user_id, &date)
-    })
-    .await?;
+    state
+        .db(move |conn, user_id| tracker_db::summary::clear_override(conn, user_id, &date))
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -936,11 +923,11 @@ async fn mark_day(
     Json(body): Json<Completeness>,
 ) -> Result<StatusCode, StatusCode> {
     NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let user_id = state.user_id.clone();
-    with_db(state, move |conn| {
-        tracker_db::summary::set_complete(conn, &user_id, &date, body.complete)
-    })
-    .await?;
+    state
+        .db(move |conn, user_id| {
+            tracker_db::summary::set_complete(conn, user_id, &date, body.complete)
+        })
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1191,13 +1178,11 @@ async fn expenditure_series(
 ) -> Result<Json<Vec<ExpenditurePoint>>, StatusCode> {
     let day =
         NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let user_id = state.user_id.clone();
     let today = reporting_today(params.today)?;
     Ok(Json(
-        with_db(state, move |conn| {
-            expenditure_history_at(conn, &user_id, day, &today)
-        })
-        .await?,
+        state
+            .db(move |conn, user_id| expenditure_history_at(conn, user_id, day, &today))
+            .await?,
     ))
 }
 
@@ -1216,20 +1201,20 @@ async fn weight_trend(
         .map(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d"))
         .transpose()
         .map_err(|_| StatusCode::BAD_REQUEST)?;
-    let user_id = state.user_id.clone();
-    let (weights, model) = with_db(state, move |conn| {
-        let weights = tracker_db::weigh_ins::list(conn, &user_id)?;
-        let end = end.or_else(|| {
-            weights
-                .last()
-                .and_then(|w| NaiveDate::parse_from_str(&w.local_date, "%Y-%m-%d").ok())
-        });
-        let model = end
-            .map(|day| expenditure_history(conn, &user_id, day))
-            .transpose()?;
-        Ok((weights, model.unwrap_or_default()))
-    })
-    .await?;
+    let (weights, model) = state
+        .db(move |conn, user_id| {
+            let weights = tracker_db::weigh_ins::list(conn, user_id)?;
+            let end = end.or_else(|| {
+                weights
+                    .last()
+                    .and_then(|w| NaiveDate::parse_from_str(&w.local_date, "%Y-%m-%d").ok())
+            });
+            let model = end
+                .map(|day| expenditure_history(conn, user_id, day))
+                .transpose()?;
+            Ok((weights, model.unwrap_or_default()))
+        })
+        .await?;
     let measurements: Vec<_> = weights
         .into_iter()
         .map(|weight| {
@@ -1264,8 +1249,8 @@ async fn weight_trend(
 }
 
 async fn get_profile(state: Owner) -> Result<Json<tracker_db::profile::Profile>, StatusCode> {
-    let user_id = state.user_id.clone();
-    let profile = with_db(state, move |conn| tracker_db::profile::get(conn, &user_id))
+    let profile = state
+        .db(move |conn, user_id| tracker_db::profile::get(conn, user_id))
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
     Ok(Json(profile))
@@ -1278,11 +1263,9 @@ async fn put_profile(
     if NaiveDate::parse_from_str(&profile.birth_date, "%Y-%m-%d").is_err() {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let user_id = state.user_id.clone();
-    with_db(state, move |conn| {
-        tracker_db::profile::save(conn, &user_id, &profile)
-    })
-    .await?;
+    state
+        .db(move |conn, user_id| tracker_db::profile::save(conn, user_id, &profile))
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1312,12 +1295,10 @@ struct GoalPayload {
 }
 
 async fn get_goal(state: Owner) -> Result<Json<GoalPayload>, StatusCode> {
-    let user_id = state.user_id.clone();
-    let goal = with_db(state, move |conn| {
-        tracker_db::goals::current(conn, &user_id)
-    })
-    .await?
-    .ok_or(StatusCode::NOT_FOUND)?;
+    let goal = state
+        .db(move |conn, user_id| tracker_db::goals::current(conn, user_id))
+        .await?
+        .ok_or(StatusCode::NOT_FOUND)?;
     Ok(Json(GoalPayload {
         id: goal.id,
         rate_kg_week: goal
@@ -1338,7 +1319,6 @@ async fn set_goal(
     state: Owner,
     Json(goal): Json<NewGoal>,
 ) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
-    let user_id = state.user_id.clone();
     let prior = tracker_core::expenditure::Prior::new(goal.prior_mean, goal.prior_sd)
         .ok_or(StatusCode::BAD_REQUEST)?;
     let start = NaiveDate::parse_from_str(&goal.started_on, "%Y-%m-%d")
@@ -1350,20 +1330,21 @@ async fn set_goal(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let id = with_db(state, move |conn| {
-        tracker_db::goals::start_program_with_target(
-            conn,
-            &user_id,
-            goal.rate_kg_week,
-            goal.rate_percent_week,
-            goal.protein_g_kg,
-            goal.fat_g_kg,
-            &goal.started_on,
-            prior,
-            goal.target_weight_kg,
-        )
-    })
-    .await?;
+    let id = state
+        .db(move |conn, user_id| {
+            tracker_db::goals::start_program_with_target(
+                conn,
+                user_id,
+                goal.rate_kg_week,
+                goal.rate_percent_week,
+                goal.protein_g_kg,
+                goal.fat_g_kg,
+                &goal.started_on,
+                prior,
+                goal.target_weight_kg,
+            )
+        })
+        .await?;
     Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
 }
 
@@ -1381,8 +1362,9 @@ async fn preview_prior(
 ) -> Result<Json<PriorPayload>, StatusCode> {
     let date =
         NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let user_id = state.user_id.clone();
-    let prior = with_db(state, move |conn| formula_prior_for(conn, &user_id, date)).await?;
+    let prior = state
+        .db(move |conn, user_id| formula_prior_for(conn, user_id, date))
+        .await?;
     let (lower80, upper80) = prior.interval80();
     Ok(Json(PriorPayload {
         mean: prior.mean,
@@ -1547,8 +1529,8 @@ async fn week_target(
     Path(date): Path<String>,
 ) -> Result<Json<TargetPayload>, StatusCode> {
     let day = NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let user_id = state.user_id.clone();
-    let target = with_db(state, move |conn| target_for_day(conn, &user_id, day))
+    let target = state
+        .db(move |conn, user_id| target_for_day(conn, user_id, day))
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
     Ok(Json(target))
@@ -1568,14 +1550,13 @@ struct PreferencesPayload {
 }
 
 async fn get_preferences(state: Owner) -> Result<Json<PreferencesPayload>, StatusCode> {
-    let user_id = state.user_id.clone();
-    let (unit, week_start, diary_show_all_hours, (start_hour, end_hour)) =
-        with_db(state, move |conn| {
+    let (unit, week_start, diary_show_all_hours, (start_hour, end_hour)) = state
+        .db(move |conn, user_id| {
             Ok((
-                tracker_db::preferences::weight_unit(conn, &user_id)?,
-                tracker_db::preferences::week_start(conn, &user_id)?,
-                tracker_db::preferences::diary_show_all_hours(conn, &user_id)?,
-                tracker_db::preferences::diary_hour_range(conn, &user_id)?,
+                tracker_db::preferences::weight_unit(conn, user_id)?,
+                tracker_db::preferences::week_start(conn, user_id)?,
+                tracker_db::preferences::diary_show_all_hours(conn, user_id)?,
+                tracker_db::preferences::diary_hour_range(conn, user_id)?,
             ))
         })
         .await?;
@@ -1613,28 +1594,28 @@ async fn put_preferences(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let user_id = state.user_id.clone();
-    with_db(state, move |conn| {
-        let tx = conn.transaction()?;
-        tracker_db::preferences::set_weight_unit(&tx, &user_id, unit)?;
-        if let Some(start) = payload.week_start {
-            tracker_db::preferences::set_week_start(&tx, &user_id, &start)?;
-        }
-        if let Some(show) = payload.diary_show_all_hours {
-            tracker_db::preferences::set_diary_show_all_hours(&tx, &user_id, show)?;
-        }
-        if payload.diary_start_hour.is_some() || payload.diary_end_hour.is_some() {
-            let (start, end) = tracker_db::preferences::diary_hour_range(&tx, &user_id)?;
-            tracker_db::preferences::set_diary_hour_range(
-                &tx,
-                &user_id,
-                payload.diary_start_hour.unwrap_or(start),
-                payload.diary_end_hour.unwrap_or(end),
-            )?;
-        }
-        tx.commit()
-    })
-    .await?;
+    state
+        .db(move |conn, user_id| {
+            let tx = conn.transaction()?;
+            tracker_db::preferences::set_weight_unit(&tx, user_id, unit)?;
+            if let Some(start) = payload.week_start {
+                tracker_db::preferences::set_week_start(&tx, user_id, &start)?;
+            }
+            if let Some(show) = payload.diary_show_all_hours {
+                tracker_db::preferences::set_diary_show_all_hours(&tx, user_id, show)?;
+            }
+            if payload.diary_start_hour.is_some() || payload.diary_end_hour.is_some() {
+                let (start, end) = tracker_db::preferences::diary_hour_range(&tx, user_id)?;
+                tracker_db::preferences::set_diary_hour_range(
+                    &tx,
+                    user_id,
+                    payload.diary_start_hour.unwrap_or(start),
+                    payload.diary_end_hour.unwrap_or(end),
+                )?;
+            }
+            tx.commit()
+        })
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1710,16 +1691,16 @@ async fn set_recipe_reference_url(
     if !url.is_empty() {
         validate_recipe_url(&url)?;
     }
-    let user_id = state.user_id.clone();
-    let found = with_db(state, move |conn| {
-        tracker_db::recipes::set_reference_url(
-            conn,
-            &user_id,
-            &id,
-            if url.is_empty() { None } else { Some(&url) },
-        )
-    })
-    .await?;
+    let found = state
+        .db(move |conn, user_id| {
+            tracker_db::recipes::set_reference_url(
+                conn,
+                user_id,
+                &id,
+                if url.is_empty() { None } else { Some(&url) },
+            )
+        })
+        .await?;
     Ok(if found {
         StatusCode::NO_CONTENT
     } else {
@@ -1731,13 +1712,11 @@ async fn get_recipe(
     state: Owner,
     Path(id): Path<String>,
 ) -> Result<Json<tracker_db::recipes::RecipeDetail>, StatusCode> {
-    let user_id = state.user_id.clone();
-    with_db(state, move |conn| {
-        tracker_db::recipes::get(conn, &user_id, &id)
-    })
-    .await?
-    .map(Json)
-    .ok_or(StatusCode::NOT_FOUND)
+    state
+        .db(move |conn, user_id| tracker_db::recipes::get(conn, user_id, &id))
+        .await?
+        .map(Json)
+        .ok_or(StatusCode::NOT_FOUND)
 }
 
 #[derive(Deserialize)]
@@ -1755,34 +1734,34 @@ async fn edit_recipe(
     Json(payload): Json<EditRecipe>,
 ) -> Result<StatusCode, StatusCode> {
     validate_recipe_source(&payload.recipe)?;
-    let user_id = state.user_id.clone();
-    let found = with_db(state, move |conn| {
-        let items: Vec<_> = payload
-            .recipe
-            .ingredients
-            .iter()
-            .map(|item| tracker_db::recipes::RecipeIngredient {
-                food_id: &item.food_id,
-                portion_id: &item.portion_id,
-                quantity: item.quantity,
-                source: item.source.as_ref(),
-            })
-            .collect();
-        tracker_db::recipes::update_with_items(
-            conn,
-            &user_id,
-            &id,
-            &payload.recipe.name,
-            payload.recipe.cooked_grams,
-            payload.recipe.servings,
-            &items,
-            payload.revise_history,
-            payload.use_ingredient_nutrition,
-            payload.recipe.item_yield.as_ref(),
-            payload.recipe.import_source.as_ref(),
-        )
-    })
-    .await?;
+    let found = state
+        .db(move |conn, user_id| {
+            let items: Vec<_> = payload
+                .recipe
+                .ingredients
+                .iter()
+                .map(|item| tracker_db::recipes::RecipeIngredient {
+                    food_id: &item.food_id,
+                    portion_id: &item.portion_id,
+                    quantity: item.quantity,
+                    source: item.source.as_ref(),
+                })
+                .collect();
+            tracker_db::recipes::update_with_items(
+                conn,
+                user_id,
+                &id,
+                &payload.recipe.name,
+                payload.recipe.cooked_grams,
+                payload.recipe.servings,
+                &items,
+                payload.revise_history,
+                payload.use_ingredient_nutrition,
+                payload.recipe.item_yield.as_ref(),
+                payload.recipe.import_source.as_ref(),
+            )
+        })
+        .await?;
     if found {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -1791,8 +1770,9 @@ async fn edit_recipe(
 }
 
 async fn list_recipes(state: Owner) -> Result<Json<Vec<Food>>, StatusCode> {
-    let user_id = state.user_id.clone();
-    let recipes = with_db(state, move |conn| tracker_db::recipes::list(conn, &user_id)).await?;
+    let recipes = state
+        .db(move |conn, user_id| tracker_db::recipes::list(conn, user_id))
+        .await?;
     Ok(Json(recipes.into_iter().map(Food::from).collect()))
 }
 
@@ -1801,30 +1781,30 @@ async fn create_recipe(
     Json(recipe): Json<NewRecipe>,
 ) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
     validate_recipe_source(&recipe)?;
-    let user_id = state.user_id.clone();
-    let food_id = with_db(state, move |conn| {
-        let ingredients: Vec<_> = recipe
-            .ingredients
-            .iter()
-            .map(|item| tracker_db::recipes::RecipeIngredient {
-                food_id: &item.food_id,
-                portion_id: &item.portion_id,
-                quantity: item.quantity,
-                source: item.source.as_ref(),
-            })
-            .collect();
-        tracker_db::recipes::create_with_items(
-            conn,
-            &user_id,
-            &recipe.name,
-            recipe.cooked_grams,
-            recipe.servings,
-            &ingredients,
-            recipe.item_yield.as_ref(),
-            recipe.import_source.as_ref(),
-        )
-    })
-    .await?;
+    let food_id = state
+        .db(move |conn, user_id| {
+            let ingredients: Vec<_> = recipe
+                .ingredients
+                .iter()
+                .map(|item| tracker_db::recipes::RecipeIngredient {
+                    food_id: &item.food_id,
+                    portion_id: &item.portion_id,
+                    quantity: item.quantity,
+                    source: item.source.as_ref(),
+                })
+                .collect();
+            tracker_db::recipes::create_with_items(
+                conn,
+                user_id,
+                &recipe.name,
+                recipe.cooked_grams,
+                recipe.servings,
+                &ingredients,
+                recipe.item_yield.as_ref(),
+                recipe.import_source.as_ref(),
+            )
+        })
+        .await?;
     Ok((StatusCode::CREATED, Json(CreatedEntry { id: food_id })))
 }
 
@@ -1847,11 +1827,9 @@ struct CustomFoodPayload {
 }
 
 async fn list_custom_foods(state: Owner) -> Result<Json<Vec<Food>>, StatusCode> {
-    let user_id = state.user_id.clone();
-    let foods = with_db(state, move |conn| {
-        tracker_db::custom_foods::list(conn, &user_id)
-    })
-    .await?;
+    let foods = state
+        .db(move |conn, user_id| tracker_db::custom_foods::list(conn, user_id))
+        .await?;
     Ok(Json(foods.into_iter().map(Food::from).collect()))
 }
 
@@ -1867,39 +1845,39 @@ async fn edit_custom_food(
     Path(id): Path<String>,
     Json(payload): Json<EditCustomFood>,
 ) -> Result<StatusCode, StatusCode> {
-    let user_id = state.user_id.clone();
-    let found = with_db(state, move |conn| {
-        let food = payload.food;
-        let nutrients: Vec<_> = food
-            .nutrients
-            .iter()
-            .map(|(k, v)| (k.as_str(), *v))
-            .collect();
-        let portions: Vec<_> = food
-            .portions
-            .iter()
-            .map(|p| foods::NewPortion {
-                name: p.name.clone(),
-                grams: p.grams,
-                is_label_serving: p.is_label_serving,
-            })
-            .collect();
-        let barcodes: Vec<_> = food.barcodes.iter().map(String::as_str).collect();
-        tracker_db::custom_foods::update(
-            conn,
-            &user_id,
-            &id,
-            &tracker_db::custom_foods::CustomFood {
-                name: &food.name,
-                brand: food.brand.as_deref(),
-                nutrients: &nutrients,
-                portions: &portions,
-                barcodes: &barcodes,
-            },
-            payload.revise_history,
-        )
-    })
-    .await?;
+    let found = state
+        .db(move |conn, user_id| {
+            let food = payload.food;
+            let nutrients: Vec<_> = food
+                .nutrients
+                .iter()
+                .map(|(k, v)| (k.as_str(), *v))
+                .collect();
+            let portions: Vec<_> = food
+                .portions
+                .iter()
+                .map(|p| foods::NewPortion {
+                    name: p.name.clone(),
+                    grams: p.grams,
+                    is_label_serving: p.is_label_serving,
+                })
+                .collect();
+            let barcodes: Vec<_> = food.barcodes.iter().map(String::as_str).collect();
+            tracker_db::custom_foods::update(
+                conn,
+                user_id,
+                &id,
+                &tracker_db::custom_foods::CustomFood {
+                    name: &food.name,
+                    brand: food.brand.as_deref(),
+                    nutrients: &nutrients,
+                    portions: &portions,
+                    barcodes: &barcodes,
+                },
+                payload.revise_history,
+            )
+        })
+        .await?;
     if found {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -1911,38 +1889,38 @@ async fn create_custom_food(
     state: Owner,
     Json(food): Json<CustomFoodPayload>,
 ) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
-    let user_id = state.user_id.clone();
-    let id = with_db(state, move |conn| {
-        let nutrients: Vec<_> = food
-            .nutrients
-            .iter()
-            .map(|(key, value)| (key.as_str(), *value))
-            .collect();
-        let portions: Vec<_> = food
-            .portions
-            .iter()
-            .map(|p| foods::NewPortion {
-                name: p.name.clone(),
-                grams: p.grams,
-                is_label_serving: p.is_label_serving,
-            })
-            .collect();
-        let barcodes: Vec<_> = food.barcodes.iter().map(String::as_str).collect();
-        tracker_db::custom_foods::create_with_reference(
-            conn,
-            &user_id,
-            &tracker_db::custom_foods::CustomFood {
-                name: &food.name,
-                brand: food.brand.as_deref(),
-                nutrients: &nutrients,
-                portions: &portions,
-                barcodes: &barcodes,
-            },
-            food.staging_id.as_deref(),
-            food.portion_reference.as_ref(),
-        )
-    })
-    .await?;
+    let id = state
+        .db(move |conn, user_id| {
+            let nutrients: Vec<_> = food
+                .nutrients
+                .iter()
+                .map(|(key, value)| (key.as_str(), *value))
+                .collect();
+            let portions: Vec<_> = food
+                .portions
+                .iter()
+                .map(|p| foods::NewPortion {
+                    name: p.name.clone(),
+                    grams: p.grams,
+                    is_label_serving: p.is_label_serving,
+                })
+                .collect();
+            let barcodes: Vec<_> = food.barcodes.iter().map(String::as_str).collect();
+            tracker_db::custom_foods::create_with_reference(
+                conn,
+                user_id,
+                &tracker_db::custom_foods::CustomFood {
+                    name: &food.name,
+                    brand: food.brand.as_deref(),
+                    nutrients: &nutrients,
+                    portions: &portions,
+                    barcodes: &barcodes,
+                },
+                food.staging_id.as_deref(),
+                food.portion_reference.as_ref(),
+            )
+        })
+        .await?;
     Ok((StatusCode::CREATED, Json(CreatedEntry { id })))
 }
 

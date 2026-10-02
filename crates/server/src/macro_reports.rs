@@ -75,8 +75,8 @@ pub(super) async fn series(
     let end =
         NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     let today = reporting_today(params.today)?;
-    let user = state.user_id.clone();
-    with_db(state, move |conn| history(conn, &user, end, &today))
+    state
+        .db(move |conn, user| history(conn, user, end, &today))
         .await
         .map(Json)
 }

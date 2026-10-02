@@ -26,6 +26,21 @@ pub(crate) struct Owner {
     pub(crate) user_id: std::sync::Arc<str>,
 }
 
+impl Owner {
+    pub(crate) async fn db<T: Send + 'static>(
+        self,
+        query: impl FnOnce(
+            &mut tracker_db::rusqlite::Connection,
+            &str,
+        ) -> tracker_db::rusqlite::Result<T>
+        + Send
+        + 'static,
+    ) -> Result<T, StatusCode> {
+        let Self { database, user_id } = self;
+        crate::with_db(AppState { database }, move |conn| query(conn, &user_id)).await
+    }
+}
+
 impl<S: Send + Sync> FromRequestParts<S> for Owner {
     type Rejection = StatusCode;
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {

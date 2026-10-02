@@ -1,6 +1,6 @@
 //! Program dashboards use the same causal history as the main progress reports.
 use crate::AppState;
-use crate::{ExpenditurePoint, Owner, TrendPoint, expenditure_history_at, with_db};
+use crate::{ExpenditurePoint, Owner, TrendPoint, expenditure_history_at};
 use axum::{
     Json, Router,
     extract::{Path, Query},
@@ -145,15 +145,15 @@ async fn list(
 ) -> Result<Json<Vec<ProgramSummary>>, StatusCode> {
     let end =
         NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let user = state.user_id.clone();
     Ok(Json(
-        with_db(state, move |conn| {
-            Ok(reports(conn, &user, end)?
-                .into_iter()
-                .map(|r| r.summary)
-                .collect())
-        })
-        .await?,
+        state
+            .db(move |conn, user| {
+                Ok(reports(conn, user, end)?
+                    .into_iter()
+                    .map(|r| r.summary)
+                    .collect())
+            })
+            .await?,
     ))
 }
 async fn detail(
@@ -163,26 +163,24 @@ async fn detail(
 ) -> Result<Json<Report>, StatusCode> {
     let end =
         NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let user = state.user_id.clone();
     Ok(Json(
-        with_db(state, move |conn| {
-            Ok(reports(conn, &user, end)?
-                .into_iter()
-                .find(|r| r.summary.program.id == id))
-        })
-        .await?
-        .ok_or(StatusCode::NOT_FOUND)?,
+        state
+            .db(move |conn, user| {
+                Ok(reports(conn, user, end)?
+                    .into_iter()
+                    .find(|r| r.summary.program.id == id))
+            })
+            .await?
+            .ok_or(StatusCode::NOT_FOUND)?,
     ))
 }
 async fn delete(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
     if id == "default" {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let user = state.user_id.clone();
-    if with_db(state, move |conn| {
-        tracker_db::programs::delete(conn, &user, &id)
-    })
-    .await?
+    if state
+        .db(move |conn, user| tracker_db::programs::delete(conn, user, &id))
+        .await?
     {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -203,11 +201,11 @@ async fn set_target_weight(
     if id == "default" || !target.target_weight_kg.is_finite() || target.target_weight_kg <= 0.0 {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let user = state.user_id.clone();
-    if with_db(state, move |conn| {
-        tracker_db::programs::set_target_weight(conn, &user, &id, target.target_weight_kg)
-    })
-    .await?
+    if state
+        .db(move |conn, user| {
+            tracker_db::programs::set_target_weight(conn, user, &id, target.target_weight_kg)
+        })
+        .await?
     {
         Ok(StatusCode::NO_CONTENT)
     } else {

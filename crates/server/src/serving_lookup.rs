@@ -1,5 +1,5 @@
 //! Read-only web-sourced mass/volume proposals. Saving uses the custom-food API.
-use crate::{Owner, ai, with_db};
+use crate::{Owner, ai};
 use axum::{Json, http::StatusCode};
 use serde::{Deserialize, Serialize};
 use tracker_db::{custom_foods::PortionReference, rusqlite::OptionalExtension};
@@ -140,8 +140,7 @@ pub async fn lookup(
         ));
     }
     let id = request.food_id.clone();
-    let user = state.user_id.clone();
-    let food = with_db(state, move |conn| {
+    let food = state.db(move |conn, user| {
         conn.query_row("SELECT name,brand FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2)",
             tracker_db::rusqlite::params![id,user], |row| Ok((row.get::<_,String>(0)?,row.get::<_,Option<String>>(1)?))).optional()
     }).await.map_err(|code| failure(code, "Could not load the food.", None))?

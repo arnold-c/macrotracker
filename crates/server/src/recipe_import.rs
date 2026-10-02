@@ -1,7 +1,7 @@
 //! Import proposals only: catalogue matching is read-only and the user enters
 //! cooked yield and reviews every ingredient before creating a recipe.
 use crate::AppState;
-use crate::{Food, Owner, ai, with_db};
+use crate::{Food, Owner, ai};
 use axum::{Json, Router, extract::DefaultBodyLimit, http::StatusCode, routing::post};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -59,35 +59,35 @@ fn validate(recipe: &ModelRecipe) -> Result<(), StatusCode> {
 
 async fn match_recipe(state: Owner, recipe: ModelRecipe) -> Result<Json<Proposal>, StatusCode> {
     validate(&recipe)?;
-    let user_id = state.user_id.clone();
-    let proposal = with_db(state, move |conn| {
-        let ingredients = recipe
-            .ingredients
-            .into_iter()
-            .map(|item| {
-                let groups = foods::search_groups(conn, &user_id, &item.search, 5)?;
-                let matches = groups
-                    .custom
-                    .into_iter()
-                    .chain(groups.common)
-                    .chain(groups.branded)
-                    .map(Food::from)
-                    .collect();
-                Ok(IngredientProposal {
-                    text: item.text,
-                    search: item.search,
-                    grams: item.grams,
-                    matches,
+    let proposal = state
+        .db(move |conn, user_id| {
+            let ingredients = recipe
+                .ingredients
+                .into_iter()
+                .map(|item| {
+                    let groups = foods::search_groups(conn, user_id, &item.search, 5)?;
+                    let matches = groups
+                        .custom
+                        .into_iter()
+                        .chain(groups.common)
+                        .chain(groups.branded)
+                        .map(Food::from)
+                        .collect();
+                    Ok(IngredientProposal {
+                        text: item.text,
+                        search: item.search,
+                        grams: item.grams,
+                        matches,
+                    })
                 })
+                .collect::<tracker_db::rusqlite::Result<Vec<_>>>()?;
+            Ok(Proposal {
+                name: recipe.name,
+                servings: recipe.servings,
+                ingredients,
             })
-            .collect::<tracker_db::rusqlite::Result<Vec<_>>>()?;
-        Ok(Proposal {
-            name: recipe.name,
-            servings: recipe.servings,
-            ingredients,
         })
-    })
-    .await?;
+        .await?;
     Ok(Json(proposal))
 }
 
