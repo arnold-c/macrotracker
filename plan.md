@@ -638,7 +638,7 @@ week**; support that as well as kg/week.
     - It is most likely that the food item that was used around the same time is going to be used again (also use information about the number of times it's been imported)
 - [x] When adding an ingredient, use the most recent quantity as the default entry, however, it should be time-specific. So adding milk to a breakfast uses the entry from the prior day in the morning, and adding milk to a evening snack should use the entry information from the prior evening (assuming it's added to both time points in both days)
 - [x] Update all the edit/delete button actions so they use the icon and font layout used in the diary once an ingredient has been selected
-- [ ] Add a warning if today doesn't have a weight in
+- [x] Add a warning if today doesn't have a weight in
     - Small warning icon hover above the "Add" button (White exclamation mark in a dark-green filled circle)
 -[ ]  Add a small blue warning over the "Goals and Progress" button at the start of the week (as defined in user settings) to remind you to check in with the goal prorgess
     - Clicking on it brings you directly into the check in
