@@ -609,6 +609,14 @@ input[type='search'], input[type='number'], input[type='time'], input[type='date
   color: var(--ink);
 }
 input:focus-visible, select:focus-visible { outline: 2px solid var(--ink); outline-offset: 0; }
+
+/* iOS auto-zooms focused controls below 16px. Keep pinch zoom available. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']), textarea, select,
+  [contenteditable]:not([contenteditable='false']) {
+    font-size: max(16px, 1em) !important;
+  }
+}
 .search-field { position: relative; }
 .search-field svg { position: absolute; left: 0.75rem; top: 1.05rem; color: var(--ink-soft); pointer-events: none; }
 .search-field input { padding-left: 2.5rem; }

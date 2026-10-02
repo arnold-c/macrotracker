@@ -658,5 +658,6 @@ week**; support that as well as kg/week.
       date and AI task. Opt-in payload logs are user-specific, including
       spawned classifier decisions and background reconstruction; unscoped
       setup calls use general files. Existing redaction and limits remain.
-- [ ] went on mobile and clicking on a text box to edit or send some texts don’t zoom in
+- [x] On touch devices, text controls keep a minimum 16px font to prevent
+      focus-triggered mobile zoom while preserving user-controlled pinch zoom.
 - [ ] create macaroni, specific progress versus target plots like the calorie expenditure pot except it should show the daily macro nutrient consumption versus the daily target set for the program. There should be a toggle button that switches between raw total comparisons and a deficit surplus plot much like the calorie surplus plot.
