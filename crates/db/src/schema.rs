@@ -384,41 +384,74 @@ pub fn migrate(conn: &mut Connection) -> Result<()> {
         // restore the original setting on success or rollback, before traffic.
         let rebuild = *sql == include_str!("program_history.sql");
         let foreign_keys: bool = conn.query_row("PRAGMA foreign_keys", [], |r| r.get(0))?;
-        if rebuild { conn.pragma_update(None, "foreign_keys", false)?; }
+        if rebuild {
+            conn.pragma_update(None, "foreign_keys", false)?;
+        }
         let result = (|| {
             let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
             if rebuild {
-                let (before, after) = sql.split_once("-- FILL_CANONICAL_INTERVALS").expect("program migration marker");
+                let (before, after) = sql
+                    .split_once("-- FILL_CANONICAL_INTERVALS")
+                    .expect("program migration marker");
                 tx.execute_batch(before)?;
                 repair_program_intervals(&tx)?;
                 tx.execute_batch(after)?;
-            } else { tx.execute_batch(sql)?; }
-            if rebuild && tx.prepare("PRAGMA foreign_key_check")?.query([])?.next()?.is_some() {
-                return Err(rusqlite::Error::InvalidParameterName("Program migration would break saved-target references".into()));
+            } else {
+                tx.execute_batch(sql)?;
+            }
+            if rebuild
+                && tx
+                    .prepare("PRAGMA foreign_key_check")?
+                    .query([])?
+                    .next()?
+                    .is_some()
+            {
+                return Err(rusqlite::Error::InvalidParameterName(
+                    "Program migration would break saved-target references".into(),
+                ));
             }
             tx.pragma_update(None, "user_version", index + 1)?;
             tx.commit()
         })();
-        if rebuild { conn.pragma_update(None, "foreign_keys", foreign_keys)?; }
+        if rebuild {
+            conn.pragma_update(None, "foreign_keys", foreign_keys)?;
+        }
         result?;
     }
     Ok(())
 }
 
 fn repair_program_intervals(conn: &Connection) -> Result<()> {
-    let intervals = conn.prepare("SELECT g.id,g.started_on,g.ended_on,c.first_day,
+    let intervals = conn
+        .prepare(
+            "SELECT g.id,g.started_on,g.ended_on,c.first_day,
         EXISTS(SELECT 1 FROM goals successor WHERE successor.user_id=g.user_id
           AND successor.id <> g.id AND successor.started_on=g.started_on
           AND successor.deleted_at IS NULL
           AND (successor.ended_on IS NULL OR successor.ended_on >= successor.started_on))
-        FROM goals g LEFT JOIN program_coverage c ON c.user_id=g.user_id")?
-        .query_map([], |r| Ok((r.get::<_,String>(0)?,r.get::<_,Option<String>>(1)?,
-            r.get::<_,Option<String>>(2)?,r.get::<_,Option<String>>(3)?,r.get::<_,bool>(4)?)))?
+        FROM goals g LEFT JOIN program_coverage c ON c.user_id=g.user_id",
+        )?
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get::<_, Option<String>>(3)?,
+                r.get::<_, bool>(4)?,
+            ))
+        })?
         .collect::<Result<Vec<_>>>()?;
-    for (id,start,end,first,successor) in intervals {
-        let (start,end,superseded) = crate::program_history::repair_legacy_interval(start.as_deref(),end.as_deref(),first.as_deref(),successor);
-        conn.execute("INSERT INTO repaired_program_intervals VALUES (?1,?2,?3,?4)",
-            rusqlite::params![id,start,end,superseded])?;
+    for (id, start, end, first, successor) in intervals {
+        let (start, end, superseded) = crate::program_history::repair_legacy_interval(
+            start.as_deref(),
+            end.as_deref(),
+            first.as_deref(),
+            successor,
+        );
+        conn.execute(
+            "INSERT INTO repaired_program_intervals VALUES (?1,?2,?3,?4)",
+            rusqlite::params![id, start, end, superseded],
+        )?;
     }
     Ok(())
 }
@@ -433,27 +466,39 @@ mod tests {
     #[test]
     fn migration_recovers_previously_superseded_programs() {
         let mut conn = Connection::open_in_memory().unwrap();
-        for sql in MIGRATIONS.iter().take(12) { conn.execute_batch(sql).unwrap(); }
-        conn.pragma_update(None,"user_version",12).unwrap();
+        for sql in MIGRATIONS.iter().take(12) {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 12).unwrap();
         conn.execute_batch("INSERT INTO users(id) VALUES ('user');
             INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on,prior_mean,prior_sd,deleted_at)
             VALUES ('old','user',0,1.5,0.8,'2026-01-01',2400,480,'2026-02-01T12:00:00Z'),
                    ('new','user',0,1.5,0.8,'2026-01-20',2500,500,NULL);").unwrap();
         migrate(&mut conn).unwrap();
-        let programs = crate::programs::timeline(&conn,"user","2026-02-01").unwrap();
-        assert_eq!(programs.len(),2);
-        assert_eq!(programs[0].ended_on.as_deref(),Some("2026-01-19"));
-        assert_eq!(programs[0].goal.as_ref().unwrap().prior_mean,Some(2400.0));
-        assert_eq!(crate::goals::current(&conn,"user").unwrap().unwrap().id,"new");
+        let programs = crate::programs::timeline(&conn, "user", "2026-02-01").unwrap();
+        assert_eq!(programs.len(), 2);
+        assert_eq!(programs[0].ended_on.as_deref(), Some("2026-01-19"));
+        assert_eq!(programs[0].goal.as_ref().unwrap().prior_mean, Some(2400.0));
+        assert_eq!(
+            crate::goals::current(&conn, "user").unwrap().unwrap().id,
+            "new"
+        );
         migrate(&mut conn).unwrap();
-        assert_eq!(crate::programs::timeline(&conn,"user","2026-02-01").unwrap().len(),2);
+        assert_eq!(
+            crate::programs::timeline(&conn, "user", "2026-02-01")
+                .unwrap()
+                .len(),
+            2
+        );
     }
 
     #[test]
     fn program_week_target_migration_preserves_existing_rows_and_foreign_keys() {
         let mut conn = Connection::open_in_memory().unwrap();
         let previous = MIGRATIONS.len() - 1;
-        for sql in &MIGRATIONS[..previous] { conn.execute_batch(sql).unwrap(); }
+        for sql in &MIGRATIONS[..previous] {
+            conn.execute_batch(sql).unwrap();
+        }
         conn.pragma_update(None, "foreign_keys", true).unwrap();
         conn.pragma_update(None, "user_version", previous).unwrap();
         conn.execute_batch("INSERT INTO users(id) VALUES ('user');
@@ -463,13 +508,42 @@ mod tests {
             INSERT INTO targets(id,user_id,goal_id,week_start,calories,protein_g,fat_g,carbohydrate_g,fibre_g,updated_at,deleted_at)
             VALUES ('saved','user','old','2026-01-05',2400,120,64,336,33,'2026-01-05T12:00:00Z','2026-01-06T12:00:00Z');").unwrap();
         migrate(&mut conn).unwrap();
-        let row: (String, f64, String, String) = conn.query_row("SELECT id,calories,updated_at,deleted_at FROM targets", [],
-            |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).unwrap();
-        assert_eq!(row, ("saved".into(),2400.0,"2026-01-05T12:00:00Z".into(),"2026-01-06T12:00:00Z".into()));
+        let row: (String, f64, String, String) = conn
+            .query_row(
+                "SELECT id,calories,updated_at,deleted_at FROM targets",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            row,
+            (
+                "saved".into(),
+                2400.0,
+                "2026-01-05T12:00:00Z".into(),
+                "2026-01-06T12:00:00Z".into()
+            )
+        );
         crate::goals::check_in_at(&conn, "user", "2026-01-05", "2026-01-07", 2500.0, 80.0).unwrap();
-        assert_eq!(conn.query_row("SELECT count(*) FROM targets", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
-        assert!(conn.prepare("PRAGMA foreign_key_check").unwrap().query([]).unwrap().next().unwrap().is_none());
+        assert_eq!(
+            conn.query_row("SELECT count(*) FROM targets", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            2
+        );
+        assert!(
+            conn.prepare("PRAGMA foreign_key_check")
+                .unwrap()
+                .query([])
+                .unwrap()
+                .next()
+                .unwrap()
+                .is_none()
+        );
         migrate(&mut conn).unwrap();
-        assert_eq!(conn.query_row("SELECT count(*) FROM targets", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
+        assert_eq!(
+            conn.query_row("SELECT count(*) FROM targets", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            2
+        );
     }
 }

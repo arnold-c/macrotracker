@@ -222,7 +222,9 @@ async fn preview(mut form: Multipart) -> Result<Json<Preview>, (StatusCode, Stri
             let path = dir.path().join("library.xlsx");
             write_file(&path, bytes)?;
             tracker_import::macrofactor_library::parse(&path).map_err(|e| e.to_string())?
-        } else { Vec::new() };
+        } else {
+            Vec::new()
+        };
         Ok(Json(Preview {
             library,
             zone,
@@ -301,7 +303,9 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
     } else {
         Some(csv_from_preview(&preview.rows)?)
     };
-    if preview.library.len() > MAX_ROWS { return Err("Too many library rows".into()); }
+    if preview.library.len() > MAX_ROWS {
+        return Err("Too many library rows".into());
+    }
     // Validate every editable value before any write.
     for row in &preview.rows {
         let time = format!("{} {}", row.date, row.time);
@@ -380,7 +384,9 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
         result.goal = tracker_import::macrofactor::import_goal(conn, &workbook, user_id)
             .map_err(|e| e.to_string())?;
     }
-    result.library_foods = tracker_import::macrofactor_library::save(conn, user_id, &preview.library).map_err(|e| e.to_string())?;
+    result.library_foods =
+        tracker_import::macrofactor_library::save(conn, user_id, &preview.library)
+            .map_err(|e| e.to_string())?;
     Ok(result)
 }
 
@@ -452,8 +458,10 @@ pub(crate) fn backup_tables(conn: &Connection, user_id: &str) -> Result<serde_js
     tables.insert("foods".into(), table_rows(conn,
         &format!("SELECT * FROM foods WHERE id IN ({BACKUP_FOODS}) AND (user_id=?1 OR user_id IS NULL)"), user_id)?);
     for name in ["food_nutrients", "portions", "barcodes"] {
-        let sql = format!("SELECT child.* FROM {name} child JOIN foods f ON f.id=child.food_id
-            WHERE f.id IN ({BACKUP_FOODS}) AND (f.user_id=?1 OR f.user_id IS NULL)");
+        let sql = format!(
+            "SELECT child.* FROM {name} child JOIN foods f ON f.id=child.food_id
+            WHERE f.id IN ({BACKUP_FOODS}) AND (f.user_id=?1 OR f.user_id IS NULL)"
+        );
         tables.insert(name.into(), table_rows(conn, &sql, user_id)?);
     }
     for (name, sql) in [

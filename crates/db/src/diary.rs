@@ -56,7 +56,9 @@ pub fn add_entry(conn: &mut Connection, entry: &NewEntry<'_>) -> Result<String> 
     }
     let tx = conn.transaction()?;
     if !foods::available_to(&tx, entry.user_id, entry.food_id)? {
-        return Err(Error::InvalidParameterName("food is not available to this user".into()));
+        return Err(Error::InvalidParameterName(
+            "food is not available to this user".into(),
+        ));
     }
     let portion_grams = foods::grams_per_portion(&tx, entry.food_id, entry.portion_id)?;
     let grams = tracker_core::portions::portion_grams(portion_grams, entry.quantity)
@@ -213,7 +215,9 @@ pub fn local_minute(timestamp: &str, zone: &str) -> Option<u16> {
 }
 
 pub fn clock_minute(time: &str) -> Option<u16> {
-    if time.len() != 5 || time.as_bytes()[2] != b':' { return None; }
+    if time.len() != 5 || time.as_bytes()[2] != b':' {
+        return None;
+    }
     let hour: u16 = time.get(..2)?.parse().ok()?;
     let minute: u16 = time.get(3..)?.parse().ok()?;
     (hour < 24 && minute < 60).then_some(hour * 60 + minute)
@@ -229,7 +233,13 @@ pub fn clock_distance(a: u16, b: u16) -> u16 {
 pub fn time_use_counts(conn: &Connection, user_id: &str, minute: u16) -> Result<String> {
     let mut counts = std::collections::BTreeMap::<String, usize>::new();
     let mut stmt = conn.prepare_cached("SELECT food_id,eaten_at,time_zone FROM log_entries WHERE user_id=?1 AND deleted_at IS NULL")?;
-    let rows = stmt.query_map([user_id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?)))?;
+    let rows = stmt.query_map([user_id], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+        ))
+    })?;
     for row in rows {
         let (food, timestamp, zone) = row?;
         if local_minute(&timestamp, &zone).is_some_and(|used| clock_distance(used, minute) <= 120) {
@@ -245,47 +255,84 @@ pub fn last_used(conn: &Connection, user_id: &str, food_id: &str) -> Result<Opti
 
 /// Most recent use near this meal time, falling back to the latest use when
 /// no matching time exists. Keep the amount and measure from the same entry.
-pub fn last_used_at_time(conn: &Connection, user_id: &str, food_id: &str, minute: Option<u16>) -> Result<Option<LastUsed>> {
+pub fn last_used_at_time(
+    conn: &Connection,
+    user_id: &str,
+    food_id: &str,
+    minute: Option<u16>,
+) -> Result<Option<LastUsed>> {
     let mut stmt = conn.prepare_cached(
         "SELECT e.eaten_at,e.local_date,e.time_zone,e.portion_id,p.name,e.quantity,e.grams
          FROM log_entries e LEFT JOIN portions p ON p.id=e.portion_id
          WHERE e.user_id=?1 AND e.food_id=?2 AND e.deleted_at IS NULL
-         ORDER BY julianday(e.eaten_at) DESC,e.id DESC")?;
-    let rows = stmt.query_map(params![user_id,food_id], |row| {
-            let quantity = row.get(5)?;
-            let grams = row.get(6)?;
-            let portion_id = row.get::<_, Option<String>>(3)?
-                .unwrap_or_else(|| foods::virtual_portion(grams, quantity).into());
-            let portion_name = match portion_id.as_str() {
-                GRAMS_1_ID => "1 g".into(),
-                OUNCES_1_ID => "1 oz".into(),
-                _ => row.get::<_, Option<String>>(4)?.unwrap_or_else(|| "100 g".into()),
-            };
-            Ok(LastUsed { eaten_at: row.get(0)?, local_date: row.get(1)?, time_zone: row.get(2)?,
-                portion_id, portion_name, quantity, grams })
-        })?;
+         ORDER BY julianday(e.eaten_at) DESC,e.id DESC",
+    )?;
+    let rows = stmt.query_map(params![user_id, food_id], |row| {
+        let quantity = row.get(5)?;
+        let grams = row.get(6)?;
+        let portion_id = row
+            .get::<_, Option<String>>(3)?
+            .unwrap_or_else(|| foods::virtual_portion(grams, quantity).into());
+        let portion_name = match portion_id.as_str() {
+            GRAMS_1_ID => "1 g".into(),
+            OUNCES_1_ID => "1 oz".into(),
+            _ => row
+                .get::<_, Option<String>>(4)?
+                .unwrap_or_else(|| "100 g".into()),
+        };
+        Ok(LastUsed {
+            eaten_at: row.get(0)?,
+            local_date: row.get(1)?,
+            time_zone: row.get(2)?,
+            portion_id,
+            portion_name,
+            quantity,
+            grams,
+        })
+    })?;
     let mut latest = None;
     for row in rows {
         let usage = row?;
-        if minute.is_none_or(|minute| local_minute(&usage.eaten_at, &usage.time_zone)
-            .is_some_and(|used| clock_distance(used, minute) <= 120)) {
+        if minute.is_none_or(|minute| {
+            local_minute(&usage.eaten_at, &usage.time_zone)
+                .is_some_and(|used| clock_distance(used, minute) <= 120)
+        }) {
             return Ok(Some(usage));
         }
-        if latest.is_none() { latest = Some(usage); }
+        if latest.is_none() {
+            latest = Some(usage);
+        }
     }
     Ok(latest)
 }
 
 /// Replace food and nutrients in place, preserving timestamp and local day.
-pub fn replace_food(conn: &mut Connection, user_id: &str, id: &str, food_id: &str, portion_id: &str, quantity: f64) -> Result<bool> {
-    if !quantity.is_finite() || quantity <= 0.0 { return Err(Error::InvalidParameterName("quantity".into())); }
+pub fn replace_food(
+    conn: &mut Connection,
+    user_id: &str,
+    id: &str,
+    food_id: &str,
+    portion_id: &str,
+    quantity: f64,
+) -> Result<bool> {
+    if !quantity.is_finite() || quantity <= 0.0 {
+        return Err(Error::InvalidParameterName("quantity".into()));
+    }
     let tx = conn.transaction()?;
     let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM log_entries WHERE id=?1 AND user_id=?2 AND deleted_at IS NULL)", params![id,user_id], |row| row.get(0))?;
-    if !exists { return Ok(false); }
+    if !exists {
+        return Ok(false);
+    }
     let available = foods::available_to(&tx, user_id, food_id)?;
-    if !available { return Err(Error::InvalidParameterName("food".into())); }
-    let grams = tracker_core::portions::portion_grams(foods::grams_per_portion(&tx, food_id, portion_id)?, quantity)
-        .filter(|g| *g > 0.0).ok_or_else(|| Error::InvalidParameterName("quantity".into()))?;
+    if !available {
+        return Err(Error::InvalidParameterName("food".into()));
+    }
+    let grams = tracker_core::portions::portion_grams(
+        foods::grams_per_portion(&tx, food_id, portion_id)?,
+        quantity,
+    )
+    .filter(|g| *g > 0.0)
+    .ok_or_else(|| Error::InvalidParameterName("quantity".into()))?;
     tx.execute("UPDATE log_entries SET food_id=?1,portion_id=?2,quantity=?3,grams=?4,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?5",
         params![food_id,(![GRAMS_100_ID,GRAMS_1_ID,OUNCES_1_ID].contains(&portion_id)).then_some(portion_id),quantity,grams,id])?;
     tx.execute("DELETE FROM log_nutrients WHERE entry_id=?1", [id])?;
@@ -385,14 +432,29 @@ mod tests {
     #[test]
     fn usage_is_chronological_not_insertion_order() {
         let conn = open_in_memory().unwrap();
-        conn.execute_batch("INSERT INTO users(id) VALUES ('user');
+        conn.execute_batch(
+            "INSERT INTO users(id) VALUES ('user');
             INSERT INTO foods(id,source,name) VALUES ('food','custom','Food');
             INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
             VALUES ('first','user','food',1,100,'2026-01-02T10:00:00Z','2026-01-02','UTC'),
-                   ('later-insert','user','food',1,100,'2026-01-01T10:00:00Z','2026-01-01','UTC');").unwrap();
-        assert_eq!(last_used(&conn, "user", "food").unwrap().unwrap().local_date, "2026-01-02");
+                   ('later-insert','user','food',1,100,'2026-01-01T10:00:00Z','2026-01-01','UTC');",
+        )
+        .unwrap();
+        assert_eq!(
+            last_used(&conn, "user", "food")
+                .unwrap()
+                .unwrap()
+                .local_date,
+            "2026-01-02"
+        );
         delete_entry(&conn, "user", "first").unwrap();
-        assert_eq!(last_used(&conn, "user", "food").unwrap().unwrap().local_date, "2026-01-01");
+        assert_eq!(
+            last_used(&conn, "user", "food")
+                .unwrap()
+                .unwrap()
+                .local_date,
+            "2026-01-01"
+        );
     }
 
     #[test]
@@ -406,43 +468,107 @@ mod tests {
                    ('breakfast','user','food','cup',0.5,125,'2026-01-02T13:00:00Z','2026-01-02','America/Toronto'),
                    ('snack','user','food',NULL,80,80,'2026-01-02T23:00:00Z','2026-01-02','America/Toronto'),
                    ('other','other','food','cup',9,2250,'2026-01-03T13:00:00Z','2026-01-03','America/Toronto');").unwrap();
-        let usage = |minute| last_used_at_time(&conn, "user", "food", Some(minute)).unwrap().unwrap();
+        let usage = |minute| {
+            last_used_at_time(&conn, "user", "food", Some(minute))
+                .unwrap()
+                .unwrap()
+        };
         let breakfast = usage(8 * 60);
-        assert_eq!((breakfast.portion_id.as_str(), breakfast.quantity), ("cup", 0.5));
+        assert_eq!(
+            (breakfast.portion_id.as_str(), breakfast.quantity),
+            ("cup", 0.5)
+        );
         let snack = usage(18 * 60);
-        assert_eq!((snack.portion_id.as_str(), snack.quantity), (GRAMS_1_ID, 80.0));
+        assert_eq!(
+            (snack.portion_id.as_str(), snack.quantity),
+            (GRAMS_1_ID, 80.0)
+        );
         assert_eq!(usage(13 * 60).quantity, 80.0); // no nearby use: latest fallback
         delete_entry(&conn, "user", "breakfast").unwrap();
         assert_eq!(usage(8 * 60).quantity, 1.0);
-        conn.execute("UPDATE portions SET deleted_at='now' WHERE id='cup'", []).unwrap();
-        assert_eq!(foods::default_portion_for_usage(&conn, "food", Some("cup")).unwrap().unwrap().id, GRAMS_1_ID);
-        assert!(last_used_at_time(&conn, "missing", "food", Some(480)).unwrap().is_none());
+        conn.execute("UPDATE portions SET deleted_at='now' WHERE id='cup'", [])
+            .unwrap();
+        assert_eq!(
+            foods::default_portion_for_usage(&conn, "food", Some("cup"))
+                .unwrap()
+                .unwrap()
+                .id,
+            GRAMS_1_ID
+        );
+        assert!(
+            last_used_at_time(&conn, "missing", "food", Some(480))
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
     fn last_usage_keeps_the_latest_measure_and_quantity() {
         let mut conn = open_in_memory().unwrap();
-        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other');
+        conn.execute_batch(
+            "INSERT INTO users(id) VALUES ('user'),('other');
             INSERT INTO foods(id,source,name) VALUES ('food','custom','Food');
-            INSERT INTO portions(id,food_id,name,grams) VALUES ('slice','food','1 slice',30);").unwrap();
-        let add = |conn: &mut Connection, user, portion, quantity, time| add_entry(conn, &NewEntry {
-            user_id:user, food_id:"food", portion_id:portion, quantity,
-            eaten_at:time, local_date:"2026-01-02", time_zone:"UTC"
-        }).unwrap();
+            INSERT INTO portions(id,food_id,name,grams) VALUES ('slice','food','1 slice',30);",
+        )
+        .unwrap();
+        let add = |conn: &mut Connection, user, portion, quantity, time| {
+            add_entry(
+                conn,
+                &NewEntry {
+                    user_id: user,
+                    food_id: "food",
+                    portion_id: portion,
+                    quantity,
+                    eaten_at: time,
+                    local_date: "2026-01-02",
+                    time_zone: "UTC",
+                },
+            )
+            .unwrap()
+        };
         let slice = add(&mut conn, "user", "slice", 2.5, "2026-01-02T10:00:00Z");
         let usage = last_used(&conn, "user", "food").unwrap().unwrap();
-        assert_eq!((usage.portion_id.as_str(), usage.portion_name.as_str(), usage.quantity, usage.grams), ("slice", "1 slice", 2.5, 75.0));
+        assert_eq!(
+            (
+                usage.portion_id.as_str(),
+                usage.portion_name.as_str(),
+                usage.quantity,
+                usage.grams
+            ),
+            ("slice", "1 slice", 2.5, 75.0)
+        );
         // Offset timestamps must be compared as instants, not strings.
-        let grams = add(&mut conn, "user", GRAMS_1_ID, 175.0, "2026-01-02T09:30:00-02:00");
+        let grams = add(
+            &mut conn,
+            "user",
+            GRAMS_1_ID,
+            175.0,
+            "2026-01-02T09:30:00-02:00",
+        );
         add(&mut conn, "other", OUNCES_1_ID, 7.0, "2026-01-02T15:00:00Z");
         let usage = last_used(&conn, "user", "food").unwrap().unwrap();
-        assert_eq!((usage.portion_id.as_str(), usage.quantity), (GRAMS_1_ID, 175.0));
-        assert_eq!(foods::default_portion(&conn, "user", "food").unwrap().unwrap().id, GRAMS_1_ID);
+        assert_eq!(
+            (usage.portion_id.as_str(), usage.quantity),
+            (GRAMS_1_ID, 175.0)
+        );
+        assert_eq!(
+            foods::default_portion(&conn, "user", "food")
+                .unwrap()
+                .unwrap()
+                .id,
+            GRAMS_1_ID
+        );
         update_amount(&mut conn, "user", &grams, OUNCES_1_ID, 2.25).unwrap();
         let usage = last_used(&conn, "user", "food").unwrap().unwrap();
-        assert_eq!((usage.portion_id.as_str(), usage.quantity), (OUNCES_1_ID, 2.25));
+        assert_eq!(
+            (usage.portion_id.as_str(), usage.quantity),
+            (OUNCES_1_ID, 2.25)
+        );
         delete_entry(&conn, "user", &grams).unwrap();
-        assert_eq!(last_used(&conn, "user", "food").unwrap().unwrap().quantity, 2.5);
+        assert_eq!(
+            last_used(&conn, "user", "food").unwrap().unwrap().quantity,
+            2.5
+        );
         delete_entry(&conn, "user", &slice).unwrap();
         assert!(last_used(&conn, "user", "food").unwrap().is_none());
     }
@@ -450,17 +576,46 @@ mod tests {
     #[test]
     fn replacement_preserves_identity_and_time_and_refreshes_nutrients() {
         let mut conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('a'),('b')", []).unwrap();
-        let make_food = |name: &str, nutrients| foods::insert_food(&conn, &NewFood {
-            source: FoodSource::Custom, source_id: None, name: name.into(), brand: None,
-            aliases: None, nutrients, portions: vec![], barcodes: vec![] }).unwrap().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('a'),('b')", [])
+            .unwrap();
+        let make_food = |name: &str, nutrients| {
+            foods::insert_food(
+                &conn,
+                &NewFood {
+                    source: FoodSource::Custom,
+                    source_id: None,
+                    name: name.into(),
+                    brand: None,
+                    aliases: None,
+                    nutrients,
+                    portions: vec![],
+                    barcodes: vec![],
+                },
+            )
+            .unwrap()
+            .unwrap()
+        };
         let old = make_food("Old", vec![("energy", 100.0), ("fat", 5.0)]);
         let new = make_food("New", vec![("energy", 200.0), ("protein", 20.0)]);
-        let id = add_entry(&mut conn, &NewEntry { user_id: "a", food_id: &old, portion_id: GRAMS_1_ID,
-            quantity: 50.0, eaten_at: "2026-01-01T04:30:00Z", local_date: "2025-12-31", time_zone: "America/Toronto" }).unwrap();
+        let id = add_entry(
+            &mut conn,
+            &NewEntry {
+                user_id: "a",
+                food_id: &old,
+                portion_id: GRAMS_1_ID,
+                quantity: 50.0,
+                eaten_at: "2026-01-01T04:30:00Z",
+                local_date: "2025-12-31",
+                time_zone: "America/Toronto",
+            },
+        )
+        .unwrap();
         assert!(!replace_food(&mut conn, "b", &id, &new, GRAMS_1_ID, 25.0).unwrap());
         assert!(replace_food(&mut conn, "a", &id, &new, "missing", 25.0).is_err());
-        assert_eq!(entries_for_day(&conn, "a", "2025-12-31").unwrap()[0].food_id, old);
+        assert_eq!(
+            entries_for_day(&conn, "a", "2025-12-31").unwrap()[0].food_id,
+            old
+        );
         assert!(replace_food(&mut conn, "a", &id, &new, GRAMS_1_ID, 25.0).unwrap());
         let entry = entries_for_day(&conn, "a", "2025-12-31").unwrap().remove(0);
         assert_eq!(entry.id, id);
@@ -468,11 +623,22 @@ mod tests {
         assert_eq!(entry.eaten_at, "2026-01-01T04:30:00Z");
         assert_eq!(entry.time_zone, "America/Toronto");
         assert_eq!(entry.grams, 25.0);
-        assert_eq!(entry.nutrients.iter().find(|n| n.key == "energy").unwrap().amount, 50.0);
+        assert_eq!(
+            entry
+                .nutrients
+                .iter()
+                .find(|n| n.key == "energy")
+                .unwrap()
+                .amount,
+            50.0
+        );
         assert!(!entry.nutrients.iter().any(|n| n.key == "fat"));
         assert!(last_used(&conn, "a", &old).unwrap().is_none());
         assert!(last_used(&conn, "b", &new).unwrap().is_none());
-        assert_eq!(last_used(&conn, "a", &new).unwrap().unwrap().local_date, "2025-12-31");
+        assert_eq!(
+            last_used(&conn, "a", &new).unwrap().unwrap().local_date,
+            "2025-12-31"
+        );
         delete_entry(&conn, "a", &id).unwrap();
         assert!(last_used(&conn, "a", &new).unwrap().is_none());
     }
@@ -480,7 +646,8 @@ mod tests {
     #[test]
     fn transfer_is_atomic_and_copies_historical_nutrients() {
         let mut conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('a'), ('b')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('a'), ('b')", [])
+            .unwrap();
         let food = foods::insert_food(
             &conn,
             &NewFood {
@@ -511,32 +678,94 @@ mod tests {
         .unwrap();
         foods::set_nutrient(&conn, &food, "energy", 200.0).unwrap();
         let destination = "2026-01-02T14:00:00Z";
-        assert!(!transfer_entries(
-            &mut conn, "b", &[id.clone()], destination, "2026-01-02", "UTC", true
-        ).unwrap());
-        assert!(!transfer_entries(
-            &mut conn, "a", &[id.clone(), "missing".into()], destination, "2026-01-02", "UTC", false
-        ).unwrap());
+        assert!(
+            !transfer_entries(
+                &mut conn,
+                "b",
+                &[id.clone()],
+                destination,
+                "2026-01-02",
+                "UTC",
+                true
+            )
+            .unwrap()
+        );
+        assert!(
+            !transfer_entries(
+                &mut conn,
+                "a",
+                &[id.clone(), "missing".into()],
+                destination,
+                "2026-01-02",
+                "UTC",
+                false
+            )
+            .unwrap()
+        );
         assert_eq!(entries_for_day(&conn, "a", "2026-01-01").unwrap().len(), 1);
-        assert!(transfer_entries(
-            &mut conn, "a", &[id.clone()], destination, "2026-01-02", "UTC", true
-        ).unwrap());
+        assert!(
+            transfer_entries(
+                &mut conn,
+                "a",
+                &[id.clone()],
+                destination,
+                "2026-01-02",
+                "UTC",
+                true
+            )
+            .unwrap()
+        );
         let copied = entries_for_day(&conn, "a", "2026-01-02").unwrap();
         assert_ne!(copied[0].id, id);
         assert_eq!(copied[0].nutrients[0].amount, 50.0);
         let ids = vec![id.clone(), copied[0].id.clone()];
         let times = vec!["2026-01-03T12:00:00Z".into(), "2026-01-03T14:00:42Z".into()];
-        assert!(!transfer_entries_at(&mut conn, "a", &[id.clone(), "missing".into()],
-            &times, "2026-01-03", "UTC", true).unwrap());
-        assert!(entries_for_day(&conn, "a", "2026-01-03").unwrap().is_empty());
-        assert!(transfer_entries_at(&mut conn, "a", &ids, &times, "2026-01-03", "UTC", true).unwrap());
+        assert!(
+            !transfer_entries_at(
+                &mut conn,
+                "a",
+                &[id.clone(), "missing".into()],
+                &times,
+                "2026-01-03",
+                "UTC",
+                true
+            )
+            .unwrap()
+        );
+        assert!(
+            entries_for_day(&conn, "a", "2026-01-03")
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            transfer_entries_at(&mut conn, "a", &ids, &times, "2026-01-03", "UTC", true).unwrap()
+        );
         let copies = entries_for_day(&conn, "a", "2026-01-03").unwrap();
-        assert_eq!(copies.iter().map(|entry| entry.eaten_at.clone()).collect::<Vec<_>>(), times);
+        assert_eq!(
+            copies
+                .iter()
+                .map(|entry| entry.eaten_at.clone())
+                .collect::<Vec<_>>(),
+            times
+        );
         assert!(copies.iter().all(|entry| entry.nutrients[0].amount == 50.0));
-        assert!(transfer_entries(
-            &mut conn, "a", &[id], destination, "2026-01-02", "UTC", false
-        ).unwrap());
-        assert!(entries_for_day(&conn, "a", "2026-01-01").unwrap().is_empty());
+        assert!(
+            transfer_entries(
+                &mut conn,
+                "a",
+                &[id],
+                destination,
+                "2026-01-02",
+                "UTC",
+                false
+            )
+            .unwrap()
+        );
+        assert!(
+            entries_for_day(&conn, "a", "2026-01-01")
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(entries_for_day(&conn, "a", "2026-01-02").unwrap().len(), 2);
     }
 

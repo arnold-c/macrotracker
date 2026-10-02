@@ -6,10 +6,16 @@ use axum::extract::Path;
 use tracker_db::rusqlite::{Connection, Transaction, TransactionBehavior};
 
 impl From<tracker_db::rusqlite::Error> for AuthError {
-    fn from(error: tracker_db::rusqlite::Error) -> Self { server_error(error) }
+    fn from(error: tracker_db::rusqlite::Error) -> Self {
+        server_error(error)
+    }
 }
-fn invalid(message: &'static str) -> AuthError { AuthError(StatusCode::BAD_REQUEST, "invalid_account", message) }
-fn conflict(code: &'static str, message: &'static str) -> AuthError { AuthError(StatusCode::CONFLICT, code, message) }
+fn invalid(message: &'static str) -> AuthError {
+    AuthError(StatusCode::BAD_REQUEST, "invalid_account", message)
+}
+fn conflict(code: &'static str, message: &'static str) -> AuthError {
+    AuthError(StatusCode::CONFLICT, code, message)
+}
 
 #[derive(Serialize)]
 struct Account {
@@ -24,12 +30,21 @@ fn list(conn: &Connection) -> tracker_db::rusqlite::Result<Vec<Account>> {
         .query_map([], |r| Ok(Account { user_id:r.get(0)?, username:r.get(1)?, is_admin:r.get(2)?, disabled:r.get(3)?, must_change_password:r.get(4)? }))?.collect()
 }
 async fn accounts(State(state): State<AuthState>) -> Result<Json<Vec<Account>>, AuthError> {
-    with_db(state.app, |conn| list(conn)).await.map(Json).map_err(server_error)
+    with_db(state.app, |conn| list(conn))
+        .await
+        .map(Json)
+        .map_err(server_error)
 }
 
-pub(super) async fn mutate<T: Send + 'static>(state: AuthState, actor: Session, password: String,
-    action: impl FnOnce(&Transaction<'_>) -> Result<T, AuthError> + Send + 'static) -> Result<T, AuthError> {
-    if password.len() > MAX_PASSWORD_BYTES { return Err(invalid_credentials()); }
+pub(super) async fn mutate<T: Send + 'static>(
+    state: AuthState,
+    actor: Session,
+    password: String,
+    action: impl FnOnce(&Transaction<'_>) -> Result<T, AuthError> + Send + 'static,
+) -> Result<T, AuthError> {
+    if password.len() > MAX_PASSWORD_BYTES {
+        return Err(invalid_credentials());
+    }
     let permit = state.permit_attempt()?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
@@ -54,10 +69,26 @@ pub(super) async fn mutate<T: Send + 'static>(state: AuthState, actor: Session, 
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Create { current_password: String, username: String, temporary_password: String, #[serde(default)] is_admin: bool }
-async fn create(State(state): State<AuthState>, Extension(actor): Extension<Session>, Json(input): Json<Create>) -> Result<(StatusCode, Json<Account>), AuthError> {
-    if !valid_username(&input.username) { return Err(invalid(USERNAME_REQUIREMENTS)); }
-    if !valid_password(&input.temporary_password) { return Err(invalid("Temporary password must contain 12 characters, at most 1024 bytes, and not be all whitespace.")); }
+struct Create {
+    current_password: String,
+    username: String,
+    temporary_password: String,
+    #[serde(default)]
+    is_admin: bool,
+}
+async fn create(
+    State(state): State<AuthState>,
+    Extension(actor): Extension<Session>,
+    Json(input): Json<Create>,
+) -> Result<(StatusCode, Json<Account>), AuthError> {
+    if !valid_username(&input.username) {
+        return Err(invalid(USERNAME_REQUIREMENTS));
+    }
+    if !valid_password(&input.temporary_password) {
+        return Err(invalid(
+            "Temporary password must contain 12 characters, at most 1024 bytes, and not be all whitespace.",
+        ));
+    }
     mutate(state, actor, input.current_password, move |tx| {
         let taken: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM auth_accounts WHERE username=?1 COLLATE NOCASE)", [&input.username], |r| r.get(0))?;
         if taken { return Err(conflict("username_taken", "That username is already in use.")); }
@@ -71,8 +102,16 @@ async fn create(State(state): State<AuthState>, Extension(actor): Extension<Sess
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Role { current_password: String, is_admin: bool }
-async fn role(State(state): State<AuthState>, Extension(actor): Extension<Session>, Path(user): Path<String>, Json(input): Json<Role>) -> Result<StatusCode, AuthError> {
+struct Role {
+    current_password: String,
+    is_admin: bool,
+}
+async fn role(
+    State(state): State<AuthState>,
+    Extension(actor): Extension<Session>,
+    Path(user): Path<String>,
+    Json(input): Json<Role>,
+) -> Result<StatusCode, AuthError> {
     mutate(state, actor, input.current_password, move |tx| {
         if tx.execute("UPDATE auth_accounts SET is_admin=?1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=?2", params![input.is_admin,user])? != 1 {
             return Err(AuthError(StatusCode::NOT_FOUND, "account_missing", "Account not found."));
@@ -82,8 +121,16 @@ async fn role(State(state): State<AuthState>, Extension(actor): Extension<Sessio
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Status { current_password: String, disabled: bool }
-async fn status(State(state): State<AuthState>, Extension(actor): Extension<Session>, Path(user): Path<String>, Json(input): Json<Status>) -> Result<StatusCode, AuthError> {
+struct Status {
+    current_password: String,
+    disabled: bool,
+}
+async fn status(
+    State(state): State<AuthState>,
+    Extension(actor): Extension<Session>,
+    Path(user): Path<String>,
+    Json(input): Json<Status>,
+) -> Result<StatusCode, AuthError> {
     mutate(state, actor, input.current_password, move |tx| {
         if tx.execute("UPDATE auth_accounts SET disabled=?1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=?2", params![input.disabled,user])? != 1 {
             return Err(AuthError(StatusCode::NOT_FOUND, "account_missing", "Account not found."));
@@ -94,9 +141,21 @@ async fn status(State(state): State<AuthState>, Extension(actor): Extension<Sess
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Reset { current_password: String, temporary_password: String }
-async fn reset(State(state): State<AuthState>, Extension(actor): Extension<Session>, Path(user): Path<String>, Json(input): Json<Reset>) -> Result<StatusCode, AuthError> {
-    if !valid_password(&input.temporary_password) { return Err(invalid("Temporary password must contain 12 characters, at most 1024 bytes, and not be all whitespace.")); }
+struct Reset {
+    current_password: String,
+    temporary_password: String,
+}
+async fn reset(
+    State(state): State<AuthState>,
+    Extension(actor): Extension<Session>,
+    Path(user): Path<String>,
+    Json(input): Json<Reset>,
+) -> Result<StatusCode, AuthError> {
+    if !valid_password(&input.temporary_password) {
+        return Err(invalid(
+            "Temporary password must contain 12 characters, at most 1024 bytes, and not be all whitespace.",
+        ));
+    }
     mutate(state, actor, input.current_password, move |tx| {
         let hash = hash_password(&input.temporary_password).map_err(server_error)?;
         if tx.execute("UPDATE auth_accounts SET password_hash=?1,must_change_password=1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=?2", params![hash,user])? != 1 {
@@ -110,35 +169,75 @@ async fn reset(State(state): State<AuthState>, Extension(actor): Extension<Sessi
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Authorize { current_password: String }
+struct Authorize {
+    current_password: String,
+}
 
-async fn export_account(State(state): State<AuthState>, Extension(actor): Extension<Session>, Path(user): Path<String>, Json(input): Json<Authorize>) -> Result<impl IntoResponse, AuthError> {
+async fn export_account(
+    State(state): State<AuthState>,
+    Extension(actor): Extension<Session>,
+    Path(user): Path<String>,
+    Json(input): Json<Authorize>,
+) -> Result<impl IntoResponse, AuthError> {
     let data = mutate(state, actor, input.current_password, move |tx| {
-        let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM auth_accounts WHERE user_id=?1)", [&user], |r| r.get(0))?;
-        if !exists { return Err(AuthError(StatusCode::NOT_FOUND, "account_missing", "Account not found.")); }
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM auth_accounts WHERE user_id=?1)",
+            [&user],
+            |r| r.get(0),
+        )?;
+        if !exists {
+            return Err(AuthError(
+                StatusCode::NOT_FOUND,
+                "account_missing",
+                "Account not found.",
+            ));
+        }
         // Already inside the authorization transaction: do not open a nested backup transaction.
         crate::import::backup_tables(tx, &user).map_err(server_error)
-    }).await?;
-    Ok(([(header::CONTENT_TYPE, "application/json"), (header::CONTENT_DISPOSITION, "attachment; filename=fitness-tracker-user-backup.json")], Json(data)))
+    })
+    .await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/json"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=fitness-tracker-user-backup.json",
+            ),
+        ],
+        Json(data),
+    ))
 }
 
 /// Permanently remove sign-in access, not personal records or shared copies.
-async fn delete_access(State(state): State<AuthState>, Extension(actor): Extension<Session>, Path(user): Path<String>, Json(input): Json<Authorize>) -> Result<StatusCode, AuthError> {
+async fn delete_access(
+    State(state): State<AuthState>,
+    Extension(actor): Extension<Session>,
+    Path(user): Path<String>,
+    Json(input): Json<Authorize>,
+) -> Result<StatusCode, AuthError> {
     mutate(state, actor, input.current_password, move |tx| {
         tx.execute("DELETE FROM auth_sessions WHERE user_id=?1", [&user])?;
         if tx.execute("DELETE FROM auth_accounts WHERE user_id=?1", [&user])? != 1 {
-            return Err(AuthError(StatusCode::NOT_FOUND, "account_missing", "Account not found."));
+            return Err(AuthError(
+                StatusCode::NOT_FOUND,
+                "account_missing",
+                "Account not found.",
+            ));
         }
         Ok(StatusCode::NO_CONTENT)
-    }).await
+    })
+    .await
 }
 
 pub(super) fn route() -> Router<AuthState> {
-    Router::new().route("/api/v1/admin/accounts", get(accounts).post(create))
+    Router::new()
+        .route("/api/v1/admin/accounts", get(accounts).post(create))
         .route("/api/v1/admin/accounts/{id}/role", post(role))
         .route("/api/v1/admin/accounts/{id}/status", post(status))
         .route("/api/v1/admin/accounts/{id}/password", post(reset))
         .route("/api/v1/admin/accounts/{id}/export", post(export_account))
-        .route("/api/v1/admin/accounts/{id}/delete-access", post(delete_access))
+        .route(
+            "/api/v1/admin/accounts/{id}/delete-access",
+            post(delete_access),
+        )
 }
-

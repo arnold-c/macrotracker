@@ -1,10 +1,18 @@
 //! Durable, sequential background recipe reconstruction and library management.
 use crate::request_context::OwnerState as State;
-use axum::{Json, Router, extract::Path, http::StatusCode, routing::{get, post}};
-use serde::{Deserialize, Serialize};
-use tracker_db::{foods, library, rusqlite::{OptionalExtension, params}};
-use tracker_import::macrofactor_library::LibraryRow;
 use crate::{AppState, Food, with_db};
+use axum::{
+    Json, Router,
+    extract::Path,
+    http::StatusCode,
+    routing::{get, post},
+};
+use serde::{Deserialize, Serialize};
+use tracker_db::{
+    foods, library,
+    rusqlite::{OptionalExtension, params},
+};
+use tracker_import::macrofactor_library::LibraryRow;
 
 #[derive(Serialize)]
 struct Library {
@@ -18,23 +26,47 @@ struct LibraryFood {
     serving: library::ServingSummary,
 }
 
-async fn list(State(state): State<AppState>) -> Result<Json<Library>,StatusCode> {
+async fn list(State(state): State<AppState>) -> Result<Json<Library>, StatusCode> {
     let user = state.user_id.clone();
-    with_db(state, move |conn| Ok(Json(Library {
-        foods: library::foods(conn,&user)?.into_iter().map(|food| {
-            let serving = library::serving_summary(conn, &food)?;
-            Ok(LibraryFood { food: Food::from(food), serving })
-        }).collect::<tracker_db::rusqlite::Result<Vec<_>>>()?,
-        staging: library::imports(conn,&user)?,
-    }))).await
+    with_db(state, move |conn| {
+        Ok(Json(Library {
+            foods: library::foods(conn, &user)?
+                .into_iter()
+                .map(|food| {
+                    let serving = library::serving_summary(conn, &food)?;
+                    Ok(LibraryFood {
+                        food: Food::from(food),
+                        serving,
+                    })
+                })
+                .collect::<tracker_db::rusqlite::Result<Vec<_>>>()?,
+            staging: library::imports(conn, &user)?,
+        }))
+    })
+    .await
 }
-async fn delete(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode,StatusCode> {
+async fn delete(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, StatusCode> {
     let user = state.user_id.clone();
-    if with_db(state,move |conn| library::delete(conn,&user,&id)).await? { Ok(StatusCode::NO_CONTENT) } else { Err(StatusCode::NOT_FOUND) }
+    if with_db(state, move |conn| library::delete(conn, &user, &id)).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
 }
 #[derive(Deserialize)]
-struct Retry { grams: Option<f64>, servings: Option<f64>, name: Option<String> }
-async fn retry(State(state): State<AppState>, Path(id): Path<String>, Json(request): Json<Retry>) -> Result<StatusCode,StatusCode> {
+struct Retry {
+    grams: Option<f64>,
+    servings: Option<f64>,
+    name: Option<String>,
+}
+async fn retry(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(request): Json<Retry>,
+) -> Result<StatusCode, StatusCode> {
     let user = state.user_id.clone();
     let found = with_db(state,move |conn| {
         let item = library::imports(conn,&user)?.into_iter().find(|item| item.id == id && item.state == "needs_review");
@@ -53,53 +85,89 @@ async fn retry(State(state): State<AppState>, Path(id): Path<String>, Json(reque
         }
         Ok(true)
     }).await?;
-    if found { Ok(StatusCode::ACCEPTED) } else { Err(StatusCode::NOT_FOUND) }
+    if found {
+        Ok(StatusCode::ACCEPTED)
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
 }
-async fn dismiss(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode,StatusCode> {
+async fn dismiss(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, StatusCode> {
     let user = state.user_id.clone();
     let found = with_db(state,move |conn| Ok(conn.execute("UPDATE library_imports SET state='dismissed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2 AND food_id IS NULL",params![id,user.as_ref()])? > 0)).await?;
-    if found { Ok(StatusCode::NO_CONTENT) } else { Err(StatusCode::NOT_FOUND) }
+    if found {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
 }
-async fn staged(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<library::ImportItem>,StatusCode> {
+async fn staged(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<library::ImportItem>, StatusCode> {
     let user = state.user_id.clone();
-    with_db(state, move |conn| library::imports(conn,&user)).await?
-        .into_iter().find(|item| item.id == id).map(Json).ok_or(StatusCode::NOT_FOUND)
+    with_db(state, move |conn| library::imports(conn, &user))
+        .await?
+        .into_iter()
+        .find(|item| item.id == id)
+        .map(Json)
+        .ok_or(StatusCode::NOT_FOUND)
 }
 
-async fn import_reference(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Option<LibraryRow>>,StatusCode> {
+async fn import_reference(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Option<LibraryRow>>, StatusCode> {
     let user = state.user_id.clone();
-    let payload = with_db(state, move |conn| conn.query_row(
+    let payload = with_db(state, move |conn| {
+        conn.query_row(
         "SELECT payload FROM library_imports WHERE food_id=?1 AND user_id=?2 AND category='custom'",
-        params![id,user.as_ref()], |r| r.get::<_,String>(0)).optional()).await?;
-    let row = payload.map(|payload| serde_json::from_str(&payload)).transpose().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        params![id,user.as_ref()], |r| r.get::<_,String>(0)).optional()
+    })
+    .await?;
+    let row = payload
+        .map(|payload| serde_json::from_str(&payload))
+        .transpose()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(row))
 }
 
 pub fn route() -> Router<AppState> {
-    Router::new().route("/api/v1/library",get(list))
-        .route("/api/v1/library/foods/{id}",axum::routing::delete(delete))
-        .route("/api/v1/library/staging/{id}/retry",post(retry))
-        .route("/api/v1/library/staging/{id}",get(staged).delete(dismiss))
-        .route("/api/v1/library/foods/{id}/import",get(import_reference))
+    Router::new()
+        .route("/api/v1/library", get(list))
+        .route("/api/v1/library/foods/{id}", axum::routing::delete(delete))
+        .route("/api/v1/library/staging/{id}/retry", post(retry))
+        .route("/api/v1/library/staging/{id}", get(staged).delete(dismiss))
+        .route("/api/v1/library/foods/{id}/import", get(import_reference))
 }
 
 /// Start once after migrations and AI initialization. Interrupted rows resume;
 /// failures stop in staging rather than endlessly spending tokens on retries.
-pub async fn start(state: AppState) -> Result<(),StatusCode> {
+pub async fn start(state: AppState) -> Result<(), StatusCode> {
     with_db(state.clone(), move |conn| {
-        conn.execute("UPDATE library_imports SET state='pending' WHERE state='running'", [])?;
+        conn.execute(
+            "UPDATE library_imports SET state='pending' WHERE state='running'",
+            [],
+        )?;
         Ok(())
-    }).await?;
+    })
+    .await?;
     tokio::spawn(async move {
         loop {
             match with_db(state.clone(), library::claim_any).await {
                 Ok(Some((user, item))) => {
                     let mut owner = state.clone();
                     owner.user_id = user.into();
-                    if let Err(error) = crate::ai_debug::USER.scope(owner.user_id.to_string(), reconstruct(owner.clone(),&item)).await {
+                    if let Err(error) = crate::ai_debug::USER
+                        .scope(owner.user_id.to_string(), reconstruct(owner.clone(), &item))
+                        .await
+                    {
                         let user = owner.user_id.clone();
                         let id = item.id.clone();
-                        let _ = with_db(owner,move |conn| library::fail(conn,&user,&id,&error)).await;
+                        let _ = with_db(owner, move |conn| library::fail(conn, &user, &id, &error))
+                            .await;
                     }
                 }
                 Ok(None) | Err(_) => tokio::time::sleep(std::time::Duration::from_secs(2)).await,
@@ -109,18 +177,35 @@ pub async fn start(state: AppState) -> Result<(),StatusCode> {
     Ok(())
 }
 
-async fn reconstruct(state: AppState, item: &library::ImportItem) -> Result<(),String> {
-    let row: LibraryRow = serde_json::from_str(&item.payload).map_err(|_| "Invalid stored workbook row")?;
-    let text = if !row.ingredients.trim().is_empty() { row.ingredients.clone() } else {
-        row.notes.strip_prefix("Ingredients: ").unwrap_or("").split("\nStep ").next().unwrap_or("").to_owned()
+async fn reconstruct(state: AppState, item: &library::ImportItem) -> Result<(), String> {
+    let row: LibraryRow =
+        serde_json::from_str(&item.payload).map_err(|_| "Invalid stored workbook row")?;
+    let text = if !row.ingredients.trim().is_empty() {
+        row.ingredients.clone()
+    } else {
+        row.notes
+            .strip_prefix("Ingredients: ")
+            .unwrap_or("")
+            .split("\nStep ")
+            .next()
+            .unwrap_or("")
+            .to_owned()
     };
-    if text.trim().is_empty() || text.len() > 20_000 { return Err("Missing ingredient text or recipe is too long. Edit the recipe manually.".into()); }
+    if text.trim().is_empty() || text.len() > 20_000 {
+        return Err(
+            "Missing ingredient text or recipe is too long. Edit the recipe manually.".into(),
+        );
+    }
     let proposals = crate::describe::proposals(state.clone(),&text).await
         .map_err(|(code,_)| format!("Describe AI could not reconstruct ingredients ({code}). Check Settings → AI and retry, or edit manually."))?;
-    apply(state,item,proposals).await
+    apply(state, item, proposals).await
 }
 
-async fn apply(state: AppState, item: &library::ImportItem, proposals: Vec<crate::describe::Proposal>) -> Result<(),String> {
+async fn apply(
+    state: AppState,
+    item: &library::ImportItem,
+    proposals: Vec<crate::describe::Proposal>,
+) -> Result<(), String> {
     let user = state.user_id.clone();
     let item = item.clone();
     with_db(state,move |conn| {
@@ -179,7 +264,12 @@ async fn apply(state: AppState, item: &library::ImportItem, proposals: Vec<crate
     }).await.map_err(|_| "Could not save reconstructed ingredients. Retry from Library staging.".to_owned())?
 }
 
-fn resolve(conn: &tracker_db::rusqlite::Connection, user: &str, recipe: &str, proposals: &[crate::describe::Proposal]) -> Result<Vec<(String,f64)>,String> {
+fn resolve(
+    conn: &tracker_db::rusqlite::Connection,
+    user: &str,
+    recipe: &str,
+    proposals: &[crate::describe::Proposal],
+) -> Result<Vec<(String, f64)>, String> {
     proposals.iter().map(|p| {
         let id = p.classifier.food_id.as_ref().or_else(|| p.matches.first().map(|food| &food.id))
             .ok_or_else(|| format!("{}: no catalogue match; edit manually",p.search))?;
@@ -207,55 +297,159 @@ fn resolve(conn: &tracker_db::rusqlite::Connection, user: &str, recipe: &str, pr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{body::{Body,to_bytes},http::Request};
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
     use tower::ServiceExt;
     fn row() -> LibraryRow {
-        LibraryRow { name:"Soup".into(),recipe:true,grams:Some(200.0),servings:2.0,
-            serving:String::new(),notes:"Ingredients: 200 g beans\nStep 1: Simmer".into(),ingredients:"200 g beans".into(),
-            nutrients:std::collections::BTreeMap::from([("energy".into(),800.0)]) }
+        LibraryRow {
+            name: "Soup".into(),
+            recipe: true,
+            grams: Some(200.0),
+            servings: 2.0,
+            serving: String::new(),
+            notes: "Ingredients: 200 g beans\nStep 1: Simmer".into(),
+            ingredients: "200 g beans".into(),
+            nutrients: std::collections::BTreeMap::from([("energy".into(), 800.0)]),
+        }
     }
     fn proposal(id: &str) -> crate::describe::Proposal {
-        crate::describe::Proposal { search:"beans".into(),amount:200.0,unit:"g".into(),source_text:"200 g beans".into(),source_grams:Some(200.0),
-            matches:vec![Food { id:id.into(),name:"Beans".into(),brand:None,source:"cnf".into() }],
-            classifier:crate::food_classifier::Recommendation::skipped(crate::food_classifier::Status::Disabled),parsing:None }
+        crate::describe::Proposal {
+            search: "beans".into(),
+            amount: 200.0,
+            unit: "g".into(),
+            source_text: "200 g beans".into(),
+            source_grams: Some(200.0),
+            matches: vec![Food {
+                id: id.into(),
+                name: "Beans".into(),
+                brand: None,
+                source: "cnf".into(),
+            }],
+            classifier: crate::food_classifier::Recommendation::skipped(
+                crate::food_classifier::Status::Disabled,
+            ),
+            parsing: None,
+        }
     }
     #[tokio::test]
     async fn background_reconstruction_preserves_exported_nutrition_until_explicit_switch() {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let mut conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')",[]).unwrap();
-        let bean = foods::insert_food(&conn,&foods::NewFood { source:tracker_core::food::FoodSource::Cnf,source_id:None,
-            name:"Beans".into(),brand:None,aliases:None,nutrients:vec![("energy",100.0)],portions:vec![],barcodes:vec![] }).unwrap().unwrap();
-        tracker_import::macrofactor_library::save(&mut conn,"user",&[row()]).unwrap();
-        let item = library::claim(&mut conn,"user").unwrap().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
+            .unwrap();
+        let bean = foods::insert_food(
+            &conn,
+            &foods::NewFood {
+                source: tracker_core::food::FoodSource::Cnf,
+                source_id: None,
+                name: "Beans".into(),
+                brand: None,
+                aliases: None,
+                nutrients: vec![("energy", 100.0)],
+                portions: vec![],
+                barcodes: vec![],
+            },
+        )
+        .unwrap()
+        .unwrap();
+        tracker_import::macrofactor_library::save(&mut conn, "user", &[row()]).unwrap();
+        let item = library::claim(&mut conn, "user").unwrap().unwrap();
         let food = item.food_id.clone().unwrap();
-        let state = AppState { database:database.clone().into(),user_id:"user".into() };
-        assert!(library::claim(&mut conn,"user").unwrap().is_none());
-        let mut missing = proposal(&bean); missing.matches.clear();
-        let error = apply(state.clone(),&item,vec![missing]).await.unwrap_err();
-        library::fail(&conn,"user",&item.id,&error).unwrap();
-        assert!(library::imports(&conn,"user").unwrap()[0].error.contains("no catalogue match"));
-        assert!(tracker_db::recipes::get(&conn,"user",&food).unwrap().unwrap().ingredients[0].name.starts_with("Exported nutrient snapshot:"));
-        conn.execute("UPDATE library_imports SET state='pending' WHERE id=?1",[&item.id]).unwrap();
-        let item = library::claim(&mut conn,"user").unwrap().unwrap();
-        apply(state.clone(),&item,vec![proposal(&bean)]).await.unwrap();
-        assert_eq!(foods::nutrients(&conn,&food).unwrap()[0].1,400.0);
-        let detail = tracker_db::recipes::get(&conn,"user",&food).unwrap().unwrap();
-        assert_eq!(detail.nutrition_basis,"exported");
-        assert_eq!(detail.ingredients[0].food_id,bean);
-        assert_eq!(detail.ingredients[0].grams,200.0);
-        assert_eq!(library::imports(&conn,"user").unwrap()[0].state,"needs_review");
-        let ingredient = [tracker_db::recipes::RecipeIngredient { food_id:&bean,portion_id:foods::GRAMS_1_ID,quantity:200.0,source:None }];
-        assert!(tracker_db::recipes::update(&mut conn,"user",&food,"Soup",200.0,2.0,&ingredient,false).unwrap());
-        assert_eq!(foods::nutrients(&conn,&food).unwrap()[0].1,400.0);
-        assert!(library::imports(&conn,"user").unwrap().is_empty());
-        assert!(tracker_db::recipes::update_with_basis(&mut conn,"user",&food,"Soup",200.0,2.0,&ingredient,false,true).unwrap());
-        assert_eq!(foods::nutrients(&conn,&food).unwrap()[0].1,100.0);
-        assert_eq!(tracker_db::recipes::get(&conn,"user",&food).unwrap().unwrap().export_notes,detail.export_notes);
+        let state = AppState {
+            database: database.clone().into(),
+            user_id: "user".into(),
+        };
+        assert!(library::claim(&mut conn, "user").unwrap().is_none());
+        let mut missing = proposal(&bean);
+        missing.matches.clear();
+        let error = apply(state.clone(), &item, vec![missing])
+            .await
+            .unwrap_err();
+        library::fail(&conn, "user", &item.id, &error).unwrap();
+        assert!(
+            library::imports(&conn, "user").unwrap()[0]
+                .error
+                .contains("no catalogue match")
+        );
+        assert!(
+            tracker_db::recipes::get(&conn, "user", &food)
+                .unwrap()
+                .unwrap()
+                .ingredients[0]
+                .name
+                .starts_with("Exported nutrient snapshot:")
+        );
+        conn.execute(
+            "UPDATE library_imports SET state='pending' WHERE id=?1",
+            [&item.id],
+        )
+        .unwrap();
+        let item = library::claim(&mut conn, "user").unwrap().unwrap();
+        apply(state.clone(), &item, vec![proposal(&bean)])
+            .await
+            .unwrap();
+        assert_eq!(foods::nutrients(&conn, &food).unwrap()[0].1, 400.0);
+        let detail = tracker_db::recipes::get(&conn, "user", &food)
+            .unwrap()
+            .unwrap();
+        assert_eq!(detail.nutrition_basis, "exported");
+        assert_eq!(detail.ingredients[0].food_id, bean);
+        assert_eq!(detail.ingredients[0].grams, 200.0);
+        assert_eq!(
+            library::imports(&conn, "user").unwrap()[0].state,
+            "needs_review"
+        );
+        let ingredient = [tracker_db::recipes::RecipeIngredient {
+            food_id: &bean,
+            portion_id: foods::GRAMS_1_ID,
+            quantity: 200.0,
+            source: None,
+        }];
+        assert!(
+            tracker_db::recipes::update(
+                &mut conn,
+                "user",
+                &food,
+                "Soup",
+                200.0,
+                2.0,
+                &ingredient,
+                false
+            )
+            .unwrap()
+        );
+        assert_eq!(foods::nutrients(&conn, &food).unwrap()[0].1, 400.0);
+        assert!(library::imports(&conn, "user").unwrap().is_empty());
+        assert!(
+            tracker_db::recipes::update_with_basis(
+                &mut conn,
+                "user",
+                &food,
+                "Soup",
+                200.0,
+                2.0,
+                &ingredient,
+                false,
+                true
+            )
+            .unwrap()
+        );
+        assert_eq!(foods::nutrients(&conn, &food).unwrap()[0].1, 100.0);
+        assert_eq!(
+            tracker_db::recipes::get(&conn, "user", &food)
+                .unwrap()
+                .unwrap()
+                .export_notes,
+            detail.export_notes
+        );
         // Late AI results must not replace manually reviewed ingredients/nutrition.
-        apply(state,&item,vec![proposal("invented")]).await.unwrap();
-        assert_eq!(foods::nutrients(&conn,&food).unwrap()[0].1,100.0);
+        apply(state, &item, vec![proposal("invented")])
+            .await
+            .unwrap();
+        assert_eq!(foods::nutrients(&conn, &food).unwrap()[0].1, 100.0);
     }
 
     #[tokio::test]
@@ -267,38 +461,124 @@ mod tests {
             INSERT INTO foods(id,user_id,source,name) VALUES ('mine','user','import','Meal'),('theirs','other','import','Meal'),('ref',NULL,'cnf','Reference');
             INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone) VALUES ('entry','user','mine',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC');
             INSERT INTO log_nutrients(entry_id,nutrient_key,amount) VALUES ('entry','energy',123);").unwrap();
-        let mut bad = row(); bad.grams=None;
-        tracker_import::macrofactor_library::save(&mut conn,"user",&[bad]).unwrap();
-        let item = library::imports(&conn,"user").unwrap().remove(0);
-        let router = crate::app(AppState { database:database.into(),user_id:"user".into() });
-        let response = router.clone().oneshot(Request::builder().uri("/api/v1/library").body(Body::empty()).unwrap()).await.unwrap();
-        assert_eq!(response.status(),StatusCode::OK);
-        let result: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(),100000).await.unwrap()).unwrap();
-        assert_eq!(result["foods"].as_array().unwrap().len(),1);
-        assert_eq!(result["foods"][0]["serving"]["label"],"Per 100 g (no named serving)");
-        assert_eq!(result["foods"][0]["serving"]["nutrients"],serde_json::json!({}));
-        assert_eq!(result["staging"][0]["state"],"needs_review");
-        let response = router.clone().oneshot(Request::builder().method("POST").uri(format!("/api/v1/library/staging/{}/retry",item.id)).header("content-type","application/json").body(Body::from("{}")).unwrap()).await.unwrap();
-        assert_eq!(response.status(),StatusCode::ACCEPTED);
-        let queued = library::imports(&conn,"user").unwrap().remove(0);
-        assert_eq!(queued.state,"pending");
+        let mut bad = row();
+        bad.grams = None;
+        tracker_import::macrofactor_library::save(&mut conn, "user", &[bad]).unwrap();
+        let item = library::imports(&conn, "user").unwrap().remove(0);
+        let router = crate::app(AppState {
+            database: database.into(),
+            user_id: "user".into(),
+        });
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/library")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let result: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 100000).await.unwrap()).unwrap();
+        assert_eq!(result["foods"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            result["foods"][0]["serving"]["label"],
+            "Per 100 g (no named serving)"
+        );
+        assert_eq!(
+            result["foods"][0]["serving"]["nutrients"],
+            serde_json::json!({})
+        );
+        assert_eq!(result["staging"][0]["state"], "needs_review");
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/v1/library/staging/{}/retry", item.id))
+                    .header("content-type", "application/json")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::ACCEPTED);
+        let queued = library::imports(&conn, "user").unwrap().remove(0);
+        assert_eq!(queued.state, "pending");
         assert!(queued.food_id.is_none());
-        assert!(serde_json::from_str::<LibraryRow>(&queued.payload).unwrap().grams.is_none());
+        assert!(
+            serde_json::from_str::<LibraryRow>(&queued.payload)
+                .unwrap()
+                .grams
+                .is_none()
+        );
         let response = router.clone().oneshot(Request::builder().method("PUT").uri("/api/v1/custom-foods/mine").header("content-type","application/json").body(Body::from(r#"{"name":"Edited meal","brand":null,"nutrients":{"energy":200},"portions":[{"name":"1 serving","grams":100,"is_label_serving":true}],"barcodes":[],"revise_history":false}"#)).unwrap()).await.unwrap();
-        assert_eq!(response.status(),StatusCode::NO_CONTENT);
-        assert_eq!(conn.query_row("SELECT source FROM foods WHERE id='mine'",[],|r| r.get::<_,String>(0)).unwrap(),"import");
-        let response = router.clone().oneshot(Request::builder().uri("/api/v1/library").body(Body::empty()).unwrap()).await.unwrap();
-        let result: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(),100000).await.unwrap()).unwrap();
-        let mine = result["foods"].as_array().unwrap().iter().find(|food| food["id"] == "mine").unwrap();
-        assert_eq!(mine["serving"]["grams"],100.0);
-        assert_eq!(mine["serving"]["nutrients"]["energy"],200.0);
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(
+            conn.query_row("SELECT source FROM foods WHERE id='mine'", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            "import"
+        );
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/library")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let result: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 100000).await.unwrap()).unwrap();
+        let mine = result["foods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|food| food["id"] == "mine")
+            .unwrap();
+        assert_eq!(mine["serving"]["grams"], 100.0);
+        assert_eq!(mine["serving"]["nutrients"]["energy"], 200.0);
         assert!(mine["serving"]["nutrients"]["fat"].is_null());
-        for (id,status) in [("theirs",StatusCode::NOT_FOUND),("ref",StatusCode::NOT_FOUND),("mine",StatusCode::NO_CONTENT)] {
-            let response = router.clone().oneshot(Request::builder().method("DELETE").uri(format!("/api/v1/library/foods/{id}")).body(Body::empty()).unwrap()).await.unwrap();
-            assert_eq!(response.status(),status);
+        for (id, status) in [
+            ("theirs", StatusCode::NOT_FOUND),
+            ("ref", StatusCode::NOT_FOUND),
+            ("mine", StatusCode::NO_CONTENT),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("DELETE")
+                        .uri(format!("/api/v1/library/foods/{id}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), status);
         }
-        assert_eq!(conn.query_row("SELECT amount FROM log_nutrients WHERE entry_id='entry'",[],|r| r.get::<_,f64>(0)).unwrap(),123.0);
-        assert_eq!(conn.query_row("SELECT food_id FROM log_entries WHERE id='entry'",[],|r| r.get::<_,String>(0)).unwrap(),"mine");
+        assert_eq!(
+            conn.query_row(
+                "SELECT amount FROM log_nutrients WHERE entry_id='entry'",
+                [],
+                |r| r.get::<_, f64>(0)
+            )
+            .unwrap(),
+            123.0
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT food_id FROM log_entries WHERE id='entry'",
+                [],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+            "mine"
+        );
     }
 
     #[tokio::test]
@@ -306,48 +586,128 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let mut conn = tracker_db::open(&database).unwrap();
-        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other');").unwrap();
-        let mut bad = row(); bad.recipe = false; bad.grams = None; bad.serving = "slice".into();
-        tracker_import::macrofactor_library::save(&mut conn,"user",&[bad.clone()]).unwrap();
-        let item = library::imports(&conn,"user").unwrap().remove(0);
-        let router = crate::app(AppState { database:database.clone().into(),user_id:"user".into() });
-        let other = crate::app(AppState { database:database.into(),user_id:"other".into() });
-        let path = format!("/api/v1/library/staging/{}",item.id);
-        let response = other.clone().oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap()).await.unwrap();
-        assert_eq!(response.status(),StatusCode::NOT_FOUND);
-        let response = router.clone().oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap()).await.unwrap();
-        assert_eq!(response.status(),StatusCode::OK);
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other');")
+            .unwrap();
+        let mut bad = row();
+        bad.recipe = false;
+        bad.grams = None;
+        bad.serving = "slice".into();
+        tracker_import::macrofactor_library::save(&mut conn, "user", &[bad.clone()]).unwrap();
+        let item = library::imports(&conn, "user").unwrap().remove(0);
+        let router = crate::app(AppState {
+            database: database.clone().into(),
+            user_id: "user".into(),
+        });
+        let other = crate::app(AppState {
+            database: database.into(),
+            user_id: "other".into(),
+        });
+        let path = format!("/api/v1/library/staging/{}", item.id);
+        let response = other
+            .clone()
+            .oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let response = router
+            .clone()
+            .oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
         let mut payload = serde_json::json!({"name":"Corrected soup","nutrients":{"energy":200},"portions":[{"name":"2 slices","grams":60,"is_label_serving":true}],"barcodes":[],"staging_id":item.id});
-        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/custom-foods").header("content-type","application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
-        assert_eq!(response.status(),StatusCode::CREATED);
-        let created: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(),100000).await.unwrap()).unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/custom-foods")
+                    .header("content-type", "application/json")
+                    .body(Body::from(payload.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let created: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 100000).await.unwrap()).unwrap();
         let id = created["id"].as_str().unwrap();
-        assert!(library::imports(&conn,"user").unwrap().is_empty());
+        assert!(library::imports(&conn, "user").unwrap().is_empty());
         payload["nutrients"]["energy"] = serde_json::json!(300);
         payload["revise_history"] = serde_json::json!(false);
-        let response = router.clone().oneshot(Request::builder().method("PUT").uri(format!("/api/v1/custom-foods/{id}")).header("content-type","application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
-        assert_eq!(response.status(),StatusCode::NO_CONTENT);
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/v1/custom-foods/{id}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(payload.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
         let path = format!("/api/v1/library/foods/{id}/import");
-        let response = router.oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap()).await.unwrap();
-        let reference: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(),100000).await.unwrap()).unwrap();
-        assert_eq!(reference,serde_json::to_value(&bad).unwrap());
-        let response = other.oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap()).await.unwrap();
-        assert_eq!(to_bytes(response.into_body(),100000).await.unwrap().as_ref(),b"null");
-        assert_eq!(tracker_import::macrofactor_library::save(&mut conn,"user",&[bad]).unwrap(),0);
+        let response = router
+            .oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let reference: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 100000).await.unwrap()).unwrap();
+        assert_eq!(reference, serde_json::to_value(&bad).unwrap());
+        let response = other
+            .oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(
+            to_bytes(response.into_body(), 100000)
+                .await
+                .unwrap()
+                .as_ref(),
+            b"null"
+        );
+        assert_eq!(
+            tracker_import::macrofactor_library::save(&mut conn, "user", &[bad]).unwrap(),
+            0
+        );
     }
 
     #[test]
     fn missing_matches_and_portions_fail_without_inventing_weights() {
         let conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO foods(id,source,name) VALUES ('beans','cnf','Beans')",[]).unwrap();
+        conn.execute(
+            "INSERT INTO foods(id,source,name) VALUES ('beans','cnf','Beans')",
+            [],
+        )
+        .unwrap();
         let mut p = proposal("beans");
-        assert_eq!(resolve(&conn,"user","recipe",&[p]).unwrap()[0].1,200.0);
-        p=proposal("beans"); p.unit="cup".into();
-        assert!(resolve(&conn,"user","recipe",&[p]).unwrap_err().contains("portion"));
-        p=proposal("beans"); p.matches.push(Food { id:"another".into(),name:"Beans".into(),source:"cnf".into(),brand:None });
-        assert_eq!(resolve(&conn,"user","recipe",&[p]).unwrap()[0].0,"beans");
-        p=proposal("beans"); p.matches.clear();
-        assert!(resolve(&conn,"user","recipe",&[p]).unwrap_err().contains("no catalogue match"));
-        assert!(resolve(&conn,"user","beans",&[proposal("beans")]).is_err());
+        assert_eq!(resolve(&conn, "user", "recipe", &[p]).unwrap()[0].1, 200.0);
+        p = proposal("beans");
+        p.unit = "cup".into();
+        assert!(
+            resolve(&conn, "user", "recipe", &[p])
+                .unwrap_err()
+                .contains("portion")
+        );
+        p = proposal("beans");
+        p.matches.push(Food {
+            id: "another".into(),
+            name: "Beans".into(),
+            source: "cnf".into(),
+            brand: None,
+        });
+        assert_eq!(
+            resolve(&conn, "user", "recipe", &[p]).unwrap()[0].0,
+            "beans"
+        );
+        p = proposal("beans");
+        p.matches.clear();
+        assert!(
+            resolve(&conn, "user", "recipe", &[p])
+                .unwrap_err()
+                .contains("no catalogue match")
+        );
+        assert!(resolve(&conn, "user", "beans", &[proposal("beans")]).is_err());
     }
 }

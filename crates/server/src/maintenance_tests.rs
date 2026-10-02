@@ -27,7 +27,11 @@ fn disaster_backup_restores_without_catalogues_or_credentials() {
     let second = write_backup(&source, "owner", &backups).unwrap();
     assert_ne!(first, second);
     let json = fs::read_to_string(&first).unwrap();
-    assert!(!json.contains("not-exported") && !json.contains("auth_accounts") && !json.contains("auth_sessions"));
+    assert!(
+        !json.contains("not-exported")
+            && !json.contains("auth_accounts")
+            && !json.contains("auth_sessions")
+    );
     assert!(!json.contains("Unused catalogue") && !json.contains("Other user food"));
     let destination = directory.path().join("recovered.sqlite");
     assert_eq!(restore_backup(&destination, &first).unwrap(), "owner");
@@ -39,18 +43,39 @@ fn disaster_backup_restores_without_catalogues_or_credentials() {
     assert_eq!(diary[0].nutrients.len(), 1);
     assert_eq!(diary[0].nutrients[0].key, "energy");
     assert_eq!(diary[0].nutrients[0].amount, 210.0);
-    assert_eq!(tracker_db::foods::nutrients(&conn, "catalogue").unwrap(), vec![("energy".into(), 89.0)]);
-    assert_eq!(tracker_db::preferences::week_start(&conn, "owner").unwrap(), "sunday");
+    assert_eq!(
+        tracker_db::foods::nutrients(&conn, "catalogue").unwrap(),
+        vec![("energy".into(), 89.0)]
+    );
+    assert_eq!(
+        tracker_db::preferences::week_start(&conn, "owner").unwrap(),
+        "sunday"
+    );
     for table in ["auth_accounts", "auth_sessions"] {
-        assert_eq!(conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get::<_,i64>(0)).unwrap(), 0);
+        assert_eq!(
+            conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
     }
     assert!(restore_backup(&destination, &first).is_err());
     assert_eq!(fs::read_to_string(&first).unwrap(), json);
-    #[cfg(unix)] {
+    #[cfg(unix)]
+    {
         use std::os::unix::fs::PermissionsExt;
-        assert_eq!(fs::metadata(&first).unwrap().permissions().mode() & 0o777, 0o600);
-        assert_eq!(fs::metadata(&destination).unwrap().permissions().mode() & 0o777, 0o600);
-        assert_eq!(fs::metadata(&backups).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(
+            fs::metadata(&first).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(
+            fs::metadata(&destination).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(
+            fs::metadata(&backups).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
     }
 }
 
@@ -76,17 +101,65 @@ fn backup_and_restore_fail_without_publishing_incomplete_files() {
 
 #[test]
 fn cron_schedules_validate_and_quote_paths() {
-    let line = cron_entry(Path::new("/opt/tracker server"), Path::new("/data/tracker.sqlite"),
-        "owner", Path::new("/backups/owner's 100% backups"), "02:30", "daily", None).unwrap();
-    assert_eq!(line, "30 2 * * * '/opt/tracker server' backup --database '/data/tracker.sqlite' --user-id 'owner' --output-dir '/backups/owner'\"'\"'s 100\\% backups'");
-    let weekly = cron_entry(Path::new("/server"), Path::new("/db"), "owner", Path::new("/backups"), "23:59", "weekly", Some("6")).unwrap();
+    let line = cron_entry(
+        Path::new("/opt/tracker server"),
+        Path::new("/data/tracker.sqlite"),
+        "owner",
+        Path::new("/backups/owner's 100% backups"),
+        "02:30",
+        "daily",
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        line,
+        "30 2 * * * '/opt/tracker server' backup --database '/data/tracker.sqlite' --user-id 'owner' --output-dir '/backups/owner'\"'\"'s 100\\% backups'"
+    );
+    let weekly = cron_entry(
+        Path::new("/server"),
+        Path::new("/db"),
+        "owner",
+        Path::new("/backups"),
+        "23:59",
+        "weekly",
+        Some("6"),
+    )
+    .unwrap();
     assert!(weekly.starts_with("59 23 * * 6 "));
-    for (time, frequency, weekday) in [("24:00", "daily", None), ("02:60", "daily", None),
-        ("2:30", "daily", None), ("02:30", "weekly", None), ("02:30", "weekly", Some("7")),
-        ("02:30", "daily", Some("1")), ("02:30", "bogus", None)] {
-        assert!(cron_entry(Path::new("/server"), Path::new("/db"), "owner", Path::new("/backups"), time, frequency, weekday).is_err());
+    for (time, frequency, weekday) in [
+        ("24:00", "daily", None),
+        ("02:60", "daily", None),
+        ("2:30", "daily", None),
+        ("02:30", "weekly", None),
+        ("02:30", "weekly", Some("7")),
+        ("02:30", "daily", Some("1")),
+        ("02:30", "bogus", None),
+    ] {
+        assert!(
+            cron_entry(
+                Path::new("/server"),
+                Path::new("/db"),
+                "owner",
+                Path::new("/backups"),
+                time,
+                frequency,
+                weekday
+            )
+            .is_err()
+        );
     }
-    assert!(cron_entry(Path::new("server"), Path::new("/db"), "owner", Path::new("/backups"), "02:30", "daily", None).is_err());
+    assert!(
+        cron_entry(
+            Path::new("server"),
+            Path::new("/db"),
+            "owner",
+            Path::new("/backups"),
+            "02:30",
+            "daily",
+            None
+        )
+        .is_err()
+    );
     assert!(cron_quote("bad\ncron").is_err());
     assert!(cron_quote("bad\\%cron").is_err());
 }
@@ -95,7 +168,13 @@ fn cron_schedules_validate_and_quote_paths() {
 fn maintenance_never_accepts_password_arguments_or_ambiguous_options() {
     let args = |values: &[&str]| values.iter().map(|v| v.to_string()).collect::<Vec<_>>();
     assert!(parse_options(&args(&["--password", "secret"]), &["database", "user-id"]).is_err());
-    assert!(parse_options(&args(&["--database", "a", "--database", "b"]), &["database"]).is_err());
+    assert!(
+        parse_options(
+            &args(&["--database", "a", "--database", "b"]),
+            &["database"]
+        )
+        .is_err()
+    );
     assert!(parse_options(&args(&["--database"]), &["database"]).is_err());
     assert!(run(args(&["recover-admin"])).is_err());
     assert!(run(args(&["backpu"])).is_err());

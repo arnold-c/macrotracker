@@ -20,18 +20,46 @@ fn shared_catalogue_matches_are_remapped_but_never_overwritten() {
         INSERT INTO foods(id,source,source_id,name) VALUES ('new','cnf','42','Current banana');
         INSERT INTO portions(id,food_id,name,grams) VALUES ('new-portion','new','1 banana',118);
         INSERT INTO food_nutrients(food_id,nutrient_key,amount_per_100g) VALUES ('new','energy',90);").unwrap();
-    let report = restore(&mut target, "test", &backup, &Resolutions {
-        default: Some(Choice::Replace), choices: HashMap::new(),
-    }).unwrap();
-    assert!(report.conflicts.iter().all(|conflict| !conflict.replaceable));
+    let report = restore(
+        &mut target,
+        "test",
+        &backup,
+        &Resolutions {
+            default: Some(Choice::Replace),
+            choices: HashMap::new(),
+        },
+    )
+    .unwrap();
+    assert!(
+        report
+            .conflicts
+            .iter()
+            .all(|conflict| !conflict.replaceable)
+    );
     assert_eq!(report.tables["foods"].kept, 1);
     assert_eq!(report.tables["food_nutrients"].kept, 1);
-    assert_eq!(target.query_row("SELECT name FROM foods WHERE id='new'", [], |r| r.get::<_,String>(0)).unwrap(), "Current banana");
-    assert_eq!(tracker_db::foods::nutrients(&target, "new").unwrap(), vec![("energy".into(), 90.0)]);
-    let entry = tracker_db::diary::entries_for_day(&target, "test", "2026-01-01").unwrap().remove(0);
+    assert_eq!(
+        target
+            .query_row("SELECT name FROM foods WHERE id='new'", [], |r| r
+                .get::<_, String>(0))
+            .unwrap(),
+        "Current banana"
+    );
+    assert_eq!(
+        tracker_db::foods::nutrients(&target, "new").unwrap(),
+        vec![("energy".into(), 90.0)]
+    );
+    let entry = tracker_db::diary::entries_for_day(&target, "test", "2026-01-01")
+        .unwrap()
+        .remove(0);
     assert_eq!(entry.food_id, "new");
     assert_eq!(entry.portion_id, "new-portion");
-    assert_eq!(target.query_row("SELECT count(*) FROM foods", [], |r| r.get::<_,i64>(0)).unwrap(), 1);
+    assert_eq!(
+        target
+            .query_row("SELECT count(*) FROM foods", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
 }
 
 #[test]
@@ -43,7 +71,11 @@ fn unowned_catalogue_children_cannot_be_smuggled_into_a_restore() {
     let mut target = tracker_db::open_in_memory().unwrap();
     seeded(&target);
     assert!(restore(&mut target, "test", &backup, &keep_all()).is_err());
-    assert!(tracker_db::foods::nutrients(&target, "theirs").unwrap().is_empty());
+    assert!(
+        tracker_db::foods::nutrients(&target, "theirs")
+            .unwrap()
+            .is_empty()
+    );
 }
 
 fn seeded(conn: &Connection) {
@@ -64,47 +96,106 @@ fn seeded(conn: &Connection) {
 
 #[test]
 fn one_time_recipe_variants_round_trip_without_becoming_library_recipes() {
-    let mut source = tracker_db::open_in_memory().unwrap(); seeded(&source);
-    let recipe = tracker_db::recipes::create(&mut source,"test","Recipe",100.0,1.0,&[
-        tracker_db::recipes::RecipeIngredient { food_id: "mine",portion_id: "1g",quantity: 100.0,source: None }
-    ]).unwrap();
-    tracker_db::diary::replace_food(&mut source,"test","entry",&recipe,"1g",50.0).unwrap();
-    tracker_db::diary_recipes::save(&mut source,"test","entry",&[
-        tracker_db::diary_recipes::IngredientChange { index: 0,grams: 25.0 }
-    ]).unwrap();
-    let backup = crate::import::backup(&source,"test").unwrap();
+    let mut source = tracker_db::open_in_memory().unwrap();
+    seeded(&source);
+    let recipe = tracker_db::recipes::create(
+        &mut source,
+        "test",
+        "Recipe",
+        100.0,
+        1.0,
+        &[tracker_db::recipes::RecipeIngredient {
+            food_id: "mine",
+            portion_id: "1g",
+            quantity: 100.0,
+            source: None,
+        }],
+    )
+    .unwrap();
+    tracker_db::diary::replace_food(&mut source, "test", "entry", &recipe, "1g", 50.0).unwrap();
+    tracker_db::diary_recipes::save(
+        &mut source,
+        "test",
+        "entry",
+        &[tracker_db::diary_recipes::IngredientChange {
+            index: 0,
+            grams: 25.0,
+        }],
+    )
+    .unwrap();
+    let backup = crate::import::backup(&source, "test").unwrap();
     let mut target = tracker_db::open_in_memory().unwrap();
-    target.execute("INSERT INTO users(id) VALUES ('test')",[]).unwrap();
-    restore(&mut target,"test",&backup,&keep_all()).unwrap();
-    let detail = tracker_db::diary_recipes::get(&target,"test","entry").unwrap().unwrap();
+    target
+        .execute("INSERT INTO users(id) VALUES ('test')", [])
+        .unwrap();
+    restore(&mut target, "test", &backup, &keep_all()).unwrap();
+    let detail = tracker_db::diary_recipes::get(&target, "test", "entry")
+        .unwrap()
+        .unwrap();
     assert!(detail.modified);
-    assert_eq!(detail.original_food_id,recipe);
-    assert_eq!(detail.recipe.ingredients[0].grams,25.0);
-    assert_eq!(tracker_db::recipes::list(&target,"test").unwrap().len(),1);
+    assert_eq!(detail.original_food_id, recipe);
+    assert_eq!(detail.recipe.ingredients[0].grams, 25.0);
+    assert_eq!(tracker_db::recipes::list(&target, "test").unwrap().len(), 1);
     let mut legacy = backup;
-    for row in legacy["tables"]["recipes"].as_array_mut().unwrap() { row.as_object_mut().unwrap().remove("original_recipe_food_id"); }
+    for row in legacy["tables"]["recipes"].as_array_mut().unwrap() {
+        row.as_object_mut()
+            .unwrap()
+            .remove("original_recipe_food_id");
+    }
     let mut old_target = tracker_db::open_in_memory().unwrap();
-    old_target.execute("INSERT INTO users(id) VALUES ('test')",[]).unwrap();
-    restore(&mut old_target,"test",&legacy,&keep_all()).unwrap();
+    old_target
+        .execute("INSERT INTO users(id) VALUES ('test')", [])
+        .unwrap();
+    restore(&mut old_target, "test", &legacy, &keep_all()).unwrap();
 }
 
 #[test]
 fn serving_evidence_round_trips_and_old_backups_restore_without_it() {
-    let source = tracker_db::open_in_memory().unwrap(); seeded(&source);
+    let source = tracker_db::open_in_memory().unwrap();
+    seeded(&source);
     let reference = serde_json::json!({"quantity":1,"label":"tsp","grams":2.8,
         "url":"https://example.com/source","quote":"1 tsp weighs 2.8 g","note":"Level metric teaspoon."}).to_string();
-    source.execute("UPDATE foods SET portion_reference=?1 WHERE id='mine'",[&reference]).unwrap();
-    let backup = crate::import::backup(&source,"test").unwrap();
+    source
+        .execute(
+            "UPDATE foods SET portion_reference=?1 WHERE id='mine'",
+            [&reference],
+        )
+        .unwrap();
+    let backup = crate::import::backup(&source, "test").unwrap();
     let mut target = tracker_db::open_in_memory().unwrap();
-    target.execute("INSERT INTO users(id) VALUES ('test')",[]).unwrap();
-    restore(&mut target,"test",&backup,&keep_all()).unwrap();
-    assert_eq!(target.query_row("SELECT portion_reference FROM foods WHERE id='mine'",[],|r| r.get::<_,String>(0)).unwrap(),reference);
+    target
+        .execute("INSERT INTO users(id) VALUES ('test')", [])
+        .unwrap();
+    restore(&mut target, "test", &backup, &keep_all()).unwrap();
+    assert_eq!(
+        target
+            .query_row(
+                "SELECT portion_reference FROM foods WHERE id='mine'",
+                [],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+        reference
+    );
     let mut legacy = backup;
-    for food in legacy["tables"]["foods"].as_array_mut().unwrap() { food.as_object_mut().unwrap().remove("portion_reference"); }
+    for food in legacy["tables"]["foods"].as_array_mut().unwrap() {
+        food.as_object_mut().unwrap().remove("portion_reference");
+    }
     let mut target = tracker_db::open_in_memory().unwrap();
-    target.execute("INSERT INTO users(id) VALUES ('test')",[]).unwrap();
-    restore(&mut target,"test",&legacy,&keep_all()).unwrap();
-    assert_eq!(target.query_row("SELECT portion_reference FROM foods WHERE id='mine'",[],|r| r.get::<_,Option<String>>(0)).unwrap(),None);
+    target
+        .execute("INSERT INTO users(id) VALUES ('test')", [])
+        .unwrap();
+    restore(&mut target, "test", &legacy, &keep_all()).unwrap();
+    assert_eq!(
+        target
+            .query_row(
+                "SELECT portion_reference FROM foods WHERE id='mine'",
+                [],
+                |r| r.get::<_, Option<String>>(0)
+            )
+            .unwrap(),
+        None
+    );
 }
 
 #[test]
@@ -112,48 +203,100 @@ fn restores_library_queue_and_upgrades_pre_library_backups() {
     let source = tracker_db::open_in_memory().unwrap();
     seeded(&source);
     source.execute("INSERT INTO library_imports(id,user_id,food_id,category,name,payload,state) VALUES ('job','test','mine','custom','My food','{}','running')",[]).unwrap();
-    let backup = crate::import::backup(&source,"test").unwrap();
+    let backup = crate::import::backup(&source, "test").unwrap();
     let mut target = tracker_db::open_in_memory().unwrap();
-    target.execute("INSERT INTO users(id) VALUES ('test')",[]).unwrap();
-    restore(&mut target,"test",&backup,&keep_all()).unwrap();
-    assert_eq!(target.query_row("SELECT state FROM library_imports WHERE id='job'",[],|r| r.get::<_,String>(0)).unwrap(),"pending");
+    target
+        .execute("INSERT INTO users(id) VALUES ('test')", [])
+        .unwrap();
+    restore(&mut target, "test", &backup, &keep_all()).unwrap();
+    assert_eq!(
+        target
+            .query_row(
+                "SELECT state FROM library_imports WHERE id='job'",
+                [],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+        "pending"
+    );
     let mut legacy = backup;
     let tables = legacy["tables"].as_object_mut().unwrap();
     tables.remove("library_imports");
-    for food in tables["foods"].as_array_mut().unwrap() { food.as_object_mut().unwrap().remove("library_hidden"); }
-    assert_eq!(preview(&mut target,"test",&legacy).unwrap().unresolved,0);
+    for food in tables["foods"].as_array_mut().unwrap() {
+        food.as_object_mut().unwrap().remove("library_hidden");
+    }
+    assert_eq!(preview(&mut target, "test", &legacy).unwrap().unresolved, 0);
 }
 
 #[test]
 fn recipe_provenance_round_trips_and_legacy_backups_default_to_unknown_source() {
     let source = tracker_db::open_in_memory().unwrap();
     seeded(&source);
-    let provenance = serde_json::json!({"kind":"photo","image":"data:image/png;base64,iVBORw0KGgo="}).to_string();
+    let provenance =
+        serde_json::json!({"kind":"photo","image":"data:image/png;base64,iVBORw0KGgo="})
+            .to_string();
     source.execute("INSERT INTO recipes(id,user_id,food_id,cooked_grams,servings,import_source) VALUES ('recipe','test','mine',100,1,?1)",[&provenance]).unwrap();
     source.execute("INSERT INTO recipe_ingredients(id,recipe_id,food_id,grams,position,source_text,source_grams) VALUES ('ingredient','recipe','reference',100,0,'1 banana (118 g)',118)",[]).unwrap();
-    tracker_db::recipes::set_reference_url(&source,"test","mine",Some("https://example.com/reference")).unwrap();
-    let backup = crate::import::backup(&source,"test").unwrap();
+    tracker_db::recipes::set_reference_url(
+        &source,
+        "test",
+        "mine",
+        Some("https://example.com/reference"),
+    )
+    .unwrap();
+    let backup = crate::import::backup(&source, "test").unwrap();
     let mut target = tracker_db::open_in_memory().unwrap();
-    target.execute_batch("INSERT INTO users(id) VALUES ('test');
-        INSERT INTO foods(id,source,name) VALUES ('reference','cnf','Banana');").unwrap();
-    restore(&mut target,"test",&backup,&keep_all()).unwrap();
-    let detail = tracker_db::recipes::get(&target,"test","mine").unwrap().unwrap();
-    assert_eq!(serde_json::to_value(detail.import_source).unwrap(),serde_json::from_str::<Value>(&provenance).unwrap());
-    assert_eq!(detail.reference_url.as_deref(),Some("https://example.com/reference"));
-    assert_eq!(detail.ingredients[0].source.as_ref().unwrap().text,"1 banana (118 g)");
-    assert_eq!(detail.ingredients[0].source.as_ref().unwrap().grams,Some(118.0));
+    target
+        .execute_batch(
+            "INSERT INTO users(id) VALUES ('test');
+        INSERT INTO foods(id,source,name) VALUES ('reference','cnf','Banana');",
+        )
+        .unwrap();
+    restore(&mut target, "test", &backup, &keep_all()).unwrap();
+    let detail = tracker_db::recipes::get(&target, "test", "mine")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(detail.import_source).unwrap(),
+        serde_json::from_str::<Value>(&provenance).unwrap()
+    );
+    assert_eq!(
+        detail.reference_url.as_deref(),
+        Some("https://example.com/reference")
+    );
+    assert_eq!(
+        detail.ingredients[0].source.as_ref().unwrap().text,
+        "1 banana (118 g)"
+    );
+    assert_eq!(
+        detail.ingredients[0].source.as_ref().unwrap().grams,
+        Some(118.0)
+    );
     let mut legacy = backup;
     for row in legacy["tables"]["recipes"].as_array_mut().unwrap() {
-        for column in ["import_source","item_label","item_count","reference_url"] { row.as_object_mut().unwrap().remove(column); }
+        for column in ["import_source", "item_label", "item_count", "reference_url"] {
+            row.as_object_mut().unwrap().remove(column);
+        }
     }
-    for row in legacy["tables"]["recipe_ingredients"].as_array_mut().unwrap() {
-        for column in ["source_text","source_grams"] { row.as_object_mut().unwrap().remove(column); }
+    for row in legacy["tables"]["recipe_ingredients"]
+        .as_array_mut()
+        .unwrap()
+    {
+        for column in ["source_text", "source_grams"] {
+            row.as_object_mut().unwrap().remove(column);
+        }
     }
     let mut old_target = tracker_db::open_in_memory().unwrap();
-    old_target.execute_batch("INSERT INTO users(id) VALUES ('test');
-        INSERT INTO foods(id,source,name) VALUES ('reference','cnf','Banana');").unwrap();
-    restore(&mut old_target,"test",&legacy,&keep_all()).unwrap();
-    let detail = tracker_db::recipes::get(&old_target,"test","mine").unwrap().unwrap();
+    old_target
+        .execute_batch(
+            "INSERT INTO users(id) VALUES ('test');
+        INSERT INTO foods(id,source,name) VALUES ('reference','cnf','Banana');",
+        )
+        .unwrap();
+    restore(&mut old_target, "test", &legacy, &keep_all()).unwrap();
+    let detail = tracker_db::recipes::get(&old_target, "test", "mine")
+        .unwrap()
+        .unwrap();
     assert!(detail.import_source.is_none());
     assert!(detail.reference_url.is_none());
     assert!(detail.ingredients[0].source.is_none());
@@ -393,7 +536,10 @@ fn id_collision_with_another_users_row_is_a_conflict_that_can_only_be_kept() {
     let report = preview(&mut conn, "test", &backup).unwrap();
     assert_eq!(report.conflict_total, 1);
     assert!(!report.conflicts[0].replaceable);
-    assert!(report.conflicts[0].existing.is_empty(), "Foreign personal data must not appear in review");
+    assert!(
+        report.conflicts[0].existing.is_empty(),
+        "Foreign personal data must not appear in review"
+    );
     assert_eq!(report.conflicts[0].differing, vec!["ownership"]);
     let replace = Resolutions {
         default: Some(Choice::Replace),
@@ -421,8 +567,25 @@ fn foreign_recipe_ingredient_ids_are_neither_disclosed_nor_replaced() {
     assert_eq!(report.conflict_total, 1);
     assert!(!report.conflicts[0].replaceable);
     assert!(report.conflicts[0].existing.is_empty());
-    restore(&mut conn, "test", &backup, &Resolutions { default: Some(Choice::Replace), choices: HashMap::new() }).unwrap();
-    assert_eq!(conn.query_row("SELECT grams FROM recipe_ingredients WHERE id='taken-child'", [], |r| r.get::<_,f64>(0)).unwrap(), 77.0);
+    restore(
+        &mut conn,
+        "test",
+        &backup,
+        &Resolutions {
+            default: Some(Choice::Replace),
+            choices: HashMap::new(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        conn.query_row(
+            "SELECT grams FROM recipe_ingredients WHERE id='taken-child'",
+            [],
+            |r| r.get::<_, f64>(0)
+        )
+        .unwrap(),
+        77.0
+    );
 }
 
 #[test]

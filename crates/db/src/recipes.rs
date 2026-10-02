@@ -41,7 +41,11 @@ fn stored_ingredient(conn: &Connection, row: &rusqlite::Row<'_>) -> Result<Store
         food_id,
         name: row.get(1)?,
         grams: row.get(2)?,
-        source: if text.is_empty() && grams.is_none() { None } else { Some(IngredientSource { text, grams }) },
+        source: if text.is_empty() && grams.is_none() {
+            None
+        } else {
+            Some(IngredientSource { text, grams })
+        },
     })
 }
 
@@ -59,24 +63,60 @@ pub fn get(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<Rec
         cooked_grams,
         servings,
         ingredients,
-        reference_url: conn.query_row("SELECT reference_url FROM recipes WHERE id=?1", [&id], |row| row.get(0))?,
-        import_source: conn.query_row("SELECT import_source FROM recipes WHERE id=?1", [&id], |row| row.get::<_,Option<String>>(0))?
-            .map(|json| serde_json::from_str(&json).map_err(|error| Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(error)))).transpose()?,
-        item_yield: conn.query_row("SELECT item_label,item_count FROM recipes WHERE id=?1", [&id], |row| {
-            let label: Option<String> = row.get(0)?;
-            let count: Option<f64> = row.get(1)?;
-            Ok(label.zip(count).map(|(label,count)| ItemYield { label, count }))
-        })?,
-        export_notes: conn.query_row("SELECT export_notes FROM recipes WHERE id=?1", [&id], |row| row.get(0))?,
-        nutrition_basis: conn.query_row("SELECT nutrition_basis FROM recipes WHERE id=?1", [id], |row| row.get(0))?,
+        reference_url: conn.query_row(
+            "SELECT reference_url FROM recipes WHERE id=?1",
+            [&id],
+            |row| row.get(0),
+        )?,
+        import_source: conn
+            .query_row(
+                "SELECT import_source FROM recipes WHERE id=?1",
+                [&id],
+                |row| row.get::<_, Option<String>>(0),
+            )?
+            .map(|json| {
+                serde_json::from_str(&json).map_err(|error| {
+                    Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(error))
+                })
+            })
+            .transpose()?,
+        item_yield: conn.query_row(
+            "SELECT item_label,item_count FROM recipes WHERE id=?1",
+            [&id],
+            |row| {
+                let label: Option<String> = row.get(0)?;
+                let count: Option<f64> = row.get(1)?;
+                Ok(label
+                    .zip(count)
+                    .map(|(label, count)| ItemYield { label, count }))
+            },
+        )?,
+        export_notes: conn.query_row(
+            "SELECT export_notes FROM recipes WHERE id=?1",
+            [&id],
+            |row| row.get(0),
+        )?,
+        nutrition_basis: conn.query_row(
+            "SELECT nutrition_basis FROM recipes WHERE id=?1",
+            [id],
+            |row| row.get(0),
+        )?,
     }))
 }
 
 /// Reference-only edits do not change ingredients, nutrition or diary snapshots.
-pub fn set_reference_url(conn: &Connection, user_id: &str, food_id: &str, url: Option<&str>) -> Result<bool> {
-    Ok(conn.execute("UPDATE recipes SET reference_url=?1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+pub fn set_reference_url(
+    conn: &Connection,
+    user_id: &str,
+    food_id: &str,
+    url: Option<&str>,
+) -> Result<bool> {
+    Ok(conn.execute(
+        "UPDATE recipes SET reference_url=?1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
         WHERE user_id=?2 AND food_id=?3 AND deleted_at IS NULL
-        AND EXISTS(SELECT 1 FROM foods WHERE id=?3 AND deleted_at IS NULL)", params![url,user_id,food_id])? > 0)
+        AND EXISTS(SELECT 1 FROM foods WHERE id=?3 AND deleted_at IS NULL)",
+        params![url, user_id, food_id],
+    )? > 0)
 }
 
 /// A countable yield alongside the full serving (e.g. 12 tacos / 4 servings).
@@ -86,17 +126,35 @@ pub struct ItemYield {
     pub count: f64,
 }
 
-fn recipe_portions(cooked_grams: f64, servings: f64, items: Option<&ItemYield>) -> Result<Vec<NewPortion>> {
+fn recipe_portions(
+    cooked_grams: f64,
+    servings: f64,
+    items: Option<&ItemYield>,
+) -> Result<Vec<NewPortion>> {
     let bad = || Error::InvalidParameterName("recipe item yield".into());
     let grams = tracker_core::recipes::serving_grams(cooked_grams, servings).ok_or_else(bad)?;
-    let mut portions = vec![NewPortion { name: "1 serving".into(), grams, is_label_serving: false }];
+    let mut portions = vec![NewPortion {
+        name: "1 serving".into(),
+        grams,
+        is_label_serving: false,
+    }];
     if let Some(items) = items {
         let label = items.label.trim();
-        if label.is_empty() || label.eq_ignore_ascii_case("serving") || label.eq_ignore_ascii_case("g") || label.eq_ignore_ascii_case("oz") || label.eq_ignore_ascii_case("ml") {
+        if label.is_empty()
+            || label.eq_ignore_ascii_case("serving")
+            || label.eq_ignore_ascii_case("g")
+            || label.eq_ignore_ascii_case("oz")
+            || label.eq_ignore_ascii_case("ml")
+        {
             return Err(bad());
         }
-        let grams = tracker_core::recipes::serving_grams(cooked_grams, items.count).ok_or_else(bad)?;
-        portions.push(NewPortion { name: format!("1 {label}"), grams, is_label_serving: false });
+        let grams =
+            tracker_core::recipes::serving_grams(cooked_grams, items.count).ok_or_else(bad)?;
+        portions.push(NewPortion {
+            name: format!("1 {label}"),
+            grams,
+            is_label_serving: false,
+        });
     }
     Ok(portions)
 }
@@ -132,24 +190,52 @@ pub fn create(
     servings: f64,
     ingredients: &[RecipeIngredient<'_>],
 ) -> Result<String> {
-    create_with_items(conn, user_id, name, cooked_grams, servings, ingredients, None, None)
+    create_with_items(
+        conn,
+        user_id,
+        name,
+        cooked_grams,
+        servings,
+        ingredients,
+        None,
+        None,
+    )
 }
 
 pub fn create_with_items(
-    conn: &mut Connection, user_id: &str, name: &str, cooked_grams: f64,
-    servings: f64, ingredients: &[RecipeIngredient<'_>], items: Option<&ItemYield>,
+    conn: &mut Connection,
+    user_id: &str,
+    name: &str,
+    cooked_grams: f64,
+    servings: f64,
+    ingredients: &[RecipeIngredient<'_>],
+    items: Option<&ItemYield>,
     source: Option<&RecipeSource>,
 ) -> Result<String> {
     let tx = conn.transaction()?;
-    let food_id = create_in(&tx, user_id, name, cooked_grams, servings, ingredients, items, source)?;
+    let food_id = create_in(
+        &tx,
+        user_id,
+        name,
+        cooked_grams,
+        servings,
+        ingredients,
+        items,
+        source,
+    )?;
     tx.commit()?;
     Ok(food_id)
 }
 
 /// Shared by Library creation and atomic, entry-only recipe snapshots.
 pub(crate) fn create_in(
-    tx: &Connection, user_id: &str, name: &str, cooked_grams: f64,
-    servings: f64, ingredients: &[RecipeIngredient<'_>], items: Option<&ItemYield>,
+    tx: &Connection,
+    user_id: &str,
+    name: &str,
+    cooked_grams: f64,
+    servings: f64,
+    ingredients: &[RecipeIngredient<'_>],
+    items: Option<&ItemYield>,
     source: Option<&RecipeSource>,
 ) -> Result<String> {
     let bad = || Error::InvalidParameterName("recipe yield or ingredient".into());
@@ -182,7 +268,14 @@ pub(crate) fn create_in(
         VALUES (?1,?2,?3,?4,?5)",
         params![recipe_id, user_id, food_id, cooked_grams, servings],
     )?;
-    tx.execute("UPDATE recipes SET item_label=?1,item_count=?2 WHERE id=?3", params![items.map(|i| i.label.trim()), items.map(|i| i.count), recipe_id])?;
+    tx.execute(
+        "UPDATE recipes SET item_label=?1,item_count=?2 WHERE id=?3",
+        params![
+            items.map(|i| i.label.trim()),
+            items.map(|i| i.count),
+            recipe_id
+        ],
+    )?;
     set_import_source(tx, &recipe_id, source)?;
     insert_ingredients(tx, &recipe_id, ingredients, &masses)?;
     Ok(food_id)
@@ -198,24 +291,62 @@ pub fn update(
     ingredients: &[RecipeIngredient<'_>],
     revise_history: bool,
 ) -> Result<bool> {
-    update_with_basis(conn,user_id,food_id,name,cooked_grams,servings,ingredients,revise_history,false)
+    update_with_basis(
+        conn,
+        user_id,
+        food_id,
+        name,
+        cooked_grams,
+        servings,
+        ingredients,
+        revise_history,
+        false,
+    )
 }
 
 /// Workbook exports keep their known nutrition until the user opts into derivation.
 pub fn update_with_basis(
-    conn: &mut Connection, user_id: &str, food_id: &str, name: &str,
-    cooked_grams: f64, servings: f64, ingredients: &[RecipeIngredient<'_>],
-    revise_history: bool, use_ingredient_nutrition: bool,
+    conn: &mut Connection,
+    user_id: &str,
+    food_id: &str,
+    name: &str,
+    cooked_grams: f64,
+    servings: f64,
+    ingredients: &[RecipeIngredient<'_>],
+    revise_history: bool,
+    use_ingredient_nutrition: bool,
 ) -> Result<bool> {
     let detail = get(conn, user_id, food_id)?;
-    update_with_items(conn, user_id, food_id, name, cooked_grams, servings, ingredients, revise_history, use_ingredient_nutrition,
-        detail.as_ref().and_then(|recipe| recipe.item_yield.as_ref()), detail.as_ref().and_then(|recipe| recipe.import_source.as_ref()))
+    update_with_items(
+        conn,
+        user_id,
+        food_id,
+        name,
+        cooked_grams,
+        servings,
+        ingredients,
+        revise_history,
+        use_ingredient_nutrition,
+        detail
+            .as_ref()
+            .and_then(|recipe| recipe.item_yield.as_ref()),
+        detail
+            .as_ref()
+            .and_then(|recipe| recipe.import_source.as_ref()),
+    )
 }
 
 pub fn update_with_items(
-    conn: &mut Connection, user_id: &str, food_id: &str, name: &str,
-    cooked_grams: f64, servings: f64, ingredients: &[RecipeIngredient<'_>],
-    revise_history: bool, use_ingredient_nutrition: bool, items: Option<&ItemYield>,
+    conn: &mut Connection,
+    user_id: &str,
+    food_id: &str,
+    name: &str,
+    cooked_grams: f64,
+    servings: f64,
+    ingredients: &[RecipeIngredient<'_>],
+    revise_history: bool,
+    use_ingredient_nutrition: bool,
+    items: Option<&ItemYield>,
     source: Option<&RecipeSource>,
 ) -> Result<bool> {
     let bad = || Error::InvalidParameterName("recipe yield or ingredient".into());
@@ -237,12 +368,26 @@ pub fn update_with_items(
         return Ok(false);
     };
     let (mut nutrients, masses) = derive(&tx, user_id, cooked_grams, ingredients)?;
-    let (basis, old_yield): (String,f64) = tx.query_row("SELECT nutrition_basis,cooked_grams FROM recipes WHERE id=?1", [&recipe_id], |r| Ok((r.get(0)?,r.get(1)?)))?;
+    let (basis, old_yield): (String, f64) = tx.query_row(
+        "SELECT nutrition_basis,cooked_grams FROM recipes WHERE id=?1",
+        [&recipe_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
     if basis == "exported" && !use_ingredient_nutrition {
-        nutrients = foods::nutrients(&tx,food_id)?.into_iter().filter_map(|(key,value)|
-            tracker_core::nutrients::by_key(&key).map(|n| (n.key,value * old_yield / cooked_grams))).collect();
+        nutrients = foods::nutrients(&tx, food_id)?
+            .into_iter()
+            .filter_map(|(key, value)| {
+                tracker_core::nutrients::by_key(&key)
+                    .map(|n| (n.key, value * old_yield / cooked_grams))
+            })
+            .collect();
     }
-    if use_ingredient_nutrition { tx.execute("UPDATE recipes SET nutrition_basis='ingredients' WHERE id=?1", [&recipe_id])?; }
+    if use_ingredient_nutrition {
+        tx.execute(
+            "UPDATE recipes SET nutrition_basis='ingredients' WHERE id=?1",
+            [&recipe_id],
+        )?;
+    }
     tx.execute(
         "UPDATE foods SET name=?1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?2",
         params![name.trim(), food_id],
@@ -261,7 +406,7 @@ pub fn update_with_items(
         foods::remap_logged_portions(&tx, user_id, food_id)?;
         foods::refresh_history(&tx, user_id, food_id)?;
     }
-    crate::library::reviewed(&tx,user_id,food_id)?;
+    crate::library::reviewed(&tx, user_id, food_id)?;
     tx.commit()?;
     Ok(true)
 }
@@ -276,7 +421,9 @@ fn derive(
     let mut profiles = Vec::new();
     let mut masses = Vec::new();
     for ingredient in ingredients {
-        if !foods::available_to(conn, user_id, ingredient.food_id)? { return Err(bad()); }
+        if !foods::available_to(conn, user_id, ingredient.food_id)? {
+            return Err(bad());
+        }
         let grams_per_portion =
             foods::grams_per_portion(conn, ingredient.food_id, ingredient.portion_id)?;
         let grams = tracker_core::portions::portion_grams(grams_per_portion, ingredient.quantity)
@@ -306,10 +453,19 @@ fn derive(
     Ok((nutrients, masses))
 }
 
-fn set_import_source(conn: &Connection, recipe_id: &str, source: Option<&RecipeSource>) -> Result<()> {
-    let json = source.map(serde_json::to_string).transpose()
+fn set_import_source(
+    conn: &Connection,
+    recipe_id: &str,
+    source: Option<&RecipeSource>,
+) -> Result<()> {
+    let json = source
+        .map(serde_json::to_string)
+        .transpose()
         .map_err(|error| Error::ToSqlConversionFailure(Box::new(error)))?;
-    conn.execute("UPDATE recipes SET import_source=?1 WHERE id=?2", params![json,recipe_id])?;
+    conn.execute(
+        "UPDATE recipes SET import_source=?1 WHERE id=?2",
+        params![json, recipe_id],
+    )?;
     Ok(())
 }
 
@@ -345,55 +501,178 @@ mod tests {
     #[test]
     fn provenance_survives_saving_and_replacing_catalogue_foods() {
         let mut conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
-        let food = |name: &str| foods::insert_food(&conn, &NewFood {
-            source: FoodSource::Custom, source_id: None, name: name.into(), brand: None,
-            aliases: None, nutrients: vec![("energy", 100.0)], portions: vec![], barcodes: vec![],
-        }).unwrap().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
+            .unwrap();
+        let food = |name: &str| {
+            foods::insert_food(
+                &conn,
+                &NewFood {
+                    source: FoodSource::Custom,
+                    source_id: None,
+                    name: name.into(),
+                    brand: None,
+                    aliases: None,
+                    nutrients: vec![("energy", 100.0)],
+                    portions: vec![],
+                    barcodes: vec![],
+                },
+            )
+            .unwrap()
+            .unwrap()
+        };
         let original = food("Original match");
         let replacement = food("Replacement with different measures");
-        let amount = IngredientSource { text: "2 cups flour (250 g)".into(), grams: Some(250.0) };
-        let unweighed = IngredientSource { text: "1 tbsp oil".into(), grams: None };
-        for source in [RecipeSource::Url { url: "https://example.com/recipe".into() },
-            RecipeSource::Photo { image: "data:image/png;base64,iVBORw0KGgo=".into() }] {
+        let amount = IngredientSource {
+            text: "2 cups flour (250 g)".into(),
+            grams: Some(250.0),
+        };
+        let unweighed = IngredientSource {
+            text: "1 tbsp oil".into(),
+            grams: None,
+        };
+        for source in [
+            RecipeSource::Url {
+                url: "https://example.com/recipe".into(),
+            },
+            RecipeSource::Photo {
+                image: "data:image/png;base64,iVBORw0KGgo=".into(),
+            },
+        ] {
             let ingredients = [
-                RecipeIngredient { food_id: &original, portion_id: foods::GRAMS_1_ID, quantity: 250.0, source: Some(&amount) },
-                RecipeIngredient { food_id: &original, portion_id: foods::GRAMS_1_ID, quantity: 15.0, source: Some(&unweighed) },
+                RecipeIngredient {
+                    food_id: &original,
+                    portion_id: foods::GRAMS_1_ID,
+                    quantity: 250.0,
+                    source: Some(&amount),
+                },
+                RecipeIngredient {
+                    food_id: &original,
+                    portion_id: foods::GRAMS_1_ID,
+                    quantity: 15.0,
+                    source: Some(&unweighed),
+                },
             ];
-            let id = create_with_items(&mut conn,"user","Recipe",265.0,2.0,&ingredients,None,Some(&source)).unwrap();
-            let detail = get(&conn,"user",&id).unwrap().unwrap();
-            assert_eq!(serde_json::to_value(detail.import_source).unwrap(),serde_json::to_value(&source).unwrap());
-            assert_eq!(detail.ingredients[0].source.as_ref().unwrap().text,amount.text);
-            assert_eq!(detail.ingredients[0].source.as_ref().unwrap().grams,Some(250.0));
-            assert_eq!(detail.ingredients[1].source.as_ref().unwrap().grams,None);
-            assert!(!set_reference_url(&conn,"other",&id,Some("https://example.com/reference")).unwrap());
-            assert!(set_reference_url(&conn,"user",&id,Some("https://example.com/reference")).unwrap());
-            let changed = [RecipeIngredient { food_id: &replacement, portion_id: foods::GRAMS_1_ID, quantity: 300.0, source: Some(&amount) }];
-            update_with_items(&mut conn,"user",&id,"Recipe",300.0,2.0,&changed,false,false,None,Some(&source)).unwrap();
-            let detail = get(&conn,"user",&id).unwrap().unwrap();
-            assert_eq!(detail.reference_url.as_deref(),Some("https://example.com/reference"));
-            assert_eq!(detail.ingredients[0].food_id,replacement);
-            assert_eq!(detail.ingredients[0].grams,300.0);
-            assert_eq!(detail.ingredients[0].source.as_ref().unwrap().grams,Some(250.0));
-            assert_eq!(detail.ingredients[0].source.as_ref().unwrap().text,"2 cups flour (250 g)");
-            assert!(get(&conn,"other",&id).unwrap().is_none());
-            set_reference_url(&conn,"user",&id,None).unwrap();
-            assert!(get(&conn,"user",&id).unwrap().unwrap().reference_url.is_none());
+            let id = create_with_items(
+                &mut conn,
+                "user",
+                "Recipe",
+                265.0,
+                2.0,
+                &ingredients,
+                None,
+                Some(&source),
+            )
+            .unwrap();
+            let detail = get(&conn, "user", &id).unwrap().unwrap();
+            assert_eq!(
+                serde_json::to_value(detail.import_source).unwrap(),
+                serde_json::to_value(&source).unwrap()
+            );
+            assert_eq!(
+                detail.ingredients[0].source.as_ref().unwrap().text,
+                amount.text
+            );
+            assert_eq!(
+                detail.ingredients[0].source.as_ref().unwrap().grams,
+                Some(250.0)
+            );
+            assert_eq!(detail.ingredients[1].source.as_ref().unwrap().grams, None);
+            assert!(
+                !set_reference_url(&conn, "other", &id, Some("https://example.com/reference"))
+                    .unwrap()
+            );
+            assert!(
+                set_reference_url(&conn, "user", &id, Some("https://example.com/reference"))
+                    .unwrap()
+            );
+            let changed = [RecipeIngredient {
+                food_id: &replacement,
+                portion_id: foods::GRAMS_1_ID,
+                quantity: 300.0,
+                source: Some(&amount),
+            }];
+            update_with_items(
+                &mut conn,
+                "user",
+                &id,
+                "Recipe",
+                300.0,
+                2.0,
+                &changed,
+                false,
+                false,
+                None,
+                Some(&source),
+            )
+            .unwrap();
+            let detail = get(&conn, "user", &id).unwrap().unwrap();
+            assert_eq!(
+                detail.reference_url.as_deref(),
+                Some("https://example.com/reference")
+            );
+            assert_eq!(detail.ingredients[0].food_id, replacement);
+            assert_eq!(detail.ingredients[0].grams, 300.0);
+            assert_eq!(
+                detail.ingredients[0].source.as_ref().unwrap().grams,
+                Some(250.0)
+            );
+            assert_eq!(
+                detail.ingredients[0].source.as_ref().unwrap().text,
+                "2 cups flour (250 g)"
+            );
+            assert!(get(&conn, "other", &id).unwrap().is_none());
+            set_reference_url(&conn, "user", &id, None).unwrap();
+            assert!(
+                get(&conn, "user", &id)
+                    .unwrap()
+                    .unwrap()
+                    .reference_url
+                    .is_none()
+            );
         }
     }
 
     #[test]
     fn countable_yield_persists_and_logs_items_servings_and_grams() {
         let mut conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
-        let food = foods::insert_food(&conn, &NewFood {
-            source: FoodSource::Custom, source_id: None, name: "Filling".into(),
-            brand: None, aliases: None, nutrients: vec![("energy", 200.0)],
-            portions: vec![], barcodes: vec![],
-        }).unwrap().unwrap();
-        let ingredients = [RecipeIngredient { food_id: &food, portion_id: foods::GRAMS_1_ID, quantity: 1200.0, source: None }];
-        let items = ItemYield { label: "taco".into(), count: 12.0 };
-        let recipe = create_with_items(&mut conn, "user", "Tacos", 1200.0, 4.0, &ingredients, Some(&items), None).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
+            .unwrap();
+        let food = foods::insert_food(
+            &conn,
+            &NewFood {
+                source: FoodSource::Custom,
+                source_id: None,
+                name: "Filling".into(),
+                brand: None,
+                aliases: None,
+                nutrients: vec![("energy", 200.0)],
+                portions: vec![],
+                barcodes: vec![],
+            },
+        )
+        .unwrap()
+        .unwrap();
+        let ingredients = [RecipeIngredient {
+            food_id: &food,
+            portion_id: foods::GRAMS_1_ID,
+            quantity: 1200.0,
+            source: None,
+        }];
+        let items = ItemYield {
+            label: "taco".into(),
+            count: 12.0,
+        };
+        let recipe = create_with_items(
+            &mut conn,
+            "user",
+            "Tacos",
+            1200.0,
+            4.0,
+            &ingredients,
+            Some(&items),
+            None,
+        )
+        .unwrap();
         let detail = get(&conn, "user", &recipe).unwrap().unwrap();
         assert_eq!(detail.item_yield.unwrap().count, 12.0);
         assert_eq!(detail.servings, 4.0);
@@ -403,26 +682,122 @@ mod tests {
         assert_eq!(portions[1].name, "1 taco");
         assert_eq!(portions[1].grams, 100.0);
         let mut entries = Vec::new();
-        for (portion_id, quantity) in [(&portions[0].id[..], 1.0), (&portions[1].id[..], 3.0), (foods::GRAMS_1_ID, 300.0)] {
-            entries.push(crate::diary::add_entry(&mut conn, &crate::diary::NewEntry {
-                user_id: "user", food_id: &recipe, portion_id, quantity,
-                eaten_at: "2026-01-01T12:00:00Z", local_date: "2026-01-01", time_zone: "UTC",
-            }).unwrap());
+        for (portion_id, quantity) in [
+            (&portions[0].id[..], 1.0),
+            (&portions[1].id[..], 3.0),
+            (foods::GRAMS_1_ID, 300.0),
+        ] {
+            entries.push(
+                crate::diary::add_entry(
+                    &mut conn,
+                    &crate::diary::NewEntry {
+                        user_id: "user",
+                        food_id: &recipe,
+                        portion_id,
+                        quantity,
+                        eaten_at: "2026-01-01T12:00:00Z",
+                        local_date: "2026-01-01",
+                        time_zone: "UTC",
+                    },
+                )
+                .unwrap(),
+            );
         }
-        let energy = |conn: &Connection, entry: &str| conn.query_row("SELECT amount FROM log_nutrients WHERE entry_id=?1 AND nutrient_key='energy'", [entry], |row| row.get::<_,f64>(0)).unwrap();
-        for entry in &entries { assert_eq!(energy(&conn, entry), 600.0); }
+        let energy = |conn: &Connection, entry: &str| {
+            conn.query_row(
+                "SELECT amount FROM log_nutrients WHERE entry_id=?1 AND nutrient_key='energy'",
+                [entry],
+                |row| row.get::<_, f64>(0),
+            )
+            .unwrap()
+        };
+        for entry in &entries {
+            assert_eq!(energy(&conn, entry), 600.0);
+        }
         // Editing preserves historical snapshots unless explicitly requested.
-        update_with_items(&mut conn,"user",&recipe,"Tacos",600.0,4.0,&ingredients,false,false,Some(&items),None).unwrap();
-        for entry in &entries { assert_eq!(energy(&conn, entry), 600.0); }
-        update_with_items(&mut conn,"user",&recipe,"Tacos",600.0,4.0,&ingredients,true,false,Some(&items),None).unwrap();
-        assert_eq!(energy(&conn,&entries[0]),600.0);
-        assert_eq!(energy(&conn,&entries[1]),600.0);
-        assert_eq!(energy(&conn,&entries[2]),1200.0);
-        assert!(create_with_items(&mut conn,"user","Bad",1200.0,4.0,&ingredients,Some(&ItemYield { label: "taco".into(), count: 0.0 }),None).is_err());
-        assert!(recipe_portions(1200.0,4.0,Some(&ItemYield { label: " ".into(), count: 12.0 })).is_err());
-        update_with_items(&mut conn,"user",&recipe,"Tacos",600.0,4.0,&ingredients,false,false,None,None).unwrap();
-        assert!(get(&conn,"user",&recipe).unwrap().unwrap().item_yield.is_none());
-        assert_eq!(foods::portions(&conn,&recipe).unwrap().len(),1);
+        update_with_items(
+            &mut conn,
+            "user",
+            &recipe,
+            "Tacos",
+            600.0,
+            4.0,
+            &ingredients,
+            false,
+            false,
+            Some(&items),
+            None,
+        )
+        .unwrap();
+        for entry in &entries {
+            assert_eq!(energy(&conn, entry), 600.0);
+        }
+        update_with_items(
+            &mut conn,
+            "user",
+            &recipe,
+            "Tacos",
+            600.0,
+            4.0,
+            &ingredients,
+            true,
+            false,
+            Some(&items),
+            None,
+        )
+        .unwrap();
+        assert_eq!(energy(&conn, &entries[0]), 600.0);
+        assert_eq!(energy(&conn, &entries[1]), 600.0);
+        assert_eq!(energy(&conn, &entries[2]), 1200.0);
+        assert!(
+            create_with_items(
+                &mut conn,
+                "user",
+                "Bad",
+                1200.0,
+                4.0,
+                &ingredients,
+                Some(&ItemYield {
+                    label: "taco".into(),
+                    count: 0.0
+                }),
+                None
+            )
+            .is_err()
+        );
+        assert!(
+            recipe_portions(
+                1200.0,
+                4.0,
+                Some(&ItemYield {
+                    label: " ".into(),
+                    count: 12.0
+                })
+            )
+            .is_err()
+        );
+        update_with_items(
+            &mut conn,
+            "user",
+            &recipe,
+            "Tacos",
+            600.0,
+            4.0,
+            &ingredients,
+            false,
+            false,
+            None,
+            None,
+        )
+        .unwrap();
+        assert!(
+            get(&conn, "user", &recipe)
+                .unwrap()
+                .unwrap()
+                .item_yield
+                .is_none()
+        );
+        assert_eq!(foods::portions(&conn, &recipe).unwrap().len(), 1);
     }
 
     #[test]
@@ -558,7 +933,11 @@ mod tests {
         assert_eq!(foods::portions(&conn, &recipe).unwrap()[0].grams, 125.0);
         assert_eq!(
             foods::nutrients(&conn, &recipe).unwrap(),
-            vec![("energy".into(), 200.0), ("fibre".into(), 0.0), ("sugars".into(), 0.0)]
+            vec![
+                ("energy".into(), 200.0),
+                ("fibre".into(), 0.0),
+                ("sugars".into(), 0.0)
+            ]
         );
         let count: i64 = conn
             .query_row("SELECT count(*) FROM recipe_ingredients", [], |row| {

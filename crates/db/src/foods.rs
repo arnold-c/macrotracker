@@ -298,7 +298,9 @@ pub fn set_favorite(
     food_id: &str,
     favorite: bool,
 ) -> Result<bool> {
-    if !available_to(conn, user_id, food_id)? { return Ok(false); }
+    if !available_to(conn, user_id, food_id)? {
+        return Ok(false);
+    }
     if favorite {
         conn.execute(
             "INSERT OR IGNORE INTO favorite_foods(user_id,food_id) VALUES (?1,?2)",
@@ -354,7 +356,15 @@ pub fn search_groups_at_time(
     sources: &[&str],
     minute: Option<u16>,
 ) -> Result<SearchGroups> {
-    search_groups_for_logging(conn, user_id, input, limit_per_group, sources, minute, false)
+    search_groups_for_logging(
+        conn,
+        user_id,
+        input,
+        limit_per_group,
+        sources,
+        minute,
+        false,
+    )
 }
 
 /// Logging candidates must contain all four core macros, including explicit zeros.
@@ -417,7 +427,16 @@ pub fn search_groups_for_logging(
         (2, &mut groups.branded),
     ] {
         let rows = stmt.query_map(
-            params![query, category, first, limit_per_group, user_id, filter, time_counts, complete_macros],
+            params![
+                query,
+                category,
+                first,
+                limit_per_group,
+                user_id,
+                filter,
+                time_counts,
+                complete_macros
+            ],
             |row| {
                 Ok(FoodSummary {
                     id: row.get(0)?,
@@ -500,7 +519,11 @@ pub fn default_portion(conn: &Connection, user_id: &str, food_id: &str) -> Resul
     default_portion_for_usage(conn, food_id, last_id.as_deref())
 }
 
-pub fn default_portion_for_usage(conn: &Connection, food_id: &str, last_id: Option<&str>) -> Result<Option<Portion>> {
+pub fn default_portion_for_usage(
+    conn: &Connection,
+    food_id: &str,
+    last_id: Option<&str>,
+) -> Result<Option<Portion>> {
     let mut available = portions(conn, food_id)?;
     available.push(Portion {
         id: GRAMS_1_ID.into(),
@@ -585,15 +608,29 @@ mod tests {
         let mut complete = banana();
         complete.source_id = Some("2".into());
         complete.name = "Banana complete".into();
-        complete.nutrients = vec![("energy", 89.0), ("protein", 1.0), ("carbohydrate", 22.0), ("fat", 0.0)];
+        complete.nutrients = vec![
+            ("energy", 89.0),
+            ("protein", 1.0),
+            ("carbohydrate", 22.0),
+            ("fat", 0.0),
+        ];
         let complete_id = insert_food(&conn, &complete).unwrap().unwrap();
         let found = search_groups_for_logging(&conn, "user", "banana", 1, &[], None, true).unwrap();
         assert_eq!(found.common.len(), 1);
         assert_eq!(found.common[0].id, complete_id);
         let repair = search_groups_at_time(&conn, "user", "banana", 20, &[], None).unwrap();
         assert!(repair.common.iter().any(|food| food.id == incomplete));
-        conn.execute("DELETE FROM food_nutrients WHERE food_id=?1 AND nutrient_key='fat'", [&complete_id]).unwrap();
-        assert!(search_groups_for_logging(&conn, "user", "banana", 20, &[], None, true).unwrap().common.is_empty());
+        conn.execute(
+            "DELETE FROM food_nutrients WHERE food_id=?1 AND nutrient_key='fat'",
+            [&complete_id],
+        )
+        .unwrap();
+        assert!(
+            search_groups_for_logging(&conn, "user", "banana", 20, &[], None, true)
+                .unwrap()
+                .common
+                .is_empty()
+        );
     }
 
     #[test]
@@ -825,24 +862,56 @@ mod tests {
     #[test]
     fn meal_time_ranks_before_frequency_and_before_limit() {
         let conn = open_in_memory().unwrap();
-        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other')").unwrap();
-        let morning = insert_food(&conn, &NewFood { source_id: Some("morning".into()), ..banana() }).unwrap().unwrap();
-        let evening = insert_food(&conn, &NewFood { source_id: Some("evening".into()), ..banana() }).unwrap().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other')")
+            .unwrap();
+        let morning = insert_food(
+            &conn,
+            &NewFood {
+                source_id: Some("morning".into()),
+                ..banana()
+            },
+        )
+        .unwrap()
+        .unwrap();
+        let evening = insert_food(
+            &conn,
+            &NewFood {
+                source_id: Some("evening".into()),
+                ..banana()
+            },
+        )
+        .unwrap()
+        .unwrap();
         for (id, food, user, time, deleted) in [
             ("m", &morning, "user", "2026-01-01T13:00:00Z", None),
             ("e1", &evening, "user", "2026-01-01T23:00:00Z", None),
             ("e2", &evening, "user", "2026-01-02T23:00:00Z", None),
             ("other", &evening, "other", "2026-01-02T13:00:00Z", None),
-            ("deleted", &evening, "user", "2026-01-02T13:00:00Z", Some("deleted")),
+            (
+                "deleted",
+                &evening,
+                "user",
+                "2026-01-02T13:00:00Z",
+                Some("deleted"),
+            ),
         ] {
             conn.execute("INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone,deleted_at) VALUES (?1,?2,?3,1,100,?4,'2026-01-01','America/Toronto',?5)", params![id,user,food,time,deleted]).unwrap();
         }
-        let first = |minute| search_groups_at_time(&conn, "user", "banana", 1, &[], minute).unwrap().common[0].id.clone();
+        let first = |minute| {
+            search_groups_at_time(&conn, "user", "banana", 1, &[], minute)
+                .unwrap()
+                .common[0]
+                .id
+                .clone()
+        };
         assert_eq!(first(Some(8 * 60)), morning);
         assert_eq!(first(Some(18 * 60)), evening);
         assert_eq!(first(None), evening);
         assert_eq!(crate::diary::clock_distance(23 * 60 + 30, 30), 60);
-        assert_eq!(crate::diary::local_minute("2026-07-01T12:00:00Z", "America/Toronto"), Some(480));
+        assert_eq!(
+            crate::diary::local_minute("2026-07-01T12:00:00Z", "America/Toronto"),
+            Some(480)
+        );
         assert_eq!(crate::diary::clock_minute("24:00"), None);
     }
 

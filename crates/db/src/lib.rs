@@ -1,7 +1,6 @@
 //! SQLite storage shared by the server and the importers.
 
 pub mod custom_foods;
-pub mod library;
 pub mod diary;
 pub mod diary_recipes;
 #[cfg(test)]
@@ -9,6 +8,7 @@ mod diary_recipes_tests;
 pub mod foods;
 pub mod goals;
 pub mod historical_targets;
+pub mod library;
 pub mod preferences;
 pub mod profile;
 #[doc(hidden)]
@@ -17,8 +17,8 @@ pub mod programs;
 pub mod recipes;
 pub mod reference_expenditure;
 mod schema;
-pub mod summary;
 pub mod sharing;
+pub mod summary;
 pub mod weigh_ins;
 
 pub use rusqlite;

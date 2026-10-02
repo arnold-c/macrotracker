@@ -1,28 +1,28 @@
 //! Food and diary API; every SQLite operation runs off the async executor.
 
 mod ai;
-mod auth;
-mod maintenance;
 mod ai_debug;
 mod ai_key;
 mod ai_vault;
-mod describe;
-mod food_classifier;
-mod import;
-mod programs;
-mod macro_reports;
+mod auth;
 mod check_ins;
-mod label_scan;
-mod library;
-mod sharing;
+mod describe;
 mod diary_recipes;
 #[cfg(test)]
 mod diary_recipes_tests;
+mod food_classifier;
+mod import;
+mod label_scan;
+mod library;
+mod macro_reports;
+mod maintenance;
 mod off;
+mod programs;
 mod recipe_import;
-mod serving_lookup;
-mod restore;
 mod request_context;
+mod restore;
+mod serving_lookup;
+mod sharing;
 use request_context::OwnerState as State;
 
 use std::{
@@ -146,7 +146,11 @@ async fn search(
     State(state): State<AppState>,
     Query(params): Query<SearchParams>,
 ) -> Result<Json<SearchResponse>, StatusCode> {
-    let minute = params.time.as_deref().map(|time| tracker_db::diary::clock_minute(time).ok_or(StatusCode::BAD_REQUEST)).transpose()?;
+    let minute = params
+        .time
+        .as_deref()
+        .map(|time| tracker_db::diary::clock_minute(time).ok_or(StatusCode::BAD_REQUEST))
+        .transpose()?;
     let limit = params.limit.unwrap_or(20).clamp(1, 50);
     let sources = params
         .sources
@@ -162,7 +166,15 @@ async fn search(
     let found = with_db(state, move |conn| {
         let mut groups = foods::SearchGroups::default();
         for source in sources.split(',').filter(|s| !s.is_empty()) {
-            let found = foods::search_groups_for_logging(conn, &user_id, &params.q, limit, &[source], minute, params.complete_macros.unwrap_or(false))?;
+            let found = foods::search_groups_for_logging(
+                conn,
+                &user_id,
+                &params.q,
+                limit,
+                &[source],
+                minute,
+                params.complete_macros.unwrap_or(false),
+            )?;
             groups.custom.extend(found.custom);
             groups.common.extend(found.common);
             groups.branded.extend(found.branded);
@@ -341,7 +353,11 @@ async fn food_detail(
     Path(id): Path<String>,
     Query(params): Query<FoodDetailParams>,
 ) -> Result<Json<FoodDetail>, StatusCode> {
-    let minute = params.time.as_deref().map(|time| tracker_db::diary::clock_minute(time).ok_or(StatusCode::BAD_REQUEST)).transpose()?;
+    let minute = params
+        .time
+        .as_deref()
+        .map(|time| tracker_db::diary::clock_minute(time).ok_or(StatusCode::BAD_REQUEST))
+        .transpose()?;
     let user_id = state.user_id.clone();
     let detail = with_db(state, move |conn| {
         let food: Option<(String, Option<String>, Option<String>)> = conn.query_row(
@@ -544,16 +560,30 @@ async fn diary_for_day(
 }
 
 #[derive(Deserialize)]
-struct UsageParams { ids: String }
+struct UsageParams {
+    ids: String,
+}
 
-async fn food_usage(State(state): State<AppState>, Query(params): Query<UsageParams>)
-    -> Result<Json<std::collections::BTreeMap<String, Option<tracker_db::diary::LastUsed>>>, StatusCode> {
+async fn food_usage(
+    State(state): State<AppState>,
+    Query(params): Query<UsageParams>,
+) -> Result<Json<std::collections::BTreeMap<String, Option<tracker_db::diary::LastUsed>>>, StatusCode>
+{
     let ids: Vec<String> = params.ids.split(',').map(str::to_owned).collect();
-    if ids.len() > 500 || ids.iter().any(|id| id.is_empty() || id.len() > 100) { return Err(StatusCode::BAD_REQUEST); }
+    if ids.len() > 500 || ids.iter().any(|id| id.is_empty() || id.len() > 100) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let user_id = state.user_id.clone();
-    Ok(Json(with_db(state, move |conn| {
-        ids.into_iter().map(|id| tracker_db::diary::last_used(conn, &user_id, &id).map(|usage| (id,usage))).collect()
-    }).await?))
+    Ok(Json(
+        with_db(state, move |conn| {
+            ids.into_iter()
+                .map(|id| {
+                    tracker_db::diary::last_used(conn, &user_id, &id).map(|usage| (id, usage))
+                })
+                .collect()
+        })
+        .await?,
+    ))
 }
 
 async fn diary_dates(State(state): State<AppState>) -> Result<Json<Vec<String>>, StatusCode> {
@@ -588,7 +618,8 @@ async fn diary_balance(
     State(state): State<AppState>,
     Query(params): Query<BalanceParams>,
 ) -> Result<Json<Vec<DayBalance>>, StatusCode> {
-    let parse = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST);
+    let parse =
+        |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST);
     let (from, to) = (parse(&params.from)?, parse(&params.to)?);
     if to < from || (to - from).num_days() > MAX_BALANCE_DAYS {
         return Err(StatusCode::BAD_REQUEST);
@@ -634,9 +665,22 @@ async fn update_diary_amount(
     let user_id = state.user_id.clone();
     if with_db(state, move |conn| {
         if let Some(food_id) = amount.food_id {
-            tracker_db::diary::replace_food(conn, &user_id, &id, &food_id, &amount.portion_id, amount.quantity)
+            tracker_db::diary::replace_food(
+                conn,
+                &user_id,
+                &id,
+                &food_id,
+                &amount.portion_id,
+                amount.quantity,
+            )
         } else {
-            tracker_db::diary::update_amount(conn, &user_id, &id, &amount.portion_id, amount.quantity)
+            tracker_db::diary::update_amount(
+                conn,
+                &user_id,
+                &id,
+                &amount.portion_id,
+                amount.quantity,
+            )
         }
     })
     .await?
@@ -661,18 +705,32 @@ async fn transfer_diary_entries(
     State(state): State<AppState>,
     Json(transfer): Json<DiaryTransfer>,
 ) -> Result<StatusCode, StatusCode> {
-    let eaten_ats = transfer.eaten_ats.unwrap_or_else(|| vec![transfer.eaten_at; transfer.ids.len()]);
-    if transfer.ids.is_empty() || transfer.ids.len() > 500
+    let eaten_ats = transfer
+        .eaten_ats
+        .unwrap_or_else(|| vec![transfer.eaten_at; transfer.ids.len()]);
+    if transfer.ids.is_empty()
+        || transfer.ids.len() > 500
         || eaten_ats.len() != transfer.ids.len()
-        || !eaten_ats.iter().all(|when| valid_local_day(when, &transfer.local_date, &transfer.time_zone))
+        || !eaten_ats
+            .iter()
+            .all(|when| valid_local_day(when, &transfer.local_date, &transfer.time_zone))
     {
         return Err(StatusCode::BAD_REQUEST);
     }
     let user_id = state.user_id.clone();
     if with_db(state, move |conn| {
-        tracker_db::diary::transfer_entries_at(conn, &user_id, &transfer.ids,
-            &eaten_ats, &transfer.local_date, &transfer.time_zone, transfer.copy)
-    }).await? {
+        tracker_db::diary::transfer_entries_at(
+            conn,
+            &user_id,
+            &transfer.ids,
+            &eaten_ats,
+            &transfer.local_date,
+            &transfer.time_zone,
+            transfer.copy,
+        )
+    })
+    .await?
+    {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(StatusCode::NOT_FOUND)
@@ -1045,9 +1103,16 @@ fn expenditure_history_at(
             }
         }
     }
-    let start = programs.first().and_then(|p| NaiveDate::parse_from_str(&p.started_on, "%Y-%m-%d").ok());
-    let first = measured.keys().next().copied().into_iter()
-        .chain(start.map(|d| d.num_days_from_ce())).min();
+    let start = programs
+        .first()
+        .and_then(|p| NaiveDate::parse_from_str(&p.started_on, "%Y-%m-%d").ok());
+    let first = measured
+        .keys()
+        .next()
+        .copied()
+        .into_iter()
+        .chain(start.map(|d| d.num_days_from_ce()))
+        .min();
     let mut days = Vec::new();
     if let Some(first) = first {
         for number in first..=end.num_days_from_ce() {
@@ -1078,20 +1143,41 @@ fn expenditure_history_at(
     }
     let mut estimates = BTreeMap::new();
     for program in &programs {
-        let from = NaiveDate::parse_from_str(&program.started_on, "%Y-%m-%d").map_err(|_| bad_estimate())?.num_days_from_ce();
-        let through = program.ended_on.as_deref().map(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d"))
-            .transpose().map_err(|_| bad_estimate())?.unwrap_or(end).min(end).num_days_from_ce();
-        let segment: Vec<_> = days.iter().copied().filter(|day| day.day >= from && day.day <= through)
-            .skip_while(|day| measured.range(..=day.day).next_back().is_none()).collect();
-        let Some(first) = segment.first() else { continue; };
-        let initial_kg = measured.range(..=first.day).next_back().map(|(_, (sum,count))| sum / *count as f64);
+        let from = NaiveDate::parse_from_str(&program.started_on, "%Y-%m-%d")
+            .map_err(|_| bad_estimate())?
+            .num_days_from_ce();
+        let through = program
+            .ended_on
+            .as_deref()
+            .map(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d"))
+            .transpose()
+            .map_err(|_| bad_estimate())?
+            .unwrap_or(end)
+            .min(end)
+            .num_days_from_ce();
+        let segment: Vec<_> = days
+            .iter()
+            .copied()
+            .filter(|day| day.day >= from && day.day <= through)
+            .skip_while(|day| measured.range(..=day.day).next_back().is_none())
+            .collect();
+        let Some(first) = segment.first() else {
+            continue;
+        };
+        let initial_kg = measured
+            .range(..=first.day)
+            .next_back()
+            .map(|(_, (sum, count))| sum / *count as f64);
         let seed_date = NaiveDate::from_num_days_from_ce_opt(first.day).ok_or_else(bad_estimate)?;
         let prior = if let Some(goal) = &program.goal {
             // Freeze legacy formula priors too, so later program/profile edits
             // cannot change the starting distribution of an earlier interval.
             let prior = program_prior(conn, user_id, goal, seed_date).ok();
             if let Some(prior) = prior {
-                conn.execute("UPDATE goals SET prior_mean=?1,prior_sd=?2 WHERE id=?3 AND prior_mean IS NULL", tracker_db::rusqlite::params![prior.mean,prior.sd,goal.id])?;
+                conn.execute(
+                    "UPDATE goals SET prior_mean=?1,prior_sd=?2 WHERE id=?3 AND prior_mean IS NULL",
+                    tracker_db::rusqlite::params![prior.mean, prior.sd, goal.id],
+                )?;
             }
             prior
         } else {
@@ -1099,13 +1185,22 @@ fn expenditure_history_at(
                 Some(prior) => Some(prior),
                 None => {
                     let prior = formula_prior_for(conn, user_id, seed_date).ok();
-                    if let Some(prior) = prior { tracker_db::programs::freeze_default_prior(conn, user_id, prior)?; }
+                    if let Some(prior) = prior {
+                        tracker_db::programs::freeze_default_prior(conn, user_id, prior)?;
+                    }
                     prior
                 }
             }
         };
-        if let Some(points) = prior.and_then(|prior| initial_kg.and_then(|kg| tracker_core::expenditure::infer(&segment, prior, kg))) {
-            estimates.extend(segment.iter().zip(points).map(|(day,point)| (day.day,point)));
+        if let Some(points) = prior.and_then(|prior| {
+            initial_kg.and_then(|kg| tracker_core::expenditure::infer(&segment, prior, kg))
+        }) {
+            estimates.extend(
+                segment
+                    .iter()
+                    .zip(points)
+                    .map(|(day, point)| (day.day, point)),
+            );
         }
     }
     let mut output = BTreeMap::new();
@@ -1330,8 +1425,11 @@ async fn set_goal(
         .ok_or(StatusCode::BAD_REQUEST)?;
     let start = NaiveDate::parse_from_str(&goal.started_on, "%Y-%m-%d")
         .map_err(|_| StatusCode::BAD_REQUEST)?;
-    if goal.target_weight_kg.is_some_and(|kg| !kg.is_finite() || kg <= 0.0)
-        || start > chrono::Utc::now().date_naive() {
+    if goal
+        .target_weight_kg
+        .is_some_and(|kg| !kg.is_finite() || kg <= 0.0)
+        || start > chrono::Utc::now().date_naive()
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
     let id = with_db(state, move |conn| {
@@ -1408,21 +1506,37 @@ fn target_for_day(
     user_id: &str,
     day: NaiveDate,
 ) -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
-    target_for_day_at(conn, user_id, day, &chrono::Utc::now().date_naive().to_string())
+    target_for_day_at(
+        conn,
+        user_id,
+        day,
+        &chrono::Utc::now().date_naive().to_string(),
+    )
 }
 
-fn target_for_day_at(conn: &Connection, user_id: &str, day: NaiveDate, today: &str)
-    -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
+fn target_for_day_at(
+    conn: &Connection,
+    user_id: &str,
+    day: NaiveDate,
+    today: &str,
+) -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
     target_for_day_with_history(conn, user_id, day, today, None)
 }
 
 /// Reports reuse one inferred history rather than recalculating it for each day.
-fn target_for_day_with_history(conn: &Connection, user_id: &str, day: NaiveDate, today: &str,
-    history: Option<&[ExpenditurePoint]>) -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
+fn target_for_day_with_history(
+    conn: &Connection,
+    user_id: &str,
+    day: NaiveDate,
+    today: &str,
+    history: Option<&[ExpenditurePoint]>,
+) -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
     let monday = program_week_start(conn, user_id, day)?;
     let program = tracker_db::programs::for_date(conn, user_id, &day.to_string())?;
     if let Some(goal) = program.as_ref().and_then(|program| program.goal.as_ref()) {
-        if let Some(target) = tracker_db::goals::for_program_week(conn, user_id, &goal.id, &monday.to_string())? {
+        if let Some(target) =
+            tracker_db::goals::for_program_week(conn, user_id, &goal.id, &monday.to_string())?
+        {
             return Ok(Some(target.into()));
         }
     }
@@ -1430,18 +1544,39 @@ fn target_for_day_with_history(conn: &Connection, user_id: &str, day: NaiveDate,
         let computed;
         let history = match history {
             Some(history) => history,
-            None => { computed = expenditure_history_at(conn, user_id, day, today)?; &computed }
+            None => {
+                computed = expenditure_history_at(conn, user_id, day, today)?;
+                &computed
+            }
         };
         let date = day.to_string();
         if let Some(point) = history.iter().rev().find(|point| point.date <= date) {
-            if let (Some(expenditure),Some(kg)) = (point.kcal,point.trend_kg) {
+            if let (Some(expenditure), Some(kg)) = (point.kcal, point.trend_kg) {
                 let goal = program.goal.as_ref();
-                let rate = goal.map_or(0.0, |g| g.rate_percent_week.map_or(g.rate_kg_week, |percent| kg * percent / 100.0));
-                if let Some(target) = tracker_core::targets::weekly_targets(expenditure,rate,kg,
-                    tracker_core::targets::MacroStrategy { protein_g_per_kg: goal.map_or(1.5, |g| g.protein_g_kg), fat_g_per_kg: goal.map_or(0.8, |g| g.fat_g_kg), ..Default::default() }) {
-                    return Ok(Some(TargetPayload { week_start: monday.to_string(), calories: target.calories,
-                        protein_g: target.protein_g,fat_g: target.fat_g,carbohydrate_g: target.carbohydrate_g,
-                        fibre_g: Some(target.fibre_g),expenditure_kcal: Some(expenditure),source: "inferred" }));
+                let rate = goal.map_or(0.0, |g| {
+                    g.rate_percent_week
+                        .map_or(g.rate_kg_week, |percent| kg * percent / 100.0)
+                });
+                if let Some(target) = tracker_core::targets::weekly_targets(
+                    expenditure,
+                    rate,
+                    kg,
+                    tracker_core::targets::MacroStrategy {
+                        protein_g_per_kg: goal.map_or(1.5, |g| g.protein_g_kg),
+                        fat_g_per_kg: goal.map_or(0.8, |g| g.fat_g_kg),
+                        ..Default::default()
+                    },
+                ) {
+                    return Ok(Some(TargetPayload {
+                        week_start: monday.to_string(),
+                        calories: target.calories,
+                        protein_g: target.protein_g,
+                        fat_g: target.fat_g,
+                        carbohydrate_g: target.carbohydrate_g,
+                        fibre_g: Some(target.fibre_g),
+                        expenditure_kcal: Some(expenditure),
+                        source: "inferred",
+                    }));
                 }
             }
         }
@@ -1468,17 +1603,29 @@ fn target_for_day_with_history(conn: &Connection, user_id: &str, day: NaiveDate,
 #[test]
 fn preferred_program_week_boundary() {
     let conn = tracker_db::open_in_memory().unwrap();
-    conn.execute("INSERT INTO users(id) VALUES ('week-user')", []).unwrap();
+    conn.execute("INSERT INTO users(id) VALUES ('week-user')", [])
+        .unwrap();
     let day = NaiveDate::from_ymd_opt(2026, 1, 4).unwrap();
-    assert_eq!(program_week_start(&conn, "week-user", day).unwrap().to_string(), "2025-12-29");
+    assert_eq!(
+        program_week_start(&conn, "week-user", day)
+            .unwrap()
+            .to_string(),
+        "2025-12-29"
+    );
     tracker_db::preferences::set_week_start(&conn, "week-user", "sunday").unwrap();
     assert_eq!(program_week_start(&conn, "week-user", day).unwrap(), day);
 }
 
-fn program_week_start(conn: &Connection, user_id: &str, day: NaiveDate) -> tracker_db::rusqlite::Result<NaiveDate> {
+fn program_week_start(
+    conn: &Connection,
+    user_id: &str,
+    day: NaiveDate,
+) -> tracker_db::rusqlite::Result<NaiveDate> {
     let offset = if tracker_db::preferences::week_start(conn, user_id)? == "sunday" {
         day.weekday().num_days_from_sunday()
-    } else { day.weekday().num_days_from_monday() };
+    } else {
+        day.weekday().num_days_from_monday()
+    };
     Ok(day - Duration::days(i64::from(offset)))
 }
 
@@ -1511,13 +1658,16 @@ async fn get_preferences(
     State(state): State<AppState>,
 ) -> Result<Json<PreferencesPayload>, StatusCode> {
     let user_id = state.user_id.clone();
-    let (unit, week_start, diary_show_all_hours, (start_hour, end_hour)) = with_db(state, move |conn| {
-        Ok((tracker_db::preferences::weight_unit(conn, &user_id)?,
-            tracker_db::preferences::week_start(conn, &user_id)?,
-            tracker_db::preferences::diary_show_all_hours(conn, &user_id)?,
-            tracker_db::preferences::diary_hour_range(conn, &user_id)?))
-    })
-    .await?;
+    let (unit, week_start, diary_show_all_hours, (start_hour, end_hour)) =
+        with_db(state, move |conn| {
+            Ok((
+                tracker_db::preferences::weight_unit(conn, &user_id)?,
+                tracker_db::preferences::week_start(conn, &user_id)?,
+                tracker_db::preferences::diary_show_all_hours(conn, &user_id)?,
+                tracker_db::preferences::diary_hour_range(conn, &user_id)?,
+            ))
+        })
+        .await?;
     Ok(Json(PreferencesPayload {
         weight_unit: match unit {
             tracker_core::units::WeightUnit::Kilogram => "kg",
@@ -1541,10 +1691,15 @@ async fn put_preferences(
         _ => return Err(StatusCode::BAD_REQUEST),
     };
     if payload.diary_start_hour.is_some_and(|hour| hour > 23)
-        || payload.diary_end_hour.is_some_and(|hour| hour > 23) {
+        || payload.diary_end_hour.is_some_and(|hour| hour > 23)
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
-    if payload.week_start.as_deref().is_some_and(|start| !matches!(start, "monday" | "sunday")) {
+    if payload
+        .week_start
+        .as_deref()
+        .is_some_and(|start| !matches!(start, "monday" | "sunday"))
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
     let user_id = state.user_id.clone();
@@ -1559,8 +1714,12 @@ async fn put_preferences(
         }
         if payload.diary_start_hour.is_some() || payload.diary_end_hour.is_some() {
             let (start, end) = tracker_db::preferences::diary_hour_range(&tx, &user_id)?;
-            tracker_db::preferences::set_diary_hour_range(&tx, &user_id,
-                payload.diary_start_hour.unwrap_or(start), payload.diary_end_hour.unwrap_or(end))?;
+            tracker_db::preferences::set_diary_hour_range(
+                &tx,
+                &user_id,
+                payload.diary_start_hour.unwrap_or(start),
+                payload.diary_end_hour.unwrap_or(end),
+            )?;
         }
         tx.commit()
     })
@@ -1591,7 +1750,12 @@ struct NewRecipe {
 
 fn validate_recipe_url(url: &str) -> Result<(), StatusCode> {
     let parsed = reqwest::Url::parse(url).map_err(|_| StatusCode::BAD_REQUEST)?;
-    if parsed.scheme() != "https" || parsed.host_str().is_none() || !parsed.username().is_empty() || parsed.password().is_some() || url.len() > 2048 {
+    if parsed.scheme() != "https"
+        || parsed.host_str().is_none()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || url.len() > 2048
+    {
         return Err(StatusCode::BAD_REQUEST);
     }
     Ok(())
@@ -1600,28 +1764,56 @@ fn validate_recipe_url(url: &str) -> Result<(), StatusCode> {
 fn validate_recipe_source(recipe: &NewRecipe) -> Result<(), StatusCode> {
     use tracker_db::recipes::RecipeSource;
     match &recipe.import_source {
-        Some(RecipeSource::Url { url }) => { validate_recipe_url(url)?; }
-        Some(RecipeSource::Photo { image }) => { ai::image_parts(image)?; }
+        Some(RecipeSource::Url { url }) => {
+            validate_recipe_url(url)?;
+        }
+        Some(RecipeSource::Photo { image }) => {
+            ai::image_parts(image)?;
+        }
         None => {}
     }
-    if recipe.ingredients.iter().any(|item| item.source.as_ref().is_some_and(|source|
-        source.text.len() > 2000 || source.grams.is_some_and(|grams| !grams.is_finite() || grams < 0.0)
-    )) { return Err(StatusCode::BAD_REQUEST); }
+    if recipe.ingredients.iter().any(|item| {
+        item.source.as_ref().is_some_and(|source| {
+            source.text.len() > 2000
+                || source
+                    .grams
+                    .is_some_and(|grams| !grams.is_finite() || grams < 0.0)
+        })
+    }) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     Ok(())
 }
 
 #[derive(Deserialize)]
-struct RecipeReferenceUrl { url: String }
+struct RecipeReferenceUrl {
+    url: String,
+}
 
 async fn set_recipe_reference_url(
-    State(state): State<AppState>, Path(id): Path<String>, Json(payload): Json<RecipeReferenceUrl>,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(payload): Json<RecipeReferenceUrl>,
 ) -> Result<StatusCode, StatusCode> {
     let url = payload.url.trim().to_string();
-    if !url.is_empty() { validate_recipe_url(&url)?; }
+    if !url.is_empty() {
+        validate_recipe_url(&url)?;
+    }
     let user_id = state.user_id.clone();
-    let found = with_db(state, move |conn| tracker_db::recipes::set_reference_url(conn, &user_id, &id,
-        if url.is_empty() { None } else { Some(&url) })).await?;
-    Ok(if found { StatusCode::NO_CONTENT } else { StatusCode::NOT_FOUND })
+    let found = with_db(state, move |conn| {
+        tracker_db::recipes::set_reference_url(
+            conn,
+            &user_id,
+            &id,
+            if url.is_empty() { None } else { Some(&url) },
+        )
+    })
+    .await?;
+    Ok(if found {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    })
 }
 
 async fn get_recipe(
@@ -1917,9 +2109,18 @@ fn app(state: AppState) -> Router {
             axum::routing::delete(ai_key::remove),
         )
         .route("/api/v1/ai/selection", axum::routing::put(ai_key::select))
-        .route("/api/v1/ai/routing", axum::routing::put(ai_key::set_routing))
-        .route("/api/v1/foods/classify", axum::routing::post(food_classifier::classify))
-        .route("/api/v1/foods/serving-lookup", axum::routing::post(serving_lookup::lookup))
+        .route(
+            "/api/v1/ai/routing",
+            axum::routing::put(ai_key::set_routing),
+        )
+        .route(
+            "/api/v1/foods/classify",
+            axum::routing::post(food_classifier::classify),
+        )
+        .route(
+            "/api/v1/foods/serving-lookup",
+            axum::routing::post(serving_lookup::lookup),
+        )
         .route("/api/v1/foods/search", get(search))
         .route("/api/v1/favorites", get(list_favorites))
         .route(
@@ -1929,8 +2130,14 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/foods/barcode/{code}", get(barcode))
         .route("/api/v1/foods/{id}", get(food_detail))
         .route("/api/v1/diary", get(diary_for_day).post(add_diary_entry))
-        .route("/api/v1/diary/transfer", axum::routing::post(transfer_diary_entries))
-        .route("/api/v1/diary/{id}/recipe", get(diary_recipes::get).put(diary_recipes::save))
+        .route(
+            "/api/v1/diary/transfer",
+            axum::routing::post(transfer_diary_entries),
+        )
+        .route(
+            "/api/v1/diary/{id}/recipe",
+            get(diary_recipes::get).put(diary_recipes::save),
+        )
         .route(
             "/api/v1/diary/{id}",
             axum::routing::delete(delete_diary_entry).patch(update_diary_amount),
@@ -1955,9 +2162,22 @@ fn app(state: AppState) -> Router {
         )
         .route("/api/v1/goal", get(get_goal).post(set_goal))
         .route("/api/v1/goal-prior", get(preview_prior))
-        .route("/api/v1/recipes", get(list_recipes).post(create_recipe).layer(axum::extract::DefaultBodyLimit::max(8_200_000)))
-        .route("/api/v1/recipes/{id}", get(get_recipe).put(edit_recipe).layer(axum::extract::DefaultBodyLimit::max(8_200_000)))
-        .route("/api/v1/recipes/{id}/reference-url", axum::routing::put(set_recipe_reference_url))
+        .route(
+            "/api/v1/recipes",
+            get(list_recipes)
+                .post(create_recipe)
+                .layer(axum::extract::DefaultBodyLimit::max(8_200_000)),
+        )
+        .route(
+            "/api/v1/recipes/{id}",
+            get(get_recipe)
+                .put(edit_recipe)
+                .layer(axum::extract::DefaultBodyLimit::max(8_200_000)),
+        )
+        .route(
+            "/api/v1/recipes/{id}/reference-url",
+            axum::routing::put(set_recipe_reference_url),
+        )
         .route(
             "/api/v1/custom-foods",
             get(list_custom_foods).post(create_custom_food),
@@ -1971,7 +2191,10 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/diary/dates", get(diary_dates))
         .route("/api/v1/diary/balance", get(diary_balance))
         .route("/api/v1/diary/macros", get(macro_reports::series))
-        .route("/api/v1/check-ins/{date}", axum::routing::post(check_ins::check_in))
+        .route(
+            "/api/v1/check-ins/{date}",
+            axum::routing::post(check_ins::check_in),
+        )
         .with_state(state);
     #[cfg(feature = "web")]
     {
@@ -2017,13 +2240,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .parse()?;
     let user_id = std::env::var("TRACKER_USER_ID").unwrap_or_else(|_| "single-user".into());
     drop(tracker_db::open(&database)?);
-    let state = AppState { database: Arc::new(database), user_id: user_id.into() };
+    let state = AppState {
+        database: Arc::new(database),
+        user_id: user_id.into(),
+    };
     let auth = auth::initialize(state.clone())?;
     ai_key::initialize()?;
     let listener = tokio::net::TcpListener::bind(address).await?;
-    library::start(state.clone()).await.map_err(|code| format!("Could not resume library imports: {code}"))?;
-    axum::serve(listener, auth::protect(app(state), auth))
-    .await?;
+    library::start(state.clone())
+        .await
+        .map_err(|code| format!("Could not resume library imports: {code}"))?;
+    axum::serve(listener, auth::protect(app(state), auth)).await?;
     Ok(())
 }
 
@@ -2042,32 +2269,78 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test')", [])
+            .unwrap();
         drop(conn);
-        let router = app(AppState { database: Arc::new(database.clone()), user_id:"test".into() });
+        let router = app(AppState {
+            database: Arc::new(database.clone()),
+            user_id: "test".into(),
+        });
         let reference = serde_json::json!({"quantity":2.0,"label":"tsp","grams":5.6,
             "url":"https://example.com/source","quote":"1 tsp weighs 2.8 g","note":"Metric level teaspoon estimate."});
         let mut payload = serde_json::json!({"name":"Garlic powder copy","brand":null,"barcodes":[],
             "nutrients":{"energy":331,"protein":16.6},"portions":[{"name":"2 tsp","grams":5.6,"is_label_serving":true}],
             "portion_reference":reference});
-        let response = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/custom-foods")
-            .header("content-type","application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/custom-foods")
+                    .header("content-type", "application/json")
+                    .body(Body::from(payload.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::CREATED);
-        let created: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(),usize::MAX).await.unwrap()).unwrap();
+        let created: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
         let id = created["id"].as_str().unwrap();
         payload.as_object_mut().unwrap().remove("portion_reference");
         payload["revise_history"] = serde_json::json!(false);
         payload["portions"][0]["grams"] = serde_json::json!(6.0);
-        let response = router.clone().oneshot(Request::builder().method("PUT").uri(format!("/api/v1/custom-foods/{id}"))
-            .header("content-type","application/json").body(Body::from(payload.to_string())).unwrap()).await.unwrap();
-        assert_eq!(response.status(),StatusCode::NO_CONTENT);
-        let response = router.oneshot(Request::builder().uri(format!("/api/v1/foods/{id}")).body(Body::empty()).unwrap()).await.unwrap();
-        let food: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(),usize::MAX).await.unwrap()).unwrap();
-        assert_eq!(food["portion_reference"],reference);
-        assert_eq!(food["portions"][0]["grams"],6.0);
-        assert!(food["nutrients"].as_array().unwrap().iter().any(|n| n["key"] == "energy" && n["amount_per_100g"] == 331.0));
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/v1/custom-foods/{id}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(payload.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/foods/{id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let food: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        assert_eq!(food["portion_reference"], reference);
+        assert_eq!(food["portions"][0]["grams"], 6.0);
+        assert!(
+            food["nutrients"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|n| n["key"] == "energy" && n["amount_per_100g"] == 331.0)
+        );
         let conn = tracker_db::open(&database).unwrap();
-        assert_eq!(conn.query_row("SELECT count(*) FROM foods",[],|r| r.get::<_,i64>(0)).unwrap(),1);
+        assert_eq!(
+            conn.query_row("SELECT count(*) FROM foods", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
     }
 
     #[test]
@@ -2290,31 +2563,72 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
-        let id = foods::insert_food(&conn, &foods::NewFood {
-            source: FoodSource::Cnf, source_id: Some("plain".into()), name: "Plain food".into(),
-            brand: None, aliases: None, nutrients: vec![("energy", 100.0)], portions: vec![], barcodes: vec![],
-        }).unwrap().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
+        let id = foods::insert_food(
+            &conn,
+            &foods::NewFood {
+                source: FoodSource::Cnf,
+                source_id: Some("plain".into()),
+                name: "Plain food".into(),
+                brand: None,
+                aliases: None,
+                nutrients: vec![("energy", 100.0)],
+                portions: vec![],
+                barcodes: vec![],
+            },
+        )
+        .unwrap()
+        .unwrap();
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
         let entry = serde_json::json!({"food_id":id,"portion_id":"100g","quantity":1.25,
             "eaten_at":"2026-01-01T12:00:00Z","local_date":"2026-01-01","time_zone":"UTC"});
-        let created = router.clone().oneshot(Request::builder().method("POST").uri("/api/v1/diary")
-            .header("content-type", "application/json").body(Body::from(entry.to_string())).unwrap()).await.unwrap();
+        let created = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/diary")
+                    .header("content-type", "application/json")
+                    .body(Body::from(entry.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(created.status(), StatusCode::CREATED);
         let get = |uri: &'static str| {
             let router = router.clone();
-            async move { router.oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap()).await.unwrap() }
+            async move {
+                router
+                    .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                    .await
+                    .unwrap()
+            }
         };
         let ok = get("/api/v1/diary/balance?from=2026-01-01&to=2026-01-31&today=2026-02-01").await;
         assert_eq!(ok.status(), StatusCode::OK);
-        let days: serde_json::Value = serde_json::from_slice(&to_bytes(ok.into_body(), 10000).await.unwrap()).unwrap();
+        let days: serde_json::Value =
+            serde_json::from_slice(&to_bytes(ok.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(days[0]["date"], "2026-01-01");
         assert_eq!(days[0]["intake_kcal"], 125.0);
         assert!(days[0]["target_kcal"].is_null());
         assert_eq!(days.as_array().unwrap().len(), 1);
-        assert_eq!(get("/api/v1/diary/balance?from=2026-02-01&to=2026-01-01").await.status(), StatusCode::BAD_REQUEST);
-        assert_eq!(get("/api/v1/diary/balance?from=2026-01-01&to=2026-12-31").await.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            get("/api/v1/diary/balance?from=2026-02-01&to=2026-01-01")
+                .await
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            get("/api/v1/diary/balance?from=2026-01-01&to=2026-12-31")
+                .await
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
     }
 
     #[tokio::test]
@@ -2576,22 +2890,57 @@ mod tests {
         let listed: serde_json::Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(listed[0]["grams"], 177.0);
-        let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/foods/{id}"))
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let detail: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/foods/{id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let detail: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(detail["default_portion_id"], portion_id);
         assert_eq!(detail["default_quantity"], 1.5);
-        let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/foods/{id}?time=23%3A30"))
-            .body(Body::empty()).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/foods/{id}?time=23%3A30"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        let detail: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let detail: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(detail["default_quantity"], 1.5);
-        let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/foods/{id}?time=25%3A00"))
-            .body(Body::empty()).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/foods/{id}?time=25%3A00"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/foods/usage?ids={id}"))
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let usage: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/foods/usage?ids={id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let usage: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(usage[&id]["portion_name"], "1 medium");
         assert_eq!(usage[&id]["quantity"], 1.5);
         let amount = serde_json::json!({"portion_id": portion_id, "quantity": 2.0});
@@ -3036,24 +3385,56 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
         drop(conn);
-        let router = app(AppState { database: Arc::new(database), user_id: "test-user".into() });
+        let router = app(AppState {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
         for (payload, status) in [
-            (r#"{"weight_unit":"kg","diary_start_hour":7}"#, StatusCode::NO_CONTENT),
-            (r#"{"weight_unit":"kg","diary_end_hour":0}"#, StatusCode::NO_CONTENT),
-            (r#"{"weight_unit":"lb","diary_start_hour":24}"#, StatusCode::BAD_REQUEST),
-            (r#"{"weight_unit":"lb","diary_end_hour":24}"#, StatusCode::BAD_REQUEST),
+            (
+                r#"{"weight_unit":"kg","diary_start_hour":7}"#,
+                StatusCode::NO_CONTENT,
+            ),
+            (
+                r#"{"weight_unit":"kg","diary_end_hour":0}"#,
+                StatusCode::NO_CONTENT,
+            ),
+            (
+                r#"{"weight_unit":"lb","diary_start_hour":24}"#,
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                r#"{"weight_unit":"lb","diary_end_hour":24}"#,
+                StatusCode::BAD_REQUEST,
+            ),
         ] {
-            let response = router.clone().oneshot(Request::builder().method("PUT")
-                .uri("/api/v1/preferences").header("content-type", "application/json")
-                .body(Body::from(payload)).unwrap()).await.unwrap();
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("PUT")
+                        .uri("/api/v1/preferences")
+                        .header("content-type", "application/json")
+                        .body(Body::from(payload))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
             assert_eq!(response.status(), status);
         }
-        let response = router.oneshot(Request::builder().uri("/api/v1/preferences")
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let saved: serde_json::Value = serde_json::from_slice(
-            &to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/preferences")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(saved["diary_start_hour"], 7);
         assert_eq!(saved["diary_end_hour"], 0);
         assert_eq!(saved["weight_unit"], "kg");
@@ -3223,8 +3604,12 @@ mod tests {
 
     #[test]
     fn recipe_source_validation_rejects_unsafe_links_and_images() {
-        let mut payload = serde_json::json!({"name":"Recipe","cooked_grams":100,"servings":1,"ingredients":[]});
-        assert!(validate_recipe_source(&serde_json::from_value::<NewRecipe>(payload.clone()).unwrap()).is_ok());
+        let mut payload =
+            serde_json::json!({"name":"Recipe","cooked_grams":100,"servings":1,"ingredients":[]});
+        assert!(
+            validate_recipe_source(&serde_json::from_value::<NewRecipe>(payload.clone()).unwrap())
+                .is_ok()
+        );
         for source in [
             serde_json::json!({"kind":"url","url":"javascript:alert(1)"}),
             serde_json::json!({"kind":"url","url":"https://user:password@example.com/recipe"}),
@@ -3232,12 +3617,19 @@ mod tests {
             serde_json::json!({"kind":"photo","image":"data:image/png;base64,bm90IGEgcGhvdG8="}),
         ] {
             payload["import_source"] = source;
-            assert!(validate_recipe_source(&serde_json::from_value::<NewRecipe>(payload.clone()).unwrap()).is_err());
+            assert!(
+                validate_recipe_source(
+                    &serde_json::from_value::<NewRecipe>(payload.clone()).unwrap()
+                )
+                .is_err()
+            );
         }
         payload["import_source"] = serde_json::Value::Null;
         payload["ingredients"] = serde_json::json!([{"food_id":"food","portion_id":"1g","quantity":100,
             "source":{"text":"100 g flour","grams":-1}}]);
-        assert!(validate_recipe_source(&serde_json::from_value::<NewRecipe>(payload).unwrap()).is_err());
+        assert!(
+            validate_recipe_source(&serde_json::from_value::<NewRecipe>(payload).unwrap()).is_err()
+        );
     }
 
     #[tokio::test]
@@ -3293,45 +3685,99 @@ mod tests {
         let created: serde_json::Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         let id = created["id"].as_str().unwrap();
-        let response = router.clone().oneshot(Request::builder()
-            .uri(format!("/api/v1/recipes/{id}"))
-            .body(Body::empty()).unwrap()).await.unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/recipes/{id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        let recipe: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        let recipe: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
         assert_eq!(recipe["item_yield"]["label"], "cup");
         assert_eq!(recipe["item_yield"]["count"], 4.0);
-        assert_eq!(recipe["import_source"]["url"], "https://example.com/carrot-soup");
-        assert_eq!(recipe["ingredients"][0]["source"]["text"], "2 medium carrots (200 g)");
+        assert_eq!(
+            recipe["import_source"]["url"],
+            "https://example.com/carrot-soup"
+        );
+        assert_eq!(
+            recipe["ingredients"][0]["source"]["text"],
+            "2 medium carrots (200 g)"
+        );
         assert_eq!(recipe["ingredients"][0]["source"]["grams"], 200.0);
         assert_eq!(recipe["ingredients"][0]["nutrients"]["energy"], 40.0);
         assert!(recipe["ingredients"][0]["nutrients"]["fat"].is_null());
-        for (url, expected) in [("javascript:alert(1)",StatusCode::BAD_REQUEST),
-            (" https://example.com/manual-reference ",StatusCode::NO_CONTENT)] {
-            let response = router.clone().oneshot(Request::builder().method("PUT")
-                .uri(format!("/api/v1/recipes/{id}/reference-url"))
-                .header("content-type","application/json")
-                .body(Body::from(serde_json::json!({"url":url}).to_string())).unwrap()).await.unwrap();
-            assert_eq!(response.status(),expected);
+        for (url, expected) in [
+            ("javascript:alert(1)", StatusCode::BAD_REQUEST),
+            (
+                " https://example.com/manual-reference ",
+                StatusCode::NO_CONTENT,
+            ),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("PUT")
+                        .uri(format!("/api/v1/recipes/{id}/reference-url"))
+                        .header("content-type", "application/json")
+                        .body(Body::from(serde_json::json!({"url":url}).to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected);
         }
         // Cookbook provenance can exceed Axum's default 2 MiB body limit.
         use base64::Engine;
         let mut bytes = vec![0; 1_600_000];
         bytes[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
-        let image = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes));
+        let image = format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        );
         let mut photo_payload = payload.clone();
         photo_payload["import_source"] = serde_json::json!({"kind":"photo","image":image});
         photo_payload["revise_history"] = serde_json::json!(false);
-        let response = router.clone().oneshot(Request::builder().method("PUT")
-            .uri(format!("/api/v1/recipes/{id}"))
-            .header("content-type","application/json")
-            .body(Body::from(photo_payload.to_string())).unwrap()).await.unwrap();
-        assert_eq!(response.status(),StatusCode::NO_CONTENT);
-        let response = router.clone().oneshot(Request::builder().uri(format!("/api/v1/recipes/{id}"))
-            .body(Body::empty()).unwrap()).await.unwrap();
-        let photo: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 3_000_000).await.unwrap()).unwrap();
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/v1/recipes/{id}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(photo_payload.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/recipes/{id}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let photo: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 3_000_000).await.unwrap())
+                .unwrap();
         assert_eq!(photo["import_source"]["image"], image);
-        assert_eq!(photo["reference_url"], "https://example.com/manual-reference");
-        assert_eq!(photo["ingredients"][0]["source"]["text"], "2 medium carrots (200 g)");
+        assert_eq!(
+            photo["reference_url"],
+            "https://example.com/manual-reference"
+        );
+        assert_eq!(
+            photo["ingredients"][0]["source"]["text"],
+            "2 medium carrots (200 g)"
+        );
         let response = router
             .oneshot(
                 Request::builder()

@@ -1,12 +1,7 @@
 //! Import proposals only: catalogue matching is read-only and the user enters
 //! cooked yield and reviews every ingredient before creating a recipe.
-use crate::{AppState, Food, ai, with_db, request_context::OwnerState as State};
-use axum::{
-    Json, Router,
-    extract::DefaultBodyLimit,
-    http::StatusCode,
-    routing::post,
-};
+use crate::{AppState, Food, ai, request_context::OwnerState as State, with_db};
+use axum::{Json, Router, extract::DefaultBodyLimit, http::StatusCode, routing::post};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use tracker_db::foods;
@@ -293,11 +288,13 @@ pub async fn from_url(
         .replace_all(&html, " ");
     let plain = stripped.split_whitespace().collect::<Vec<_>>().join(" ");
     let recipe = ai::request(
-        "recipe_url", PROMPT,
+        "recipe_url",
+        PROMPT,
         &plain.chars().take(30000).collect::<String>(),
         None,
         |recipe| validate(recipe).is_ok(),
-    ).await?;
+    )
+    .await?;
     match_recipe(state, recipe).await
 }
 
@@ -316,11 +313,13 @@ pub async fn from_photo(
 ) -> Result<Json<Proposal>, StatusCode> {
     ai::image_parts(&request.image)?;
     let recipe = ai::request(
-        "recipe_photo", PROMPT,
+        "recipe_photo",
+        PROMPT,
         "Read this single cookbook recipe page.",
         Some(&request.image),
         |recipe| validate(recipe).is_ok(),
-    ).await?;
+    )
+    .await?;
     match_recipe(state, recipe).await
 }
 
