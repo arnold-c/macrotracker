@@ -425,6 +425,11 @@ fn lookup(
     }
 }
 
+/// Legacy goals use a placeholder start, even after reports cache a prior.
+fn undated_legacy_goal(row: &Map<String, Value>) -> bool {
+    row.get("started_on").and_then(Value::as_str) == Some("0001-01-01")
+}
+
 /// The existing row that is the same logical row as `row`: the one with
 /// the same natural key, else the one with the same primary key.
 fn find(
@@ -437,7 +442,18 @@ fn find(
             .iter()
             .any(|c| row.get(*c).is_none_or(Value::is_null))
     };
-    if !spec.natural.is_empty() && !(spec.null_disables_natural && has_null(spec.natural)) {
+    if spec.table == "goals" && undated_legacy_goal(row) {
+        // The placeholder date cannot identify archived versions: each keeps
+        // its own ID and saved targets. Only the live legacy configuration is
+        // a singleton, and replacing it still requires normal conflict review.
+        if row.get("ended_on").is_some_and(Value::is_null)
+            && row.get("deleted_at").is_some_and(Value::is_null) {
+            if let Some(existing) = lookup(conn, spec.table,
+                &["user_id", "started_on", "ended_on", "deleted_at"], row)? {
+                return Ok(Some(existing));
+            }
+        }
+    } else if !spec.natural.is_empty() && !(spec.null_disables_natural && has_null(spec.natural)) {
         if let Some(existing) = lookup(conn, spec.table, spec.natural, row)? {
             return Ok(Some(existing));
         }

@@ -133,6 +133,118 @@ fn obsolete_snapshot_values_are_reviewed_then_removed_only_with_explicit_replace
     assert_eq!(conn.query_row("SELECT count(*) FROM log_nutrients", [], |r| r.get::<_,i64>(0)).unwrap(), 1);
 }
 
+fn legacy_source() -> (Connection, String, String) {
+    let mut conn = source();
+    conn.execute_batch("DELETE FROM targets; DELETE FROM goals;").unwrap();
+    let archived = tracker_db::goals::set_goal(&mut conn, "alice", -0.1, 1.5, 0.8).unwrap();
+    tracker_db::goals::check_in(&conn, "alice", "2026-01-05", 2400.0, 70.0).unwrap();
+    let active = tracker_db::goals::set_percent_goal(&mut conn, "alice", -0.25, 1.4, 0.8).unwrap();
+    tracker_db::goals::check_in(&conn, "alice", "2026-01-12", 2400.0, 70.0).unwrap();
+    (conn, archived, active)
+}
+
+#[test]
+fn legacy_goal_versions_and_saved_targets_survive_preview_import_and_reimport() {
+    let (source, archived, active) = legacy_source();
+    let backup = crate::import::backup(&source, "alice").unwrap();
+    let mut conn = destination();
+    let prepared = prepare(&conn, "bob", &backup, &categories(&["programs"])).unwrap();
+    assert_eq!(transfer(&mut conn, "bob", &prepared, &Resolutions::default(), false).unwrap().unresolved, 0);
+    transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).unwrap();
+    let archived_copy = copy_id("bob", "alice", "goals", &archived);
+    let active_copy = copy_id("bob", "alice", "goals", &active);
+    assert_eq!(conn.query_row("SELECT ended_on FROM goals WHERE id=?1", [&archived_copy], |r| r.get::<_,String>(0)).unwrap(), "0000-12-31");
+    assert_eq!(tracker_db::goals::current(&conn, "bob").unwrap().unwrap().id, active_copy);
+    for (week, goal) in [("2026-01-05", &archived_copy), ("2026-01-12", &active_copy)] {
+        assert_eq!(conn.query_row("SELECT goal_id FROM targets WHERE user_id='bob' AND week_start=?1", [week], |r| r.get::<_,String>(0)).unwrap(), *goal);
+        assert_eq!(tracker_db::goals::for_week(&conn, "bob", week).unwrap(), tracker_db::goals::for_week(&source, "alice", week).unwrap());
+    }
+    assert_eq!(transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).unwrap().changed(), 0);
+    assert_eq!(conn.query_row("SELECT count(*) FROM goals WHERE user_id='bob'", [], |r| r.get::<_,i64>(0)).unwrap(), 2);
+    assert_eq!(source.query_row("SELECT ended_on FROM goals WHERE id=?1", [archived], |r| r.get::<_,String>(0)).unwrap(), "0000-12-31");
+}
+
+#[test]
+fn legacy_goals_with_formula_priors_cached_by_reports_remain_portable() {
+    let mut source = source();
+    source.execute_batch("DELETE FROM targets; DELETE FROM goals;").unwrap();
+    let archived = tracker_db::goals::set_goal(&mut source, "alice", -0.1, 1.5, 0.8).unwrap();
+    let end = chrono::NaiveDate::from_ymd_opt(2026, 1, 12).unwrap();
+    crate::expenditure_history_at(&source, "alice", end, "2026-01-13").unwrap();
+    tracker_db::goals::check_in(&source, "alice", "2026-01-05", 2400.0, 70.0).unwrap();
+    let active = tracker_db::goals::set_percent_goal(&mut source, "alice", -0.25, 1.4, 0.8).unwrap();
+    crate::expenditure_history_at(&source, "alice", end, "2026-01-13").unwrap();
+    assert_eq!(source.query_row("SELECT count(*) FROM goals WHERE prior_mean IS NOT NULL AND prior_sd IS NOT NULL", [], |r| r.get::<_,i64>(0)).unwrap(), 2);
+    let backup = crate::import::backup(&source, "alice").unwrap();
+    let mut conn = destination();
+    let prepared = prepare(&conn, "bob", &backup, &categories(&["programs"])).unwrap();
+    transfer(&mut conn, "bob", &prepared, &Resolutions::default(), false).unwrap();
+    transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).unwrap();
+    for original in [archived, active] {
+        let copied = copy_id("bob", "alice", "goals", &original);
+        let values = |db: &Connection, id: &str| db.query_row("SELECT prior_mean,prior_sd,ended_on FROM goals WHERE id=?1", [id],
+            |r| Ok((r.get::<_,f64>(0)?, r.get::<_,f64>(1)?, r.get::<_,Option<String>>(2)?))).unwrap();
+        assert_eq!(values(&conn, &copied), values(&source, &original));
+    }
+    assert_eq!(tracker_db::goals::for_week(&conn, "bob", "2026-01-05").unwrap(), tracker_db::goals::for_week(&source, "alice", "2026-01-05").unwrap());
+    assert_eq!(transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).unwrap().changed(), 0);
+}
+
+#[test]
+fn migrated_undated_versions_keep_their_original_boundaries_and_references() {
+    let (source, archived, _) = legacy_source();
+    // The program-history migration archived older undated versions using
+    // their retirement dates. They share a placeholder start, not a real span.
+    source.execute("UPDATE goals SET ended_on='2026-01-09' WHERE id=?1", [&archived]).unwrap();
+    let backup = crate::import::backup(&source, "alice").unwrap();
+    let mut conn = destination();
+    let prepared = prepare(&conn, "bob", &backup, &categories(&["programs"])).unwrap();
+    transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).unwrap();
+    assert_eq!(transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).unwrap().changed(), 0);
+    let archived = copy_id("bob", "alice", "goals", &archived);
+    assert_eq!(conn.query_row("SELECT ended_on FROM goals WHERE id=?1", [archived], |r| r.get::<_,String>(0)).unwrap(), "2026-01-09");
+    assert_eq!(conn.query_row("SELECT count(*) FROM goals WHERE user_id='bob'", [], |r| r.get::<_,i64>(0)).unwrap(), 2);
+}
+
+#[test]
+fn replacing_the_live_legacy_configuration_requires_review_and_keeps_archives_separate() {
+    let (source, _, _) = legacy_source();
+    source.execute("UPDATE goals SET prior_mean=2400,prior_sd=480", []).unwrap();
+    let backup = crate::import::backup(&source, "alice").unwrap();
+    let mut conn = destination();
+    let existing = tracker_db::goals::set_goal(&mut conn, "bob", 0.0, 1.8, 0.9).unwrap();
+    let prepared = prepare(&conn, "bob", &backup, &categories(&["programs"])).unwrap();
+    let report = transfer(&mut conn, "bob", &prepared, &Resolutions::default(), false).unwrap();
+    assert_eq!(report.conflict_total, 1);
+    assert!(transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).is_err());
+    assert_eq!(conn.query_row("SELECT count(*) FROM goals WHERE user_id='bob'", [], |r| r.get::<_,i64>(0)).unwrap(), 1);
+    transfer(&mut conn, "bob", &prepared, &Resolutions { default: Some(Choice::Keep), choices: HashMap::new() }, true).unwrap();
+    let kept = tracker_db::goals::current(&conn, "bob").unwrap().unwrap();
+    assert_eq!(kept.id, existing);
+    assert_eq!(kept.protein_g_kg, 1.8);
+    assert_eq!(conn.query_row("SELECT count(*) FROM goals WHERE user_id='bob'", [], |r| r.get::<_,i64>(0)).unwrap(), 2);
+    transfer(&mut conn, "bob", &prepared, &Resolutions { default: Some(Choice::Replace), choices: HashMap::new() }, true).unwrap();
+    assert_eq!(tracker_db::goals::current(&conn, "bob").unwrap().unwrap().id, existing);
+    assert_eq!(conn.query_row("SELECT count(*) FROM goals WHERE user_id='bob'", [], |r| r.get::<_,i64>(0)).unwrap(), 2);
+    assert_eq!(transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).unwrap().changed(), 0);
+}
+
+#[test]
+fn real_backwards_programs_and_unknown_legacy_markers_still_fail_atomically() {
+    for (start, end, legacy) in [("2026-01-01", "2025-12-31", false),
+        ("2026-01-01", "0000-12-31", false), ("0001-01-01", "0000-01-01", true)] {
+        let source = source();
+        source.execute("UPDATE goals SET started_on=?1,ended_on=?2", [start,end]).unwrap();
+        if legacy { source.execute("UPDATE goals SET prior_mean=NULL,prior_sd=NULL", []).unwrap(); }
+        let backup = crate::import::backup(&source, "alice").unwrap();
+        let mut conn = destination();
+        let prepared = prepare(&conn, "bob", &backup, &categories(&["programs", "weights"])).unwrap();
+        assert!(transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).err().unwrap().contains("ends before"));
+        assert_eq!(conn.query_row("SELECT count(*) FROM goals", [], |r| r.get::<_,i64>(0)).unwrap(), 0);
+        assert_eq!(conn.query_row("SELECT count(*) FROM weigh_ins", [], |r| r.get::<_,i64>(0)).unwrap(), 0);
+    }
+}
+
 #[test]
 fn incompatible_program_timelines_are_rejected_atomically_instead_of_resegmented() {
     let source = source();
@@ -172,6 +284,31 @@ fn absent_recipe_children_are_reviewed_after_natural_parent_id_remapping() {
     assert!(report.conflicts.iter().any(|c| c.id.starts_with("remove:recipe_ingredients:")));
     transfer(&mut conn, "bob", &prepared, &Resolutions { default: Some(Choice::Replace), choices: HashMap::new() }, true).unwrap();
     assert_eq!(conn.query_row("SELECT count(*) FROM recipe_ingredients WHERE recipe_id='local-recipe'", [], |r| r.get::<_,i64>(0)).unwrap(), 1);
+}
+
+#[tokio::test]
+async fn legacy_personal_export_round_trips_programs_through_the_web_import_endpoints() {
+    let dir = tempfile::tempdir().unwrap();
+    let database = dir.path().join("tracker.sqlite");
+    let mut db = tracker_db::open(&database).unwrap();
+    db.execute("INSERT INTO users(id) VALUES ('alice'),('bob')", []).unwrap();
+    let (source, _, _) = legacy_source();
+    let original = crate::import::backup(&source, "alice").unwrap();
+    restore(&mut db, "alice", &original, &Resolutions::default()).unwrap();
+    let app = |owner: &str| crate::app(AppState { database: database.clone().into(), user_id: owner.to_owned().into() });
+    let response = app("alice").oneshot(Request::builder().uri("/api/v1/data/personal/export").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let backup: Value = serde_json::from_slice(&to_bytes(response.into_body(), MAX_BACKUP).await.unwrap()).unwrap();
+    for endpoint in ["preview", "import", "import"] {
+        let body = serde_json::json!({"backup": backup, "categories": ["programs"], "confirmation":"IMPORT"});
+        let response = app("bob").oneshot(Request::builder().method("POST").uri(format!("/api/v1/data/personal/{endpoint}"))
+            .header("content-type","application/json").body(Body::from(body.to_string())).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    assert_eq!(db.query_row("SELECT count(*) FROM goals WHERE user_id='bob'", [], |r| r.get::<_,i64>(0)).unwrap(), 2);
+    for week in ["2026-01-05", "2026-01-12"] {
+        assert_eq!(tracker_db::goals::for_week(&db, "bob", week).unwrap(), tracker_db::goals::for_week(&source, "alice", week).unwrap());
+    }
 }
 
 #[tokio::test]

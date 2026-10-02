@@ -47,6 +47,16 @@ start dates still use the normal keep/replace review; compatible non-overlapping
 archives can merge. Profile/preferences control future calculation defaults;
 select Preferences if you need the original week-start setting for saved check-ins.
 
+Older exports can contain **undated legacy goal versions**: a placeholder
+start of `0001-01-01`, sometimes retired with the marker `0000-12-31`.
+Reports may have filled in a formula prior later; those values are preserved
+and do not change the placeholder date's meaning. Those dates are preserved
+as historical metadata, not interpreted
+as real backwards or overlapping program intervals. Archived versions and their
+saved-target references remain separate; the placeholder date is not a duplicate
+key. Replacing a matching live legacy configuration still requires review.
+Genuinely backwards dated programs remain invalid.
+
 Duplicate identity uses record IDs and existing natural keys (weigh-in timestamp
 and time zone, program start date, saved-target week, etc.), not guesses from
 food names. Two independently created manual diary entries with different IDs

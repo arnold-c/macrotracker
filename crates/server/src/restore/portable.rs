@@ -186,10 +186,8 @@ fn reject_recipe_cycles(tables: &Map<String, Value>, selected: &BTreeSet<String>
     Ok(())
 }
 
-/// Missing child values are removals, not zeroes. They are explicit conflicts
-/// so replacing a snapshot cannot silently retain obsolete nutrient amounts.
-// Merging unrelated program histories must not violate the non-overlapping
-// interval model. Do not silently truncate/resegment either person's history.
+// Merging unrelated dated programs must not violate the non-overlapping
+// interval model. Legacy undated goal versions are not program intervals.
 fn validate_program_merge(conn: &Connection, owner: &str, tables: &Map<String, Value>, resolutions: &Resolutions) -> Result<(), String> {
     let incoming = rows(tables, "goals")?;
     if incoming.is_empty() { return Ok(()); }
@@ -213,14 +211,22 @@ fn validate_program_merge(conn: &Connection, owner: &str, tables: &Map<String, V
         projected.insert(id, row.clone());
     }
     let mut intervals = Vec::new();
+    let mut active_legacy = 0;
     for row in projected.values().filter(|r| r["deleted_at"].is_null()) {
         let date = |column: &str| row[column].as_str().ok_or("Invalid program date").and_then(|s|
             chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| "Invalid program date"));
         let start = date("started_on")?;
         let end = if row["ended_on"].is_null() { None } else { Some(date("ended_on")?) };
-        if end.is_some_and(|end| end < start) { return Err("Program ends before it starts".into()); }
-        intervals.push((start, end));
+        let legacy = undated_legacy_goal(row);
+        // set_goal/set_percent_goal retired older undated versions using the
+        // day before the placeholder start. Keep this exact historical marker
+        // and its target references; it is not a real backwards date interval.
+        let retired_marker = legacy && row["ended_on"].as_str() == Some("0000-12-31");
+        if !retired_marker && end.is_some_and(|end| end < start) { return Err("Program ends before it starts".into()); }
+        if legacy { active_legacy += usize::from(end.is_none()); }
+        else { intervals.push((start, end)); }
     }
+    if active_legacy > 1 { return Err("Goals & Programs would contain multiple active legacy goals; review the current goal configuration first.".into()); }
     intervals.sort_by_key(|(start, _)| *start);
     if intervals.windows(2).any(|pair| pair[0].1.is_none_or(|end| end >= pair[1].0)) {
         return Err("Goals & Programs would overlap existing dated programs. Import other categories separately or reconcile program boundaries first; no records were changed.".into());
@@ -228,6 +234,7 @@ fn validate_program_merge(conn: &Connection, owner: &str, tables: &Map<String, V
     Ok(())
 }
 
+/// Missing child values are explicit removal conflicts, not implicit zeroes.
 fn transfer(conn: &mut Connection, owner: &str, backup: &Value, resolutions: &Resolutions, apply: bool) -> Result<Report, String> {
     validate(conn, backup, owner)?;
     let tables = backup["tables"].as_object().ok_or("Missing tables")?;
