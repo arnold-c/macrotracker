@@ -654,6 +654,9 @@ week**; support that as well as kg/week.
       sign-in access, and can export a selected user's personal JSON data.
       Password authorization and last-administrator protection apply;
       deleting access retains personal records (not a data-erasure action).
-- [ ] the administrative settings also needs to have a mechanism to access logs for every AI use case both for the general set up, but also on a per user basis the log files produced should be user specific
+- [x] Admin AI includes a log browser and JSONL downloads by owner, UTC
+      date and AI task. Opt-in payload logs are user-specific, including
+      spawned classifier decisions and background reconstruction; unscoped
+      setup calls use general files. Existing redaction and limits remain.
 - [ ] went on mobile and clicking on a text box to edit or send some texts don’t zoom in
 - [ ] create macaroni, specific progress versus target plots like the calorie expenditure pot except it should show the daily macro nutrient consumption versus the daily target set for the program. There should be a toggle button that switches between raw total comparisons and a deficit surplus plot much like the calorie surplus plot.

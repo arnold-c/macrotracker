@@ -40,6 +40,7 @@ async fn provisioning_is_uuid_scoped_and_new_users_must_change_their_temporary_p
     assert!(exported["tables"]["weigh_ins"].as_array().unwrap().is_empty());
     assert_eq!(fixture.request("GET", "/api/v1/admin/accounts", Some(&cookie), None, serde_json::Value::Null).await.status(), StatusCode::FORBIDDEN);
     assert_eq!(fixture.request("GET", "/api/v1/ai/keys", Some(&cookie), None, serde_json::Value::Null).await.status(), StatusCode::FORBIDDEN);
+    assert_eq!(fixture.request("GET", "/api/v1/ai/logs", Some(&cookie), None, serde_json::Value::Null).await.status(), StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]

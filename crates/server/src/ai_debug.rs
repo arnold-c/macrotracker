@@ -1,6 +1,7 @@
 //! Temporary, opt-in payload logs. Never log auth headers, keys or image data.
 use crate::ai_key::Active;
-use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
+use axum::{Json, Router, extract::{State, Query}, http::StatusCode, routing::get};
+use sha2::{Digest, Sha256};
 use chrono::{NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -17,6 +18,19 @@ const MAX_BODY: usize = 256 * 1024;
 const LIFETIME: Duration = Duration::from_secs(3600);
 static LOGGING: OnceLock<Arc<Mutex<Logging>>> = OnceLock::new();
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+
+tokio::task_local! { pub static USER: String; }
+
+fn current_user() -> Option<String> { USER.try_with(Clone::clone).ok() }
+
+/// Never put a caller-controlled owner ID into a filesystem path.
+fn user_base(base: &Path, user: Option<&str>) -> PathBuf {
+    let Some(user) = user else { return base.to_owned(); };
+    let stem = base.file_stem().unwrap_or_default().to_string_lossy();
+    let extension = base.extension().unwrap_or_else(|| std::ffi::OsStr::new("jsonl")).to_string_lossy();
+    let hash = format!("{:x}", Sha256::digest(user.as_bytes()));
+    base.with_file_name(format!("{stem}-user-{hash}.{extension}"))
+}
 
 fn daily_path(base: &Path, day: NaiveDate) -> PathBuf {
     let stem = base.file_stem().unwrap_or_default().to_string_lossy();
@@ -44,6 +58,7 @@ struct Logger {
     prefix: String,
     file: File,
     day: NaiveDate,
+    user: Option<String>,
     written: u64,
 }
 
@@ -53,7 +68,7 @@ impl Logger {
             started: Instant::now(),
             expires_at: (Utc::now() + chrono::Duration::seconds(LIFETIME.as_secs() as i64)).to_rfc3339(),
             prefix: format!("{}-{}-{generation}-", Utc::now().timestamp_millis(), std::process::id()),
-            file: open_file(&daily_path(base, day))?, day, written: 0,
+            file: open_file(&daily_path(base, day))?, day, user: None, written: 0,
         })
     }
 
@@ -69,9 +84,11 @@ impl Logger {
         if self.stop_reason()?.is_some() { return Ok(false); }
         let mut line = serde_json::to_vec(record)?;
         line.push(b'\n');
-        if self.day != day {
-            self.file = open_file(&daily_path(base, day))?;
+        let user = record.get("user_id").and_then(Value::as_str).map(str::to_owned);
+        if self.day != day || self.user != user {
+            self.file = open_file(&daily_path(&user_base(base, user.as_deref()), day))?;
             self.day = day;
+            self.user = user;
         }
         let bytes = line.len() as u64;
         if self.written.saturating_add(bytes) > MAX_BYTES
@@ -183,8 +200,58 @@ async fn set(State(logging): State<Arc<Mutex<Logging>>>, Json(settings): Json<Se
     access(logging, Some(settings.enabled)).await
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LogQuery { user_id: Option<String>, date: Option<String> }
+
+#[derive(Serialize)]
+struct LogFile { date: String, bytes: u64 }
+
+async fn logs(State(logging): State<Arc<Mutex<Logging>>>, Query(query): Query<LogQuery>) -> Result<Json<Value>, SettingsError> {
+    let date = query.date.as_deref().map(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d"))
+        .transpose().map_err(|_| (StatusCode::BAD_REQUEST, Json(json!({"message":"Choose a valid log date."}))))?;
+    tokio::task::spawn_blocking(move || {
+        let base = logging.lock().map_err(|_| io::Error::other("AI log lock failed"))?.base.clone();
+        let base = user_base(&base, query.user_id.as_deref().filter(|user| !user.is_empty()));
+        if let Some(date) = date {
+            let path = daily_path(&base, date);
+            // A bounded read, even if the file was modified outside the server.
+            use std::io::Read;
+            let file = File::open(path)?;
+            let mut content = String::new();
+            file.take(MAX_BYTES + 1).read_to_string(&mut content)?;
+            if content.len() as u64 > MAX_BYTES { return Err(io::Error::other("AI log exceeds read limit")); }
+            return Ok(json!({"date":date.to_string(),"content":content}));
+        }
+        let parent = base.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+        let entries = match std::fs::read_dir(parent) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(json!([])),
+            Err(error) => return Err(error),
+        };
+        let mut files = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let stem = base.file_stem().unwrap_or_default().to_string_lossy();
+            let extension = base.extension().unwrap_or_else(|| std::ffi::OsStr::new("jsonl")).to_string_lossy();
+            if let Some(date) = name.strip_prefix(&format!("{stem}-")).and_then(|s| s.strip_suffix(&format!(".{extension}")))
+                .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()) {
+                let metadata = entry.metadata()?;
+                if metadata.is_file() { files.push(LogFile { date: date.to_string(), bytes: metadata.len() }); }
+            }
+        }
+        files.sort_by(|a, b| b.date.cmp(&a.date));
+        files.truncate(90);
+        Ok(json!(files))
+    }).await.unwrap_or_else(|_| Err(io::Error::other("AI log worker failed")))
+        .map(Json).map_err(|error| (if error.kind() == io::ErrorKind::NotFound { StatusCode::NOT_FOUND } else { StatusCode::INTERNAL_SERVER_ERROR },
+            Json(json!({"message":"Could not read AI logs. Check the selected date and server permissions."}))))
+}
+
 fn route_with<S: Clone + Send + Sync + 'static>(logging: Arc<Mutex<Logging>>) -> Router<S> {
-    Router::new().route("/api/v1/ai/logging", get(status).put(set)).with_state(logging)
+    Router::new().route("/api/v1/ai/logging", get(status).put(set))
+        .route("/api/v1/ai/logs", get(logs)).with_state(logging)
 }
 
 pub fn route() -> Router<crate::AppState> { route_with(logging().clone()) }
@@ -194,6 +261,7 @@ pub struct Call {
     task: String,
     started: Instant,
     endpoint_override: bool,
+    user: Option<String>,
 }
 
 pub fn begin(task: &str, active: &Active, body: &Value, endpoint_override: bool) -> Option<Call> {
@@ -202,7 +270,7 @@ pub fn begin(task: &str, active: &Active, body: &Value, endpoint_override: bool)
     let logger = logging.logger.as_ref()?;
     let call = Call {
         id: format!("{}{}", logger.prefix, NEXT_ID.fetch_add(1, Ordering::Relaxed)),
-        task: task.into(), started: Instant::now(), endpoint_override,
+        task: task.into(), started: Instant::now(), endpoint_override, user: current_user(),
     };
     let record = call.record(active, "request", body, None, endpoint_override);
     logging.append(&call.id, &record, Utc::now().date_naive()).then_some(call)
@@ -224,7 +292,7 @@ impl Call {
         let truncated = serialized.len() > MAX_BODY;
         if truncated { body = Value::String(serialized.chars().take(MAX_BODY / 4).collect()); }
         json!({
-            "at": chrono::Utc::now().to_rfc3339(), "call_id": self.id, "task": self.task,
+            "at": chrono::Utc::now().to_rfc3339(), "call_id": self.id, "task": self.task, "user_id": self.user,
             "event": event, "provider": active.provider, "model": active.model,
             "credential_id": active.id, "http_status": http_status,
             "elapsed_ms": self.started.elapsed().as_millis(), "endpoint_override": endpoint_override,
@@ -249,6 +317,7 @@ fn outcome_record(task: &str, call_id: &str, active: &Active, attempt: &impl ser
     record["event"] = json!("outcome");
     record["task"] = json!(task);
     record["call_id"] = json!(call_id);
+    record["user_id"] = json!(current_user());
     Ok(redact(&record, &active.secret))
 }
 
@@ -291,7 +360,7 @@ mod tests {
     fn request_and_error_response_records_are_correlated_redacted_and_bounded() {
         let active = Active { id: "7".into(), provider: crate::ai_key::Provider::Openrouter,
             secret: "private-api-token".into(), model: "classifier".into() };
-        let call = Call { id: "local-123".into(), task: "food_classifier".into(), started: Instant::now(), endpoint_override: true };
+        let call = Call { id: "local-123".into(), task: "food_classifier".into(), started: Instant::now(), endpoint_override: true, user: Some("owner".into()) };
         let request = call.record(&active, "request", &json!({"messages":[{"content":"two eggs"}]}), None, true);
         let response = call.record(&active, "response", &json!({"error":"Rejected private-api-token"}), Some(401), true);
         assert_eq!(request["call_id"], response["call_id"]);
@@ -409,6 +478,41 @@ mod tests {
         assert!(!logging.append(&id, &json!({"event":"request"}), day.succ_opt().unwrap()));
         assert_eq!(logging.status(day).stopped_reason, Some("write_failed"));
         assert!(!logging.status(day).enabled);
+    }
+
+    #[tokio::test]
+    async fn user_logs_are_isolated_and_owner_paths_are_not_caller_controlled() {
+        use axum::{body::{Body, to_bytes}, http::Request};
+        use tower::ServiceExt;
+        let directory = tempfile::tempdir().unwrap();
+        let base = directory.path().join("ai-debug.jsonl");
+        let day = Utc::now().date_naive();
+        let logging = Arc::new(Mutex::new(Logging::new(base.clone())));
+        {
+            let mut logging = logging.lock().unwrap();
+            logging.set(true, day).unwrap();
+            let id = format!("{}0", logging.logger.as_ref().unwrap().prefix);
+            assert!(logging.append(&id, &json!({"user_id":"alice","task":"describe","body":"private alice"}), day));
+            assert!(logging.append(&id, &json!({"user_id":"bob","task":"label","body":"private bob"}), day));
+        }
+        let alice = std::fs::read_to_string(daily_path(&user_base(&base, Some("alice")), day)).unwrap();
+        assert!(alice.contains("private alice"));
+        assert!(!alice.contains("private bob"));
+        assert_eq!(user_base(&base, Some("../../secret")).parent(), base.parent());
+        let app = route_with::<()>(logging);
+        let response = app.clone().oneshot(Request::builder().uri("/api/v1/ai/logs?user_id=alice").body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let index: Value = serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
+        assert_eq!(index[0]["date"], day.to_string());
+        let bad = app.clone().oneshot(Request::builder().uri("/api/v1/ai/logs?date=not-a-date").body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+        let response = app.oneshot(Request::builder().uri(format!("/api/v1/ai/logs?user_id=alice&date={day}")).body(Body::empty()).unwrap()).await.unwrap();
+        let data: Value = serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
+        assert!(!data["content"].as_str().unwrap().contains("private bob"));
+        USER.scope("background-owner".into(), async {
+            assert_eq!(current_user().as_deref(), Some("background-owner"));
+        }).await;
+        assert!(current_user().is_none());
     }
 
     #[tokio::test]

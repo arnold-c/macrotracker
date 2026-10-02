@@ -96,7 +96,7 @@ pub async fn start(state: AppState) -> Result<(),StatusCode> {
                 Ok(Some((user, item))) => {
                     let mut owner = state.clone();
                     owner.user_id = user.into();
-                    if let Err(error) = reconstruct(owner.clone(),&item).await {
+                    if let Err(error) = crate::ai_debug::USER.scope(owner.user_id.to_string(), reconstruct(owner.clone(),&item)).await {
                         let user = owner.user_id.clone();
                         let id = item.id.clone();
                         let _ = with_db(owner,move |conn| library::fail(conn,&user,&id,&error)).await;

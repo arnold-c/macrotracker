@@ -325,7 +325,11 @@ macro targets weekly.
   of request/response bodies and correlated validation outcomes for diagnosis.
   Controlled by a server-wide administrator-only Settings toggle, off after
   every restart.
-  Daily files use UTC dates; enabling lasts at most one hour with a 10 MiB
+  Daily files use UTC dates and separate hashed owner filenames, attributed
+  from verified sessions or background job ownership (including spawned
+  classifier calls). Unscoped setup calls use general files. Admin AI offers
+  owner/date/task browsing and JSONL downloads with bounded reads; ordinary
+  users cannot read these logs. Enabling lasts at most one hour with a 10 MiB
   session/file limit. Contains sensitive food text; authentication values
   and image data are redacted. Turning it off retains existing files, but
   stops logging even for in-flight calls. Excluded from backups.

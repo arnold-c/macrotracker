@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AiLogs from './AiLogs.svelte';
   import { api } from './api';
   import { loggingSummary, type AiLoggingStatus } from './ai-logging';
 
@@ -54,13 +55,13 @@
       onchange={toggle} aria-describedby="ai-logging-limits" />
     Enable detailed AI payload logging
   </label>
-  <p id="ai-logging-limits">Changes apply immediately without restarting. Logging stops after one hour or at 10 MiB, and is off after every server restart. Each UTC day has a separate file; sessions on the same day append to that file.</p>
+  <p id="ai-logging-limits">Changes apply immediately without restarting. Logging stops after one hour or at 10 MiB, and is off after every server restart. Each user and UTC day has a separate file; sessions on the same day append to that user's file.</p>
   {#if status}
     <p role="status">{loggingSummary(status)}</p>
     {#if status.enabled && status.expires_at}
       <p>Automatically stops at {new Date(status.expires_at).toLocaleString()}.</p>
     {/if}
-    <p>Today's file on the server: <code>{status.file}</code></p>
+    <p>Today's general/setup file on the server: <code>{status.file}</code>. User files are stored alongside it, with hashed owner IDs in filenames.</p>
   {:else if !error}<p role="status">Loading logging status…</p>{/if}
   {#if error}
     <p class="error" role="alert">{error}</p>
@@ -68,6 +69,7 @@
   {/if}
   <p>Turning logging off does not delete existing files. Delete sensitive logs on the server when finished. Logs are excluded from database backups. Lightweight attempt metadata still appears in server stderr even when payload logging is off.</p>
 </section>
+<AiLogs />
 
 <style>
   .toggle { display: flex; align-items: center; gap: .6rem; }

@@ -283,7 +283,16 @@ async fn guard(State(state): State<AuthState>, mut request: Request, next: Next)
             }
             Ok::<_, AuthError>(())
         }.await;
-        let mut response = match result { Ok(()) => next.run(request).await, Err(error) => error.into_response() };
+        let mut response = match result {
+            Ok(()) => {
+                let user = request.extensions().get::<Session>().map(|session| session.user_id.clone());
+                match user {
+                    Some(user) => crate::ai_debug::USER.scope(user, next.run(request)).await,
+                    None => next.run(request).await,
+                }
+            }
+            Err(error) => error.into_response(),
+        };
         response.headers_mut().insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
         response.headers_mut().insert(header::VARY, "Cookie".parse().unwrap());
         return response;

@@ -208,10 +208,11 @@ where
         if proposal.matches.is_empty() { continue; }
         let future = recommend(state.clone(), proposal.search.clone(), proposal.matches.clone());
         let semaphore = semaphore.clone();
-        decisions.spawn(async move {
+        let user = state.user_id.to_string();
+        decisions.spawn(crate::ai_debug::USER.scope(user, async move {
             let _permit = semaphore.acquire_owned().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
             Ok::<_, StatusCode>((index, future.await))
-        });
+        }));
     }
     while let Some(decision) = decisions.join_next().await {
         let (index, result) = decision.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)??;
