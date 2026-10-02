@@ -29,9 +29,7 @@ fn history(
     end: NaiveDate,
     today: &str,
 ) -> tracker_db::rusqlite::Result<Vec<MacroDay>> {
-    let first: Option<String> = conn.query_row(
-        "SELECT min(local_date) FROM log_entries WHERE user_id=?1 AND deleted_at IS NULL AND local_date<=?2",
-        tracker_db::rusqlite::params![user, end.to_string()], |row| row.get(0))?;
+    let first = tracker_db::diary::first_date_through(conn, user, &end.to_string())?;
     let Some(first) = first else {
         return Ok(Vec::new());
     };

@@ -81,6 +81,17 @@ pub fn add_entry(conn: &mut Connection, entry: &NewEntry<'_>) -> Result<String> 
     Ok(id)
 }
 
+/// Earliest live diary day through the inclusive report boundary.
+pub fn first_date_through(
+    conn: &Connection,
+    user_id: &str,
+    through: &str,
+) -> Result<Option<String>> {
+    conn.query_row(
+        "SELECT min(local_date) FROM log_entries WHERE user_id=?1 AND deleted_at IS NULL AND local_date<=?2",
+        params![user_id, through], |row| row.get(0))
+}
+
 /// Distinct live diary dates, optionally bounded by an inclusive range.
 pub fn dates(conn: &Connection, user_id: &str, range: Option<(&str, &str)>) -> Result<Vec<String>> {
     let (from, to) = range.map_or((None, None), |(from, to)| (Some(from), Some(to)));
@@ -468,6 +479,22 @@ mod tests {
             vec!["2026-01-02"]
         );
         assert!(dates(&conn, "other", None).unwrap().is_empty());
+        assert_eq!(
+            first_date_through(&conn, "user", "2026-01-02").unwrap(),
+            Some("2026-01-01".into())
+        );
+        assert_eq!(
+            first_date_through(&conn, "user", "2026-01-01").unwrap(),
+            Some("2026-01-01".into())
+        );
+        assert_eq!(
+            first_date_through(&conn, "user", "2025-12-31").unwrap(),
+            None
+        );
+        assert_eq!(
+            first_date_through(&conn, "other", "2026-01-02").unwrap(),
+            None
+        );
         delete_entry(&conn, "user", "first").unwrap();
         assert_eq!(dates(&conn, "user", None).unwrap(), vec!["2026-01-01"]);
         assert_eq!(
@@ -476,6 +503,11 @@ mod tests {
                 .unwrap()
                 .local_date,
             "2026-01-01"
+        );
+        delete_entry(&conn, "user", "later-insert").unwrap();
+        assert_eq!(
+            first_date_through(&conn, "user", "2026-01-02").unwrap(),
+            None
         );
     }
 

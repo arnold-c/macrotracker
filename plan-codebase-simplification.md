@@ -586,8 +586,15 @@ Repeated fallback/computation rules are deliberately retained for 3B–3C.
 - [x] **Prior freezing**: move the `UPDATE goals SET prior_mean…` into
       `tracker-db` next to `freeze_default_prior`; keep it inside the existing
       transaction boundaries and distinct from pure projections.
-- [ ] Keep numeric inference in `core`, SQL in `db`, orchestration in
+- [x] Keep numeric inference in `core`, SQL in `db`, orchestration in
       `reporting`.
+
+Execution note: macro first-date selection now uses
+`diary::first_date_through`, preserving inclusive scope and live/owner filters.
+Tests cover empty/bounded/foreign/deleted data, retaining the existing latest
+usage assertion before the added empty-day mutation. Backend
+`20261002T235014Z-93696`, exit 0. Reporting SQL is in db; library job SQL
+remains a separate Phase 4 task.
 
 Execution note: `programs::freeze_program_prior` owns the legacy null-mean
 UPDATE alongside default-prior freezing. The helper is owner-scoped, never
