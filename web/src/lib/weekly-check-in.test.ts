@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkInDue, confirmWeeklyTargets, weeklyReview } from './weekly-check-in';
-import goalsPage from '../routes/goals/+page.svelte?raw';
+import programDashboard from './ProgramDashboard.svelte?raw';
 import checkInPage from '../routes/check-in/+page.svelte?raw';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -16,7 +16,7 @@ describe('weekly check-in', () => {
     expect(checkInDue('2026-06-07', 'sunday', target('2026-06-07', 'inferred'))).toBe(true);
     expect(checkInDue('2026-06-07', 'sunday', null)).toBe(true);
   });
-  it('sends the local calculation date from both current-week flows', async () => {
+  it('sends the local calculation date and links the dashboard to the review flow', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 9, 2, 12));
     const fetch = vi.fn(async () => new Response(JSON.stringify(target('2026-09-28')), { status: 200 }));
@@ -24,7 +24,7 @@ describe('weekly check-in', () => {
     const saved = await confirmWeeklyTargets('2026-09-28');
     expect(saved.week_start).toBe('2026-09-28');
     expect(fetch.mock.calls[0]).toEqual(['/api/v1/check-ins/2026-09-28?as_of=2026-10-02', expect.objectContaining({ method: 'POST' })]);
-    expect(goalsPage).toContain('await confirmWeeklyTargets(monday)');
+    expect(programDashboard).toContain('href="/check-in"');
     expect(checkInPage).toContain('await confirmWeeklyTargets(week, calculatedOn)');
     expect(checkInPage).toContain('currentProgramReport(today)');
   });

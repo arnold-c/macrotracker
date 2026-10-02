@@ -424,6 +424,15 @@ macro targets weekly.
   weeks and weeks missing daily trend estimates are excluded; at least
   two complete weeks are required. Main weight reports show the current
   program's progress; historical progress stays in program dashboards.
+  Goals & Programs defaults to the current program dashboard, with a separate
+  All programs view and a + link to program creation. The ongoing dashboard
+  projects a target date from a linear fit to the latest 14 days of trend
+  weight (at least eight estimates spanning seven days, latest no more than
+  seven days old). It extrapolates from the latest trend weight, not the
+  configured goal rate. Missing targets, insufficient/stale evidence, flat
+  or wrong-direction trends have no projected date; crossing the target
+  from the program's initial trend weight is reported as reached. This is
+  a changing estimate, not a promise or an input to check-in calculations.
 - **Weekly expenditure direction** — compare the weekly mean estimates
   for the latest two consecutive completed weeks, aligned to the preferred
   week start and contained in one program. Both weeks must have an updated

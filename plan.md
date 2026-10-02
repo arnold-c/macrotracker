@@ -684,7 +684,7 @@ week**; support that as well as kg/week.
       weigh-ins support restarting after a logging break. First-day programs
       can use their confirmed prior; historical boundary calculations still
       exclude later evidence. Preserve separate same-week program targets.
-- [ ] The goals & progress page should have 2 tab groups/sub pages
+- [x] The goals & progress page should have 2 tab groups/sub pages
     - The default view should be the current program's dashboard
         - The current program's dashboard should have an estimate of the date when you will reach the target based on a projection of the current weight trend's trajectory.
     - The second view should have a list of all programs that open up into their own dashboards
