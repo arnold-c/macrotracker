@@ -5,7 +5,7 @@
   import AdminTabs from '$lib/AdminTabs.svelte';
   import { page as route } from '$app/state';
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { api, deviceTimeZone } from '$lib/api';
   import { authentication } from '$lib/auth';
   import UserSettings from '$lib/UserSettings.svelte';
   import RestoreReview from '$lib/RestoreReview.svelte';
@@ -136,7 +136,7 @@
   }
 
   onMount(() => {
-    zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    zone = deviceTimeZone() || 'UTC';
     if ($authentication.account?.is_admin) void loadAiStatus();
   });
 

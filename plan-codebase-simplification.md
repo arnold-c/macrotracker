@@ -777,9 +777,14 @@ Addresses R7, R10 (just in time), and N13.
 - [ ] Add `postJson`/`putJson` (or a `json(body)` init helper) to `api.ts`;
       replace the ~45 hand-written `content-type`/`JSON.stringify` blocks.
       Never set JSON content type for `FormData`.
-- [ ] One `deviceTimeZone()` helper replaces the five
+- [x] One `deviceTimeZone()` helper replaces the five
       `Intl.DateTimeFormat().resolvedOptions().timeZone` lookups.
 - [ ] One helper builds report query strings with the phone's `today`.
+
+Execution note: `api.ts` owns the device-zone lookup beside `localDay`.
+All five callers use it; Settings retains its prior explicit UTC fallback.
+The helper is not cached, so a runtime device-zone change is respected.
+Frontend run `20261002T214256Z-55980` passed after formatting and final edits.
 
 ### 9B. Feature directories
 

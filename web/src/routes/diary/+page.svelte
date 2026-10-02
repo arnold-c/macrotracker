@@ -4,6 +4,7 @@
   import {
     api,
     ApiError,
+    deviceTimeZone,
     amount,
     localDay,
     moveDay,
@@ -257,7 +258,7 @@
           ids,
           eaten_at: when.toISOString(),
           local_date: date,
-          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          time_zone: deviceTimeZone(),
           copy: false,
         }),
       });

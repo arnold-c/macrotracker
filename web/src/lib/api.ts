@@ -114,6 +114,11 @@ export function amount(nutrients: Nutrient[], key: string): number | undefined {
   return nutrients.find((nutrient) => nutrient.key === key)?.amount;
 }
 
+/** Read the device zone at use time so runtime zone changes are respected. */
+export function deviceTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
 /** YYYY-MM-DD in the phone's zone; never derive it from UTC ISO text. */
 export function localDay(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');

@@ -1,7 +1,19 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { api, apiOptional, ApiError } from './api';
+import { api, apiOptional, ApiError, deviceTimeZone } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('reads the device time zone at use time without changing fallback policy', () => {
+  let timeZone = 'America/Toronto';
+  vi.stubGlobal('Intl', {
+    DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone }) }),
+  });
+  expect(deviceTimeZone()).toBe('America/Toronto');
+  timeZone = 'Pacific/Auckland';
+  expect(deviceTimeZone()).toBe('Pacific/Auckland');
+  timeZone = '';
+  expect(deviceTimeZone()).toBe('');
+});
 
 it('retains structured failure details and the server message for both API helpers', async () => {
   const details = {

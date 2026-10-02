@@ -1,5 +1,5 @@
 import { writable } from 'svelte/store';
-import { localDay } from './api';
+import { localDay, deviceTimeZone } from './api';
 import type { Portion } from './portions';
 
 export interface DiaryDraft {
@@ -40,7 +40,7 @@ export function diaryTime(
   return {
     eaten_at: eaten.toISOString(),
     local_date: date,
-    time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    time_zone: deviceTimeZone(),
   };
 }
 

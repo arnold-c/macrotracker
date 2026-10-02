@@ -4,7 +4,7 @@
   import AppHeader from '$lib/AppHeader.svelte';
   import ProgressTabs from '$lib/ProgressTabs.svelte';
   import TimeChart from '$lib/TimeChart.svelte';
-  import { api, localDay } from '$lib/api';
+  import { api, localDay, deviceTimeZone } from '$lib/api';
   import { weightTrendLines } from '$lib/weight-trend-lines';
   import { reportColors } from '$lib/report-colors';
   import WeightGoalSummary from '$lib/WeightGoalSummary.svelte';
@@ -114,7 +114,7 @@
         body: JSON.stringify({
           measured_at: measured.toISOString(),
           local_date: day,
-          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          time_zone: deviceTimeZone(),
           kg: unit === 'lb' ? value / poundsPerKg : value,
         }),
       });

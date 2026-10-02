@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import AppHeader from '$lib/AppHeader.svelte';
-  import { api, localDay } from '$lib/api';
+  import { api, localDay, deviceTimeZone } from '$lib/api';
   type Unit = 'kg' | 'lb';
   const poundsPerKg = 2.2046226218;
   let unit = $state<Unit>('kg');
@@ -39,7 +39,7 @@
         body: JSON.stringify({
           measured_at: measured.toISOString(),
           local_date: day,
-          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          time_zone: deviceTimeZone(),
           kg: unit === 'lb' ? value / poundsPerKg : value,
         }),
       });
