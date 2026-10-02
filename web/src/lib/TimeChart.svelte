@@ -1,6 +1,11 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { getContext, onMount, untrack } from "svelte";
+  import { page } from "$app/state";
+  import {
+    isProgressReport, progressChartViewKey, type ProgressChartSession,
+  } from "$lib/progress-chart-view";
   import { arrowDirection } from "$lib/arrow-keys";
+  import { axisTicks } from "$lib/chart-axis";
   import { api, localDay } from "$lib/api";
   import { visiblePrograms, type ProgramSpan } from "$lib/programs";
   let loadedPrograms = $state<ProgramSpan[]>([]);
@@ -49,8 +54,18 @@
   } = $props();
   const ranges = ["1W", "2W", "1M", "3M", "6M", "1Y", "All time"] as const;
   type Range = (typeof ranges)[number];
-  let range = $state<Range | "Custom">("3M");
-  let customWindow = $state<DateWindow>(null);
+  const chartSession = getContext<ProgressChartSession | undefined>(progressChartViewKey);
+  // Capture the visit and defaults once, not on subsequent route/prop updates.
+  const reportSession = untrack(() =>
+    !startDate && !endDate && isProgressReport(page.url.pathname)
+      ? chartSession : undefined,
+  );
+  const savedView = reportSession?.view;
+  if (sharedWindow !== undefined && savedView) sharedWindow = savedView.customWindow;
+  let range = $state<Range | "Custom">(
+    untrack(() => savedView?.range ?? (endDate ? "All time" : "3M")),
+  );
+  let customWindow = $state<DateWindow>(savedView?.customWindow ?? null);
   const sameWindow = (a: DateWindow | undefined, b: DateWindow) =>
     a?.start === b?.start && a?.end === b?.end;
   $effect(() => {
@@ -100,11 +115,8 @@
   let right = $derived(compact ? 10 : 24);
   let top = $derived(compact ? 20 : 25);
   let fontSize = $derived(compact ? 11 : 14);
-  const rangeStorageKey = "progress-chart-range";
-  const endStorageKey = "progress-chart-end-date";
-  const customStorageKey = "progress-chart-custom-window";
   const today = localDay(new Date());
-  let selectedEnd = $state(today);
+  let selectedEnd = $state(savedView?.selectedEnd ?? today);
   const validEnd = (date: string) =>
     /^\d{4}-\d{2}-\d{2}$/.test(date) &&
     !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) &&
@@ -126,64 +138,13 @@
       void api<ProgramSpan[]>(`/programs?date=${today}`)
         .then((result) => (loadedPrograms = result))
         .catch(() => (programError = "Program spans unavailable"));
-    if (endDate) {
-      selectedEnd = endDate;
-      range = "All time";
-    }
-    try {
-      const savedRange = endDate ? null : localStorage.getItem(rangeStorageKey);
-      if (ranges.some((option) => option === savedRange))
-        range = savedRange as Range;
-      const savedEnd = endDate ? null : localStorage.getItem(endStorageKey);
-      if (savedEnd && validEnd(savedEnd)) selectedEnd = savedEnd;
-      if (
-        savedRange === "Custom" ||
-        ranges.some((option) => option === savedRange)
-      ) {
-        const saved = JSON.parse(
-          localStorage.getItem(customStorageKey) ?? "null",
-        );
-        if (
-          saved &&
-          typeof saved.start === "string" &&
-          typeof saved.end === "string" &&
-          validEnd(saved.start) &&
-          validEnd(saved.end) &&
-          saved.start >= earliest &&
-          saved.start < saved.end &&
-          saved.end <= selectedEnd
-        ) {
-          customWindow = {
-            start: timestamp(saved.start),
-            end: timestamp(saved.end),
-          };
-          range = savedRange === "Custom" ? "Custom" : (savedRange as Range);
-        }
-      }
-    } catch {
-      /* Private browsing may disable storage. */
-    }
+    // Program charts open across their full history; reports share this visit's view.
+    if (endDate && endDate < today) selectedEnd = endDate;
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", resize);
     };
   });
-  function saveCustomWindow(savedRange: Range | "Custom" = "Custom") {
-    if (!customWindow) return;
-    try {
-      if (endDate) return;
-      localStorage.setItem(rangeStorageKey, savedRange);
-      localStorage.setItem(
-        customStorageKey,
-        JSON.stringify({
-          start: format(customWindow.start),
-          end: format(customWindow.end),
-        }),
-      );
-    } catch {
-      /* Chart still works without storage. */
-    }
-  }
   function setEnd(date: string, preserveWindow = false) {
     const previousWindow = { start: windowStart, end: windowEnd };
     selectedEnd = validEnd(date)
@@ -209,12 +170,6 @@
         end: timestamp(selectedEnd),
       };
     hovered = null;
-    try {
-      if (!endDate) localStorage.setItem(endStorageKey, selectedEnd);
-    } catch {
-      /* Chart still works without storage. */
-    }
-    saveCustomWindow();
   }
   function setRange(option: Range) {
     const resized =
@@ -233,15 +188,6 @@
       : null;
     offset = 0;
     hovered = null;
-    try {
-      if (!endDate) {
-        localStorage.setItem(rangeStorageKey, option);
-        localStorage.removeItem(customStorageKey);
-      }
-    } catch {
-      /* Chart still works without storage. */
-    }
-    saveCustomWindow(option);
   }
   let hovered = $state<number | null>(null);
   let hoverY = $state(0);
@@ -254,7 +200,12 @@
     "6M": 180,
     "1Y": 365,
   };
-  let offset = $state(0);
+  let offset = $state(savedView?.offset ?? 0);
+  $effect(() => {
+    if (reportSession) reportSession.view = {
+      range, selectedEnd, customWindow, offset,
+    };
+  });
   let available = $derived(
     series.flatMap((s) => s.points.map((p) => p.date)).sort(),
   );
@@ -316,7 +267,6 @@
         timestamp(endpoint) / dayMs,
       );
       customWindow = { start: next.start * dayMs, end: next.end * dayMs };
-      saveCustomWindow(range);
     } else
       offset = Math.max(
         0,
@@ -340,7 +290,6 @@
     customWindow = { start: timestamp(date), end: windowEnd };
     range = "Custom";
     hovered = null;
-    saveCustomWindow();
   }
   const pointers = new Map<number, number>();
   let gesture: {
@@ -410,7 +359,6 @@
     else {
       gesture = null;
       dragging = false;
-      saveCustomWindow(range);
     }
   }
   function wheel(event: WheelEvent) {
@@ -439,7 +387,6 @@
     customWindow = { start: zoomed.start * dayMs, end: zoomed.end * dayMs };
     range = "Custom";
     hovered = null;
-    saveCustomWindow();
   }
   let dates = $derived(
     [...new Set(series.flatMap((s) => s.points.map((p) => p.date)))]
@@ -492,14 +439,15 @@
   let pad = $derived(Math.max((high - low) * 0.1, 1));
   let min = $derived(low - pad);
   let max = $derived(high + pad);
-  const inlineValueLabel = (step: number) =>
-    `${Math.round(max - (step * (max - min)) / 4)}${step === 0 && unit ? ` ${unit}` : ""}`;
+  let verticalTicks = $derived(axisTicks(min, max, compact));
+  const inlineValueLabel = (value: number, index: number) =>
+    `${Math.round(value)}${index === 0 && unit ? ` ${unit}` : ""}`;
   let axisButtonXAdjustment = $derived(
     compact
       ? Math.max(
           47,
-          ...[0, 1, 2, 3].map(
-            (step) => 15 + inlineValueLabel(step).length * 6.4,
+          ...verticalTicks.map(
+            (value, index) => 15 + inlineValueLabel(value, index).length * 6.4,
           ),
         )
       : 20,
@@ -746,21 +694,21 @@
               font-weight="bold">{year.year}</text
             >{/if}
         {/each}
-        {#each [0, 1, 2, 3, 4] as step}
+        {#each verticalTicks as value}
           <line
             x1={left}
             x2={width - right}
-            y1={top + (step * (height - top - bottom)) / 4}
-            y2={top + (step * (height - top - bottom)) / 4}
+            y1={y(value)}
+            y2={y(value)}
             stroke="#d9d5ca"
             stroke-dasharray="4 4"
           />
           {#if !compact}<text
               x={left - 5}
-              y={top + (step * (height - top - bottom)) / 4 + 4}
+              y={y(value) + 4}
               text-anchor="end"
               font-size={fontSize}
-              >{Math.round(max - (step * (max - min)) / 4)}</text
+              >{Math.round(value)}</text
             >{/if}
         {/each}
         <defs>
@@ -901,6 +849,18 @@
               />{/each}
           {/each}
         </g>
+        {#if min <= 0 && max >= 0}
+          <!-- Keep the reference visible above credible-interval shading. -->
+          <line
+            class="zero-reference"
+            x1={left}
+            x2={width - right}
+            y1={y(0)}
+            y2={y(0)}
+            stroke="#807b70"
+            stroke-width="1.5"
+          />
+        {/if}
         <!-- Markers are unclipped so edge points stay whole; only in-window ones are drawn. -->
         {#each shown as s}
           {#each markerPoints(s) as p}<circle
@@ -914,11 +874,11 @@
         {/each}
         {#if compact}
           <!-- No y axis on phones: gridline values sit on the plot, above the data. -->
-          {#each [0, 1, 2, 3] as step}<text
+          {#each verticalTicks as value, index}<text
               class="inline-value"
               x={left + 4}
-              y={top + (step * (height - top - bottom)) / 4 - 4}
-              font-size={fontSize}>{inlineValueLabel(step)}</text
+              y={y(value) - 4}
+              font-size={fontSize}>{inlineValueLabel(value, index)}</text
             >{/each}
         {/if}
         {#each spans as program}

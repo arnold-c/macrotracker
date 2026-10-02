@@ -498,7 +498,13 @@ week**; support that as well as kg/week.
     - Contains the 50% and 80% CrIs just like the expenditure plots (with dotted lines where there's insufficient data)
     - The line is blue in colour
 - [x] The line plots have a date selector that defaults to "today" and sets the endpoint shown in the plot to the selected date
-- [x] When you select a time frame in one of the line plots, this is remembered for the next line plot you open, and for the next time you come back to the plots (any of them)
+- [x] Entering Progress Reports from another section starts plots at 3M
+      ending today. Switching reports within the section retains the selected
+      range, dates, zoom and scrolling for that visit, without browser storage.
+      Program dashboard plots default to All time within program boundaries;
+      linked charts still share navigation while open.
+- [x] Show a full-width horizontal reference line at y = 0 whenever it is
+      within the visible axis range, including calorie balance and macro plots.
 - [x] In the progress reports, the line plots shown in the boxes use the same colours as the underlying plots
 - [x] The "create a custom food" should be possible to access via the + icon
     - [x] If a barcode is scanned and not recognized then it should switch to the page to create a custom food
@@ -678,3 +684,8 @@ week**; support that as well as kg/week.
       weigh-ins support restarting after a logging break. First-day programs
       can use their confirmed prior; historical boundary calculations still
       exclude later evidence. Preserve separate same-week program targets.
+- [ ] The goals & progress page should have 2 tab groups/sub pages
+    - The default view should be the current program's dashboard
+        - The current program's dashboard should have an estimate of the date when you will reach the target based on a projection of the current weight trend's trajectory.
+    - The second view should have a list of all programs that open up into their own dashboards
+    - Within this main progress page there should be a + icon on right of the page that brings you to the page where you can create a new program
