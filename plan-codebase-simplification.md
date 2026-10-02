@@ -654,7 +654,20 @@ Work:
       number of queries.
 - [ ] Do not add a process-wide cache.
 
+Execution note: `summary::for_range_at` now provides sparse inclusive
+range totals in one statement; existing per-day consumers are not yet replaced.
+A synthetic equivalence matrix compares every day to `for_day_at`, covering
+owner/tombstone filtering, complete/incomplete/empty/today days, missing
+nutrients, all-entries-known and known zeroes. Test-only rusqlite tracing
+asserts one executed statement. Trace is a dev dependency feature only.
+Backend `20261002T235443Z-96778`, exit 0. Request-level history/preference/
+timeline reuse and query-count gates remain open.
+
 ### 3D. Make "today" explicit (characterize, then behavioral)
+
+Approval recorded: the user explicitly approved the additive phone-local
+`today` parameters and check-in calculation-date evidence boundary. Implement
+as a separate behavioral revision after fixed-date characterization.
 
 Current date policies:
 
@@ -818,6 +831,11 @@ Acceptance: one nutrient table and one normalization implementation, exercised
 by both adapters.
 
 ## Phase 7 — MacroFactor import without round-trips
+
+Approval recorded: the user explicitly approved replacing the workbook JSON
+round-trip with a short-lived, owner-scoped server staging ID. Keep preview
+review/revalidation, ownership isolation, expiry and repeated-confirm safety;
+implement the HTTP-contract change in a separate behavioral revision.
 
 Addresses R3 and N9.
 
