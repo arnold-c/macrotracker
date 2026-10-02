@@ -680,7 +680,7 @@ async fn legacy_personal_export_round_trips_programs_through_the_web_import_endp
     let original = crate::import::backup(&source, "alice").unwrap();
     restore(&mut db, "alice", &original, &Resolutions::default()).unwrap();
     let app = |owner: &str| {
-        crate::app(AppState {
+        crate::request_context::fixture_app(crate::Owner {
             database: database.clone().into(),
             user_id: owner.to_owned().into(),
         })
@@ -737,7 +737,7 @@ async fn personal_export_is_importable_and_api_uses_its_owner_not_the_file_owner
     let original = crate::import::backup(&source(), "alice").unwrap();
     restore(&mut db, "alice", &original, &Resolutions::default()).unwrap();
     let app = |owner: &str| {
-        crate::app(AppState {
+        crate::request_context::fixture_app(crate::Owner {
             database: database.clone().into(),
             user_id: owner.to_owned().into(),
         })

@@ -13,7 +13,7 @@ async fn preview_does_not_write_and_confirm_imports_edited_rows_once() {
     conn.execute("INSERT INTO users(id) VALUES ('test')", [])
         .unwrap();
     drop(conn);
-    let router = crate::app(crate::AppState {
+    let router = crate::request_context::fixture_app(crate::Owner {
         database: database.clone().into(),
         user_id: "test".into(),
     });
@@ -87,7 +87,7 @@ async fn csv_backup_contains_user_rows_and_empty_table_headers() {
     )
     .unwrap();
     drop(conn);
-    let router = crate::app(crate::AppState {
+    let router = crate::request_context::fixture_app(crate::Owner {
         database: database.into(),
         user_id: "test".into(),
     });
@@ -144,7 +144,7 @@ async fn backup_then_reset_keeps_reference_foods_and_other_users() {
     )
     .unwrap();
     drop(conn);
-    let router = crate::app(crate::AppState {
+    let router = crate::request_context::fixture_app(crate::Owner {
         database: database.clone().into(),
         user_id: "test".into(),
     });

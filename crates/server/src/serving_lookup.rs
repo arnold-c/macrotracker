@@ -1,6 +1,5 @@
 //! Read-only web-sourced mass/volume proposals. Saving uses the custom-food API.
-use crate::request_context::OwnerState as State;
-use crate::{AppState, ai, with_db};
+use crate::{Owner, ai, with_db};
 use axum::{Json, http::StatusCode};
 use serde::{Deserialize, Serialize};
 use tracker_db::{custom_foods::PortionReference, rusqlite::OptionalExtension};
@@ -124,7 +123,7 @@ fn failure(
 }
 
 pub async fn lookup(
-    State(state): State<AppState>,
+    state: Owner,
     Json(request): Json<Request>,
 ) -> Result<Json<Response>, LookupError> {
     if request.food_id.is_empty()
@@ -206,7 +205,7 @@ mod tests {
         let conn = tracker_db::open(&database).unwrap();
         conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other');
             INSERT INTO foods(id,user_id,source,name) VALUES ('private','other','custom','Private powder');").unwrap();
-        let app = crate::app(AppState {
+        let app = crate::request_context::fixture_app(crate::Owner {
             database: std::sync::Arc::new(database),
             user_id: "user".into(),
         });

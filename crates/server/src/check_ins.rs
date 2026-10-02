@@ -138,7 +138,7 @@ pub(super) struct Params {
 }
 
 pub(super) async fn check_in(
-    State(state): State<AppState>,
+    state: Owner,
     Path(date): Path<String>,
     Query(params): Query<Params>,
 ) -> Result<Json<TargetPayload>, (StatusCode, Json<Problem>)> {
@@ -261,7 +261,7 @@ mod tests {
             VALUES ('goal','user',0,1.5,0.8,'2026-01-01',2500,300)", []).unwrap();
         weight(&conn, "2026-01-08");
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "user".into(),
         });

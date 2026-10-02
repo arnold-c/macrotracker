@@ -2,7 +2,7 @@
 //! Security state is deliberately excluded from ordinary user backup/restore.
 mod accounts;
 
-use crate::{AppState, with_db};
+use crate::{AppState, Owner, with_db};
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
 use axum::{
     Extension, Json, Router,
@@ -130,13 +130,16 @@ struct Bootstrap {
 
 /// Bootstrap once, never overwrite an existing password on restart.
 /// TRACKER_USER_ID identifies the legacy owner only during first bootstrap.
-pub fn initialize(app: AppState) -> Result<AuthState, Box<dyn std::error::Error>> {
+pub fn initialize(
+    app: AppState,
+    bootstrap_id: &str,
+) -> Result<AuthState, Box<dyn std::error::Error>> {
     let origin = std::env::var("TRACKER_AUTH_ORIGIN")
         .map_err(|_| "Set TRACKER_AUTH_ORIGIN to the app's canonical HTTPS origin (e.g. https://fitness.example.com)")?;
     let allow_http = std::env::var("TRACKER_AUTH_ALLOW_HTTP").as_deref() == Ok("true");
     let (origin, secure) = validate_origin(&origin, allow_http)?;
     let mut conn = tracker_db::open_existing(&app.database)?;
-    ensure_account(&mut conn, &app.user_id, || {
+    ensure_account(&mut conn, bootstrap_id, || {
         Ok(Bootstrap {
         username: std::env::var("TRACKER_BOOTSTRAP_USERNAME")
             .map_err(|_| "No account exists. Supply TRACKER_BOOTSTRAP_USERNAME and TRACKER_BOOTSTRAP_PASSWORD for the first launch")?,
@@ -427,8 +430,10 @@ async fn guard(State(state): State<AuthState>, mut request: Request, next: Next)
                         "Change your temporary password before continuing.",
                     ));
                 }
-                let mut owner = state.app.clone();
-                owner.user_id = session.user_id.clone().into();
+                let owner = Owner {
+                    database: state.app.database.clone(),
+                    user_id: session.user_id.clone().into(),
+                };
                 request.extensions_mut().insert(owner);
                 request.extensions_mut().insert(session);
             }

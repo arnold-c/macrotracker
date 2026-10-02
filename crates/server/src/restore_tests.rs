@@ -340,7 +340,7 @@ async fn backup_reset_restore_preserves_user_data_and_reference_catalogue() {
     seeded(&conn);
     let original = crate::import::backup(&conn, "test").unwrap();
     drop(conn);
-    let router = crate::app(crate::AppState {
+    let router = crate::request_context::fixture_app(crate::Owner {
         database: database.clone().into(),
         user_id: "test".into(),
     });
@@ -402,7 +402,7 @@ async fn preview_reports_new_identical_and_conflicting_rows_without_writing() {
         "local_date": "2026-01-02", "time_zone": "UTC", "kg": 80.5,
         "updated_at": "2026-01-02T12:00:00Z", "deleted_at": null}));
     drop(conn);
-    let router = crate::app(crate::AppState {
+    let router = crate::request_context::fixture_app(crate::Owner {
         database: database.clone().into(),
         user_id: "test".into(),
     });
@@ -441,7 +441,7 @@ async fn restore_requires_a_decision_for_every_conflict_then_applies_it() {
     let mut backup = crate::import::backup(&conn, "test").unwrap();
     backup["tables"]["weigh_ins"][0]["kg"] = 81.5.into();
     drop(conn);
-    let router = crate::app(crate::AppState {
+    let router = crate::request_context::fixture_app(crate::Owner {
         database: database.clone().into(),
         user_id: "test".into(),
     });

@@ -1,12 +1,11 @@
 //! Text description is parsed by a cloud model; food matches are resolved
 //! locally. Model output is never trusted as a food ID or written to storage.
-use crate::request_context::OwnerState as State;
 use axum::{Json, http::StatusCode};
 use serde::{Deserialize, Serialize};
 use tracker_db::foods;
 
 use crate::{
-    AppState, Food, ai,
+    Food, Owner, ai,
     food_classifier::{Recommendation, Status as ClassifierStatus},
     with_db,
 };
@@ -176,7 +175,7 @@ async fn parse(text: &str, active: &Active, url: &str) -> Result<ModelResult, St
 }
 
 pub async fn describe(
-    State(state): State<AppState>,
+    state: Owner,
     Json(request): Json<Request>,
 ) -> Result<Json<Vec<Proposal>>, DescribeError> {
     let text = request.text.trim();
@@ -193,7 +192,7 @@ pub async fn describe(
 }
 
 /// Shared parser, catalogue matching, classifier and fallback for workbook jobs.
-pub async fn proposals(state: AppState, text: &str) -> Result<Vec<Proposal>, DescribeError> {
+pub async fn proposals(state: Owner, text: &str) -> Result<Vec<Proposal>, DescribeError> {
     let parsed = ai::request_checked("describe", INSTRUCTIONS, text, None, |result| {
         validate_input(result, text)
     })
@@ -225,9 +224,9 @@ pub async fn proposals(state: AppState, text: &str) -> Result<Vec<Proposal>, Des
 /// Each parsed item gets its own database candidate list and independent
 /// classifier decision. Only ranking changes; stated amounts are preserved.
 async fn match_items<Fut>(
-    state: AppState,
+    state: Owner,
     result: ModelResult,
-    mut recommend: impl FnMut(AppState, String, Vec<Food>) -> Fut,
+    mut recommend: impl FnMut(Owner, String, Vec<Food>) -> Fut,
 ) -> Result<Vec<Proposal>, StatusCode>
 where
     Fut: std::future::Future<Output = Result<Recommendation, StatusCode>> + Send + 'static,
@@ -336,7 +335,7 @@ mod tests {
         let egg_boiled = food("Egg boiled");
         let banana_raw = food("Banana raw");
         let banana_dried = food("Banana dried");
-        let state = AppState {
+        let state = Owner {
             database: Arc::new(database),
             user_id: "user".into(),
         };
@@ -451,7 +450,7 @@ mod tests {
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
         conn.execute_batch("INSERT INTO users(id) VALUES ('user'); INSERT INTO foods(id,source,name) VALUES ('egg','cnf','Egg');").unwrap();
-        let state = AppState {
+        let state = Owner {
             database: Arc::new(database),
             user_id: "user".into(),
         };

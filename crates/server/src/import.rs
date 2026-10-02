@@ -1,6 +1,7 @@
 //! Preview-first MacroFactor import and user data management.
 
-use crate::{AppState, request_context::OwnerState as State};
+use crate::AppState;
+use crate::Owner;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Multipart},
@@ -391,7 +392,7 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
 }
 
 async fn confirm(
-    State(state): State<AppState>,
+    state: Owner,
     Json(preview): Json<Preview>,
 ) -> Result<Json<ImportResult>, (StatusCode, String)> {
     let user_id = state.user_id.clone();
@@ -546,7 +547,7 @@ fn csv_backup(conn: &Connection, user_id: &str) -> Result<Vec<u8>, String> {
         .map_err(|e| e.to_string())
 }
 
-async fn export_csv(State(state): State<AppState>) -> Result<impl IntoResponse, StatusCode> {
+async fn export_csv(state: Owner) -> Result<impl IntoResponse, StatusCode> {
     let user_id = state.user_id.clone();
     let archive = crate::with_db(state, move |conn| {
         csv_backup(conn, &user_id).map_err(tracker_db::rusqlite::Error::InvalidParameterName)
@@ -564,7 +565,7 @@ async fn export_csv(State(state): State<AppState>) -> Result<impl IntoResponse, 
     ))
 }
 
-async fn export(State(state): State<AppState>) -> Result<impl IntoResponse, StatusCode> {
+async fn export(state: Owner) -> Result<impl IntoResponse, StatusCode> {
     let user_id = state.user_id.clone();
     let data = crate::with_db(state, move |conn| {
         backup(conn, &user_id).map_err(tracker_db::rusqlite::Error::InvalidParameterName)
@@ -597,10 +598,7 @@ struct ResetRequest {
     confirmation: String,
 }
 
-async fn reset(
-    State(state): State<AppState>,
-    Json(request): Json<ResetRequest>,
-) -> Result<StatusCode, StatusCode> {
+async fn reset(state: Owner, Json(request): Json<ResetRequest>) -> Result<StatusCode, StatusCode> {
     if request.confirmation != "RESET" {
         return Err(StatusCode::BAD_REQUEST);
     }

@@ -1,6 +1,7 @@
 //! Import proposals only: catalogue matching is read-only and the user enters
 //! cooked yield and reviews every ingredient before creating a recipe.
-use crate::{AppState, Food, ai, request_context::OwnerState as State, with_db};
+use crate::AppState;
+use crate::{Food, Owner, ai, with_db};
 use axum::{Json, Router, extract::DefaultBodyLimit, http::StatusCode, routing::post};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -56,7 +57,7 @@ fn validate(recipe: &ModelRecipe) -> Result<(), StatusCode> {
     Ok(())
 }
 
-async fn match_recipe(state: AppState, recipe: ModelRecipe) -> Result<Json<Proposal>, StatusCode> {
+async fn match_recipe(state: Owner, recipe: ModelRecipe) -> Result<Json<Proposal>, StatusCode> {
     validate(&recipe)?;
     let user_id = state.user_id.clone();
     let proposal = with_db(state, move |conn| {
@@ -274,7 +275,7 @@ async fn fetch_page(raw: &str) -> Result<String, StatusCode> {
 }
 
 pub async fn from_url(
-    State(state): State<AppState>,
+    state: Owner,
     Json(request): Json<UrlRequest>,
 ) -> Result<Json<Proposal>, StatusCode> {
     let html = fetch_page(&request.url).await?;
@@ -308,7 +309,7 @@ pub struct PhotoRequest {
 }
 
 pub async fn from_photo(
-    State(state): State<AppState>,
+    state: Owner,
     Json(request): Json<PhotoRequest>,
 ) -> Result<Json<Proposal>, StatusCode> {
     ai::image_parts(&request.image)?;

@@ -24,7 +24,7 @@ mod request_context;
 mod restore;
 mod serving_lookup;
 mod sharing;
-use request_context::{OwnerState as State, reporting_today, utc_today};
+use request_context::{Owner, reporting_today, utc_today};
 
 use std::{
     net::SocketAddr,
@@ -49,7 +49,14 @@ use tracker_db::{
 #[derive(Clone)]
 struct AppState {
     database: Arc<PathBuf>,
-    user_id: Arc<str>,
+}
+
+impl From<Owner> for AppState {
+    fn from(owner: Owner) -> Self {
+        Self {
+            database: owner.database,
+        }
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -122,9 +129,10 @@ struct SearchParams {
 // Open one connection per blocking request; SQLite WAL allows concurrent
 // readers while imports write. No connection crosses an async suspension.
 async fn with_db<T: Send + 'static>(
-    state: AppState,
+    state: impl Into<AppState> + Send + 'static,
     query: impl FnOnce(&mut Connection) -> tracker_db::rusqlite::Result<T> + Send + 'static,
 ) -> Result<T, StatusCode> {
+    let state = state.into();
     tokio::task::spawn_blocking(move || {
         let mut conn = tracker_db::open_existing(&state.database)?;
         query(&mut conn)
@@ -144,7 +152,7 @@ async fn with_db<T: Send + 'static>(
 }
 
 async fn search(
-    State(state): State<AppState>,
+    state: Owner,
     Query(params): Query<SearchParams>,
 ) -> Result<Json<SearchResponse>, StatusCode> {
     let minute = params
@@ -190,26 +198,20 @@ async fn search(
     }))
 }
 
-async fn list_favorites(State(state): State<AppState>) -> Result<Json<Vec<String>>, StatusCode> {
+async fn list_favorites(state: Owner) -> Result<Json<Vec<String>>, StatusCode> {
     let user_id = state.user_id.clone();
     Ok(Json(
         with_db(state, move |conn| foods::favorite_ids(conn, &user_id)).await?,
     ))
 }
 
-async fn add_favorite(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-) -> Result<StatusCode, StatusCode> {
+async fn add_favorite(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
     favorite(state, id, true).await
 }
-async fn remove_favorite(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-) -> Result<StatusCode, StatusCode> {
+async fn remove_favorite(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
     favorite(state, id, false).await
 }
-async fn favorite(state: AppState, id: String, value: bool) -> Result<StatusCode, StatusCode> {
+async fn favorite(state: Owner, id: String, value: bool) -> Result<StatusCode, StatusCode> {
     let user_id = state.user_id.clone();
     if with_db(state, move |conn| {
         foods::set_favorite(conn, &user_id, &id, value)
@@ -222,17 +224,14 @@ async fn favorite(state: AppState, id: String, value: bool) -> Result<StatusCode
     }
 }
 
-async fn barcode(
-    State(state): State<AppState>,
-    Path(code): Path<String>,
-) -> Result<Json<Vec<Food>>, StatusCode> {
+async fn barcode(state: Owner, Path(code): Path<String>) -> Result<Json<Vec<Food>>, StatusCode> {
     let base_url = std::env::var("TRACKER_OFF_BASE_URL")
         .unwrap_or_else(|_| "https://world.openfoodfacts.org/api/v2/product".into());
     barcode_with_source(state, code, &base_url).await
 }
 
 async fn barcode_with_source(
-    state: AppState,
+    state: Owner,
     code: String,
     base_url: &str,
 ) -> Result<Json<Vec<Food>>, StatusCode> {
@@ -350,7 +349,7 @@ struct FoodDetailParams {
 }
 
 async fn food_detail(
-    State(state): State<AppState>,
+    state: Owner,
     Path(id): Path<String>,
     Query(params): Query<FoodDetailParams>,
 ) -> Result<Json<FoodDetail>, StatusCode> {
@@ -481,7 +480,7 @@ struct DiaryParams {
 }
 
 async fn add_diary_entry(
-    State(state): State<AppState>,
+    state: Owner,
     Json(entry): Json<NewDiaryEntry>,
 ) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
     if !entry.quantity.is_finite()
@@ -510,7 +509,7 @@ async fn add_diary_entry(
 }
 
 async fn diary_for_day(
-    State(state): State<AppState>,
+    state: Owner,
     Query(params): Query<DiaryParams>,
 ) -> Result<Json<Vec<tracker_db::diary::Entry>>, StatusCode> {
     let user_id = state.user_id.clone();
@@ -527,7 +526,7 @@ struct UsageParams {
 }
 
 async fn food_usage(
-    State(state): State<AppState>,
+    state: Owner,
     Query(params): Query<UsageParams>,
 ) -> Result<Json<std::collections::BTreeMap<String, Option<tracker_db::diary::LastUsed>>>, StatusCode>
 {
@@ -548,7 +547,7 @@ async fn food_usage(
     ))
 }
 
-async fn diary_dates(State(state): State<AppState>) -> Result<Json<Vec<String>>, StatusCode> {
+async fn diary_dates(state: Owner) -> Result<Json<Vec<String>>, StatusCode> {
     let user_id = state.user_id.clone();
     Ok(Json(
         with_db(state, move |conn| {
@@ -579,7 +578,7 @@ const MAX_BALANCE_DAYS: i64 = 100;
 
 /// Intake against the calorie target for each logged day in `from..=to`.
 async fn diary_balance(
-    State(state): State<AppState>,
+    state: Owner,
     Query(params): Query<BalanceParams>,
 ) -> Result<Json<Vec<DayBalance>>, StatusCode> {
     let parse =
@@ -633,7 +632,7 @@ struct DiaryAmount {
 }
 
 async fn update_diary_amount(
-    State(state): State<AppState>,
+    state: Owner,
     Path(id): Path<String>,
     Json(amount): Json<DiaryAmount>,
 ) -> Result<StatusCode, StatusCode> {
@@ -677,7 +676,7 @@ struct DiaryTransfer {
 }
 
 async fn transfer_diary_entries(
-    State(state): State<AppState>,
+    state: Owner,
     Json(transfer): Json<DiaryTransfer>,
 ) -> Result<StatusCode, StatusCode> {
     let eaten_ats = transfer
@@ -713,7 +712,7 @@ async fn transfer_diary_entries(
 }
 
 async fn delete_diary_entry(
-    State(state): State<AppState>,
+    state: Owner,
     Path(id): Path<String>,
 ) -> Result<StatusCode, StatusCode> {
     let user_id = state.user_id.clone();
@@ -749,7 +748,7 @@ impl NewWeight {
 }
 
 async fn add_weight(
-    State(state): State<AppState>,
+    state: Owner,
     Json(weight): Json<NewWeight>,
 ) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
     weight.validate()?;
@@ -771,7 +770,7 @@ async fn add_weight(
 }
 
 async fn list_weights(
-    State(state): State<AppState>,
+    state: Owner,
 ) -> Result<Json<Vec<tracker_db::weigh_ins::WeighIn>>, StatusCode> {
     let user_id = state.user_id.clone();
     let weights = with_db(state, move |conn| {
@@ -782,7 +781,7 @@ async fn list_weights(
 }
 
 async fn update_weight(
-    State(state): State<AppState>,
+    state: Owner,
     Path(id): Path<String>,
     Json(weight): Json<NewWeight>,
 ) -> Result<StatusCode, StatusCode> {
@@ -809,10 +808,7 @@ async fn update_weight(
     }
 }
 
-async fn delete_weight(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-) -> Result<StatusCode, StatusCode> {
+async fn delete_weight(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
     let user_id = state.user_id.clone();
     if with_db(state, move |conn| {
         tracker_db::weigh_ins::delete(conn, &user_id, &id)
@@ -840,7 +836,7 @@ struct DailySummary {
 }
 
 async fn day_summary(
-    State(state): State<AppState>,
+    state: Owner,
     Path(date): Path<String>,
 ) -> Result<Json<DailySummary>, StatusCode> {
     let user_id = state.user_id.clone();
@@ -870,7 +866,7 @@ struct TodaySummary {
 
 /// The phone supplies its local date; the server never guesses its zone.
 async fn today_summary(
-    State(state): State<AppState>,
+    state: Owner,
     Query(params): Query<DiaryParams>,
 ) -> Result<Json<TodaySummary>, StatusCode> {
     let day =
@@ -924,10 +920,7 @@ struct Completeness {
     complete: bool,
 }
 
-async fn clear_day(
-    State(state): State<AppState>,
-    Path(date): Path<String>,
-) -> Result<StatusCode, StatusCode> {
+async fn clear_day(state: Owner, Path(date): Path<String>) -> Result<StatusCode, StatusCode> {
     NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     let user_id = state.user_id.clone();
     with_db(state, move |conn| {
@@ -938,7 +931,7 @@ async fn clear_day(
 }
 
 async fn mark_day(
-    State(state): State<AppState>,
+    state: Owner,
     Path(date): Path<String>,
     Json(body): Json<Completeness>,
 ) -> Result<StatusCode, StatusCode> {
@@ -1193,7 +1186,7 @@ fn expenditure_history_at(
 }
 
 async fn expenditure_series(
-    State(state): State<AppState>,
+    state: Owner,
     Query(params): Query<DiaryParams>,
 ) -> Result<Json<Vec<ExpenditurePoint>>, StatusCode> {
     let day =
@@ -1214,7 +1207,7 @@ struct OptionalDate {
 }
 
 async fn weight_trend(
-    State(state): State<AppState>,
+    state: Owner,
     Query(params): Query<OptionalDate>,
 ) -> Result<Json<Vec<TrendPoint>>, StatusCode> {
     let end = params
@@ -1270,9 +1263,7 @@ async fn weight_trend(
     ))
 }
 
-async fn get_profile(
-    State(state): State<AppState>,
-) -> Result<Json<tracker_db::profile::Profile>, StatusCode> {
+async fn get_profile(state: Owner) -> Result<Json<tracker_db::profile::Profile>, StatusCode> {
     let user_id = state.user_id.clone();
     let profile = with_db(state, move |conn| tracker_db::profile::get(conn, &user_id))
         .await?
@@ -1281,7 +1272,7 @@ async fn get_profile(
 }
 
 async fn put_profile(
-    State(state): State<AppState>,
+    state: Owner,
     Json(profile): Json<tracker_db::profile::Profile>,
 ) -> Result<StatusCode, StatusCode> {
     if NaiveDate::parse_from_str(&profile.birth_date, "%Y-%m-%d").is_err() {
@@ -1320,7 +1311,7 @@ struct GoalPayload {
     target_weight_kg: Option<f64>,
 }
 
-async fn get_goal(State(state): State<AppState>) -> Result<Json<GoalPayload>, StatusCode> {
+async fn get_goal(state: Owner) -> Result<Json<GoalPayload>, StatusCode> {
     let user_id = state.user_id.clone();
     let goal = with_db(state, move |conn| {
         tracker_db::goals::current(conn, &user_id)
@@ -1344,7 +1335,7 @@ async fn get_goal(State(state): State<AppState>) -> Result<Json<GoalPayload>, St
 }
 
 async fn set_goal(
-    State(state): State<AppState>,
+    state: Owner,
     Json(goal): Json<NewGoal>,
 ) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
     let user_id = state.user_id.clone();
@@ -1385,7 +1376,7 @@ struct PriorPayload {
 }
 
 async fn preview_prior(
-    State(state): State<AppState>,
+    state: Owner,
     Query(params): Query<DiaryParams>,
 ) -> Result<Json<PriorPayload>, StatusCode> {
     let date =
@@ -1552,7 +1543,7 @@ fn program_week_start(
 }
 
 async fn week_target(
-    State(state): State<AppState>,
+    state: Owner,
     Path(date): Path<String>,
 ) -> Result<Json<TargetPayload>, StatusCode> {
     let day = NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
@@ -1576,9 +1567,7 @@ struct PreferencesPayload {
     diary_end_hour: Option<u8>,
 }
 
-async fn get_preferences(
-    State(state): State<AppState>,
-) -> Result<Json<PreferencesPayload>, StatusCode> {
+async fn get_preferences(state: Owner) -> Result<Json<PreferencesPayload>, StatusCode> {
     let user_id = state.user_id.clone();
     let (unit, week_start, diary_show_all_hours, (start_hour, end_hour)) =
         with_db(state, move |conn| {
@@ -1604,7 +1593,7 @@ async fn get_preferences(
 }
 
 async fn put_preferences(
-    State(state): State<AppState>,
+    state: Owner,
     Json(payload): Json<PreferencesPayload>,
 ) -> Result<StatusCode, StatusCode> {
     let unit = match payload.weight_unit.as_str() {
@@ -1713,7 +1702,7 @@ struct RecipeReferenceUrl {
 }
 
 async fn set_recipe_reference_url(
-    State(state): State<AppState>,
+    state: Owner,
     Path(id): Path<String>,
     Json(payload): Json<RecipeReferenceUrl>,
 ) -> Result<StatusCode, StatusCode> {
@@ -1739,7 +1728,7 @@ async fn set_recipe_reference_url(
 }
 
 async fn get_recipe(
-    State(state): State<AppState>,
+    state: Owner,
     Path(id): Path<String>,
 ) -> Result<Json<tracker_db::recipes::RecipeDetail>, StatusCode> {
     let user_id = state.user_id.clone();
@@ -1761,7 +1750,7 @@ struct EditRecipe {
 }
 
 async fn edit_recipe(
-    State(state): State<AppState>,
+    state: Owner,
     Path(id): Path<String>,
     Json(payload): Json<EditRecipe>,
 ) -> Result<StatusCode, StatusCode> {
@@ -1801,14 +1790,14 @@ async fn edit_recipe(
     }
 }
 
-async fn list_recipes(State(state): State<AppState>) -> Result<Json<Vec<Food>>, StatusCode> {
+async fn list_recipes(state: Owner) -> Result<Json<Vec<Food>>, StatusCode> {
     let user_id = state.user_id.clone();
     let recipes = with_db(state, move |conn| tracker_db::recipes::list(conn, &user_id)).await?;
     Ok(Json(recipes.into_iter().map(Food::from).collect()))
 }
 
 async fn create_recipe(
-    State(state): State<AppState>,
+    state: Owner,
     Json(recipe): Json<NewRecipe>,
 ) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
     validate_recipe_source(&recipe)?;
@@ -1857,7 +1846,7 @@ struct CustomFoodPayload {
     portion_reference: Option<tracker_db::custom_foods::PortionReference>,
 }
 
-async fn list_custom_foods(State(state): State<AppState>) -> Result<Json<Vec<Food>>, StatusCode> {
+async fn list_custom_foods(state: Owner) -> Result<Json<Vec<Food>>, StatusCode> {
     let user_id = state.user_id.clone();
     let foods = with_db(state, move |conn| {
         tracker_db::custom_foods::list(conn, &user_id)
@@ -1874,7 +1863,7 @@ struct EditCustomFood {
 }
 
 async fn edit_custom_food(
-    State(state): State<AppState>,
+    state: Owner,
     Path(id): Path<String>,
     Json(payload): Json<EditCustomFood>,
 ) -> Result<StatusCode, StatusCode> {
@@ -1919,7 +1908,7 @@ async fn edit_custom_food(
 }
 
 async fn create_custom_food(
-    State(state): State<AppState>,
+    state: Owner,
     Json(food): Json<CustomFoodPayload>,
 ) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
     let user_id = state.user_id.clone();
@@ -2117,9 +2106,6 @@ fn app(state: AppState) -> Router {
             "/api/v1/check-ins/{date}",
             axum::routing::post(check_ins::check_in),
         );
-    #[cfg(test)]
-    let router = request_context::fixture_router(router, state);
-    #[cfg(not(test))]
     let router = router.with_state(state);
     #[cfg(feature = "web")]
     {
@@ -2167,9 +2153,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     drop(tracker_db::open(&database)?);
     let state = AppState {
         database: Arc::new(database),
-        user_id: user_id.into(),
     };
-    let auth = auth::initialize(state.clone())?;
+    let auth = auth::initialize(state.clone(), &user_id)?;
     ai_key::initialize()?;
     let listener = tokio::net::TcpListener::bind(address).await?;
     library::start(state.clone())
@@ -2230,7 +2215,7 @@ mod tests {
              VALUES ('entry','test','food',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC');
              INSERT INTO log_nutrients(entry_id,nutrient_key,amount) VALUES ('entry','energy',100);",
         ).unwrap();
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test".into(),
         });
@@ -2267,7 +2252,7 @@ mod tests {
         conn.execute("INSERT INTO users(id) VALUES ('test')", [])
             .unwrap();
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database.clone()),
             user_id: "test".into(),
         });
@@ -2361,7 +2346,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         tracker_db::open(&database).unwrap();
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -2535,7 +2520,7 @@ mod tests {
             .unwrap();
         }
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -2587,7 +2572,7 @@ mod tests {
         .unwrap()
         .unwrap();
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -2676,7 +2661,7 @@ mod tests {
         .unwrap()
         .unwrap();
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -2730,7 +2715,7 @@ mod tests {
         assert_eq!(entries[0]["nutrients"][0]["amount"], 125.0);
         let direct = serde_json::json!({"food_id":id,"portion_id":"1g","quantity":37.0,
             "eaten_at":"2026-01-01T14:00:00Z","local_date":"2026-01-01","time_zone":"UTC"});
-        let response = app(AppState {
+        let response = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(dir.path().join("tracker.sqlite")),
             user_id: "test-user".into(),
         })
@@ -2752,7 +2737,7 @@ mod tests {
         drop(conn);
         let ounces = serde_json::json!({"food_id":id,"portion_id":"1oz","quantity":2.0,
             "eaten_at":"2026-01-01T16:00:00Z","local_date":"2026-01-01","time_zone":"UTC"});
-        let response = app(AppState {
+        let response = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(dir.path().join("tracker.sqlite")),
             user_id: "test-user".into(),
         })
@@ -2801,7 +2786,7 @@ mod tests {
         .unwrap()
         .unwrap();
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -3082,7 +3067,7 @@ mod tests {
             .unwrap();
         }
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -3134,7 +3119,7 @@ mod tests {
         )
         .unwrap();
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -3204,7 +3189,7 @@ mod tests {
             .unwrap();
         }
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -3246,7 +3231,7 @@ mod tests {
         conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
             .unwrap();
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -3330,7 +3315,7 @@ mod tests {
         conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
             .unwrap();
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -3394,7 +3379,7 @@ mod tests {
         conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
             .unwrap();
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -3454,7 +3439,7 @@ mod tests {
         conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
             .unwrap();
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -3517,7 +3502,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         tracker_db::open(&database).unwrap();
-        let state = AppState {
+        let state = Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         };
@@ -3572,7 +3557,7 @@ mod tests {
         )
         .unwrap();
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -3666,7 +3651,7 @@ mod tests {
         .unwrap();
         let portion = foods::portions(&conn, &ingredient).unwrap().remove(0).id;
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -3820,7 +3805,7 @@ mod tests {
         )
         .unwrap();
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -3850,7 +3835,7 @@ mod tests {
         conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
             .unwrap();
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });
@@ -3894,7 +3879,7 @@ mod tests {
         conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
             .unwrap();
         drop(conn);
-        let router = app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
             user_id: "test-user".into(),
         });

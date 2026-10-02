@@ -1,5 +1,6 @@
 //! Extract a Nutrition Facts draft; only the existing reviewed custom-food API saves it.
-use crate::{AppState, ai, request_context::OwnerState as State};
+use crate::AppState;
+use crate::{Owner, ai};
 use axum::{Json, Router, extract::DefaultBodyLimit, http::StatusCode, routing::post};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -55,10 +56,7 @@ fn nutrient_keys() -> String {
         .join(", ")
 }
 
-pub async fn scan(
-    State(_state): State<AppState>,
-    Json(request): Json<Request>,
-) -> Result<Json<Draft>, StatusCode> {
+pub async fn scan(_state: Owner, Json(request): Json<Request>) -> Result<Json<Draft>, StatusCode> {
     ai::image_parts(&request.image)?;
     let keys = nutrient_keys();
     let draft: Draft = ai::request(
@@ -92,7 +90,7 @@ fn validate_text(text: &str) -> Result<(), StatusCode> {
 }
 
 async fn describe_label(
-    State(_state): State<AppState>,
+    _state: Owner,
     Json(request): Json<TextRequest>,
 ) -> Result<Json<NutrientDraft>, StatusCode> {
     validate_text(&request.text)?;
@@ -150,7 +148,7 @@ mod tests {
         use tower::ServiceExt;
         let router = crate::request_context::fixture_router(
             route(),
-            AppState {
+            Owner {
                 database: std::path::PathBuf::from("unused.sqlite").into(),
                 user_id: "user".into(),
             },

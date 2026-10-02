@@ -139,7 +139,7 @@ async fn personal_endpoints_reject_legacy_program_metadata_with_an_actionable_er
     conn.execute("INSERT INTO users(id) VALUES ('bob')", [])
         .unwrap();
     let before = crate::import::backup(&conn, "bob").unwrap();
-    let app = crate::app(AppState {
+    let app = crate::request_context::fixture_app(crate::Owner {
         database: database.into(),
         user_id: "bob".into(),
     });

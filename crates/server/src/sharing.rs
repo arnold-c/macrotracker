@@ -1,5 +1,6 @@
 //! Ordinary authenticated users may deliver independent Library copies.
-use crate::{AppState, request_context::OwnerState as State, with_db};
+use crate::AppState;
+use crate::{Owner, with_db};
 use axum::{
     Json, Router,
     http::StatusCode,
@@ -16,9 +17,7 @@ struct Share {
     include_photos: bool,
 }
 
-async fn recipients(
-    State(state): State<AppState>,
-) -> Result<Json<Vec<sharing::Recipient>>, StatusCode> {
+async fn recipients(state: Owner) -> Result<Json<Vec<sharing::Recipient>>, StatusCode> {
     let sender = state.user_id.clone();
     with_db(state, move |conn| {
         sharing::recipients(conn, &sender).map(Json)
@@ -27,7 +26,7 @@ async fn recipients(
 }
 
 async fn share(
-    State(state): State<AppState>,
+    state: Owner,
     Json(request): Json<Share>,
 ) -> Result<Json<Vec<sharing::Delivery>>, StatusCode> {
     let sender = state.user_id.clone();
@@ -141,7 +140,7 @@ mod tests {
         .unwrap();
         conn.execute("UPDATE foods SET user_id='alice' WHERE id=?1", [&id])
             .unwrap();
-        let state = AppState {
+        let state = Owner {
             database: database.into(),
             user_id: "bob".into(),
         };

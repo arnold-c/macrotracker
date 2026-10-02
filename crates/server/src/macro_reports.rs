@@ -69,7 +69,7 @@ fn history(
 }
 
 pub(super) async fn series(
-    State(state): State<AppState>,
+    state: Owner,
     Query(params): Query<DiaryParams>,
 ) -> Result<Json<Vec<MacroDay>>, StatusCode> {
     let end =

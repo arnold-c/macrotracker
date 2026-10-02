@@ -20,15 +20,19 @@ pub(crate) fn reporting_today(today: Option<String>) -> Result<String, StatusCod
     Ok(today)
 }
 
-pub struct OwnerState<T>(pub T);
-impl<S: Send + Sync> FromRequestParts<S> for OwnerState<AppState> {
+#[derive(Clone)]
+pub(crate) struct Owner {
+    pub(crate) database: std::sync::Arc<std::path::PathBuf>,
+    pub(crate) user_id: std::sync::Arc<str>,
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for Owner {
     type Rejection = StatusCode;
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
         parts
             .extensions
-            .get::<AppState>()
+            .get::<Owner>()
             .cloned()
-            .map(Self)
             .ok_or(StatusCode::UNAUTHORIZED)
     }
 }
@@ -36,23 +40,31 @@ impl<S: Send + Sync> FromRequestParts<S> for OwnerState<AppState> {
 /// Synthetic unprotected routers declare their owner explicitly. Authentication
 /// tests still use `auth::protect`, which overwrites this extension after verification.
 #[cfg(test)]
-pub(crate) fn fixture_router(router: axum::Router<AppState>, owner: AppState) -> axum::Router {
-    let fixture = owner.clone();
-    router
-        .layer(axum::middleware::from_fn(
-            move |mut request: axum::extract::Request, next: axum::middleware::Next| {
-                let fixture = fixture.clone();
-                async move {
-                    // Real auth middleware has already supplied the verified owner.
-                    // Never overwrite it with a synthetic fixture's bootstrap ID.
-                    if request.extensions().get::<AppState>().is_none() {
-                        request.extensions_mut().insert(fixture);
-                    }
-                    next.run(request).await
+pub(crate) fn fixture_router(router: axum::Router<AppState>, owner: Owner) -> axum::Router {
+    with_fixture_owner(router.with_state(AppState::from(owner.clone())), owner)
+}
+
+#[cfg(test)]
+pub(crate) fn fixture_app(owner: Owner) -> axum::Router {
+    with_fixture_owner(crate::app(AppState::from(owner.clone())), owner)
+}
+
+#[cfg(test)]
+fn with_fixture_owner(router: axum::Router, owner: Owner) -> axum::Router {
+    let fixture = owner;
+    router.layer(axum::middleware::from_fn(
+        move |mut request: axum::extract::Request, next: axum::middleware::Next| {
+            let fixture = fixture.clone();
+            async move {
+                // Real auth middleware has already supplied the verified owner.
+                // Never overwrite it with a synthetic fixture's bootstrap ID.
+                if request.extensions().get::<Owner>().is_none() {
+                    request.extensions_mut().insert(fixture);
                 }
-            },
-        ))
-        .with_state(owner)
+                next.run(request).await
+            }
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -77,13 +89,13 @@ mod tests {
 
     #[tokio::test]
     async fn fixture_never_overwrites_a_verified_request_owner() {
-        let state = AppState {
+        let state = Owner {
             database: std::sync::Arc::new("unused.sqlite".into()),
             user_id: "bootstrap".into(),
         };
         let router = Router::new().route(
             "/owner",
-            get(|OwnerState(owner): OwnerState<AppState>| async move { owner.user_id.to_string() }),
+            get(|owner: Owner| async move { owner.user_id.to_string() }),
         );
         let mut request = Request::builder()
             .uri("/owner")
@@ -104,17 +116,15 @@ mod tests {
 
     #[tokio::test]
     async fn router_state_does_not_authorize_an_owner_request() {
-        let state = AppState {
+        let state = Owner {
             database: std::sync::Arc::new("unused.sqlite".into()),
             user_id: "bootstrap".into(),
         };
-        let router = Router::new().route(
-            "/owner",
-            get(|OwnerState(_): OwnerState<AppState>| async { StatusCode::NO_CONTENT }),
-        );
+        let router =
+            Router::new().route("/owner", get(|_: Owner| async { StatusCode::NO_CONTENT }));
         let rejected = router
             .clone()
-            .with_state(state.clone())
+            .with_state(AppState::from(state.clone()))
             .oneshot(
                 Request::builder()
                     .uri("/owner")

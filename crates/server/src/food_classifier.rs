@@ -1,6 +1,5 @@
 //! Advisory catalogue selection: only supplied, user-visible IDs are eligible.
-use crate::request_context::OwnerState as State;
-use crate::{AppState, Food, ai, ai_key, with_db};
+use crate::{Food, Owner, ai, ai_key, with_db};
 use axum::{Json, http::StatusCode};
 use serde::{Deserialize, Serialize};
 
@@ -93,7 +92,7 @@ fn question(
 /// past quantities add tokens without helping that decision; keep only basic
 /// nutrition for ambiguous names. This never changes stored food nutrition.
 async fn candidate_context(
-    state: AppState,
+    state: Owner,
     candidates: &[Food],
 ) -> Result<serde_json::Map<String, serde_json::Value>, StatusCode> {
     let candidates = candidates.to_vec();
@@ -115,7 +114,7 @@ async fn candidate_context(
 }
 
 pub async fn recommend(
-    state: AppState,
+    state: Owner,
     query: &str,
     candidates: &[Food],
 ) -> Result<Recommendation, StatusCode> {
@@ -131,7 +130,7 @@ pub async fn recommend(
 }
 
 pub async fn classify(
-    State(state): State<AppState>,
+    state: Owner,
     Json(request): Json<Request>,
 ) -> Result<Json<Recommendation>, StatusCode> {
     if request.query.trim().is_empty()
@@ -283,7 +282,7 @@ mod tests {
         }
         let stored = foods::nutrients(&conn, &id).unwrap();
         let context = candidate_context(
-            AppState {
+            Owner {
                 database: Arc::new(database),
                 user_id: "user".into(),
             },

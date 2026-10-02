@@ -1,6 +1,6 @@
 //! Durable, sequential background recipe reconstruction and library management.
-use crate::request_context::OwnerState as State;
-use crate::{AppState, Food, with_db};
+use crate::AppState;
+use crate::{Food, Owner, with_db};
 use axum::{
     Json, Router,
     extract::Path,
@@ -26,7 +26,7 @@ struct LibraryFood {
     serving: library::ServingSummary,
 }
 
-async fn list(State(state): State<AppState>) -> Result<Json<Library>, StatusCode> {
+async fn list(state: Owner) -> Result<Json<Library>, StatusCode> {
     let user = state.user_id.clone();
     with_db(state, move |conn| {
         Ok(Json(Library {
@@ -45,10 +45,7 @@ async fn list(State(state): State<AppState>) -> Result<Json<Library>, StatusCode
     })
     .await
 }
-async fn delete(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-) -> Result<StatusCode, StatusCode> {
+async fn delete(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
     let user = state.user_id.clone();
     if with_db(state, move |conn| library::delete(conn, &user, &id)).await? {
         Ok(StatusCode::NO_CONTENT)
@@ -63,7 +60,7 @@ struct Retry {
     name: Option<String>,
 }
 async fn retry(
-    State(state): State<AppState>,
+    state: Owner,
     Path(id): Path<String>,
     Json(request): Json<Retry>,
 ) -> Result<StatusCode, StatusCode> {
@@ -91,10 +88,7 @@ async fn retry(
         Err(StatusCode::NOT_FOUND)
     }
 }
-async fn dismiss(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-) -> Result<StatusCode, StatusCode> {
+async fn dismiss(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
     let user = state.user_id.clone();
     let found = with_db(state,move |conn| Ok(conn.execute("UPDATE library_imports SET state='dismissed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2 AND food_id IS NULL",params![id,user.as_ref()])? > 0)).await?;
     if found {
@@ -104,7 +98,7 @@ async fn dismiss(
     }
 }
 async fn staged(
-    State(state): State<AppState>,
+    state: Owner,
     Path(id): Path<String>,
 ) -> Result<Json<library::ImportItem>, StatusCode> {
     let user = state.user_id.clone();
@@ -117,7 +111,7 @@ async fn staged(
 }
 
 async fn import_reference(
-    State(state): State<AppState>,
+    state: Owner,
     Path(id): Path<String>,
 ) -> Result<Json<Option<LibraryRow>>, StatusCode> {
     let user = state.user_id.clone();
@@ -158,8 +152,10 @@ pub async fn start(state: AppState) -> Result<(), StatusCode> {
         loop {
             match with_db(state.clone(), library::claim_any).await {
                 Ok(Some((user, item))) => {
-                    let mut owner = state.clone();
-                    owner.user_id = user.into();
+                    let owner = Owner {
+                        database: state.database.clone(),
+                        user_id: user.into(),
+                    };
                     if let Err(error) = crate::ai_debug::USER
                         .scope(owner.user_id.to_string(), reconstruct(owner.clone(), &item))
                         .await
@@ -177,7 +173,7 @@ pub async fn start(state: AppState) -> Result<(), StatusCode> {
     Ok(())
 }
 
-async fn reconstruct(state: AppState, item: &library::ImportItem) -> Result<(), String> {
+async fn reconstruct(state: Owner, item: &library::ImportItem) -> Result<(), String> {
     let row: LibraryRow =
         serde_json::from_str(&item.payload).map_err(|_| "Invalid stored workbook row")?;
     let text = if !row.ingredients.trim().is_empty() {
@@ -202,7 +198,7 @@ async fn reconstruct(state: AppState, item: &library::ImportItem) -> Result<(), 
 }
 
 async fn apply(
-    state: AppState,
+    state: Owner,
     item: &library::ImportItem,
     proposals: Vec<crate::describe::Proposal>,
 ) -> Result<(), String> {
@@ -358,7 +354,7 @@ mod tests {
         tracker_import::macrofactor_library::save(&mut conn, "user", &[row()]).unwrap();
         let item = library::claim(&mut conn, "user").unwrap().unwrap();
         let food = item.food_id.clone().unwrap();
-        let state = AppState {
+        let state = Owner {
             database: database.clone().into(),
             user_id: "user".into(),
         };
@@ -465,7 +461,7 @@ mod tests {
         bad.grams = None;
         tracker_import::macrofactor_library::save(&mut conn, "user", &[bad]).unwrap();
         let item = library::imports(&conn, "user").unwrap().remove(0);
-        let router = crate::app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: database.into(),
             user_id: "user".into(),
         });
@@ -594,11 +590,11 @@ mod tests {
         bad.serving = "slice".into();
         tracker_import::macrofactor_library::save(&mut conn, "user", &[bad.clone()]).unwrap();
         let item = library::imports(&conn, "user").unwrap().remove(0);
-        let router = crate::app(AppState {
+        let router = crate::request_context::fixture_app(crate::Owner {
             database: database.clone().into(),
             user_id: "user".into(),
         });
-        let other = crate::app(AppState {
+        let other = crate::request_context::fixture_app(crate::Owner {
             database: database.into(),
             user_id: "other".into(),
         });

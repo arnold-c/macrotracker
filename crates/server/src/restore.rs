@@ -11,10 +11,11 @@
 //! source and source id), because re-importing MacroFactor data creates rows
 //! with fresh ids. Ids of matched rows are remapped for their child rows.
 
+use crate::AppState;
 mod portable;
 mod program_history;
 
-use crate::{AppState, request_context::OwnerState as State};
+use crate::Owner;
 use axum::{Json, Router, extract::DefaultBodyLimit, http::StatusCode, routing::post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -977,7 +978,7 @@ pub(super) fn restore_fresh(conn: &mut Connection, backup: &Value) -> Result<Str
 type ApiError = (StatusCode, String);
 
 async fn blocking<T: Send + 'static>(
-    state: AppState,
+    state: Owner,
     work: impl FnOnce(&mut Connection, &str) -> Result<T, String> + Send + 'static,
 ) -> Result<T, ApiError> {
     tokio::task::spawn_blocking(move || {
@@ -990,7 +991,7 @@ async fn blocking<T: Send + 'static>(
 }
 
 async fn preview_handler(
-    State(state): State<AppState>,
+    state: Owner,
     Json(request): Json<PreviewRequest>,
 ) -> Result<Json<Report>, ApiError> {
     blocking(state, move |conn, user| {
@@ -1001,7 +1002,7 @@ async fn preview_handler(
 }
 
 async fn restore_handler(
-    State(state): State<AppState>,
+    state: Owner,
     Json(request): Json<RestoreRequest>,
 ) -> Result<Json<RestoreResult>, ApiError> {
     if request.confirmation != "RESTORE" {

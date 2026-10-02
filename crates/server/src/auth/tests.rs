@@ -43,7 +43,6 @@ impl Fixture {
         }
         let app = AppState {
             database: Arc::new(path),
-            user_id: "legacy".into(),
         };
         let state = AuthState {
             app: app.clone(),

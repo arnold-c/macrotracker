@@ -1,6 +1,6 @@
 //! Program dashboards use the same causal history as the main progress reports.
-use crate::request_context::OwnerState as State;
-use crate::{AppState, ExpenditurePoint, TrendPoint, expenditure_history_at, with_db};
+use crate::AppState;
+use crate::{ExpenditurePoint, Owner, TrendPoint, expenditure_history_at, with_db};
 use axum::{
     Json, Router,
     extract::{Path, Query},
@@ -140,7 +140,7 @@ fn reports(
     Ok(result)
 }
 async fn list(
-    State(state): State<AppState>,
+    state: Owner,
     Query(params): Query<Params>,
 ) -> Result<Json<Vec<ProgramSummary>>, StatusCode> {
     let end =
@@ -157,7 +157,7 @@ async fn list(
     ))
 }
 async fn detail(
-    State(state): State<AppState>,
+    state: Owner,
     Path(id): Path<String>,
     Query(params): Query<Params>,
 ) -> Result<Json<Report>, StatusCode> {
@@ -174,10 +174,7 @@ async fn detail(
         .ok_or(StatusCode::NOT_FOUND)?,
     ))
 }
-async fn delete(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-) -> Result<StatusCode, StatusCode> {
+async fn delete(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
     if id == "default" {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -199,7 +196,7 @@ struct TargetWeight {
 }
 
 async fn set_target_weight(
-    State(state): State<AppState>,
+    state: Owner,
     Path(id): Path<String>,
     Json(target): Json<TargetWeight>,
 ) -> Result<StatusCode, StatusCode> {
@@ -263,11 +260,11 @@ mod tests {
             prior,
         )
         .unwrap();
-        let owner = crate::app(AppState {
+        let owner = crate::request_context::fixture_app(crate::Owner {
             database: database.clone().into(),
             user_id: "owner".into(),
         });
-        let other = crate::app(AppState {
+        let other = crate::request_context::fixture_app(crate::Owner {
             database: database.into(),
             user_id: "other".into(),
         });
@@ -364,11 +361,11 @@ mod tests {
             tracker_core::expenditure::Prior::new(2400.0, 480.0).unwrap(),
         )
         .unwrap();
-        let owner = crate::app(AppState {
+        let owner = crate::request_context::fixture_app(crate::Owner {
             database: database.clone().into(),
             user_id: "owner".into(),
         });
-        let other = crate::app(AppState {
+        let other = crate::request_context::fixture_app(crate::Owner {
             database: database.into(),
             user_id: "other".into(),
         });

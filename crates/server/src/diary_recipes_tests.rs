@@ -37,7 +37,7 @@ async fn recipe_edit_routes_validate_scope_and_persist_an_entry_only_variant() {
             VALUES ('entry','user','recipe',25,25,'2026-01-01T12:00:00Z','2026-01-01','UTC');
         INSERT INTO log_nutrients(entry_id,nutrient_key,amount) VALUES ('entry','energy',25);").unwrap();
     drop(conn);
-    let app = crate::app(crate::AppState {
+    let app = crate::request_context::fixture_app(crate::Owner {
         database: database.clone().into(),
         user_id: "user".into(),
     });
@@ -58,7 +58,7 @@ async fn recipe_edit_routes_validate_scope_and_persist_an_entry_only_variant() {
     assert_eq!(detail["modified"], true);
     assert_eq!(detail["original_food_id"], "recipe");
     assert_eq!(detail["recipe"]["ingredients"][0]["grams"], 50.0);
-    let other = crate::app(crate::AppState {
+    let other = crate::request_context::fixture_app(crate::Owner {
         database: database.clone().into(),
         user_id: "other".into(),
     });

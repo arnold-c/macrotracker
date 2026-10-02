@@ -416,10 +416,11 @@ bootstrap owner) and the per-request owner inserted by `auth::protect`;
 `request_context::OwnerState` picks the request extension, with a
 `#[cfg(test)]` fallback to router state.
 
-- [ ] Split into router state without a user (`AppState { database }`) and an
+- [x] Split into router state without a user (`AppState { database }`) and an
       `Owner { database, user_id }` extractor available only from the verified
-      request extension. Bootstrap-only code (`auth::initialize`,
-      `library::start`) receives the bootstrap ID explicitly.
+      request extension. `auth::initialize` receives the bootstrap ID
+      explicitly. The global Library worker needs only the database and
+      constructs an Owner from the actual claimed job's owner, not bootstrap.
 - [x] Replace the test fallback with a small test helper that wraps a router
       and injects an `Owner` extension, so tests no longer depend on a
       production code path that only exists under `cfg(test)`.
@@ -430,7 +431,12 @@ Execution note: extraction now rejects missing request extensions even in
 unit builds. The fixture router explicitly supplies synthetic context and
 never overwrites an already verified owner. Tests cover missing-extension
 401 and verified-owner precedence; authenticated isolation tests passed in
-backend run `20261002T211615Z-42714`. The state/type split remains open.
+backend run `20261002T211615Z-42714`. The completed type split removes
+`OwnerState` and the test-specific production router path entirely. Synthetic
+fixtures wrap the real user-free app with explicit Owner extensions; real
+auth fixtures use the real router without fixture injection. `with_db` keeps
+one connection off the executor and accepts user-free database context.
+Type-split gate: `20261002T223505Z-90556`, exit 0.
 
 Additional discrepancy found during the type audit: the classifier handler
 imports axum's router `State`, unlike the other personal handlers. A verified

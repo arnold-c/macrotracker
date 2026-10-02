@@ -1,6 +1,7 @@
 //! Personal records copied into the authenticated owner's account, not a
 //! credential/account restore. Reuse the transactional review/merge engine.
 use super::*;
+use crate::AppState;
 use axum::routing::get;
 use sha2::{Digest, Sha256};
 
@@ -585,9 +586,7 @@ fn transfer(
     Ok(report)
 }
 
-async fn export_handler(
-    State(state): State<AppState>,
-) -> Result<impl axum::response::IntoResponse, ApiError> {
+async fn export_handler(state: Owner) -> Result<impl axum::response::IntoResponse, ApiError> {
     let backup = blocking(state, |conn, owner| {
         let mut backup = crate::import::backup(conn, owner)?;
         backup["format"] = PORTABLE_FORMAT.into();
@@ -608,7 +607,7 @@ async fn export_handler(
     ))
 }
 async fn preview_handler(
-    State(state): State<AppState>,
+    state: Owner,
     Json(input): Json<ImportRequest>,
 ) -> Result<Json<Report>, ApiError> {
     blocking(state, move |conn, owner| {
@@ -619,7 +618,7 @@ async fn preview_handler(
     .map(Json)
 }
 async fn import_handler(
-    State(state): State<AppState>,
+    state: Owner,
     Json(input): Json<ImportRequest>,
 ) -> Result<Json<RestoreResult>, ApiError> {
     if input.confirmation.as_deref() != Some("IMPORT") {
