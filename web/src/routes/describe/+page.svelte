@@ -229,7 +229,7 @@
               {@const portion = row.portions.find((item) => item.id === row.portionId)}
               {#if portion && Number.isFinite(row.quantity) && row.quantity > 0}
                 {@const grams = portion.grams * row.quantity}
-                <details>
+                <details open>
                   <summary>Nutrition for selected amount · {Number(grams.toFixed(1))} g</summary>
                   <p>Values for {row.quantity} × {portion.name} of {row.selectedFood.name} ({Number(grams.toFixed(1))} g):</p>
                   <ul>

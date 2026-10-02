@@ -20,7 +20,7 @@
   let order = $state<Source[]>([...sources]);
   let enabled = $state<Source[]>([...sources]);
   let favorites = $state<string[]>([]);
-  let showMacros = $state(false);
+  let showMacros = $state(true);
   let classifierEnabled = $state(false);
   let classifying = $state(false);
   let recommendation = $state<string | null>(null);
