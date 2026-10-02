@@ -649,7 +649,7 @@ week**; support that as well as kg/week.
       into sidebar-accessible tutorial pages. Keep validation, empty states,
       provenance and AI review warnings in context.
 - [x] when adding food items to the diary using the various search items, whether that is directly searching for food items or using the replace functionality if it has been added via AI, describe the default viewing should show the macro information. It shouldn’t need to be manually to every time.
-- [ ] in the settings, the administrator setting should be grouped into their own page not included in the normal settings flow the AI and the user account should still have their own administrative pages though
+- [x] in the settings, the administrator setting should be grouped into their own page not included in the normal settings flow the AI and the user account should still have their own administrative pages though
 - [ ] in the administrative user accounts page it should be possible to see who has an account within the system as well as revoking/deleting their access and exporting a particular users data via this administrative page
 - [ ] the administrative settings also needs to have a mechanism to access logs for every AI use case both for the general set up, but also on a per user basis the log files produced should be user specific
 - [ ] went on mobile and clicking on a text box to edit or send some texts don’t zoom in

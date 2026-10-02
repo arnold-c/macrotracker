@@ -3,6 +3,7 @@ import { render } from 'svelte/server';
 import { authentication } from './auth';
 import AdminAccounts from './AdminAccounts.svelte';
 import SettingsTabs from './SettingsTabs.svelte';
+import AdminTabs from './AdminTabs.svelte';
 
 afterEach(() => authentication.set({ ready: false, account: null, error: '' }));
 function account(is_admin: boolean) {
@@ -17,9 +18,14 @@ it('shows administrator account management only to administrators, while persona
   expect(body).toContain('/settings/import');
   account(true);
   body = render(SettingsTabs, { props: { current: 'accounts' } }).body;
-  expect(body).toContain('/settings/accounts');
-  expect(body).toContain('Admin · Accounts');
-  expect(body).toContain('/settings/restore');
+  expect(body).toContain('/admin');
+  expect(body).not.toContain('/settings/accounts');
+  body = render(AdminTabs, { props: { current: 'accounts' } }).body;
+  expect(body).toContain('/admin/accounts');
+  expect(body).toContain('/admin/ai');
+  expect(body).toContain('/admin/restore');
+  account(false);
+  expect(render(AdminTabs, { props: { current: 'accounts' } }).body).not.toContain('/admin/accounts');
 });
 it('makes reauthentication and non-destructive disable semantics explicit', () => {
   const { body } = render(AdminAccounts);

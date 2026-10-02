@@ -2,6 +2,7 @@
   import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import AppHeader from '$lib/AppHeader.svelte';
   import SettingsTabs from '$lib/SettingsTabs.svelte';
+  import AdminTabs from '$lib/AdminTabs.svelte';
   import { page as route } from '$app/state';
   import { onMount } from 'svelte';
   import { api } from '$lib/api';
@@ -63,7 +64,8 @@
   let message = $state('');
   let page = $state(0);
   const pageSize = 50;
-  let section = $derived(route.url.pathname.split('/')[2] || 'user');
+  let administrative = $derived(route.url.pathname.startsWith('/admin') || ['ai', 'accounts', 'restore'].includes(route.url.pathname.split('/')[2]));
+  let section = $derived(route.url.pathname.split('/')[2] || (administrative ? 'overview' : 'user'));
 
   async function loadAiStatus() {
     try {
@@ -216,8 +218,18 @@
 
 <svelte:head><title>Settings · Fitness Tracker</title></svelte:head>
 <main>
-  <AppHeader title="Settings" />
-  <SettingsTabs current={section} />
+  <AppHeader title={administrative ? 'Administration' : 'Settings'} />
+  {#if administrative}
+    <AdminTabs current={section} />
+    {#if !$authentication.account?.is_admin}<p class="error" role="alert">Administrator access is required.</p>
+    {:else if section === 'overview'}
+      <section class="card"><h2>Instance administration</h2>
+        <ul><li><a href="/admin/ai">AI credentials, routing and diagnostics</a></li>
+          <li><a href="/admin/accounts">User accounts and access</a></li>
+          <li><a href="/admin/restore">Restore instance data</a></li></ul>
+      </section>
+    {/if}
+  {:else}<SettingsTabs current={section} />{/if}
   {#if section === 'user'}<UserSettings />{/if}
   {#if section === 'accounts' && $authentication.account?.is_admin}<AdminAccounts />{/if}
   {#if section === 'ai' && $authentication.account?.is_admin}
