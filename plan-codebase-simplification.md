@@ -489,6 +489,14 @@ Empty mutation responses now share `no_content_or_not_found` at all fourteen
 lookups) retain their distinct policies. Boolean and endpoint tests passed:
 `20261002T224135Z-94248`, exit 0.
 
+Date characterization found another discrepancy: plain diary-list and
+`/summary/{date}` read lookups currently accept arbitrary date strings (200,
+empty data, no writes); report/write routes reject invalid dates (400).
+A synthetic endpoint fixture pins the former behavior in
+`20261002T224448Z-97217`, exit 0. Keep those legacy read lookups unchanged
+while introducing LocalDate on already-validated paths/queries; tightening
+those two endpoints requires its own behavioral decision, not a silent move.
+
 ### 2C. Remove transport types that mirror db types
 
 - [x] Where a server struct is a field-for-field copy of a db struct

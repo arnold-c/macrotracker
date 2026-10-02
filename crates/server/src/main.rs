@@ -2123,6 +2123,38 @@ mod tests {
     use tower::ServiceExt;
     use tracker_core::food::FoodSource;
 
+    #[tokio::test]
+    async fn legacy_read_date_lookups_accept_unknown_date_strings_without_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
+            .unwrap();
+        drop(conn);
+        let router = crate::request_context::fixture_app(crate::Owner {
+            database: database.into(),
+            user_id: "test-user".into(),
+        });
+        for uri in [
+            "/api/v1/diary?date=invalid&today=invalid",
+            "/api/v1/summary/invalid",
+        ] {
+            let response = router
+                .clone()
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+        }
+        let conn = tracker_db::open_existing(&dir.path().join("tracker.sqlite")).unwrap();
+        assert_eq!(
+            conn.query_row("SELECT count(*) FROM log_entries", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+
     #[test]
     fn weight_validation_requires_positive_mass_and_consistent_recorded_day() {
         let mut weight = NewWeight {
