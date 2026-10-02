@@ -265,7 +265,41 @@ an appendix.
 - Manual frontend validation during repair also lacked a device time zone
   in this container. The watcher passed that test; do not change application
   behavior based on this environment discrepancy. Subsequent covered
-  validation uses watcher logs per the user's instruction.
+  validation uses watcher logs per the user's instruction. Manual tests are
+  allowed only when watchers do not appear to update (including after installs).
+
+### Completed revisions and validation checkpoint
+
+| Revision | Resolution | Evidence |
+| --- | --- | --- |
+| `txvxtvrz` | 1A catalogue command and isolated spikes | Backend `20261002T200830Z-4162` |
+| `llpkwkty` | 1B legacy trend deletion and causal tests | Backend `20261002T201104Z-5510` |
+| `ysqmwyyr` | 1C unreachable empty intake deletion | Backend `20261002T201257Z-6543` |
+| `yxuywkkn` | 2D food, diary-date and import existence SQL | Backend `20261002T201646Z-8787` |
+| `xoqvmppl` | 2C remove matching transport copies | Characterization `20261002T201836Z-9918`, backend `20261002T202003Z-11763` |
+| `lmsmkmtv` | 0 formatter dependencies/script and mounted native deps | Frontend `20261002T203813Z-19060` |
+| `oszvtlmv` | 0 formatting-only source pass | Combined gate with following test maintenance |
+| `rytpnupy` | Incidental formatting assertions | Frontend `20261002T204751Z-23762` |
+| `owmqnozr` | 0 interface/test-intent inventory | Documentation content review |
+| `pqpvxrlw` | 2B shared weigh-in validation | Backend `20261002T205329Z-26058` |
+| `owopwsqz` | 1A refusal before migrations/seeding | Backend `20261002T205507Z-26784` |
+| `quvkvool` | 14 ADR 0001 implementation clarification | Documentation content review |
+| `mwstvuun` | 14 ADR 0006 administrator authorization amendment | Documentation content review |
+
+All named successful runs completed with exit 0. The formatting-only parent
+initially exposed seven spelling-dependent assertions; the following revision
+fixes only those incidental assumptions, and the combined gate passes. The
+latest frontend pass has 348 tests, zero Svelte errors/warnings and a successful
+production build. No manual run is presented as a passing watcher result.
+
+**This is an intermediate checkpoint, not completion of the plan.** Next is
+2A (router/verified-owner separation), then the remaining 2B helpers and
+Phases 3–13. Reporting/query-count consolidation, wrapper-chain collapse,
+OFF normalization, import staging/order, personal table classification,
+frontend feature/draft/settings/chart restructuring and final regressions
+are not implemented. No date policy, workbook HTTP contract, schema/model
+constant or live-provider behavior has been changed. Remaining documentation,
+embedded-web coverage, rustfmt and real-device checks are explicitly open.
 
 ## Phase 1 — Safety fixes and pure deletions
 
