@@ -2,7 +2,7 @@
 
 Status: revised execution plan. Phase 0's Rust formatting step is complete
 (revision `mrqoytqk`, "fmt: all rust files"; the backend watcher passed on a
-run started after it). Execution started: Phase 1A is implemented; remaining phases are pending.
+run started after it). Execution started: Phases 1A and 1B are implemented; remaining work is pending.
 See the execution record below for validation and tooling constraints.
 
 Purpose: make the codebase as simple and understandable as possible by
@@ -267,13 +267,18 @@ owner rows, and temporary spike output.
 
 ### 1B. Remove the legacy trend comparison and interpolated trend
 
-- [ ] Remove `TrendComparison`, `compare_trend`, and its ignored test from
+- [x] Remove `TrendComparison`, `compare_trend`, and its ignored test from
       `crates/import/src/macrofactor.rs`.
-- [ ] Re-audit callers, then remove `trend_weights` and tests exclusive to it
+- [x] Re-audit callers, then remove `trend_weights` and tests exclusive to it
       from `crates/core/src/trend.rs`.
-- [ ] Replace any mixed legacy tests with direct `causal_trend_weights` tests:
+- [x] Replace any mixed legacy tests with direct `causal_trend_weights` tests:
       input validation, same-day averaging, gaps, and causality.
-- [ ] Keep `compare_expenditure` and current filter tests.
+- [x] Keep `compare_expenditure` and current filter tests.
+
+Execution note: caller audit found only the legacy comparison and its tests.
+Causal tests now directly cover invalid alpha/weights, empty input, same-day
+averaging, unsorted measurements, held gaps and append-only causality.
+Retained historical accuracy figures are explicitly labeled historical.
 
 ### 1C. Delete dead code found in review
 

@@ -309,58 +309,6 @@ pub fn import_reference_expenditure(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct TrendComparison {
-    pub overlapping_days: usize,
-    pub mean_absolute_error_kg: f64,
-}
-
-/// Compare our sparse-weight EWMA against MacroFactor's exported daily
-/// trend on overlapping dates. The methods need not match exactly; this
-/// measures how far apart they are before choosing a smoothing constant.
-pub fn compare_trend(
-    path: &Path,
-    alpha: f64,
-) -> Result<TrendComparison, Box<dyn std::error::Error>> {
-    let mut workbook = open_workbook_auto(path)?;
-    let weights = workbook.worksheet_range("Scale Weight")?;
-    let observations: Vec<_> = weights
-        .rows()
-        .skip(1)
-        .filter_map(|row| {
-            let day = row.first()?.as_date()?;
-            let kg = row.get(1)?.as_f64()?;
-            Some(tracker_core::trend::WeighIn {
-                day: chrono::Datelike::num_days_from_ce(&day),
-                kg,
-            })
-        })
-        .collect();
-    let calculated = tracker_core::trend::trend_weights(&observations, alpha)
-        .ok_or("invalid weigh-ins or smoothing alpha")?;
-    let by_day: std::collections::HashMap<_, _> = calculated
-        .into_iter()
-        .map(|point| (point.day, point.kg))
-        .collect();
-    let reference = workbook.worksheet_range("Weight Trend")?;
-    let errors: Vec<_> = reference
-        .rows()
-        .skip(1)
-        .filter_map(|row| {
-            let day = chrono::Datelike::num_days_from_ce(&row.first()?.as_date()?);
-            let kg = row.get(1)?.as_f64()?;
-            Some((by_day.get(&day)? - kg).abs())
-        })
-        .collect();
-    if errors.is_empty() {
-        return Err("no overlapping trend dates".into());
-    }
-    Ok(TrendComparison {
-        overlapping_days: errors.len(),
-        mean_absolute_error_kg: errors.iter().sum::<f64>() / errors.len() as f64,
-    })
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ExpenditureComparison {
     pub overlapping_days: usize,
     pub mean_absolute_error_kcal: f64,
@@ -549,22 +497,6 @@ mod tests {
         println!("Bayesian inference: {comparison:?}");
         assert!(comparison.overlapping_days > 100);
         assert!(comparison.mean_absolute_error_kcal.is_finite());
-    }
-
-    #[test]
-    #[ignore = "needs a local MacroFactor export in data/"]
-    fn compares_trend_with_export() {
-        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let path = std::fs::read_dir(&data)
-            .unwrap()
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .find(|path| path.extension().is_some_and(|e| e == "xlsx"))
-            .unwrap();
-        let comparison = compare_trend(&path, 0.1).unwrap();
-        println!("{comparison:?}");
-        assert!(comparison.overlapping_days > 400);
-        assert!(comparison.mean_absolute_error_kg.is_finite());
     }
 
     #[test]

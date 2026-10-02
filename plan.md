@@ -130,7 +130,8 @@ data/                 raw downloads and exports (gitignored)
   probability statement. No MCMC step; the MacroFactor daily reference
   remains independent of the filter.
 - **Missing data**: unlogged days are excluded from intake, never zero.
-- Validation: the former interpolated EWMA differed from MacroFactor by
+- Historical validation (not a calibration claim): the removed interpolated
+  EWMA differed from MacroFactor by
   ~0.0096 kg MAE over 741 overlapping days. The old rolling-window
   expenditure differed by ~172 kcal/day MAE over 375 overlapping days.
   The new latent filter differs by ~269 kcal/day MAE on 227 update days
@@ -435,7 +436,7 @@ row with 0.28 g/mL) and flag them rather than trust them.
 | Sheet | Rows | Use |
 | --- | --- | --- |
 | Scale Weight | 412 | Weigh-ins (`Weight (kg)`, `Fat Percent`) |
-| Weight Trend | 776 | Reference trend weight to validate ours |
+| Weight Trend | 776 | Historical reference; legacy comparison removed |
 | Expenditure | 776 | Reference expenditure to validate ours |
 | Calories & Macros | 363 | Daily totals (cross-check the food log) |
 | Partial Logging | 29 | 7 "Yes" days are incomplete; "No" days are complete |
