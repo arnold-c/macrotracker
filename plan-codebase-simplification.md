@@ -6,6 +6,7 @@ run started after it). Execution started: Phases 1A–1C are implemented except 
 cleanup (scheduled in Phase 5). Phase 2D is implemented independently;
 Phase 2C is implemented with byte-exact response characterization before
 removing the copies. Phases 2A–2B and later work remain pending.
+Phase 0 baseline/tooling inventory and frontend formatting are also complete.
 See the execution record below for validation and tooling constraints.
 
 Purpose: make the codebase as simple and understandable as possible by
@@ -204,7 +205,9 @@ Remaining:
 
 - [x] Preserve the user's root manifest/lockfile deletions; record any other
       in-flight work.
-- [ ] Record current watcher results and commands as the baseline.
+- [x] Record current watcher results and observable suite coverage as the
+      baseline. Exact launch commands are not printed in available logs;
+      embedded-web coverage remains unconfirmed and is not claimed.
 - [x] Decide the single frontend formatter: either declare `prettier` and
       `prettier-plugin-svelte` in `web/package.json` and move `.prettierrc`
       into `web/` (or point to it explicitly), or remove `.prettierrc`. Today
@@ -212,13 +215,19 @@ Remaining:
       files are not. Dependency installation needs approval.
 - [x] If a formatter is adopted, apply it in one formatting-only revision
       before any frontend file moves.
-- [ ] Inventory: public HTTP routes and which frontend code calls each;
+- [x] Inventory: public HTTP routes and which frontend code calls each;
       CLI/maintenance commands; backup format names; session/local storage
       keys; module entry points. Flag endpoints with no caller for later
       review (e.g. `GET /api/v1/summary/{date}` has no frontend caller).
       Do not remove any endpoint without user approval.
-- [ ] Inventory `?raw` tests and what each intends to protect, for use by
+- [x] Inventory `?raw` tests and what each intends to protect, for use by
       the just-in-time rule.
+
+Inventory appendix: [HTTP, commands, formats, storage and test intent](docs/simplification-inventory.md).
+The appendix flags uncoupled list endpoints as well as the date-summary
+endpoint; none is removed. Frontend watcher passed after formatting and
+incidental assertion maintenance (`20261002T204751Z-23762`). Rust formatting
+of new changes remains blocked by the missing sandbox toolchain component.
 
 Acceptance: baseline recorded; one frontend formatting invocation is
 documented and works from `web/`; endpoint inventory exists in this plan or
