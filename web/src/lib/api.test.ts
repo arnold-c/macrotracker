@@ -13,9 +13,30 @@ it('retains structured failure details and the server message for both API helpe
   }
 });
 
-it('keeps status-based errors when the response body is not structured JSON', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('Bad Gateway', { status: 502 })));
-  await expect(api('/describe')).rejects.toMatchObject({ message: 'Request failed (502)', status: 502, details: null });
+it('shows plain-text import validation reasons for both API helpers', async () => {
+  for (const message of ['Goals & Programs would overlap existing dated programs.', 'Program ends before it starts', 'Missing goals dependency for targets']) {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(message, { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8' } })));
+    for (const request of [() => api('/data/personal/preview'), () => apiOptional('/data/personal/preview')]) {
+      await expect(request()).rejects.toMatchObject({ message, status: 400, details: message });
+    }
+  }
+});
+
+it('keeps status-based errors for empty responses and proxy HTML pages', async () => {
+  for (const body of ['', '<html>Bad Gateway</html>']) {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 502, headers: { 'content-type': 'text/html' } })));
+    await expect(api('/describe')).rejects.toMatchObject({ message: 'Request failed (502)', status: 502, details: null });
+  }
+});
+
+it('preserves status and authentication notifications when an error body cannot be read', async () => {
+  const dispatchEvent = vi.fn();
+  vi.stubGlobal('window', { dispatchEvent });
+  const response = new Response(null, { status: 401 });
+  vi.spyOn(response, 'text').mockRejectedValue(new Error('Response stream interrupted'));
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+  await expect(api('/profile')).rejects.toMatchObject({ message: 'Request failed (401)', status: 401, details: null });
+  expect(dispatchEvent).toHaveBeenCalledTimes(1);
 });
 
 it('does not hide HTTP failures behind an empty or unrelated JSON message', async () => {

@@ -321,6 +321,19 @@ macro targets weekly.
   and image data are redacted. Turning it off retains existing files, but
   stops logging even for in-flight calls. Excluded from backups.
 
+### Application diagnostics (planned)
+
+- **Per-user application log** — administrator-enabled application-wide
+  diagnostics, with each authenticated user's events in separate server-side
+  files so the operator can investigate bugs retrospectively. This is distinct
+  from temporary AI payload logging and is not implemented yet. Attribution
+  must use the verified account ID, not usernames supplied by requests.
+  Recommended contents are correlated request outcomes, safe validation reasons
+  and background-job events, not passwords, cookies, tokens, keys or uploaded
+  health-data payloads. Anonymous/startup events need a separate instance log.
+  Retention, rotation, automatic shutoff and browser-error coverage remain to
+  be agreed; diagnostics are excluded from personal JSON exports/backups.
+
 ### Body and energy
 
 - **Weigh-in** — a body weight measurement at a timestamp.

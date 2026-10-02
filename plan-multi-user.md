@@ -195,6 +195,19 @@ features but cannot inspect or alter service configuration. Enforce permission
 checks on APIs, not just hidden navigation. Recommend keeping payload-logging
 controls here too, because diagnostics can contain any user's food text.
 
+### Application-wide per-user diagnostics (confirmed requirement; planned)
+
+Administrator settings must offer opt-in logging across the application, with
+separate files for each authenticated user so the operator can retrospectively
+troubleshoot bugs. This is separate from the existing temporary AI payload log.
+Bind events to verified account IDs; put anonymous/startup events in an instance
+log rather than creating files from submitted login names. Recommend request
+IDs, route templates, status/timing, safe validation reasons and background-job
+outcomes; never collect credentials, cookies, headers, query strings or complete
+uploaded JSON/health records by default. Restrict controls/access to admins and
+keep files private and outside personal JSON exports/backups. Retention, file
+rotation, automatic shutoff and client-side error coverage remain unresolved.
+
 ## Remaining decisions and recommendations
 
 Resolve these one at a time; agreed requirements above are not reopened.

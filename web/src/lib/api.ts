@@ -24,8 +24,10 @@ export interface TodaySummary {
 
 export class ApiError extends Error {
   constructor(public status: number, public details: unknown = null) {
-    const message = details && typeof details === 'object' && 'message' in details && typeof details.message === 'string' && details.message.trim()
-      ? details.message : `Request failed (${status})`;
+    const message = typeof details === 'string' && details.trim()
+      ? details.trim()
+      : details && typeof details === 'object' && 'message' in details && typeof details.message === 'string' && details.message.trim()
+        ? details.message : `Request failed (${status})`;
     super(message);
     this.name = 'ApiError';
   }
@@ -33,7 +35,13 @@ export class ApiError extends Error {
 
 async function failure(response: Response): Promise<ApiError> {
   let details: unknown = null;
-  try { details = await response.json(); } catch { /* Plain HTTP errors retain the status-based message. */ }
+  try {
+    const body = await response.text();
+    try { details = JSON.parse(body); } catch {
+      // Import validation uses text/plain; never expose a proxy's HTML error page.
+      if (response.headers.get('content-type')?.split(';')[0].trim() === 'text/plain') details = body;
+    }
+  } catch { /* Preserve HTTP status/authentication handling if the body cannot be read. */ }
   const error = new ApiError(response.status, details);
   const passwordRequired = details && typeof details === 'object' && 'code' in details
     && details.code === 'password_change_required';
