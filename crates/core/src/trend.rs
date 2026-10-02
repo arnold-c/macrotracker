@@ -68,11 +68,8 @@ mod tests {
             ]
         );
         let before = causal_trend_weights(&[first, later], 0.5).unwrap();
-        let after = causal_trend_weights(
-            &[first, later, WeighIn { day: 5, kg: 90.0 }],
-            0.5,
-        )
-        .unwrap();
+        let after =
+            causal_trend_weights(&[first, later, WeighIn { day: 5, kg: 90.0 }], 0.5).unwrap();
         assert_eq!(&after[..before.len()], before);
     }
 

@@ -37,7 +37,11 @@ fn run(args: &[String]) -> Result<String, Box<dyn Error>> {
     }
 }
 
-fn import_catalogue(data: &str, database: &str, allow_existing: bool) -> Result<String, Box<dyn Error>> {
+fn import_catalogue(
+    data: &str,
+    database: &str,
+    allow_existing: bool,
+) -> Result<String, Box<dyn Error>> {
     let database = Path::new(database);
     // Refuse owned databases before `open` can migrate or reseed them.
     // Keep the importer's check too, in case another writer added an owner.
@@ -49,7 +53,11 @@ fn import_catalogue(data: &str, database: &str, allow_existing: bool) -> Result<
     let mut conn = tracker_db::open(database)?;
     let results = tracker_import::catalogue::import(&mut conn, Path::new(data), allow_existing)
         .map_err(|error| -> Box<dyn Error> { error })?;
-    Ok(results.into_iter().map(|(name, stats)| format!("{name}: {} added, {} skipped", stats.added, stats.skipped)).collect::<Vec<_>>().join("\n"))
+    Ok(results
+        .into_iter()
+        .map(|(name, stats)| format!("{name}: {} added, {} skipped", stats.added, stats.skipped))
+        .collect::<Vec<_>>()
+        .join("\n"))
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -68,15 +76,30 @@ mod tests {
         let database = dir.path().join("owned.sqlite");
         {
             let conn = tracker_db::open(&database).unwrap();
-            conn.execute("INSERT INTO users(id) VALUES ('owner')", []).unwrap();
+            conn.execute("INSERT INTO users(id) VALUES ('owner')", [])
+                .unwrap();
         }
-        let args = vec!["catalogue".into(), "missing-inputs".into(), database.to_str().unwrap().into()];
-        assert!(run(&args).unwrap_err().to_string().contains("--allow-existing"));
+        let args = vec![
+            "catalogue".into(),
+            "missing-inputs".into(),
+            database.to_str().unwrap().into(),
+        ];
+        assert!(
+            run(&args)
+                .unwrap_err()
+                .to_string()
+                .contains("--allow-existing")
+        );
         let conn = tracker_db::open_existing(&database).unwrap();
         assert!(tracker_db::has_personal_data(&conn).unwrap());
         let mut allowed = args;
         allowed.push("--allow-existing".into());
-        assert!(!run(&allowed).unwrap_err().to_string().contains("--allow-existing"));
+        assert!(
+            !run(&allowed)
+                .unwrap_err()
+                .to_string()
+                .contains("--allow-existing")
+        );
         assert!(tracker_db::has_personal_data(&conn).unwrap());
     }
 
@@ -85,12 +108,27 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("legacy.sqlite");
         let conn = tracker_db::rusqlite::Connection::open(&database).unwrap();
-        conn.execute_batch("CREATE TABLE users(id TEXT PRIMARY KEY); INSERT INTO users(id) VALUES ('owner');").unwrap();
-        assert!(import_catalogue("missing-inputs", database.to_str().unwrap(), false)
-            .unwrap_err().to_string().contains("--allow-existing"));
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE users(id TEXT PRIMARY KEY); INSERT INTO users(id) VALUES ('owner');",
+        )
+        .unwrap();
+        assert!(
+            import_catalogue("missing-inputs", database.to_str().unwrap(), false)
+                .unwrap_err()
+                .to_string()
+                .contains("--allow-existing")
+        );
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
         assert_eq!(version, 0);
-        let tables: usize = conn.query_row("SELECT count(*) FROM sqlite_master WHERE type='table'", [], |row| row.get(0)).unwrap();
+        let tables: usize = conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='table'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert_eq!(tables, 1);
         assert!(tracker_db::has_personal_data(&conn).unwrap());
     }

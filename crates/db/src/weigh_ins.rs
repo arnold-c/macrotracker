@@ -64,7 +64,12 @@ pub fn list(conn: &Connection, user_id: &str) -> Result<Vec<WeighIn>> {
 
 /// Repeat-import identity includes owner, timestamp and the recorded zone.
 /// Deliberately includes tombstones, as the original import check did.
-pub fn exists_at(conn: &Connection, user_id: &str, measured_at: &str, time_zone: &str) -> Result<bool> {
+pub fn exists_at(
+    conn: &Connection,
+    user_id: &str,
+    measured_at: &str,
+    time_zone: &str,
+) -> Result<bool> {
     conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM weigh_ins WHERE user_id=?1 AND measured_at=?2 AND time_zone=?3)",
         params![user_id, measured_at, time_zone],

@@ -29,11 +29,21 @@ pub fn import(
         ("fndds", fdc::Dataset::Fndds),
         ("branded", fdc::Dataset::Branded),
     ] {
-        results.push((name, fdc::import(conn, &data.join("fdc").join(name), dataset)?));
+        results.push((
+            name,
+            fdc::import(conn, &data.join("fdc").join(name), dataset)?,
+        ));
     }
     let csv = data.join("off/en.openfoodfacts.org.products.csv");
-    let off_path = if csv.exists() { csv } else { csv.with_extension("csv.gz") };
-    results.push(("off", off::import(conn, &off_path, &["en:canada", "en:united-states"])?));
+    let off_path = if csv.exists() {
+        csv
+    } else {
+        csv.with_extension("csv.gz")
+    };
+    results.push((
+        "off",
+        off::import(conn, &off_path, &["en:canada", "en:united-states"])?,
+    ));
     Ok(results)
 }
 
@@ -45,9 +55,14 @@ mod tests {
     fn refuses_personal_database_before_reading_inputs_and_preserves_rows() {
         let mut conn = tracker_db::open_in_memory().unwrap();
         assert!(ensure_catalogue_only(&conn, false).is_ok());
-        conn.execute("INSERT INTO users(id) VALUES ('owner')", []).unwrap();
-        assert!(import(&mut conn, Path::new("missing-inputs"), false)
-            .unwrap_err().to_string().contains("--allow-existing"));
+        conn.execute("INSERT INTO users(id) VALUES ('owner')", [])
+            .unwrap();
+        assert!(
+            import(&mut conn, Path::new("missing-inputs"), false)
+                .unwrap_err()
+                .to_string()
+                .contains("--allow-existing")
+        );
         assert!(ensure_catalogue_only(&conn, true).is_ok());
         assert!(tracker_db::has_personal_data(&conn).unwrap());
     }

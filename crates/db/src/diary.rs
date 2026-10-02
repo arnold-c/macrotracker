@@ -459,8 +459,14 @@ mod tests {
                 .local_date,
             "2026-01-02"
         );
-        assert_eq!(dates(&conn, "user", None).unwrap(), vec!["2026-01-01", "2026-01-02"]);
-        assert_eq!(dates(&conn, "user", Some(("2026-01-02", "2026-01-02"))).unwrap(), vec!["2026-01-02"]);
+        assert_eq!(
+            dates(&conn, "user", None).unwrap(),
+            vec!["2026-01-01", "2026-01-02"]
+        );
+        assert_eq!(
+            dates(&conn, "user", Some(("2026-01-02", "2026-01-02"))).unwrap(),
+            vec!["2026-01-02"]
+        );
         assert!(dates(&conn, "other", None).unwrap().is_empty());
         delete_entry(&conn, "user", "first").unwrap();
         assert_eq!(dates(&conn, "user", None).unwrap(), vec!["2026-01-01"]);

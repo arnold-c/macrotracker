@@ -504,7 +504,11 @@ pub struct DetailMetadata {
     pub portion_reference: Option<String>,
 }
 
-pub fn detail_metadata(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<DetailMetadata>> {
+pub fn detail_metadata(
+    conn: &Connection,
+    user_id: &str,
+    food_id: &str,
+) -> Result<Option<DetailMetadata>> {
     conn.query_row(
         "SELECT name,brand,portion_reference FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2)",
         params![food_id, user_id],
@@ -630,16 +634,36 @@ mod tests {
     #[test]
     fn detail_metadata_preserves_reference_and_owner_visibility() {
         let conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('owner'), ('other')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('owner'), ('other')", [])
+            .unwrap();
         let id = insert_food(&conn, &banana()).unwrap().unwrap();
         assert_eq!(barcodes(&conn, &id).unwrap(), vec!["00000000000017"]);
-        assert_eq!(detail_metadata(&conn, "other", &id).unwrap().unwrap().name, "Banana, raw");
-        conn.execute("UPDATE foods SET user_id='owner', portion_reference='{}' WHERE id=?1", [&id]).unwrap();
+        assert_eq!(
+            detail_metadata(&conn, "other", &id).unwrap().unwrap().name,
+            "Banana, raw"
+        );
+        conn.execute(
+            "UPDATE foods SET user_id='owner', portion_reference='{}' WHERE id=?1",
+            [&id],
+        )
+        .unwrap();
         assert!(detail_metadata(&conn, "other", &id).unwrap().is_none());
-        assert_eq!(detail_metadata(&conn, "owner", &id).unwrap().unwrap().portion_reference.as_deref(), Some("{}"));
-        conn.execute("UPDATE foods SET deleted_at='now' WHERE id=?1", [&id]).unwrap();
+        assert_eq!(
+            detail_metadata(&conn, "owner", &id)
+                .unwrap()
+                .unwrap()
+                .portion_reference
+                .as_deref(),
+            Some("{}")
+        );
+        conn.execute("UPDATE foods SET deleted_at='now' WHERE id=?1", [&id])
+            .unwrap();
         assert!(detail_metadata(&conn, "owner", &id).unwrap().is_none());
-        assert!(detail_metadata(&conn, "owner", "missing").unwrap().is_none());
+        assert!(
+            detail_metadata(&conn, "owner", "missing")
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
