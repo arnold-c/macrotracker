@@ -5,7 +5,11 @@
     ScanBarcode, Sparkles, PackagePlus, ChefHat, ChevronLeft, ChevronRight,
     ChevronUp, ChevronDown } from '@lucide/svelte';
   import { activeSection } from './navigation';
-  import { api } from './api';
+  import { api, apiOptional, localDay } from './api';
+  import { checkInDue, type CheckInTarget } from './weekly-check-in';
+  import type { WeekStart } from './diary-calendar';
+
+  let weeklyReminder = $state(false);
   import { needsWeighIn } from './weigh-in-reminder';
 
   let missingWeighIn = $state(false);
@@ -24,6 +28,13 @@
       try {
         const measurements = await api<{ local_date: string }[]>('/weigh-ins');
         if (active) missingWeighIn = needsWeighIn(measurements);
+        const today = localDay(new Date());
+        const [preferences, target, goal] = await Promise.all([
+          api<{ week_start: WeekStart }>('/preferences'),
+          apiOptional<CheckInTarget>(`/targets/${today}`),
+          apiOptional<unknown>('/goal')
+        ]);
+        if (active) weeklyReminder = goal !== null && checkInDue(today, preferences.week_start, target);
       } catch { if (active) missingWeighIn = false; /* Unknown is not missing. */ }
     }
     void refreshReminder();
@@ -59,10 +70,15 @@
     <ChartLine size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Progress">Progress</span>
   </a>
+  <div class="goals-with-reminder">
+    {#if weeklyReminder}
+      <a class="weekly-reminder" href="/check-in" aria-label="Weekly goal check-in due" title="Review this week's goals">!</a>
+    {/if}
   <a class="icon-action" href="/goals" aria-current={section === 'goals' ? 'page' : undefined}>
     <Target size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Goals">Goals &amp; Programs</span>
   </a>
+  </div>
   <a class="icon-action" href="/library" aria-current={section === 'library' ? 'page' : undefined}>
     <Library size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Library">Library</span>
@@ -98,8 +114,10 @@
 </button>
 
 <style>
-  .add-with-reminder { position: relative; }
-  .weigh-in-reminder {
+  .add-with-reminder, .goals-with-reminder { position: relative; }
+  .weekly-reminder { background: #2463a2; }
+  .weigh-in-reminder { background: #234b3b; }
+  .weigh-in-reminder, .weekly-reminder {
     position: absolute;
     top: -0.65rem;
     right: 0;
@@ -109,7 +127,6 @@
     width: 1.25rem;
     height: 1.25rem;
     border-radius: 50%;
-    background: #234b3b;
     color: white;
     font-weight: 700;
     font-size: 0.9rem;

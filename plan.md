@@ -640,7 +640,7 @@ week**; support that as well as kg/week.
 - [x] Update all the edit/delete button actions so they use the icon and font layout used in the diary once an ingredient has been selected
 - [x] Add a warning if today doesn't have a weight in
     - Small warning icon hover above the "Add" button (White exclamation mark in a dark-green filled circle)
--[ ]  Add a small blue warning over the "Goals and Progress" button at the start of the week (as defined in user settings) to remind you to check in with the goal prorgess
+- [x] Add a small blue warning over the "Goals and Progress" button at the start of the week (as defined in user settings) to remind you to check in with the goal prorgess
     - Clicking on it brings you directly into the check in
         - This has a separate page that shows you your new weekly expenditure estimate, whether it's gone up, down, or is flat relative to last week, the same stats for your trend weight, and what this means for your coming week's calorie goals.
 - [ ] When on mobile if you click on a food items quantity box then it should immediately enter into edit mode and select the whole text so it is possible to quickly remove and replace the text values
