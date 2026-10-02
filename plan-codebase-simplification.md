@@ -667,9 +667,9 @@ these to barcode lookups.
       reads JSON. Do not build JSON objects per CSV row.
 - [x] Keep HTTP rate limiting, timeouts, miss behavior, and deduplication;
       keep CSV streaming, gzip, and country filtering.
-- [ ] Separate behavioral revision: adopt the larger nutrient set for HTTP,
+- [x] Separate behavioral revision: adopt the larger nutrient set for HTTP,
       documented and tested.
-- [ ] Tests: kcal/kJ fallback, zero versus missing nutrients, mg/µg
+- [x] Tests: kcal/kJ fallback, zero versus missing nutrients, mg/µg
       conversion, eight-digit barcodes, absent servings, volume without density.
 
 Execution note: `tracker_import::off::normalize_product` now owns the
@@ -677,8 +677,11 @@ mapping, validation, energy and unit conversions, brand/barcode and serving
 normalization. CSV resolves header indices once and supplies borrowed fields;
 HTTP supplies JSON field lookups. Transport scheduling/I/O are unchanged.
 `ServingNames` explicitly preserves the characterized display conventions.
-Structural gate: backend `20261002T212300Z-46834`, exit 0. HTTP retains a
-temporary eight-key compatibility filter only until the behavioral revision.
+Structural gate: backend `20261002T212300Z-46834`, exit 0. The separate
+behavioral revision removes the eight-key HTTP compatibility filter and
+tests all eight added fields with registry units. Behavioral gate: backend
+`20261002T212523Z-48111`, exit 0. ADR 0003 records the change; existing cached
+foods are not rewritten. Phase 6 normalization and its gates are complete.
 
 Acceptance: one nutrient table and one normalization implementation, exercised
 by both adapters.

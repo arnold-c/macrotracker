@@ -58,7 +58,7 @@ pub fn parse_product(response: &Value) -> Option<NewFood> {
     }
     let product = response.get("product")?;
     let facts = product.get("nutriments")?;
-    let mut food = normalize_product(
+    normalize_product(
         |key| product.get(key).and_then(Value::as_str),
         |key| {
             let fields = if key.ends_with("_100g") {
@@ -69,23 +69,7 @@ pub fn parse_product(response: &Value) -> Option<NewFood> {
             fields.get(key).and_then(Value::as_f64)
         },
         ServingNames::Http,
-    )?;
-    // Preserve the characterized HTTP set in this structural revision.
-    // The following behavioral revision removes this compatibility filter.
-    food.nutrients.retain(|(key, _)| {
-        !matches!(
-            *key,
-            "omega_3_ala"
-                | "omega_3_epa"
-                | "omega_3_dha"
-                | "soluble_fibre"
-                | "insoluble_fibre"
-                | "chromium"
-                | "molybdenum"
-                | "chloride"
-        )
-    });
-    Some(food)
+    )
 }
 
 #[cfg(test)]
@@ -93,7 +77,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn csv_and_http_characterize_shared_values_and_legacy_differences() {
+    fn csv_and_http_share_nutrients_and_preserve_serving_labels() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("products.csv");
         std::fs::write(&path, "code\tproduct_name\tbrands\tcountries_tags\tserving_size\tserving_quantity\tenergy-kcal_100g\tenergy-kj_100g\tenergy_100g\tfat_100g\tsodium_100g\tvitamin-d_100g\talpha-linolenic-acid_100g\n06407014\tFood\tBrand, Other\ten:canada\t\t30\t\t836.8\t\t0\t0.25\t0.000001\t0.5\n").unwrap();
@@ -129,11 +113,38 @@ mod tests {
                 .iter()
                 .any(|(key, value)| key == "omega_3_ala" && *value == 0.5)
         );
-        assert!(!http.nutrients.iter().any(|(key, _)| *key == "omega_3_ala"));
+        assert!(http.nutrients.contains(&("omega_3_ala", 0.5)));
+        assert_eq!(csv_nutrients.len(), http.nutrients.len());
         let csv_portions = tracker_db::foods::portions(&conn, &csv.id).unwrap();
         assert_eq!(csv_portions[0].name, "1 serving");
         assert_eq!(http.portions[0].name, "1 serving (30 g)");
         assert_eq!(csv_portions[0].grams, http.portions[0].grams);
+    }
+
+    #[test]
+    fn http_imports_the_complete_shared_nutrient_set() {
+        let food = parse_product(&serde_json::json!({"status":1,"product":{
+            "code":"06407014", "product_name":"Food", "nutriments":{
+                "energy-kcal_100g":100, "alpha-linolenic-acid_100g":0.5,
+                "eicosapentaenoic-acid_100g":0.2, "docosahexaenoic-acid_100g":0.3,
+                "soluble-fiber_100g":2, "insoluble-fiber_100g":3,
+                "chromium_100g":0.000001, "molybdenum_100g":0.000002,
+                "chloride_100g":0.1
+            }
+        }}))
+        .unwrap();
+        for expected in [
+            ("omega_3_ala", 0.5),
+            ("omega_3_epa", 0.2),
+            ("omega_3_dha", 0.3),
+            ("soluble_fibre", 2.0),
+            ("insoluble_fibre", 3.0),
+            ("chromium", 1.0),
+            ("molybdenum", 2.0),
+            ("chloride", 100.0),
+        ] {
+            assert!(food.nutrients.contains(&expected), "missing {expected:?}");
+        }
     }
 
     #[test]
