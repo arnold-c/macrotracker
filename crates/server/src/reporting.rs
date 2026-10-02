@@ -1,8 +1,10 @@
 //! Evidence preparation, program-scoped inference and target projections.
 //! Structural home: no model parameters or date policy are changed here.
 mod intake;
+mod trend;
 pub(crate) use intake::display_intake;
 use intake::model_intake_kcal;
+pub(crate) use trend::{FallbackDate, fill_causal_trend};
 
 use crate::Owner;
 use crate::request_context::{LocalDate, reporting_today, utc_today};
@@ -486,15 +488,13 @@ pub(crate) async fn today_summary(
 ) -> Result<Json<TodaySummary>, StatusCode> {
     let day = params.date.day();
     let today = reporting_today(params.today);
-    let (summary, target, weights, inferred_trend) = state
+    let (summary, target, weights, mut model) = state
         .db(move |conn, user_id| {
             Ok((
                 tracker_db::summary::for_day_at(conn, user_id, &params.date, &today)?,
                 target_for_day_at(conn, user_id, day, &today)?,
                 tracker_db::weigh_ins::list(conn, user_id)?,
-                expenditure_history_at(conn, user_id, day, &today)?
-                    .last()
-                    .and_then(|p| p.trend_kg),
+                expenditure_history_at(conn, user_id, day, &today)?,
             ))
         })
         .await?;
@@ -508,9 +508,12 @@ pub(crate) async fn today_summary(
             })
         })
         .collect();
-    let trend_kg = inferred_trend.or_else(|| {
-        tracker_core::trend::causal_trend_weights(&measurements, 0.1)
-            .and_then(|points| points.last().map(|p| p.kg))
+    let trend_kg = model.last().and_then(|point| point.trend_kg).or_else(|| {
+        let fallback = fill_causal_trend(&mut model, &measurements, FallbackDate::LatestObserved);
+        model
+            .last()
+            .and_then(|point| point.trend_kg)
+            .or_else(|| fallback.as_ref().and_then(|fallback| fallback.last_kg))
     });
     Ok(Json(TodaySummary {
         date: day.to_string(),
@@ -533,7 +536,7 @@ pub(crate) async fn weight_trend(
     state: Owner,
     end: Option<NaiveDate>,
 ) -> Result<Json<Vec<TrendPoint>>, StatusCode> {
-    let (weights, model) = state
+    let (weights, mut model) = state
         .db(move |conn, user_id| {
             let weights = tracker_db::weigh_ins::list(conn, user_id)?;
             let end = end.or_else(|| {
@@ -556,17 +559,9 @@ pub(crate) async fn weight_trend(
             Ok(tracker_core::trend::WeighIn { day, kg: weight.kg })
         })
         .collect::<Result<_, StatusCode>>()?;
-    let trend = tracker_core::trend::causal_trend_weights(&measurements, 0.1)
-        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-    let mut points: std::collections::BTreeMap<String, f64> = trend
-        .into_iter()
-        .map(|point| {
-            let date = NaiveDate::from_num_days_from_ce_opt(point.day)
-                .expect("valid day")
-                .to_string();
-            (date, point.kg)
-        })
-        .collect();
+    let mut points = fill_causal_trend(&mut model, &measurements, FallbackDate::ExactDay)
+        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?
+        .points;
     for point in model {
         if let Some(kg) = point.trend_kg {
             points.insert(point.date, kg);

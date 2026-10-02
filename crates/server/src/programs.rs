@@ -1,7 +1,9 @@
 //! Program dashboards use the same causal history as the main progress reports.
 use crate::AppState;
 use crate::Owner;
-use crate::reporting::{ExpenditurePoint, TrendPoint, expenditure_history_at};
+use crate::reporting::{
+    ExpenditurePoint, FallbackDate, TrendPoint, expenditure_history_at, fill_causal_trend,
+};
 use crate::request_context::{LocalDate, no_content_or_not_found};
 use axum::{
     Json, Router,
@@ -56,19 +58,7 @@ fn reports(
             })
         })
         .collect();
-    let fallback = tracker_core::trend::causal_trend_weights(&measured, 0.1).unwrap_or_default();
-    // Fill missing inferred weight points with the same causal fallback as /weight-trend.
-    for point in &mut history {
-        if point.trend_kg.is_none() {
-            point.trend_kg = fallback
-                .iter()
-                .find(|p| {
-                    NaiveDate::from_num_days_from_ce_opt(p.day)
-                        .is_some_and(|d| d.to_string() == point.date)
-                })
-                .map(|p| p.kg);
-        }
-    }
+    let _ = fill_causal_trend(&mut history, &measured, FallbackDate::ExactDay);
     let mut result = Vec::new();
     for program in programs {
         let start = NaiveDate::parse_from_str(&program.started_on, "%Y-%m-%d")

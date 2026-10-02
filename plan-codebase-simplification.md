@@ -571,12 +571,12 @@ Repeated fallback/computation rules are deliberately retained for 3B–3C.
 
 ### 3B. One implementation of each rule (structural)
 
-- [ ] **Causal fallback**: one function fills missing model `trend_kg` from
+- [x] **Causal fallback**: one function fills missing model `trend_kg` from
       `causal_trend_weights`; replace the three copies in `today_summary`,
       `weight_trend`, and `programs::reports`.
 - [ ] **Same-day averaging**: one `tracker-core` function produces daily mean
       weights; used by `causal_trend_weights` and evidence preparation.
-- [ ] **EWMA constant**: one named constant replaces the repeated `0.1`.
+- [x] **EWMA constant**: one named constant replaces the repeated `0.1`.
 - [x] **Daily intake policies**: name the two existing policies in one place
       and test them:
       - *model evidence*: day is `logged` (before today, non-empty, not marked
@@ -588,6 +588,14 @@ Repeated fallback/computation rules are deliberately retained for 3B–3C.
       transaction boundaries and distinct from pure projections.
 - [ ] Keep numeric inference in `core`, SQL in `db`, orchestration in
       `reporting`.
+
+Execution note: `reporting/trend.rs` is the only server causal EWMA call,
+using the unchanged named 0.1 constant. Missing model trend filling is shared;
+program/trend views retain exact-day lookup, today summary retains held latest
+observed trend and skips fallback when model trend exists. Invalid-input
+error/empty policies remain caller-specific. Calendar ordering of latest
+observations (including extended years) remains numeric, not lexical.
+Backend `20261002T233934Z-83180`, exit 0.
 
 Execution note: `reporting/intake.rs` names model-evidence versus display
 intake. Inference retains `logged`; macros/balance retain non-empty,
