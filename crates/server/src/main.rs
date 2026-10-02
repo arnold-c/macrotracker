@@ -698,16 +698,23 @@ struct NewWeight {
     kg: f64,
 }
 
+impl NewWeight {
+    fn validate(&self) -> Result<(), StatusCode> {
+        if !self.kg.is_finite()
+            || self.kg <= 0.0
+            || !valid_local_day(&self.measured_at, &self.local_date, &self.time_zone)
+        {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+        Ok(())
+    }
+}
+
 async fn add_weight(
     State(state): State<AppState>,
     Json(weight): Json<NewWeight>,
 ) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
-    if !weight.kg.is_finite()
-        || weight.kg <= 0.0
-        || !valid_local_day(&weight.measured_at, &weight.local_date, &weight.time_zone)
-    {
-        return Err(StatusCode::BAD_REQUEST);
-    }
+    weight.validate()?;
     let user_id = state.user_id.clone();
     let id = with_db(state, move |conn| {
         tracker_db::weigh_ins::add(
@@ -739,12 +746,7 @@ async fn update_weight(
     Path(id): Path<String>,
     Json(weight): Json<NewWeight>,
 ) -> Result<StatusCode, StatusCode> {
-    if !weight.kg.is_finite()
-        || weight.kg <= 0.0
-        || !valid_local_day(&weight.measured_at, &weight.local_date, &weight.time_zone)
-    {
-        return Err(StatusCode::BAD_REQUEST);
-    }
+    weight.validate()?;
     let user_id = state.user_id.clone();
     if with_db(state, move |conn| {
         tracker_db::weigh_ins::update(
@@ -2157,6 +2159,31 @@ mod tests {
     };
     use tower::ServiceExt;
     use tracker_core::food::FoodSource;
+
+    #[test]
+    fn weight_validation_requires_positive_mass_and_consistent_recorded_day() {
+        let mut weight = NewWeight {
+            measured_at: "2026-01-01T04:30:00Z".into(),
+            local_date: "2025-12-31".into(),
+            time_zone: "America/Toronto".into(),
+            kg: 80.0,
+        };
+        assert!(weight.validate().is_ok());
+        for kg in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            weight.kg = kg;
+            assert_eq!(weight.validate(), Err(StatusCode::BAD_REQUEST));
+        }
+        weight.kg = 80.0;
+        weight.local_date = "2026-01-01".into();
+        assert_eq!(weight.validate(), Err(StatusCode::BAD_REQUEST));
+        weight.time_zone = "UTC".into();
+        assert!(weight.validate().is_ok());
+        weight.time_zone = "invalid".into();
+        assert_eq!(weight.validate(), Err(StatusCode::BAD_REQUEST));
+        weight.time_zone = "UTC".into();
+        weight.measured_at = "invalid".into();
+        assert_eq!(weight.validate(), Err(StatusCode::BAD_REQUEST));
+    }
 
     #[tokio::test]
     async fn personal_read_responses_keep_exact_json_shapes() {

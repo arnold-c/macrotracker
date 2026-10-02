@@ -362,8 +362,13 @@ Starting counts in `crates/server/src`: ~60 `state.user_id.clone()`, ~40
       the same `400` status. Check-ins keep their structured `Problem` errors.
 - [ ] Add `fn no_content_or_not_found(found: bool)` (or equivalent) and use it
       wherever a boolean "found" maps to `204`/`404`.
-- [ ] Deduplicate weigh-in validation between `add_weight` and
+- [x] Deduplicate weigh-in validation between `add_weight` and
       `update_weight`, and diary local-day validation callers.
+Execution note: add/update weigh-ins now share `NewWeight::validate`.
+Synthetic validation covers non-positive/non-finite mass, recorded local-day
+consistency, zone and timestamp failures. Diary callers already share
+`valid_local_day`; no separate local-day policy was introduced.
+
 - [ ] Do not change `today` defaulting yet; centralize it in one function so
       Phase 3 can change it in one place.
 
