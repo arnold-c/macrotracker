@@ -2,7 +2,8 @@
 
 Status: revised execution plan. Phase 0's Rust formatting step is complete
 (revision `mrqoytqk`, "fmt: all rust files"; the backend watcher passed on a
-run started after it). Execution started: Phases 1A and 1B are implemented; remaining work is pending.
+run started after it). Execution started: Phases 1A–1C are implemented except for AI entry-point
+cleanup (scheduled in Phase 5); remaining phases are pending.
 See the execution record below for validation and tooling constraints.
 
 Purpose: make the codebase as simple and understandable as possible by
@@ -282,12 +283,17 @@ Retained historical accuracy figures are explicitly labeled historical.
 
 ### 1C. Delete dead code found in review
 
-- [ ] In `expenditure_history_at`, the `entry_count == 0 => Some(0.0)` branch
+- [x] In `expenditure_history_at`, the `entry_count == 0 => Some(0.0)` branch
       is unreachable because `DailySummary::logged` already requires
       `entry_count > 0`. Remove it, with a test pinning current behavior for
       empty, explicitly complete, and incomplete days.
 - [ ] Remove AI test-only entry points that duplicate `execute` once Phase 5
       consolidates the request API (track here, do it there).
+
+Execution note: the expenditure-history synthetic fixture now checks empty
+intake, an explicitly complete empty day, a complete non-empty day, and an
+explicitly incomplete non-empty day using fixed dates. No intake policy or
+model parameter changes.
 
 Acceptance: no code path deletes files under `data/`; catalogue loading has a
 real command; no interpolated trend implementation or trend comparison remains;

@@ -1123,8 +1123,6 @@ fn expenditure_history_at(
             let summary = tracker_db::summary::for_day_at(conn, user_id, &day.to_string(), today)?;
             let intake = if !summary.logged {
                 None
-            } else if summary.entry_count == 0 {
-                Some(0.0)
             } else {
                 summary
                     .nutrients
@@ -2494,6 +2492,17 @@ mod tests {
         assert_eq!(points[14].kcal, points[13].kcal);
         assert!(points[14].upper80.unwrap() > points[13].upper80.unwrap());
         assert_eq!(points[14].reference_kcal, Some(9999.0));
+
+        // An explicit complete marker cannot turn an empty day into zero
+        // intake; an incomplete marker excludes even a non-empty day.
+        tracker_db::summary::set_complete(&conn, "test", "2026-01-15", true).unwrap();
+        let marked = expenditure_history_at(&conn, "test", end, "2026-01-16").unwrap();
+        assert_eq!(marked[14].intake_kcal, None);
+        assert_eq!(marked[13].intake_kcal, Some(2400.0));
+        tracker_db::summary::set_complete(&conn, "test", "2026-01-14", false).unwrap();
+        let incomplete = expenditure_history_at(&conn, "test", end, "2026-01-16").unwrap();
+        assert_eq!(incomplete[13].intake_kcal, None);
+        assert_eq!(incomplete[14].intake_kcal, None);
     }
 
     #[tokio::test]
