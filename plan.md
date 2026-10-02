@@ -640,15 +640,15 @@ week**; support that as well as kg/week.
 - [x] Update all the edit/delete button actions so they use the icon and font layout used in the diary once an ingredient has been selected
 - [ ] Add a warning if today doesn't have a weight in
     - Small warning icon hover above the "Add" button (White exclamation mark in a dark-green filled circle)
-- Add a small blue warning over the "Goals and Progress" button at the start of the week (as defined in user settings) to remind you to check in with the goal prorgess
+-[ ]  Add a small blue warning over the "Goals and Progress" button at the start of the week (as defined in user settings) to remind you to check in with the goal prorgess
     - Clicking on it brings you directly into the check in
         - This has a separate page that shows you your new weekly expenditure estimate, whether it's gone up, down, or is flat relative to last week, the same stats for your trend weight, and what this means for your coming week's calorie goals.
-        - went on mobile if you click on a food items quantity box then it should immediately enter into edit mode and select the whole text so it is possible to quickly remove and replace the text values
-        - when items are searched to be added to the diary they should be ignored if they do not have the minimum necessary, macro details, EG calories, carbs, fat, and protein
-        - need to get rid of all of the tax descriptions throughout the diary and various other locations instead create a small tutorials/instructional set of pages that can be accessed through the sidebar
-        - when adding food items to the diary using the various search items, whether that is directly searching for food items or using the replace functionality if it has been added via AI, describe the default viewing should show the macro information. It shouldn’t need to be manually to every time.
-        - in the settings, the administrator setting should be grouped into their own page not included in the normal settings flow the AI and the user account should still have their own administrative pages though
-        - in the administrative user accounts page it should be possible to see who has an account within the system as well as revoking/deleting their access and exporting a particular users data via this administrative page
-        - the administrative settings also needs to have a mechanism to access logs for every AI use case both for the general set up, but also on a per user basis the log files produced should be user specific
-        - went on mobile and clicking on a text box to edit or send some texts don’t zoom in
-        - create macaroni, specific progress versus target plots like the calorie expenditure pot except it should show the daily macro nutrient consumption versus the daily target set for the program. There should be a toggle button that switches between raw total comparisons and a deficit surplus plot much like the calorie surplus plot.
+- [ ] When on mobile if you click on a food items quantity box then it should immediately enter into edit mode and select the whole text so it is possible to quickly remove and replace the text values
+- [ ] when items are searched to be added to the diary they should be ignored if they do not have the minimum necessary, macro details, EG calories, carbs, fat, and protein
+- [ ] need to get rid of all of the tax descriptions throughout the diary and various other locations instead create a small tutorials/instructional set of pages that can be accessed through the sidebar
+- [ ] when adding food items to the diary using the various search items, whether that is directly searching for food items or using the replace functionality if it has been added via AI, describe the default viewing should show the macro information. It shouldn’t need to be manually to every time.
+- [ ] in the settings, the administrator setting should be grouped into their own page not included in the normal settings flow the AI and the user account should still have their own administrative pages though
+- [ ] in the administrative user accounts page it should be possible to see who has an account within the system as well as revoking/deleting their access and exporting a particular users data via this administrative page
+- [ ] the administrative settings also needs to have a mechanism to access logs for every AI use case both for the general set up, but also on a per user basis the log files produced should be user specific
+- [ ] went on mobile and clicking on a text box to edit or send some texts don’t zoom in
+- [ ] create macaroni, specific progress versus target plots like the calorie expenditure pot except it should show the daily macro nutrient consumption versus the daily target set for the program. There should be a toggle button that switches between raw total comparisons and a deficit surplus plot much like the calorie surplus plot.
