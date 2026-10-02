@@ -15,7 +15,7 @@ use std::{
     io::{Cursor, Write},
     path::Path,
 };
-use tracker_db::rusqlite::{Connection, params};
+use tracker_db::rusqlite::Connection;
 
 #[cfg(test)]
 #[path = "import_tests.rs"]

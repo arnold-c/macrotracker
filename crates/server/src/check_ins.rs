@@ -1,5 +1,14 @@
 //! Check-in validation errors are actionable domain messages, not bare HTTP 400s.
-use super::*;
+use crate::Owner;
+use crate::reporting::{TargetPayload, expenditure_history, program_week_start};
+use axum::{
+    Json,
+    extract::{Path, Query},
+    http::StatusCode,
+};
+use chrono::{Duration, NaiveDate};
+use serde::{Deserialize, Serialize};
+use tracker_db::rusqlite::Connection;
 
 #[derive(Debug, Serialize)]
 pub(super) struct Problem {
@@ -181,7 +190,12 @@ pub(super) async fn check_in(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Problem, calculate};
+    use crate::reporting::target_for_day;
+    use axum::http::StatusCode;
+    use chrono::NaiveDate;
+    use std::sync::Arc;
+    use tracker_db::rusqlite::Connection;
     use tracker_db::rusqlite::params;
 
     fn fixture() -> Connection {

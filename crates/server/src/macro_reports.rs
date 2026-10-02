@@ -1,5 +1,13 @@
 //! Daily macro intake versus the target applicable on that historical day.
-use super::*;
+use crate::Owner;
+use crate::reporting::{
+    ReportParams, bad_estimate, expenditure_history_at, target_for_day_with_history,
+};
+use crate::request_context::reporting_today;
+use axum::{Json, extract::Query, http::StatusCode};
+use chrono::{Duration, NaiveDate};
+use serde::Serialize;
+use tracker_db::rusqlite::Connection;
 
 #[derive(Serialize, Default)]
 struct Macros {
@@ -82,7 +90,9 @@ pub(super) async fn series(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::history;
+    use chrono::NaiveDate;
+    use tracker_db::foods;
 
     #[test]
     fn macro_history_preserves_unknowns_incomplete_days_and_owner_scope() {

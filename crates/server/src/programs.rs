@@ -1,7 +1,8 @@
 //! Program dashboards use the same causal history as the main progress reports.
 use crate::AppState;
+use crate::Owner;
+use crate::reporting::{ExpenditurePoint, TrendPoint, expenditure_history_at};
 use crate::request_context::{LocalDate, no_content_or_not_found};
-use crate::{ExpenditurePoint, Owner, TrendPoint, expenditure_history_at};
 use axum::{
     Json, Router,
     extract::{Path, Query},
@@ -71,13 +72,13 @@ fn reports(
     let mut result = Vec::new();
     for program in programs {
         let start = NaiveDate::parse_from_str(&program.started_on, "%Y-%m-%d")
-            .map_err(|_| crate::bad_estimate())?;
+            .map_err(|_| crate::reporting::bad_estimate())?;
         let through = program
             .ended_on
             .as_deref()
             .map(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d"))
             .transpose()
-            .map_err(|_| crate::bad_estimate())?
+            .map_err(|_| crate::reporting::bad_estimate())?
             .unwrap_or(end)
             .min(end);
         if through < start {
@@ -218,7 +219,10 @@ pub fn route() -> Router<AppState> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::reports;
+    use crate::reporting::expenditure_history_at;
+    use axum::http::StatusCode;
+    use chrono::NaiveDate;
     #[tokio::test]
     async fn target_weight_endpoint_edits_archived_programs_and_checks_ownership() {
         use axum::{body::Body, http::Request};
@@ -500,7 +504,7 @@ mod tests {
         let end = NaiveDate::from_ymd_opt(2026, 1, 25).unwrap();
         let before = expenditure_history_at(&conn, "user", end, "2026-01-26").unwrap();
         assert!(before[13].updated);
-        let target = crate::target_for_day_at(&conn, "user", end, "2026-01-26")
+        let target = crate::reporting::target_for_day_at(&conn, "user", end, "2026-01-26")
             .unwrap()
             .unwrap();
         assert_eq!(target.source, "inferred");
@@ -569,7 +573,7 @@ mod tests {
         );
         assert!(reports(&conn, "other", end).unwrap().is_empty());
         let saved = tracker_db::goals::check_in(&conn, "user", "2026-01-19", 3000.0, 80.0).unwrap();
-        let closed_target = crate::target_for_day_at(
+        let closed_target = crate::reporting::target_for_day_at(
             &conn,
             "user",
             NaiveDate::from_ymd_opt(2026, 1, 20).unwrap(),
@@ -579,7 +583,7 @@ mod tests {
         .unwrap();
         assert_eq!(closed_target.source, "weekly");
         assert_eq!(closed_target.calories, saved.calories);
-        let new_target = crate::target_for_day_at(
+        let new_target = crate::reporting::target_for_day_at(
             &conn,
             "user",
             NaiveDate::from_ymd_opt(2026, 1, 21).unwrap(),
@@ -589,7 +593,7 @@ mod tests {
         .unwrap();
         assert_eq!(new_target.source, "inferred");
         assert_eq!(new_target.calories, 2200.0);
-        let past = crate::target_for_day_at(
+        let past = crate::reporting::target_for_day_at(
             &conn,
             "user",
             NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
@@ -607,7 +611,7 @@ mod tests {
             assert_eq!(expected.trend_kg, actual.trend_kg);
         }
         assert_eq!(repaired[20].kcal, Some(2200.0));
-        let repaired_target = crate::target_for_day_at(
+        let repaired_target = crate::reporting::target_for_day_at(
             &conn,
             "user",
             NaiveDate::from_ymd_opt(2026, 1, 20).unwrap(),

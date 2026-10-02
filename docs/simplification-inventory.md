@@ -153,6 +153,9 @@ separate from formatting; it does not fulfill later interaction-test extraction.
   presentation policy preserves their distinct unnamed-serving labels.
 - `crates/server/src/main.rs`: startup, current handler bulk and composition;
   existing feature route functions are in the HTTP table above.
+  `reporting.rs` owns report orchestration, history, priors and targets;
+  summary/balance/trend routes delegate there. Check-in/macro/program
+  consumers import it explicitly. No report-date/model policy changed.
   `personal_data.rs` owns shared direct-owner/food-child classification and
   reset order; recovery natural keys and portable remapping remain separate.
   Schema coverage follows user dependencies transitively, including children

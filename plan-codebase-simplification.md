@@ -554,12 +554,20 @@ Starting implementation: `formula_prior_for`, `program_prior`,
 
 ### 3A. Move (structural)
 
-- [ ] Create `crates/server/src/reporting.rs` (or `reporting/` if it grows)
+- [x] Create `crates/server/src/reporting.rs` (or `reporting/` if it grows)
       holding evidence preparation, history assembly, causal fallback, and
       target policy. Route handlers for these endpoints stay thin.
-- [ ] Replace `use super::*` in `check_ins.rs` and `macro_reports.rs` and
+- [x] Replace `use super::*` in `check_ins.rs` and `macro_reports.rs` and
       `crate::` root-private imports in `programs.rs` with explicit imports
       from `reporting`.
+
+Execution note: reporting now owns evidence/history/priors/targets and
+summary, balance and weight-trend orchestration. Those route handlers are
+thin; transport field ordering and numeric/date policies are unchanged.
+Check-in/macro/program consumers (including tests) use explicit imports;
+root-private report aliases and wildcard dependencies are removed there.
+Gate `20261002T231818Z-59475` passed with no source unused-import warnings.
+Repeated fallback/computation rules are deliberately retained for 3B–3C.
 
 ### 3B. One implementation of each rule (structural)
 
