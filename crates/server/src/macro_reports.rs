@@ -1,7 +1,7 @@
 //! Daily macro intake versus the target applicable on that historical day.
 use crate::Owner;
 use crate::reporting::{
-    ReportParams, bad_estimate, expenditure_history_at, target_for_day_with_history,
+    ReportParams, bad_estimate, display_intake, expenditure_history_at, target_for_day_with_history,
 };
 use crate::request_context::reporting_today;
 use axum::{Json, extract::Query, http::StatusCode};
@@ -45,16 +45,7 @@ fn history(
         let day = first + Duration::days(offset);
         let date = day.to_string();
         let summary = tracker_db::summary::for_day_at(conn, user, &date, today)?;
-        let amount = |key: &str| {
-            if summary.incomplete || summary.entry_count == 0 {
-                return None;
-            }
-            summary
-                .nutrients
-                .iter()
-                .find(|(nutrient, _)| nutrient == key)
-                .map(|(_, amount)| *amount)
-        };
+        let amount = |key: &str| display_intake(&summary, key);
         let intake = Macros {
             protein_g: amount("protein"),
             carbohydrate_g: amount("carbohydrate"),

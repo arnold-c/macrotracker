@@ -1,5 +1,9 @@
 //! Evidence preparation, program-scoped inference and target projections.
 //! Structural home: no model parameters or date policy are changed here.
+mod intake;
+pub(crate) use intake::display_intake;
+use intake::model_intake_kcal;
+
 use crate::Owner;
 use crate::request_context::{LocalDate, reporting_today, utc_today};
 use axum::{Json, http::StatusCode};
@@ -158,15 +162,7 @@ pub(crate) fn expenditure_history_at(
                 continue;
             }
             let summary = tracker_db::summary::for_day_at(conn, user_id, &day.to_string(), today)?;
-            let intake = if !summary.logged {
-                None
-            } else {
-                summary
-                    .nutrients
-                    .iter()
-                    .find(|(key, _)| key == "energy")
-                    .map(|(_, amount)| *amount)
-            };
+            let intake = model_intake_kcal(&summary);
             days.push(tracker_core::expenditure::Day {
                 day: number,
                 weight_kg: measured
@@ -469,15 +465,7 @@ pub(crate) async fn diary_balance(
                         let day = NaiveDate::parse_from_str(&date, "%Y-%m-%d").unwrap_or(from);
                         let summary =
                             tracker_db::summary::for_day_at(conn, user_id, &date, &today)?;
-                        let intake_kcal = (!summary.incomplete)
-                            .then(|| {
-                                summary
-                                    .nutrients
-                                    .iter()
-                                    .find(|(key, _)| key == "energy")
-                                    .map(|(_, kcal)| *kcal)
-                            })
-                            .flatten();
+                        let intake_kcal = display_intake(&summary, "energy");
                         let target_kcal =
                             target_for_day_at(conn, user_id, day, &today)?.map(|t| t.calories);
                         Ok(DayBalance {

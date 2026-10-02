@@ -577,7 +577,7 @@ Repeated fallback/computation rules are deliberately retained for 3B–3C.
 - [ ] **Same-day averaging**: one `tracker-core` function produces daily mean
       weights; used by `causal_trend_weights` and evidence preparation.
 - [ ] **EWMA constant**: one named constant replaces the repeated `0.1`.
-- [ ] **Daily intake policies**: name the two existing policies in one place
+- [x] **Daily intake policies**: name the two existing policies in one place
       and test them:
       - *model evidence*: day is `logged` (before today, non-empty, not marked
         incomplete); used by inference;
@@ -588,6 +588,12 @@ Repeated fallback/computation rules are deliberately retained for 3B–3C.
       transaction boundaries and distinct from pure projections.
 - [ ] Keep numeric inference in `core`, SQL in `db`, orchestration in
       `reporting`.
+
+Execution note: `reporting/intake.rs` names model-evidence versus display
+intake. Inference retains `logged`; macros/balance retain non-empty,
+not-incomplete display (including today). Balance's live-date query already
+ensures non-empty days. Matrix and unknown-versus-known-zero tests pass;
+backend `20261002T233050Z-74994`, exit 0.
 
 ### 3C. Remove repeated computation (structural; equivalence-tested)
 
