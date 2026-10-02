@@ -415,8 +415,14 @@ Synthetic validation covers non-positive/non-finite mass, recorded local-day
 consistency, zone and timestamp failures. Diary callers already share
 `valid_local_day`; no separate local-day policy was introduced.
 
-- [ ] Do not change `today` defaulting yet; centralize it in one function so
+- [x] Do not change `today` defaulting yet; centralize it in one function so
       Phase 3 can change it in one place.
+
+Execution note: request `today` validation/defaulting is centralized in
+`reporting_today`; `utc_today` owns the shared server-clock fallback, including
+legacy report/target wrappers and future-goal validation. Accepted spelling
+and omitted-date UTC behavior are preserved, not silently canonicalized or
+changed to the report end date. Backend `20261002T213121Z-51569` passed.
 
 ### 2C. Remove transport types that mirror db types
 

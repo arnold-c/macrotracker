@@ -6,6 +6,20 @@ use axum::{
     http::{StatusCode, request::Parts},
 };
 
+/// The existing UTC fallback is explicit and remains unchanged until the
+/// separately tested report-date policy change in Phase 3.
+pub(crate) fn utc_today() -> chrono::NaiveDate {
+    chrono::Utc::now().date_naive()
+}
+
+pub(crate) fn reporting_today(today: Option<String>) -> Result<String, StatusCode> {
+    let today = today.unwrap_or_else(|| utc_today().to_string());
+    chrono::NaiveDate::parse_from_str(&today, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    // Preserve accepted client spelling, including non-padded dates; this is
+    // consolidation, not a change to downstream string-based date policies.
+    Ok(today)
+}
+
 pub struct OwnerState<T>(pub T);
 impl<S: Send + Sync> FromRequestParts<S> for OwnerState<AppState> {
     type Rejection = StatusCode;
@@ -46,6 +60,20 @@ mod tests {
     use super::*;
     use axum::{Router, body::Body, http::Request, routing::get};
     use tower::ServiceExt;
+
+    #[test]
+    fn report_today_preserves_the_existing_date_policy() {
+        for value in ["2026-01-02", "2026-1-2", "2026-02-30", "", "invalid"] {
+            let expected = chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d")
+                .map(|_| value.to_owned())
+                .map_err(|_| StatusCode::BAD_REQUEST);
+            assert_eq!(reporting_today(Some(value.into())), expected);
+        }
+        let before = utc_today().to_string();
+        let actual = reporting_today(None).unwrap();
+        let after = utc_today().to_string();
+        assert!(actual == before || actual == after);
+    }
 
     #[tokio::test]
     async fn fixture_never_overwrites_a_verified_request_owner() {

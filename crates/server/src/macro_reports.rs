@@ -74,10 +74,7 @@ pub(super) async fn series(
 ) -> Result<Json<Vec<MacroDay>>, StatusCode> {
     let end =
         NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let today = params
-        .today
-        .unwrap_or_else(|| chrono::Utc::now().date_naive().to_string());
-    NaiveDate::parse_from_str(&today, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    let today = reporting_today(params.today)?;
     let user = state.user_id.clone();
     with_db(state, move |conn| history(conn, &user, end, &today))
         .await

@@ -23,7 +23,7 @@ mod request_context;
 mod restore;
 mod serving_lookup;
 mod sharing;
-use request_context::OwnerState as State;
+use request_context::{OwnerState as State, reporting_today, utc_today};
 
 use std::{
     net::SocketAddr,
@@ -587,10 +587,7 @@ async fn diary_balance(
     if to < from || (to - from).num_days() > MAX_BALANCE_DAYS {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let today = params
-        .today
-        .unwrap_or_else(|| chrono::Utc::now().date_naive().to_string());
-    parse(&today)?;
+    let today = reporting_today(params.today)?;
     let user_id = state.user_id.clone();
     Ok(Json(
         with_db(state, move |conn| {
@@ -877,10 +874,7 @@ async fn today_summary(
 ) -> Result<Json<TodaySummary>, StatusCode> {
     let day =
         NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let today = params
-        .today
-        .unwrap_or_else(|| chrono::Utc::now().date_naive().to_string());
-    NaiveDate::parse_from_str(&today, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    let today = reporting_today(params.today)?;
     let user_id = state.user_id.clone();
     let (summary, target, weights, inferred_trend) = with_db(state, move |conn| {
         Ok((
@@ -1034,12 +1028,7 @@ fn expenditure_history(
     user_id: &str,
     end: NaiveDate,
 ) -> tracker_db::rusqlite::Result<Vec<ExpenditurePoint>> {
-    expenditure_history_at(
-        conn,
-        user_id,
-        end,
-        &chrono::Utc::now().date_naive().to_string(),
-    )
+    expenditure_history_at(conn, user_id, end, &utc_today().to_string())
 }
 
 fn expenditure_history_at(
@@ -1209,10 +1198,7 @@ async fn expenditure_series(
     let day =
         NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     let user_id = state.user_id.clone();
-    let today = params
-        .today
-        .unwrap_or_else(|| chrono::Utc::now().date_naive().to_string());
-    NaiveDate::parse_from_str(&today, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    let today = reporting_today(params.today)?;
     Ok(Json(
         with_db(state, move |conn| {
             expenditure_history_at(conn, &user_id, day, &today)
@@ -1368,7 +1354,7 @@ async fn set_goal(
     if goal
         .target_weight_kg
         .is_some_and(|kg| !kg.is_finite() || kg <= 0.0)
-        || start > chrono::Utc::now().date_naive()
+        || start > utc_today()
     {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -1446,12 +1432,7 @@ fn target_for_day(
     user_id: &str,
     day: NaiveDate,
 ) -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
-    target_for_day_at(
-        conn,
-        user_id,
-        day,
-        &chrono::Utc::now().date_naive().to_string(),
-    )
+    target_for_day_at(conn, user_id, day, &utc_today().to_string())
 }
 
 fn target_for_day_at(
