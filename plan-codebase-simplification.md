@@ -657,20 +657,28 @@ these to barcode lookups.
       HTTP uses `1 serving (<mass> g)` and relabels bare gram text. Preserve
       this presentation policy explicitly; do not silently unify those names.
       Phase 6 is independent of the remaining owner type migration.
-- [ ] Put shared normalization in `tracker-import` (the server already depends
+- [x] Put shared normalization in `tracker-import` (the server already depends
       on it): nutrient mapping, unit conversion, kcal/kJ fallback and
       plausibility limit, brand extraction, barcode storage exceptions (8-digit
       codes), and serving interpretation. Keep transport/I/O out of `core`.
-- [ ] Shape: the normalizer takes a field lookup keyed by OFF field name
+- [x] Shape: the normalizer takes a field lookup keyed by OFF field name
       (e.g. `Fn(&str) -> Option<f64>` / `Option<&str>`). The CSV adapter
       resolves header indices once and looks up by index; the HTTP adapter
       reads JSON. Do not build JSON objects per CSV row.
-- [ ] Keep HTTP rate limiting, timeouts, miss behavior, and deduplication;
+- [x] Keep HTTP rate limiting, timeouts, miss behavior, and deduplication;
       keep CSV streaming, gzip, and country filtering.
 - [ ] Separate behavioral revision: adopt the larger nutrient set for HTTP,
       documented and tested.
 - [ ] Tests: kcal/kJ fallback, zero versus missing nutrients, mg/µg
       conversion, eight-digit barcodes, absent servings, volume without density.
+
+Execution note: `tracker_import::off::normalize_product` now owns the
+mapping, validation, energy and unit conversions, brand/barcode and serving
+normalization. CSV resolves header indices once and supplies borrowed fields;
+HTTP supplies JSON field lookups. Transport scheduling/I/O are unchanged.
+`ServingNames` explicitly preserves the characterized display conventions.
+Structural gate: backend `20261002T212300Z-46834`, exit 0. HTTP retains a
+temporary eight-key compatibility filter only until the behavioral revision.
 
 Acceptance: one nutrient table and one normalization implementation, exercised
 by both adapters.

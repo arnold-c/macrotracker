@@ -47,64 +47,8 @@ pub async fn lookup(code: &str, base_url: &str) -> Result<Option<NewFood>, reqwe
     Ok(parse_product(&body))
 }
 
-use tracker_core::{barcode, food::FoodSource, nutrients::NutrientUnit};
-use tracker_db::foods::{NewFood, NewPortion};
-
-const NUTRIENTS: &[(&str, &str)] = &[
-    ("fat", "fat"),
-    ("saturated-fat", "saturated_fat"),
-    ("trans-fat", "trans_fat"),
-    ("monounsaturated-fat", "monounsaturated_fat"),
-    ("polyunsaturated-fat", "polyunsaturated_fat"),
-    ("omega-3-fat", "omega_3"),
-    ("omega-6-fat", "omega_6"),
-    ("cholesterol", "cholesterol"),
-    ("carbohydrates", "carbohydrate"),
-    ("fiber", "fibre"),
-    ("sugars", "sugars"),
-    ("added-sugars", "added_sugars"),
-    ("polyols", "sugar_alcohols"),
-    ("starch", "starch"),
-    ("proteins", "protein"),
-    ("water", "water"),
-    ("caffeine", "caffeine"),
-    ("sodium", "sodium"),
-    ("potassium", "potassium"),
-    ("calcium", "calcium"),
-    ("iron", "iron"),
-    ("magnesium", "magnesium"),
-    ("phosphorus", "phosphorus"),
-    ("zinc", "zinc"),
-    ("copper", "copper"),
-    ("manganese", "manganese"),
-    ("selenium", "selenium"),
-    ("iodine", "iodide"),
-    ("vitamin-a", "vitamin_a"),
-    ("vitamin-c", "vitamin_c"),
-    ("vitamin-d", "vitamin_d"),
-    ("vitamin-e", "vitamin_e"),
-    ("vitamin-k", "vitamin_k"),
-    ("vitamin-b1", "thiamin"),
-    ("vitamin-b2", "riboflavin"),
-    ("vitamin-pp", "niacin"),
-    ("pantothenic-acid", "pantothenic_acid"),
-    ("vitamin-b6", "vitamin_b6"),
-    ("biotin", "biotin"),
-    ("vitamin-b9", "folate"),
-    ("vitamin-b12", "vitamin_b12"),
-    ("choline", "choline"),
-];
-
-fn number(value: &Value) -> Option<f64> {
-    value.as_f64().filter(|n| n.is_finite())
-}
-
-fn stored_gtin(code: &str) -> Option<String> {
-    barcode::normalize(code).or_else(|| {
-        (code.len() == 8 && code.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| format!("{code:0>14}"))
-    })
-}
+use tracker_db::foods::NewFood;
+use tracker_import::off::{ServingNames, normalize_product};
 
 /// API values are in grams, except energy (kcal/kJ). Preserve unknown
 /// fields as missing and never import OFF's alcohol % vol as grams.
@@ -113,84 +57,35 @@ pub fn parse_product(response: &Value) -> Option<NewFood> {
         return None;
     }
     let product = response.get("product")?;
-    let code = product.get("code")?.as_str()?;
-    let gtin = stored_gtin(code)?;
-    let name = product.get("product_name")?.as_str()?.trim();
-    if name.is_empty() {
-        return None;
-    }
     let facts = product.get("nutriments")?;
-    let kcal = facts
-        .get("energy-kcal_100g")
-        .and_then(number)
-        .or_else(|| {
-            facts
-                .get("energy-kj_100g")
-                .and_then(number)
-                .map(|v| v / 4.184)
-        })
-        .or_else(|| facts.get("energy_100g").and_then(number).map(|v| v / 4.184))?;
-    if !(0.0..=950.0).contains(&kcal) {
-        return None;
-    }
-    let mut values = vec![("energy", kcal)];
-    for &(off_key, registry_key) in NUTRIENTS {
-        let Some(grams) = facts
-            .get(format!("{off_key}_100g"))
-            .and_then(number)
-            .filter(|g| (0.0..=100.0).contains(g))
-        else {
-            continue;
-        };
-        let nutrient = tracker_core::nutrients::by_key(registry_key).expect("registry key");
-        let factor = match nutrient.unit {
-            NutrientUnit::Gram | NutrientUnit::Kilocalorie => 1.0,
-            NutrientUnit::Milligram => 1000.0,
-            NutrientUnit::Microgram => 1_000_000.0,
-        };
-        values.push((nutrient.key, grams * factor));
-    }
-    let brand = product
-        .get("brands")
-        .and_then(Value::as_str)
-        .and_then(|s| s.split(',').next())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned);
-    let text = product
-        .get("serving_size")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim();
-    let grams = product
-        .get("serving_quantity")
-        .and_then(number)
-        .filter(|g| *g > 0.0 && !tracker_core::portions::mentions_millilitres(text));
-    let portions = grams
-        .map(|grams| {
-            let name = if text.is_empty() || text.parse::<f64>().is_ok() || text.ends_with(" g") {
-                format!("1 serving ({grams} g)")
+    let mut food = normalize_product(
+        |key| product.get(key).and_then(Value::as_str),
+        |key| {
+            let fields = if key.ends_with("_100g") {
+                facts
             } else {
-                text.into()
+                product
             };
-            NewPortion {
-                name,
-                grams,
-                is_label_serving: true,
-            }
-        })
-        .into_iter()
-        .collect();
-    Some(NewFood {
-        source: FoodSource::OpenFoodFacts,
-        source_id: Some(code.into()),
-        name: name.into(),
-        brand,
-        aliases: None,
-        nutrients: values,
-        portions,
-        barcodes: vec![gtin],
-    })
+            fields.get(key).and_then(Value::as_f64)
+        },
+        ServingNames::Http,
+    )?;
+    // Preserve the characterized HTTP set in this structural revision.
+    // The following behavioral revision removes this compatibility filter.
+    food.nutrients.retain(|(key, _)| {
+        !matches!(
+            *key,
+            "omega_3_ala"
+                | "omega_3_epa"
+                | "omega_3_dha"
+                | "soluble_fibre"
+                | "insoluble_fibre"
+                | "chromium"
+                | "molybdenum"
+                | "chloride"
+        )
+    });
+    Some(food)
 }
 
 #[cfg(test)]
