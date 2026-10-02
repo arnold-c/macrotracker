@@ -202,10 +202,10 @@ Done:
 
 Remaining:
 
-- [ ] Preserve the user's root manifest/lockfile deletions; record any other
+- [x] Preserve the user's root manifest/lockfile deletions; record any other
       in-flight work.
 - [ ] Record current watcher results and commands as the baseline.
-- [ ] Decide the single frontend formatter: either declare `prettier` and
+- [x] Decide the single frontend formatter: either declare `prettier` and
       `prettier-plugin-svelte` in `web/package.json` and move `.prettierrc`
       into `web/` (or point to it explicitly), or remove `.prettierrc`. Today
       `TimeChart.svelte` is Prettier-formatted (double quotes) while other Svelte
@@ -235,8 +235,21 @@ an appendix.
 - Rust formatting attempt: `cargo fmt --all` is blocked in this sandbox
   because `cargo-fmt` is absent from its stable aarch64 Linux toolchain.
   Tool installation is outside the current restricted-exec allowlist.
-- Phase 0 formatter/tooling inventory remains open; no dependency install
-  or formatting-only frontend change has been made.
+- Phase 0 formatter: Prettier and prettier-plugin-svelte are declared only
+  in `web/package.json`. `corepack yarn --cwd web format` explicitly uses
+  the existing root `.prettierrc` and formats source/config inputs only,
+  not generated build output. Formatting-only application is separate.
+- The sandbox initially selected Yarn 1 at the package-less root, and its
+  timed-out linking left missing Lucide files. Sandbox-local Yarn config
+  now delegates to the cached Yarn 4.18.1; an immutable reinstall with
+  invalidated local link metadata restored those files. Web-local Yarn
+  supported architectures retain macOS and Linux native dependencies for
+  the mounted checkout (host watchers plus sandbox). No root package was
+  created. Frontend watcher failures during repair are not passes.
+- Manual frontend validation during repair also lacked a device time zone
+  in this container. The watcher passed that test; do not change application
+  behavior based on this environment discrepancy. Subsequent covered
+  validation uses watcher logs per the user's instruction.
 
 ## Phase 1 — Safety fixes and pure deletions
 
