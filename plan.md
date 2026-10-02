@@ -644,7 +644,7 @@ week**; support that as well as kg/week.
     - Clicking on it brings you directly into the check in
         - This has a separate page that shows you your new weekly expenditure estimate, whether it's gone up, down, or is flat relative to last week, the same stats for your trend weight, and what this means for your coming week's calorie goals.
 - [x] When on mobile if you click on a food items quantity box then it should immediately enter into edit mode and select the whole text so it is possible to quickly remove and replace the text values
-- [ ] when items are searched to be added to the diary they should be ignored if they do not have the minimum necessary, macro details, EG calories, carbs, fat, and protein
+- [x] when items are searched to be added to the diary they should be ignored if they do not have the minimum necessary, macro details, EG calories, carbs, fat, and protein
 - [ ] need to get rid of all of the tax descriptions throughout the diary and various other locations instead create a small tutorials/instructional set of pages that can be accessed through the sidebar
 - [ ] when adding food items to the diary using the various search items, whether that is directly searching for food items or using the replace functionality if it has been added via AI, describe the default viewing should show the macro information. It shouldn’t need to be manually to every time.
 - [ ] in the settings, the administrator setting should be grouped into their own page not included in the normal settings flow the AI and the user account should still have their own administrative pages though

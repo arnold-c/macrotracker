@@ -113,6 +113,7 @@ struct SearchParams {
     limit: Option<usize>,
     sources: Option<String>,
     time: Option<String>,
+    complete_macros: Option<bool>,
 }
 
 // Open one connection per blocking request; SQLite WAL allows concurrent
@@ -159,7 +160,7 @@ async fn search(
     let found = with_db(state, move |conn| {
         let mut groups = foods::SearchGroups::default();
         for source in sources.split(',').filter(|s| !s.is_empty()) {
-            let found = foods::search_groups_at_time(conn, &user_id, &params.q, limit, &[source], minute)?;
+            let found = foods::search_groups_for_logging(conn, &user_id, &params.q, limit, &[source], minute, params.complete_macros.unwrap_or(false))?;
             groups.custom.extend(found.custom);
             groups.common.extend(found.common);
             groups.branded.extend(found.branded);

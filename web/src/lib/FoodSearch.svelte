@@ -103,7 +103,7 @@
     if (!query.trim() || (!barcode && !enabled.length)) return;
     timer = setTimeout(async () => {
       try {
-        const found = await api<Results>(`/foods/search?q=${encodeURIComponent(query.trim())}&sources=${encodeURIComponent(enabled.join(','))}&${foodTimeQuery(time)}`);
+        const found = await api<Results>(`/foods/search?complete_macros=true&q=${encodeURIComponent(query.trim())}&sources=${encodeURIComponent(enabled.join(','))}&${foodTimeQuery(time)}`);
         if (current === request) results = found;
       } catch { if (current === request) error = 'Search failed'; }
     }, 250);
