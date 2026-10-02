@@ -456,7 +456,7 @@ Starting counts in `crates/server/src`: ~60 `state.user_id.clone()`, ~40
 - [x] `Owner` exposes a `db(|conn, user| ...)` helper that wraps the existing
       `with_db` (keep `spawn_blocking`, one connection per request, and the
       current error-to-status mapping).
-- [ ] Add a `LocalDate` serde newtype (validated `YYYY-MM-DD`) for path and
+- [x] Add a `LocalDate` serde newtype (validated `YYYY-MM-DD`) for path and
       query parameters so invalid dates are rejected during extraction with
       the same `400` status. Check-ins keep their structured `Problem` errors.
 - [x] Add `fn no_content_or_not_found(found: bool)` (or equivalent) and use it
@@ -496,6 +496,14 @@ A synthetic endpoint fixture pins the former behavior in
 `20261002T224448Z-97217`, exit 0. Keep those legacy read lookups unchanged
 while introducing LocalDate on already-validated paths/queries; tightening
 those two endpoints requires its own behavioral decision, not a silent move.
+
+LocalDate now validates already-validated date paths/queries at extraction,
+stores the parsed day, and preserves client spelling. Report today parameters
+share this type and UTC defaulting no longer re-parses validated dates.
+Body validators reuse the same parsing policy without changing their HTTP
+400 mapping. Check-ins retain structured Problem errors. Legacy unvalidated
+read lookups remain explicitly unchanged, as characterized above. Date
+extraction/mutation/no-write gate: `20261002T225135Z-6337`, exit 0.
 
 ### 2C. Remove transport types that mirror db types
 

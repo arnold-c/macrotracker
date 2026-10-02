@@ -1,6 +1,6 @@
 //! Program dashboards use the same causal history as the main progress reports.
 use crate::AppState;
-use crate::request_context::no_content_or_not_found;
+use crate::request_context::{LocalDate, no_content_or_not_found};
 use crate::{ExpenditurePoint, Owner, TrendPoint, expenditure_history_at};
 use axum::{
     Json, Router,
@@ -14,7 +14,7 @@ use tracker_db::{programs::Program, rusqlite::Connection};
 
 #[derive(Deserialize)]
 struct Params {
-    date: String,
+    date: LocalDate,
 }
 #[derive(Serialize)]
 pub struct ProgramSummary {
@@ -144,8 +144,7 @@ async fn list(
     state: Owner,
     Query(params): Query<Params>,
 ) -> Result<Json<Vec<ProgramSummary>>, StatusCode> {
-    let end =
-        NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    let end = params.date.day();
     Ok(Json(
         state
             .db(move |conn, user| {
@@ -162,8 +161,7 @@ async fn detail(
     Path(id): Path<String>,
     Query(params): Query<Params>,
 ) -> Result<Json<Report>, StatusCode> {
-    let end =
-        NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    let end = params.date.day();
     Ok(Json(
         state
             .db(move |conn, user| {

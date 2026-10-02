@@ -70,11 +70,10 @@ fn history(
 
 pub(super) async fn series(
     state: Owner,
-    Query(params): Query<DiaryParams>,
+    Query(params): Query<ReportParams>,
 ) -> Result<Json<Vec<MacroDay>>, StatusCode> {
-    let end =
-        NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let today = reporting_today(params.today)?;
+    let end = params.date.day();
+    let today = reporting_today(params.today);
     state
         .db(move |conn, user| history(conn, user, end, &today))
         .await

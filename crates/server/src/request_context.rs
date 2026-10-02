@@ -21,12 +21,45 @@ pub(crate) fn utc_today() -> chrono::NaiveDate {
     chrono::Utc::now().date_naive()
 }
 
-pub(crate) fn reporting_today(today: Option<String>) -> Result<String, StatusCode> {
-    let today = today.unwrap_or_else(|| utc_today().to_string());
-    chrono::NaiveDate::parse_from_str(&today, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    // Preserve accepted client spelling, including non-padded dates; this is
-    // consolidation, not a change to downstream string-based date policies.
-    Ok(today)
+/// A validated request date retains the caller's spelling for compatibility.
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(try_from = "String")]
+pub(crate) struct LocalDate {
+    text: String,
+    day: chrono::NaiveDate,
+}
+
+impl TryFrom<String> for LocalDate {
+    type Error = chrono::ParseError;
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        let day = chrono::NaiveDate::parse_from_str(&text, "%Y-%m-%d")?;
+        Ok(Self { text, day })
+    }
+}
+
+impl LocalDate {
+    pub(crate) fn day(&self) -> chrono::NaiveDate {
+        self.day
+    }
+}
+
+impl std::ops::Deref for LocalDate {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+impl std::fmt::Display for LocalDate {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.text)
+    }
+}
+
+pub(crate) fn reporting_today(today: Option<LocalDate>) -> String {
+    today
+        .map(|date| date.to_string())
+        .unwrap_or_else(|| utc_today().to_string())
 }
 
 #[derive(Clone)]
@@ -103,16 +136,67 @@ mod tests {
         assert_eq!(no_content_or_not_found(false), Err(StatusCode::NOT_FOUND));
     }
 
+    #[tokio::test]
+    async fn invalid_validated_dates_remain_400_and_do_not_write() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('date-owner')", [])
+            .unwrap();
+        drop(conn);
+        let router = fixture_app(Owner {
+            database: database.into(),
+            user_id: "date-owner".into(),
+        });
+        for uri in [
+            "/api/v1/weight-trend?date=invalid",
+            "/api/v1/expenditure?date=2026-01-01&today=invalid",
+            "/api/v1/programs?date=2026-02-30",
+            "/api/v1/targets/invalid",
+            "/api/v1/diary/balance?from=invalid&to=2026-01-02",
+        ] {
+            let response = router
+                .clone()
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{uri}");
+        }
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/v1/logged-days/invalid")
+                    .header("content-type", "application/json")
+                    .body(Body::from("{\"complete\":true}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let conn = tracker_db::open_existing(&directory.path().join("tracker.sqlite")).unwrap();
+        assert_eq!(
+            conn.query_row("SELECT count(*) FROM logged_days", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+
     #[test]
-    fn report_today_preserves_the_existing_date_policy() {
+    fn local_dates_preserve_validation_and_client_spelling() {
         for value in ["2026-01-02", "2026-1-2", "2026-02-30", "", "invalid"] {
-            let expected = chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d")
-                .map(|_| value.to_owned())
-                .map_err(|_| StatusCode::BAD_REQUEST);
-            assert_eq!(reporting_today(Some(value.into())), expected);
+            let expected = chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d");
+            let actual = serde_json::from_value::<LocalDate>(serde_json::json!(value));
+            assert_eq!(actual.is_ok(), expected.is_ok());
+            if let Ok(date) = actual {
+                assert_eq!(date.day(), expected.unwrap());
+                assert_eq!(date.to_string(), value);
+                assert_eq!(reporting_today(Some(date)), value);
+            }
         }
         let before = utc_today().to_string();
-        let actual = reporting_today(None).unwrap();
+        let actual = reporting_today(None);
         let after = utc_today().to_string();
         assert!(actual == before || actual == after);
     }

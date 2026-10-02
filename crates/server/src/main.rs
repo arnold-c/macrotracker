@@ -25,7 +25,7 @@ mod request_context;
 mod restore;
 mod serving_lookup;
 mod sharing;
-use request_context::{Owner, reporting_today, utc_today};
+use request_context::{LocalDate, Owner, reporting_today, utc_today};
 
 use std::{
     net::SocketAddr,
@@ -446,13 +446,13 @@ fn valid_local_day(timestamp: &str, local_date: &str, zone: &str) -> bool {
     let Ok(instant) = DateTime::parse_from_rfc3339(timestamp) else {
         return false;
     };
-    let Ok(day) = NaiveDate::parse_from_str(local_date, "%Y-%m-%d") else {
+    let Ok(day) = LocalDate::try_from(local_date.to_owned()) else {
         return false;
     };
     let Ok(zone) = zone.parse::<chrono_tz::Tz>() else {
         return false;
     };
-    instant.with_timezone(&zone).date_naive() == day
+    instant.with_timezone(&zone).date_naive() == day.day()
 }
 
 #[derive(Deserialize)]
@@ -473,8 +473,22 @@ struct CreatedEntry {
 #[derive(Deserialize)]
 struct DiaryParams {
     date: String,
+    #[serde(default, rename = "today")]
+    _today: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ReportParams {
+    date: LocalDate,
     #[serde(default)]
-    today: Option<String>,
+    today: Option<LocalDate>,
+}
+
+#[derive(Deserialize)]
+struct PriorParams {
+    date: LocalDate,
+    #[serde(default, rename = "today")]
+    _today: Option<String>,
 }
 
 async fn add_diary_entry(
@@ -553,10 +567,10 @@ async fn diary_dates(state: Owner) -> Result<Json<Vec<String>>, StatusCode> {
 
 #[derive(Deserialize)]
 struct BalanceParams {
-    from: String,
-    to: String,
+    from: LocalDate,
+    to: LocalDate,
     #[serde(default)]
-    today: Option<String>,
+    today: Option<LocalDate>,
 }
 
 #[derive(Serialize)]
@@ -575,13 +589,11 @@ async fn diary_balance(
     state: Owner,
     Query(params): Query<BalanceParams>,
 ) -> Result<Json<Vec<DayBalance>>, StatusCode> {
-    let parse =
-        |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST);
-    let (from, to) = (parse(&params.from)?, parse(&params.to)?);
+    let (from, to) = (params.from.day(), params.to.day());
     if to < from || (to - from).num_days() > MAX_BALANCE_DAYS {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let today = reporting_today(params.today)?;
+    let today = reporting_today(params.today);
     Ok(Json(
         state
             .db(move |conn, user_id| {
@@ -839,11 +851,10 @@ struct TodaySummary {
 /// The phone supplies its local date; the server never guesses its zone.
 async fn today_summary(
     state: Owner,
-    Query(params): Query<DiaryParams>,
+    Query(params): Query<ReportParams>,
 ) -> Result<Json<TodaySummary>, StatusCode> {
-    let day =
-        NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let today = reporting_today(params.today)?;
+    let day = params.date.day();
+    let today = reporting_today(params.today);
     let (summary, target, weights, inferred_trend) = state
         .db(move |conn, user_id| {
             Ok((
@@ -892,8 +903,7 @@ struct Completeness {
     complete: bool,
 }
 
-async fn clear_day(state: Owner, Path(date): Path<String>) -> Result<StatusCode, StatusCode> {
-    NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+async fn clear_day(state: Owner, Path(date): Path<LocalDate>) -> Result<StatusCode, StatusCode> {
     state
         .db(move |conn, user_id| tracker_db::summary::clear_override(conn, user_id, &date))
         .await?;
@@ -902,10 +912,9 @@ async fn clear_day(state: Owner, Path(date): Path<String>) -> Result<StatusCode,
 
 async fn mark_day(
     state: Owner,
-    Path(date): Path<String>,
+    Path(date): Path<LocalDate>,
     Json(body): Json<Completeness>,
 ) -> Result<StatusCode, StatusCode> {
-    NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
     state
         .db(move |conn, user_id| {
             tracker_db::summary::set_complete(conn, user_id, &date, body.complete)
@@ -1157,11 +1166,10 @@ fn expenditure_history_at(
 
 async fn expenditure_series(
     state: Owner,
-    Query(params): Query<DiaryParams>,
+    Query(params): Query<ReportParams>,
 ) -> Result<Json<Vec<ExpenditurePoint>>, StatusCode> {
-    let day =
-        NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let today = reporting_today(params.today)?;
+    let day = params.date.day();
+    let today = reporting_today(params.today);
     Ok(Json(
         state
             .db(move |conn, user_id| expenditure_history_at(conn, user_id, day, &today))
@@ -1171,19 +1179,14 @@ async fn expenditure_series(
 
 #[derive(Deserialize)]
 struct OptionalDate {
-    date: Option<String>,
+    date: Option<LocalDate>,
 }
 
 async fn weight_trend(
     state: Owner,
     Query(params): Query<OptionalDate>,
 ) -> Result<Json<Vec<TrendPoint>>, StatusCode> {
-    let end = params
-        .date
-        .as_deref()
-        .map(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d"))
-        .transpose()
-        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let end = params.date.map(|date| date.day());
     let (weights, model) = state
         .db(move |conn, user_id| {
             let weights = tracker_db::weigh_ins::list(conn, user_id)?;
@@ -1243,7 +1246,7 @@ async fn put_profile(
     state: Owner,
     Json(profile): Json<tracker_db::profile::Profile>,
 ) -> Result<StatusCode, StatusCode> {
-    if NaiveDate::parse_from_str(&profile.birth_date, "%Y-%m-%d").is_err() {
+    if LocalDate::try_from(profile.birth_date.clone()).is_err() {
         return Err(StatusCode::BAD_REQUEST);
     }
     state
@@ -1304,8 +1307,9 @@ async fn set_goal(
 ) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
     let prior = tracker_core::expenditure::Prior::new(goal.prior_mean, goal.prior_sd)
         .ok_or(StatusCode::BAD_REQUEST)?;
-    let start = NaiveDate::parse_from_str(&goal.started_on, "%Y-%m-%d")
-        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let start = LocalDate::try_from(goal.started_on.clone())
+        .map_err(|_| StatusCode::BAD_REQUEST)?
+        .day();
     if goal
         .target_weight_kg
         .is_some_and(|kg| !kg.is_finite() || kg <= 0.0)
@@ -1341,10 +1345,9 @@ struct PriorPayload {
 
 async fn preview_prior(
     state: Owner,
-    Query(params): Query<DiaryParams>,
+    Query(params): Query<PriorParams>,
 ) -> Result<Json<PriorPayload>, StatusCode> {
-    let date =
-        NaiveDate::parse_from_str(&params.date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    let date = params.date.day();
     let prior = state
         .db(move |conn, user_id| formula_prior_for(conn, user_id, date))
         .await?;
@@ -1509,9 +1512,9 @@ fn program_week_start(
 
 async fn week_target(
     state: Owner,
-    Path(date): Path<String>,
+    Path(date): Path<LocalDate>,
 ) -> Result<Json<TargetPayload>, StatusCode> {
-    let day = NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
+    let day = date.day();
     let target = state
         .db(move |conn, user_id| target_for_day(conn, user_id, day))
         .await?
