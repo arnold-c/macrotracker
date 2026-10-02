@@ -148,10 +148,13 @@ mod tests {
         use axum::body::{Body, to_bytes};
         use axum::http::Request;
         use tower::ServiceExt;
-        let router = route().with_state(AppState {
-            database: std::path::PathBuf::from("unused.sqlite").into(),
-            user_id: "user".into(),
-        });
+        let router = crate::request_context::fixture_router(
+            route(),
+            AppState {
+                database: std::path::PathBuf::from("unused.sqlite").into(),
+                user_id: "user".into(),
+            },
+        );
         for text in [" ".to_owned(), "a".repeat(10_001)] {
             let response = router
                 .clone()

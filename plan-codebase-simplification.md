@@ -299,7 +299,8 @@ OFF normalization, import staging/order, personal table classification,
 frontend feature/draft/settings/chart restructuring and final regressions
 are not implemented. No date policy, workbook HTTP contract, schema/model
 constant or live-provider behavior has been changed. Remaining documentation,
-embedded-web coverage, rustfmt and real-device checks are explicitly open.
+embedded-web coverage and real-device checks are explicitly open. Rustfmt
+is now available in the updated sandbox and is used after Rust edits.
 
 ## Phase 1 — Safety fixes and pure deletions
 
@@ -382,11 +383,17 @@ bootstrap owner) and the per-request owner inserted by `auth::protect`;
       `Owner { database, user_id }` extractor available only from the verified
       request extension. Bootstrap-only code (`auth::initialize`,
       `library::start`) receives the bootstrap ID explicitly.
-- [ ] Replace the test fallback with a small test helper that wraps a router
+- [x] Replace the test fallback with a small test helper that wraps a router
       and injects an `Owner` extension, so tests no longer depend on a
       production code path that only exists under `cfg(test)`.
-- [ ] Keep authenticated application tests that exercise the real
+- [x] Keep authenticated application tests that exercise the real
       `auth::protect` path.
+
+Execution note: extraction now rejects missing request extensions even in
+unit builds. The fixture router explicitly supplies synthetic context and
+never overwrites an already verified owner. Tests cover missing-extension
+401 and verified-owner precedence; authenticated isolation tests passed in
+backend run `20261002T211615Z-42714`. The state/type split remains open.
 
 ### 2B. Small shared handler helpers
 

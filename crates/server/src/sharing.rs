@@ -147,7 +147,7 @@ mod tests {
         };
         let mut owner = state.clone();
         owner.user_id = "alice".into();
-        let app = route().with_state(state);
+        let app = crate::request_context::fixture_router(route(), state);
         let mut request = Request::builder()
             .uri("/api/v1/sharing/recipients")
             .body(Body::empty())
@@ -172,7 +172,7 @@ mod tests {
             app.clone().oneshot(request).await.unwrap().status(),
             StatusCode::OK
         );
-        // Fallback owner Bob cannot share Alice's food, even with a spoofed user_id.
+        // Explicit fixture owner Bob cannot share Alice's food with a spoofed user_id.
         let request = Request::builder()
             .method("POST")
             .uri("/api/v1/sharing")

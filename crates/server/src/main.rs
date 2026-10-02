@@ -2134,8 +2134,11 @@ fn app(state: AppState) -> Router {
         .route(
             "/api/v1/check-ins/{date}",
             axum::routing::post(check_ins::check_in),
-        )
-        .with_state(state);
+        );
+    #[cfg(test)]
+    let router = request_context::fixture_router(router, state);
+    #[cfg(not(test))]
+    let router = router.with_state(state);
     #[cfg(feature = "web")]
     {
         router.fallback(frontend)
