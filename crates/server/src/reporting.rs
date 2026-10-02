@@ -209,10 +209,7 @@ pub(crate) fn expenditure_history_at(
             // cannot change the starting distribution of an earlier interval.
             let prior = program_prior(conn, user_id, goal, seed_date).ok();
             if let Some(prior) = prior {
-                conn.execute(
-                    "UPDATE goals SET prior_mean=?1,prior_sd=?2 WHERE id=?3 AND prior_mean IS NULL",
-                    tracker_db::rusqlite::params![prior.mean, prior.sd, goal.id],
-                )?;
+                tracker_db::programs::freeze_program_prior(conn, user_id, &goal.id, prior)?;
             }
             prior
         } else {

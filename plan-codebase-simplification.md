@@ -583,11 +583,19 @@ Repeated fallback/computation rules are deliberately retained for 3B–3C.
         incomplete); used by inference;
       - *display intake*: non-empty and not marked incomplete, including today;
         used by macro and balance views.
-- [ ] **Prior freezing**: move the `UPDATE goals SET prior_mean…` into
+- [x] **Prior freezing**: move the `UPDATE goals SET prior_mean…` into
       `tracker-db` next to `freeze_default_prior`; keep it inside the existing
       transaction boundaries and distinct from pure projections.
 - [ ] Keep numeric inference in `core`, SQL in `db`, orchestration in
       `reporting`.
+
+Execution note: `programs::freeze_program_prior` owns the legacy null-mean
+UPDATE alongside default-prior freezing. The helper is owner-scoped, never
+commits independently, and is called only for goals from that owner's timeline.
+Existing valid caller writes, partial-prior handling and check-in transaction
+boundaries are preserved. Tests cover foreign refusal, repeat freezing and
+rollback. Backend `20261002T234433Z-86192`, exit 0. The first fixture had
+overlapping raw program intervals and was corrected, not treated as a pass.
 
 Execution note: core daily mean grouping is shared by causal trend and model
 evidence. Existing arithmetic order is explicit: incremental EWMA means versus

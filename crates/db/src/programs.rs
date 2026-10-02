@@ -138,6 +138,21 @@ pub fn default_prior(
     .optional()
 }
 
+/// Persist an owned program's first prior, retaining the legacy null-mean guard.
+/// Uses the caller's connection/transaction; never commits independently.
+pub fn freeze_program_prior(
+    conn: &Connection,
+    user_id: &str,
+    goal_id: &str,
+    prior: tracker_core::expenditure::Prior,
+) -> Result<()> {
+    conn.execute(
+        "UPDATE goals SET prior_mean=?1,prior_sd=?2 WHERE id=?3 AND user_id=?4 AND prior_mean IS NULL",
+        params![prior.mean, prior.sd, goal_id, user_id],
+    )?;
+    Ok(())
+}
+
 pub fn freeze_default_prior(
     conn: &Connection,
     user_id: &str,
@@ -369,6 +384,48 @@ mod tests {
             assert!(restored[0].ended_on.is_none());
             assert!(crate::goals::current(&conn, "user").unwrap().is_none());
         }
+    }
+
+    #[test]
+    fn program_prior_is_owned_frozen_and_uses_callers_transaction() {
+        let mut conn = crate::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO users(id) VALUES ('owner'),('other');
+            INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on,ended_on)
+            VALUES ('goal','owner',0,1.5,0.8,'2026-01-01','2026-01-31'),
+                   ('rollback','owner',0,1.5,0.8,'2026-02-01',NULL);",
+        )
+        .unwrap();
+        let first = tracker_core::expenditure::Prior::new(2400.0, 480.0).unwrap();
+        freeze_program_prior(&conn, "other", "goal", first).unwrap();
+        let read = |conn: &Connection, id: &str| -> (Option<f64>, Option<f64>) {
+            conn.query_row(
+                "SELECT prior_mean,prior_sd FROM goals WHERE id=?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap()
+        };
+        assert_eq!(read(&conn, "goal"), (None, None));
+        freeze_program_prior(&conn, "owner", "goal", first).unwrap();
+        freeze_program_prior(
+            &conn,
+            "owner",
+            "goal",
+            tracker_core::expenditure::Prior::new(2600.0, 520.0).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(read(&conn, "goal"), (Some(2400.0), Some(480.0)));
+        {
+            let tx = conn.transaction().unwrap();
+            freeze_program_prior(&tx, "owner", "rollback", first).unwrap();
+            assert_eq!(read(&tx, "rollback"), (Some(2400.0), Some(480.0)));
+        }
+        assert_eq!(read(&conn, "rollback"), (None, None));
+        conn.execute("UPDATE goals SET prior_sd=NULL WHERE id='goal'", [])
+            .unwrap();
+        freeze_program_prior(&conn, "owner", "goal", first).unwrap();
+        assert_eq!(read(&conn, "goal"), (Some(2400.0), None));
     }
 
     #[test]
