@@ -10,9 +10,10 @@ it('exposes separate instructional pages from the sidebar', () => {
   }
 });
 it('retains queue ownership, copy timing and check-in instructions in help', () => {
-  expect(tutorials).toContain('stay in this browser tab');
-  expect(tutorials).toContain("preserve each item's original time");
-  expect(tutorials).toContain('evidence through yesterday');
-  expect(tutorials).toContain('recent weigh-ins recorded this week');
-  expect(tutorials).toContain("without changing earlier programs' targets");
+  const content = tutorials.replace(/\s+/g, ' ');
+  expect(content).toContain('stay in this browser tab');
+  expect(content).toContain("preserve each item's original time");
+  expect(content).toContain('evidence through yesterday');
+  expect(content).toContain('recent weigh-ins recorded this week');
+  expect(content).toContain("without changing earlier programs' targets");
 });

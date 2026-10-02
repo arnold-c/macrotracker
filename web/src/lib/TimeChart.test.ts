@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import chart from './TimeChart.svelte?raw';
 
 it('defaults reports to 3M and programs to all time, restoring only this report visit', () => {
-  expect(chart).toContain('savedView?.range ?? (endDate ? "All time" : "3M")');
+  expect(chart).toContain("savedView?.range ?? (endDate ? 'All time' : '3M')");
   expect(chart).toContain('savedView?.selectedEnd ?? today');
   expect(chart).toContain('isProgressReport(page.url.pathname)');
   expect(chart).toContain('sharedWindow = savedView.customWindow');
@@ -16,7 +16,7 @@ it('defaults reports to 3M and programs to all time, restoring only this report 
     chart.indexOf('onMount(() =>'),
     chart.indexOf('function setEnd'),
   );
-  expect(mount).not.toContain('range = "All time"');
+  expect(mount).not.toMatch(/range = ['"]All time['"]/);
 });
 
 it('uses zero-aware tick values for desktop and mobile labels', () => {

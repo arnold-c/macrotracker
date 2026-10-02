@@ -48,5 +48,5 @@ it('recognizes report routes but excludes program dashboards and other sections'
   expect(isProgressReport('/diary')).toBe(false);
   expect(layout).toContain('setContext(progressChartViewKey, chartSession)');
   expect(layout).toContain('beforeNavigate(');
-  expect(layout).toContain('enterProgressReports(chartSession');
+  expect(layout).toMatch(/enterProgressReports\(\s*chartSession/);
 });

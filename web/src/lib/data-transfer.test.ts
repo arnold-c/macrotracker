@@ -38,7 +38,9 @@ it('allows explicit keep/replace decisions without clearing a category', () => {
   });
   expect(body).not.toContain('conflicts still need a decision');
   expect(body).not.toMatch(/disabled[^>]*>Import/);
-  expect(body).toContain('Nothing is deleted merely because it is absent');
+  expect(body.replace(/\s+/g, ' ')).toContain(
+    'Nothing is deleted merely because it is absent',
+  );
 });
 it('offers separate selective categories and does not default to replacing profile/preferences', () => {
   const { body } = render(PersonalDataImport);

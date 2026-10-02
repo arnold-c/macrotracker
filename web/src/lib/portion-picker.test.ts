@@ -11,6 +11,6 @@ describe('touch quantity editing', () => {
   });
   it('parses text explicitly and does not treat an empty input as zero', () => {
     expect(source).toContain("value === '' ? NaN : Number(value)");
-    expect(source).toContain('onblur={() => touchEditing = false}');
+    expect(source).toMatch(/onblur=\{\(\) => \(?touchEditing = false\)?\}/);
   });
 });

@@ -15,7 +15,7 @@ describe('program navigation', () => {
     expect(dashboard).toContain('currentProgramReport(date)');
   });
   it('opens program creation through an accessible plus link and returns to the dashboard', () => {
-    expect(goals).toContain(
+    expect(goals.replace(/\s+/g, ' ')).toContain(
       'href="/programs/new" aria-label="Start a new program"',
     );
     expect(create).toContain("await api('/goal'");

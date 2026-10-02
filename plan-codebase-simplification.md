@@ -210,7 +210,7 @@ Remaining:
       into `web/` (or point to it explicitly), or remove `.prettierrc`. Today
       `TimeChart.svelte` is Prettier-formatted (double quotes) while other Svelte
       files are not. Dependency installation needs approval.
-- [ ] If a formatter is adopted, apply it in one formatting-only revision
+- [x] If a formatter is adopted, apply it in one formatting-only revision
       before any frontend file moves.
 - [ ] Inventory: public HTTP routes and which frontend code calls each;
       CLI/maintenance commands; backup format names; session/local storage
@@ -238,7 +238,12 @@ an appendix.
 - Phase 0 formatter: Prettier and prettier-plugin-svelte are declared only
   in `web/package.json`. `corepack yarn --cwd web format` explicitly uses
   the existing root `.prettierrc` and formats source/config inputs only,
-  not generated build output. Formatting-only application is separate.
+  not generated build output. Formatting-only application is separate
+  (`oszvtlmv`). Seven formatting-sensitive test assertions are adjusted in
+  a following test-only revision: collapse irrelevant whitespace, accept
+  redundant parentheses and preserve quote-independent prohibitions.
+  These are incidental spelling fixes, not a substitute for the behavioral
+  conversions required before later component restructuring.
 - The sandbox initially selected Yarn 1 at the package-less root, and its
   timed-out linking left missing Lucide files. Sandbox-local Yarn config
   now delegates to the cached Yarn 4.18.1; an immutable reinstall with
