@@ -26,8 +26,8 @@ WORKDIR /workspace
 # rust: user setup
 ENV RUSTUP_HOME=/home/agent/.rustup CARGO_HOME=/home/agent/.cargo
 RUN set -eux; \
-    curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable; \
-    rustc --version; cargo --version
+    curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --component rustfmt; \
+    rustc --version; cargo --version; cargo fmt --version
 
 # node: user setup
 ENV NPM_CONFIG_CACHE=/home/agent/.npm
