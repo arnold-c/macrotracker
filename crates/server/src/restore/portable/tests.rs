@@ -56,6 +56,29 @@ fn cross_account_import_copies_dependencies_and_is_repeatable_without_credential
 }
 
 #[test]
+fn same_week_targets_for_different_programs_survive_personal_import_and_reimport() {
+    let source = source();
+    source.execute_batch("UPDATE goals SET ended_on='2026-01-06' WHERE id='goal';
+        INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on,prior_mean,prior_sd)
+        VALUES ('restart','alice',0,1.5,0.8,'2026-01-07',2600,480);
+        INSERT INTO targets(id,user_id,goal_id,week_start,calories,protein_g,fat_g,carbohydrate_g,fibre_g)
+        VALUES ('restart-target','alice','restart','2026-01-05',2600,100,60,400,35);").unwrap();
+    let backup = crate::import::backup(&source, "alice").unwrap();
+    let mut conn = destination();
+    let selected = categories(&["programs"]);
+    let prepared = prepare(&conn, "bob", &backup, &selected).unwrap();
+    restore(&mut conn, "bob", &prepared, &Resolutions::default()).unwrap();
+    let count: i64 = conn.query_row("SELECT count(*) FROM targets WHERE user_id='bob' AND week_start='2026-01-05'", [], |row| row.get(0)).unwrap();
+    assert_eq!(count, 2);
+    for (source_id, calories) in [("goal", 2400.0), ("restart", 2600.0)] {
+        let goal = copy_id("bob", "alice", "goals", source_id);
+        assert_eq!(tracker_db::goals::for_program_week(&conn, "bob", &goal, "2026-01-05").unwrap().unwrap().calories, calories);
+    }
+    let repeat = prepare(&conn, "bob", &backup, &selected).unwrap();
+    assert_eq!(restore(&mut conn, "bob", &repeat, &Resolutions::default()).unwrap().changed(), 0);
+}
+
+#[test]
 fn category_selection_never_imports_other_categories_and_diary_dependencies_are_hidden() {
     let source = source();
     let backup = crate::import::backup(&source, "alice").unwrap();

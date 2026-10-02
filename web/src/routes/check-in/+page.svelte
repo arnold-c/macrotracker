@@ -4,9 +4,10 @@
   import { api, apiOptional, localDay, moveDay } from '$lib/api';
   import { weekOf, type WeekStart } from '$lib/diary-calendar';
   import { currentProgramReport, type ProgramReport } from '$lib/progress-summary';
-  import { weeklyReview, type CheckInTarget } from '$lib/weekly-check-in';
+  import { confirmWeeklyTargets, weeklyReview, type CheckInTarget } from '$lib/weekly-check-in';
 
   let week = $state('');
+  let calculatedOn = $state('');
   let report = $state<ProgramReport | null>(null);
   let target = $state<CheckInTarget | null>(null);
   let previousTarget = $state<CheckInTarget | null>(null);
@@ -14,16 +15,17 @@
   let loading = $state(true);
   let busy = $state(false);
   let saved = $state(false);
-  let review = $derived(weeklyReview(report, week));
+  let review = $derived(weeklyReview(report, week, calculatedOn || week));
 
   onMount(() => {
     void (async () => {
       try {
         const today = localDay(new Date());
+        calculatedOn = today;
         const preference = await api<{ week_start: WeekStart }>('/preferences');
         week = weekOf(today, preference.week_start)[0];
         [report, target, previousTarget] = await Promise.all([
-          currentProgramReport(moveDay(week, -1)),
+          currentProgramReport(today),
           apiOptional<CheckInTarget>(`/targets/${today}`),
           apiOptional<CheckInTarget>(`/targets/${moveDay(week, -1)}`)
         ]);
@@ -37,7 +39,8 @@
     busy = true;
     error = '';
     try {
-      target = await api<CheckInTarget>(`/check-ins/${week}`, { method: 'POST' });
+      calculatedOn = localDay(new Date());
+      target = await confirmWeeklyTargets(week, calculatedOn);
       saved = true;
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not calculate targets'; }
     finally { busy = false; }
@@ -50,8 +53,9 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loading}<p role="status">Loading…</p>{:else}
     <h2>Week of {week}</h2>
+    <p>Calculation date {calculatedOn} · evidence through {moveDay(calculatedOn, -1)}</p>
     <section class="card">
-      <h2>Expenditure estimate</h2>
+      <h2>{report?.summary.started_on === calculatedOn ? 'Starting expenditure prior' : 'Expenditure estimate'}</h2>
       <p>{review.expenditure.current === null ? 'Unavailable' : `${Math.round(review.expenditure.current)} kcal/day`}</p>
       <p>{review.expenditure.direction} relative to last week{review.expenditure.change === null ? '' : ` (${Math.round(review.expenditure.change)} kcal/day)`}.</p>
       <h2>Trend weight</h2>
@@ -65,7 +69,7 @@
         {#if previousTarget}<p>{Math.round(target.calories - previousTarget.calories)} kcal/day relative to the previous week's target.</p>{/if}
         <p>Protein {Math.round(target.protein_g)} g · Carbs {Math.round(target.carbohydrate_g)} g · Fat {Math.round(target.fat_g)} g</p>
       {/if}
-      <p>Confirming uses your program's expenditure through the day before check-in and its weight-change rate to set this week's daily calorie and macro goals. A recent weigh-in and an active program are required.</p>
+      <p>Confirming uses the program active today and evidence through yesterday, including recent weigh-ins recorded this week. A program beginning today uses its confirmed starting expenditure prior. Earlier programs and their saved targets remain unchanged.</p>
       <button class="action" onclick={confirm} disabled={busy || !week}>{busy ? 'Calculating…' : saved ? 'Recalculate weekly targets' : 'Confirm weekly targets'}</button>
       {#if saved}<p role="status">This week's targets are saved.</p>{/if}
     </section>

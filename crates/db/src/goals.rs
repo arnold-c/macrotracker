@@ -173,8 +173,8 @@ pub struct WeeklyTarget {
     pub fibre_g: f64,
 }
 
-/// Compute and persist a Monday check-in. Repeating a check-in for the
-/// same week updates its target while preserving targets for other weeks.
+/// Compute and persist a historical week-boundary check-in. Repeating it
+/// updates only this program's target, preserving other programs/weeks.
 pub fn check_in(
     conn: &Connection,
     user_id: &str,
@@ -182,7 +182,20 @@ pub fn check_in(
     expenditure_kcal: f64,
     trend_kg: f64,
 ) -> Result<WeeklyTarget> {
-    let goal = crate::programs::for_date(conn, user_id, monday)?.and_then(|p| p.goal).ok_or(Error::QueryReturnedNoRows)?;
+    check_in_at(conn, user_id, monday, monday, expenditure_kcal, trend_kg)
+}
+
+/// A current-week check-in uses the program active on the calculation date,
+/// even when it began after the calendar week boundary.
+pub fn check_in_at(
+    conn: &Connection,
+    user_id: &str,
+    week_start: &str,
+    as_of: &str,
+    expenditure_kcal: f64,
+    trend_kg: f64,
+) -> Result<WeeklyTarget> {
+    let goal = crate::programs::for_date(conn, user_id, as_of)?.and_then(|p| p.goal).ok_or(Error::QueryReturnedNoRows)?;
     let rate_kg_week = goal
         .rate_percent_week
         .map_or(goal.rate_kg_week, |percent| trend_kg * percent / 100.0);
@@ -205,13 +218,13 @@ pub fn check_in(
     .ok_or_else(|| Error::InvalidParameterName("unachievable target".into()))?;
     conn.execute("INSERT INTO targets(id,user_id,goal_id,week_start,calories,protein_g,fat_g,carbohydrate_g,fibre_g)
         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
-        ON CONFLICT(user_id,week_start) DO UPDATE SET goal_id=excluded.goal_id,
+        ON CONFLICT(user_id,goal_id,week_start) DO UPDATE SET
         calories=excluded.calories, protein_g=excluded.protein_g, fat_g=excluded.fat_g,
         carbohydrate_g=excluded.carbohydrate_g, fibre_g=excluded.fibre_g,
         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), deleted_at=NULL",
-        params![Uuid::now_v7().to_string(),user_id,goal.id,monday,calories,protein_g,fat_g,carbohydrate_g,fibre_g])?;
+        params![Uuid::now_v7().to_string(),user_id,goal.id,week_start,calories,protein_g,fat_g,carbohydrate_g,fibre_g])?;
     Ok(WeeklyTarget {
-        week_start: monday.into(),
+        week_start: week_start.into(),
         calories,
         protein_g,
         fat_g,
@@ -220,12 +233,23 @@ pub fn check_in(
     })
 }
 
-/// Target for a date, if a check-in was stored for its week.
+/// Most recently updated target for a week. Date-specific diary/report
+/// callers must use `for_program_week` with the program covering their date.
 pub fn for_week(conn: &Connection, user_id: &str, monday: &str) -> Result<Option<WeeklyTarget>> {
+    find_week_target(conn, user_id, monday, None)
+}
+
+/// Return only the requested program's confirmed target for this week.
+pub fn for_program_week(conn: &Connection, user_id: &str, goal_id: &str, week_start: &str) -> Result<Option<WeeklyTarget>> {
+    find_week_target(conn, user_id, week_start, Some(goal_id))
+}
+
+fn find_week_target(conn: &Connection, user_id: &str, week_start: &str, goal_id: Option<&str>) -> Result<Option<WeeklyTarget>> {
     conn.query_row(
         "SELECT week_start,calories,protein_g,fat_g,carbohydrate_g,fibre_g FROM targets
-        WHERE user_id=?1 AND week_start=?2 AND deleted_at IS NULL",
-        params![user_id, monday],
+        WHERE user_id=?1 AND week_start=?2 AND (?3 IS NULL OR goal_id=?3) AND deleted_at IS NULL
+         ORDER BY updated_at DESC, id DESC LIMIT 1",
+        params![user_id, week_start, goal_id],
         |row| {
             Ok(WeeklyTarget {
                 week_start: row.get(0)?,

@@ -440,9 +440,15 @@ macro targets weekly.
   set or corrected from their dashboard. This updates only the progress
   reference, not dates, goal rate, frozen prior, inference or check-ins;
   the implicit default program has no editable weight target.
-- **Check-in** — on the preferred first day of the week (Monday by
-  default, optionally Sunday), when targets for the coming week are
-  recalculated from the current expenditure and goal.
+- **Check-in** — a reminder at the preferred week boundary (Monday by
+  default, optionally Sunday) to confirm that week's targets. Current-week
+  confirmation uses the program active on the phone's local calculation
+  date and evidence through yesterday, including weigh-ins recorded after
+  the week boundary. A program starting today can use its confirmed prior
+  and a recent earlier weigh-in; gaps in calorie logging remain unknown,
+  not zero. Explicit historical boundary calculations never use later
+  evidence. Targets are saved independently per program and calendar week,
+  so a mid-week restart does not overwrite the preceding program's targets.
 - **Targets** — daily calorie and macro amounts. Saved check-in targets
   apply to their own program and week and are kept as history. Without
   a saved check-in for the applicable program, targets are derived from

@@ -15,35 +15,50 @@ impl Problem {
 
 type Calculation = tracker_db::rusqlite::Result<Result<tracker_db::goals::WeeklyTarget, Problem>>;
 
-fn calculate(conn: &Connection, user: &str, week: NaiveDate) -> Calculation {
-    let date = week.to_string();
+fn calculate(conn: &Connection, user: &str, week: NaiveDate, calculated_on: Option<NaiveDate>) -> Calculation {
+    let current_week = calculated_on.is_some();
+    let as_of = calculated_on.unwrap_or(week);
+    let date = as_of.to_string();
     if program_week_start(conn, user, week)? != week {
         return Ok(Err(Problem::new("invalid_week_start", "Choose the first day of the week configured in Settings → User.")));
     }
+    if as_of < week || program_week_start(conn, user, as_of)? != week {
+        return Ok(Err(Problem::new("invalid_calculation_date", "The calculation date must be within the selected check-in week.")));
+    }
     let goal = tracker_db::programs::for_date(conn, user, &date)?.and_then(|program| program.goal);
     let Some(goal) = goal else {
-        return Ok(Err(Problem::new("no_program", format!("No active program covers {date}, the start of this check-in week. A program started later in the week can first check in at the next week boundary; its inferred diary targets remain available meanwhile."))));
+        return Ok(Err(Problem::new("no_program", format!("No active program covers the calculation date {date}. Start a program before confirming weekly targets."))));
     };
-    if goal.started_on.as_deref().is_some_and(|start| start >= date.as_str()) {
-        return Ok(Err(Problem::new("program_has_no_prior_history", format!("This program starts on {date}. Its first weekly check-in is next week: check-ins use this program's expenditure through the preceding day. Its starting targets remain available in the diary."))));
+    let starting_today = goal.started_on.as_deref() == Some(date.as_str());
+    if starting_today && !current_week {
+        return Ok(Err(Problem::new("program_has_no_prior_history", format!("A historical boundary check-in at {date} needs program history from before that date. Use current-week confirmation to calculate from the active program and its own starting prior."))));
     }
     let weights = tracker_db::weigh_ins::list(conn, user)?;
     let latest = weights.iter().filter_map(|weight| {
         let day = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d").ok()?;
-        (day < week).then_some((day, weight.kg))
+        (day < as_of).then_some((day, weight.kg))
     }).max_by_key(|(day, _)| *day);
     let Some((last_day, last_kg)) = latest else {
-        return Ok(Err(Problem::new("missing_prior_weigh_in", format!("This check-in needs a weigh-in dated before {date}. A weigh-in on or after the week starts cannot be used for this historical calculation. Current inferred diary targets remain available; check in next week after recording weigh-ins."))));
+        return Ok(Err(Problem::new("missing_prior_weigh_in", format!("This check-in needs a weigh-in dated before the calculation date {date}. Today's and later weigh-ins are excluded; recent earlier weigh-ins, including those recorded this week, can be used."))));
     };
-    if (week - last_day).num_days() > 28 {
+    if (as_of - last_day).num_days() > 28 {
         return Ok(Err(Problem::new("stale_prior_weigh_in", format!("The latest weigh-in before {date} is {last_day}, more than 28 days earlier. Weekly check-in needs a weigh-in within the preceding 28 days."))));
     }
-    let preceding = week - Duration::days(1);
+    let preceding = as_of - Duration::days(1);
     let history = expenditure_history(conn, user, preceding)?;
-    let Some((estimate, trend_kg)) = history.last().and_then(|point| point.kcal.map(|estimate| (estimate, point.trend_kg))) else {
-        return Ok(Err(Problem::new("expenditure_unavailable", format!("Expenditure could not be estimated through {preceding}. Save your user profile or confirm the program's starting expenditure prior, and ensure the program has a weigh-in before this check-in week."))));
+    let inferred = history.last().filter(|point| goal.started_on.as_deref().is_none_or(|start| point.date.as_str() >= start))
+        .and_then(|point| point.kcal.map(|estimate| (estimate, point.trend_kg)));
+    // On a mid-week program's first day, its confirmed prior is the starting
+    // estimate. Never borrow expenditure from the preceding program.
+    let starting_prior = if starting_today && current_week {
+        goal.prior_mean.zip(goal.prior_sd)
+            .and_then(|(mean, sd)| tracker_core::expenditure::Prior::new(mean, sd))
+            .map(|prior| (prior.mean, None))
+    } else { None };
+    let Some((estimate, trend_kg)) = inferred.or(starting_prior) else {
+        return Ok(Err(Problem::new("expenditure_unavailable", format!("Expenditure for this program could not be estimated through {preceding}. Save your user profile or confirm the program's starting expenditure prior, and ensure a recent weigh-in exists before the calculation date."))));
     };
-    let target = tracker_db::goals::check_in(conn, user, &date, estimate, trend_kg.unwrap_or(last_kg));
+    let target = tracker_db::goals::check_in_at(conn, user, &week.to_string(), &date, estimate, trend_kg.unwrap_or(last_kg));
     match target {
         Ok(target) => Ok(Ok(target)),
         Err(tracker_db::rusqlite::Error::InvalidParameterName(reason)) if reason == "unachievable target" => {
@@ -53,12 +68,25 @@ fn calculate(conn: &Connection, user: &str, week: NaiveDate) -> Calculation {
     }
 }
 
-pub(super) async fn check_in(State(state): State<AppState>, Path(date): Path<String>)
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Params { as_of: Option<String> }
+
+pub(super) async fn check_in(State(state): State<AppState>, Path(date): Path<String>, Query(params): Query<Params>)
     -> Result<Json<TargetPayload>, (StatusCode, Json<Problem>)> {
     let week = NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| (
         StatusCode::BAD_REQUEST, Json(Problem::new("invalid_date", "Choose a valid check-in date."))))?;
+    let as_of = params.as_of.as_deref().map(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d"))
+        .transpose().map_err(|_| (StatusCode::BAD_REQUEST, Json(Problem::new("invalid_date", "Choose a valid calculation date."))))?;
     let user = state.user_id.clone();
-    let result = with_db(state, move |conn| calculate(conn, &user, week)).await.map_err(|status| (
+    let result = with_db(state, move |conn| {
+        // Keep program selection, inference and the saved target consistent
+        // even if another tab starts or edits a program during confirmation.
+        let tx = conn.transaction_with_behavior(tracker_db::rusqlite::TransactionBehavior::Immediate)?;
+        let result = calculate(&tx, &user, week, as_of)?;
+        if result.is_ok() { tx.commit()?; }
+        Ok(result)
+    }).await.map_err(|status| (
         status, Json(Problem::new("check_in_failed", "Could not calculate weekly targets due to a database error. Try again or check the server logs."))))?;
     result.map(|target| Json(target.into())).map_err(|problem| (StatusCode::BAD_REQUEST, Json(problem)))
 }
@@ -81,7 +109,8 @@ mod tests {
         }).unwrap();
     }
     fn problem(conn: &Connection, day: &str) -> Problem {
-        calculate(conn, "user", NaiveDate::parse_from_str(day, "%Y-%m-%d").unwrap()).unwrap().unwrap_err()
+        let day = NaiveDate::parse_from_str(day, "%Y-%m-%d").unwrap();
+        calculate(conn, "user", day, None).unwrap().unwrap_err()
     }
 
     #[test]
@@ -90,7 +119,7 @@ mod tests {
         weight(&conn, "2026-01-05");
         let missing = problem(&conn, "2026-01-05");
         assert_eq!(missing.code, "missing_prior_weigh_in");
-        assert!(missing.message.contains("before 2026-01-05"));
+        assert!(missing.message.contains("before the calculation date 2026-01-05"));
         weight(&conn, "2025-12-01");
         assert_eq!(problem(&conn, "2026-01-05").code, "stale_prior_weigh_in");
     }
@@ -115,13 +144,70 @@ mod tests {
         conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
         conn.execute("INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on,prior_mean,prior_sd)
             VALUES ('goal','user',0,1.5,0.8,'2026-01-01',2500,300)", []).unwrap();
+        weight(&conn, "2026-01-08");
         drop(conn);
-        let response = app(AppState { database: Arc::new(database), user_id: "user".into() })
+        let router = app(AppState { database: Arc::new(database), user_id: "user".into() });
+        let response = router.clone()
             .oneshot(Request::builder().method("POST").uri("/api/v1/check-ins/2026-01-05").body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         let problem: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10_000).await.unwrap()).unwrap();
         assert_eq!(problem["code"], "missing_prior_weigh_in");
-        assert!(problem["message"].as_str().unwrap().contains("before 2026-01-05"));
+        assert!(problem["message"].as_str().unwrap().contains("before the calculation date 2026-01-05"));
+        let response = router.oneshot(Request::builder().method("POST").uri("/api/v1/check-ins/2026-01-05?as_of=2026-01-09").body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let target: serde_json::Value = serde_json::from_slice(&to_bytes(response.into_body(), 10_000).await.unwrap()).unwrap();
+        assert_eq!(target["week_start"], "2026-01-05");
+        assert_eq!(target["calories"], 2500.0);
+    }
+
+    #[test]
+    fn resumed_midweek_program_uses_recent_weights_and_preserves_old_targets() {
+        let conn = fixture();
+        conn.execute("UPDATE goals SET started_on='2026-09-29',rate_kg_week=-0.5", []).unwrap();
+        conn.execute("INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on,ended_on,prior_mean,prior_sd)
+            VALUES ('old','user',0,1.5,0.8,'2026-08-01','2026-09-28',3000,300)", []).unwrap();
+        weight(&conn, "2026-08-24");
+        weight(&conn, "2026-09-30");
+        weight(&conn, "2026-10-01");
+        let old = tracker_db::goals::check_in(&conn, "user", "2026-09-28", 3000.0, 80.0).unwrap();
+        assert_eq!(problem(&conn, "2026-09-28").code, "stale_prior_weigh_in");
+        let week = NaiveDate::from_ymd_opt(2026,9,28).unwrap();
+        let as_of = NaiveDate::from_ymd_opt(2026,10,2).unwrap();
+        let target = calculate(&conn, "user", week, Some(as_of)).unwrap().unwrap();
+        assert_eq!(target.calories, 1950.0);
+        assert_eq!(target.protein_g, 120.0);
+        assert_eq!(tracker_db::goals::for_program_week(&conn, "user", "old", "2026-09-28").unwrap(), Some(old));
+        assert_eq!(tracker_db::goals::for_program_week(&conn, "user", "goal", "2026-09-28").unwrap(), Some(target));
+        assert_eq!(target_for_day(&conn, "user", week).unwrap().unwrap().calories, 3000.0);
+        assert_eq!(target_for_day(&conn, "user", as_of).unwrap().unwrap().calories, 1950.0);
+        // Repeating updates this program only. Today's/future weights cannot
+        // change a calculation whose evidence stops yesterday.
+        tracker_db::weigh_ins::add(&conn, &tracker_db::weigh_ins::NewWeighIn {
+            user_id: "user", measured_at: "2026-10-02T12:00:00Z", local_date: "2026-10-02", time_zone: "UTC", kg: 160.0,
+        }).unwrap();
+        assert_eq!(calculate(&conn, "user", week, Some(as_of)).unwrap().unwrap().protein_g, 120.0);
+        assert_eq!(conn.query_row("SELECT count(*) FROM targets", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
+    }
+
+    #[test]
+    fn a_program_starting_today_uses_its_own_confirmed_prior() {
+        let conn = fixture();
+        conn.execute("UPDATE goals SET started_on='2026-01-07'", []).unwrap();
+        conn.execute("INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on,ended_on,prior_mean,prior_sd)
+            VALUES ('old','user',0,1.5,0.8,'2026-01-01','2026-01-06',5000,300)", []).unwrap();
+        weight(&conn, "2026-01-06");
+        let week = NaiveDate::from_ymd_opt(2026,1,5).unwrap();
+        let day = NaiveDate::from_ymd_opt(2026,1,7).unwrap();
+        assert_eq!(calculate(&conn, "user", week, Some(day)).unwrap().unwrap().calories, 2500.0);
+        // A live first-day check-in also works on the week boundary itself;
+        // omitting the calculation date still means a historical calculation.
+        conn.execute("UPDATE goals SET ended_on='2026-01-04' WHERE id='old'", []).unwrap();
+        conn.execute("UPDATE goals SET started_on='2026-01-05' WHERE id='goal'", []).unwrap();
+        weight(&conn, "2026-01-04");
+        assert_eq!(calculate(&conn, "user", week, Some(week)).unwrap().unwrap().calories, 2500.0);
+        assert_eq!(problem(&conn, "2026-01-05").code, "program_has_no_prior_history");
+        let wrong_week = NaiveDate::from_ymd_opt(2026,1,12).unwrap();
+        assert_eq!(calculate(&conn, "user", week, Some(wrong_week)).unwrap().unwrap_err().code, "invalid_calculation_date");
     }
 
     #[test]
@@ -129,7 +215,7 @@ mod tests {
         let conn = fixture();
         tracker_db::preferences::set_week_start(&conn, "user", "sunday").unwrap();
         weight(&conn, "2026-01-03");
-        let target = calculate(&conn, "user", NaiveDate::from_ymd_opt(2026,1,4).unwrap()).unwrap().unwrap();
+        let target = calculate(&conn, "user", NaiveDate::from_ymd_opt(2026,1,4).unwrap(), None).unwrap().unwrap();
         assert_eq!(target.week_start, "2026-01-04");
         assert_eq!(target.calories, 2500.0);
         assert_eq!(problem(&conn, "2026-01-05").code, "invalid_week_start");

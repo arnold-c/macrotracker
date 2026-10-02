@@ -1421,10 +1421,10 @@ fn target_for_day_with_history(conn: &Connection, user_id: &str, day: NaiveDate,
     history: Option<&[ExpenditurePoint]>) -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
     let monday = program_week_start(conn, user_id, day)?;
     let program = tracker_db::programs::for_date(conn, user_id, &day.to_string())?;
-    if let Some(target) = tracker_db::goals::for_week(conn, user_id, &monday.to_string())? {
-        let matches_program: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM targets WHERE user_id=?1 AND week_start=?2 AND goal_id=?3 AND deleted_at IS NULL)",
-            tracker_db::rusqlite::params![user_id,monday.to_string(),program.as_ref().and_then(|p| p.goal.as_ref()).map(|g| &g.id)], |row| row.get(0))?;
-        if matches_program { return Ok(Some(target.into())); }
+    if let Some(goal) = program.as_ref().and_then(|program| program.goal.as_ref()) {
+        if let Some(target) = tracker_db::goals::for_program_week(conn, user_id, &goal.id, &monday.to_string())? {
+            return Ok(Some(target.into()));
+        }
     }
     if let Some(program) = &program {
         let computed;

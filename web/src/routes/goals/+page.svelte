@@ -5,6 +5,7 @@
   let programsVersion = $state(0);
   import { api, apiOptional, localDay } from '$lib/api';
   import { weekOf, type WeekStart } from '$lib/diary-calendar';
+  import { confirmWeeklyTargets } from '$lib/weekly-check-in';
 
   interface Profile { formula_sex: 'male' | 'female'; birth_date: string; height_cm: number; activity_factor: number }
   interface Goal {
@@ -100,7 +101,7 @@
   async function checkIn() {
     error = ''; message = '';
     try {
-      target = await api<Target>(`/check-ins/${monday}`, { method: 'POST' });
+      target = await confirmWeeklyTargets(monday);
       message = 'Weekly targets updated.';
     } catch (cause) { error = cause instanceof Error ? cause.message : 'Check-in needs a recent weigh-in and profile'; }
   }

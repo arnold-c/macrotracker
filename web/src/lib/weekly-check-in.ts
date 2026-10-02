@@ -1,4 +1,4 @@
-import { moveDay } from './api';
+import { api, localDay, moveDay } from './api';
 import { weekOf, type WeekStart } from './diary-calendar';
 import type { ProgramReport } from './progress-summary';
 
@@ -16,9 +16,14 @@ export function checkInDue(today: string, weekStart: WeekStart, target: CheckInT
   return target?.source !== 'weekly' || target.week_start !== week;
 }
 
-/** Compare end-of-week estimates within the same program, without inventing missing data. */
-export function weeklyReview(report: ProgramReport | null, week: string) {
-  const end = moveDay(week, -1);
+/** Both current-week flows explicitly use the phone's calculation date. */
+export function confirmWeeklyTargets(week: string, asOf = localDay(new Date())): Promise<CheckInTarget> {
+  return api<CheckInTarget>(`/check-ins/${encodeURIComponent(week)}?as_of=${encodeURIComponent(asOf)}`, { method: 'POST' });
+}
+
+/** Compare through yesterday within the same program; historical callers use the boundary. */
+export function weeklyReview(report: ProgramReport | null, week: string, asOf = week) {
+  const end = moveDay(asOf, -1);
   const previousEnd = moveDay(end, -7);
   const expenditureAt = (date: string) => report?.expenditure.findLast(p => p.date <= date && p.kcal !== null)?.kcal ?? null;
   const weightAt = (date: string) => report?.trend.findLast(p => p.date <= date)?.kg ?? null;
@@ -27,6 +32,7 @@ export function weeklyReview(report: ProgramReport | null, week: string) {
     const rounded = change === null ? null : Math.round(change * precision) / precision;
     return { current, previous, change, direction: rounded === null ? 'Not enough history' : rounded > 0 ? 'Up' : rounded < 0 ? 'Down' : 'Flat' };
   };
-  return { expenditure: comparison(expenditureAt(end), expenditureAt(previousEnd), 1),
+  const startingPrior = report?.summary?.started_on === asOf ? report.summary.goal?.prior_mean ?? null : null;
+  return { expenditure: comparison(expenditureAt(end) ?? startingPrior, expenditureAt(previousEnd), 1),
     weight: comparison(weightAt(end), weightAt(previousEnd), 100) };
 }

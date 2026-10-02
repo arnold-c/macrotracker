@@ -83,7 +83,7 @@ const SPECS: &[Spec] = &[
     spec(
         "targets",
         &["id"],
-        &["user_id", "week_start"],
+        &["user_id", "goal_id", "week_start"],
         false,
         &[("goal_id", "goals")],
     ),

@@ -42,7 +42,7 @@
     <p>Starting a program closes the previous program on the preceding day and resets inference only from the new start date. Earlier programs, estimates and check-ins remain available in program dashboards and reports.</p>
     <p>Use a negative weekly weight-change rate for loss, zero for maintenance, or a positive rate for gain. The start must be after the current program's start.</p>
     <p>The starting expenditure prior is a normal distribution. A formula suggestion uses your profile and the most recent weigh-in on or before the start date. Review the mean and standard deviation before saving.</p>
-    <p>Weekly check-in uses inferred expenditure through the day before the configured week starts. It requires a recent weigh-in and an active program and saves daily calorie and macro targets for the week.</p>
+    <p>The check-in reminder follows your configured week start. Confirming later in the week uses the program active today and evidence through yesterday, including recent weigh-ins recorded this week. A program starting today uses its confirmed expenditure prior. Gaps in calorie logging stay unknown, not zero. Confirmed daily calorie and macro targets are saved for that program and week without changing earlier programs' targets.</p>
     <a href="/check-in">Weekly check-in</a>
   </section>
   {/if}

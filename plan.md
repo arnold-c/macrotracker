@@ -668,3 +668,8 @@ week**; support that as well as kg/week.
       Goals & Programs and Weekly check-in instead of a bare HTTP 400.
       Distinguish missing/stale pre-week weigh-ins, missing program history,
       unavailable expenditure and unachievable targets; keep target rules.
+- [x] Current-week check-in uses the phone's calculation date, the program
+      active then and evidence through yesterday. Recent post-boundary
+      weigh-ins support restarting after a logging break. First-day programs
+      can use their confirmed prior; historical boundary calculations still
+      exclude later evidence. Preserve separate same-week program targets.
