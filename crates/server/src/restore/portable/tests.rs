@@ -1,4 +1,7 @@
 use super::*;
+
+#[path = "program_history_tests.rs"]
+mod program_history_tests;
 use axum::{body::{Body, to_bytes}, http::Request};
 use tower::ServiceExt;
 
@@ -153,7 +156,7 @@ fn legacy_goal_versions_and_saved_targets_survive_preview_import_and_reimport() 
     transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).unwrap();
     let archived_copy = copy_id("bob", "alice", "goals", &archived);
     let active_copy = copy_id("bob", "alice", "goals", &active);
-    assert_eq!(conn.query_row("SELECT ended_on FROM goals WHERE id=?1", [&archived_copy], |r| r.get::<_,String>(0)).unwrap(), "0000-12-31");
+    assert_eq!(conn.query_row("SELECT superseded FROM goals WHERE id=?1", [&archived_copy], |r| r.get::<_,i64>(0)).unwrap(), 1);
     assert_eq!(tracker_db::goals::current(&conn, "bob").unwrap().unwrap().id, active_copy);
     for (week, goal) in [("2026-01-05", &archived_copy), ("2026-01-12", &active_copy)] {
         assert_eq!(conn.query_row("SELECT goal_id FROM targets WHERE user_id='bob' AND week_start=?1", [week], |r| r.get::<_,String>(0)).unwrap(), *goal);
@@ -161,7 +164,7 @@ fn legacy_goal_versions_and_saved_targets_survive_preview_import_and_reimport() 
     }
     assert_eq!(transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).unwrap().changed(), 0);
     assert_eq!(conn.query_row("SELECT count(*) FROM goals WHERE user_id='bob'", [], |r| r.get::<_,i64>(0)).unwrap(), 2);
-    assert_eq!(source.query_row("SELECT ended_on FROM goals WHERE id=?1", [archived], |r| r.get::<_,String>(0)).unwrap(), "0000-12-31");
+    assert!(source.query_row("SELECT ended_on FROM goals WHERE id=?1", [archived], |r| r.get::<_,Option<String>>(0)).unwrap().is_none());
 }
 
 #[test]
@@ -193,16 +196,15 @@ fn legacy_goals_with_formula_priors_cached_by_reports_remain_portable() {
 #[test]
 fn migrated_undated_versions_keep_their_original_boundaries_and_references() {
     let (source, archived, _) = legacy_source();
-    // The program-history migration archived older undated versions using
-    // their retirement dates. They share a placeholder start, not a real span.
-    source.execute("UPDATE goals SET ended_on='2026-01-09' WHERE id=?1", [&archived]).unwrap();
+    // Retained configuration versions have no dated interval, but their
+    // identities and saved-target references must remain distinct.
     let backup = crate::import::backup(&source, "alice").unwrap();
     let mut conn = destination();
     let prepared = prepare(&conn, "bob", &backup, &categories(&["programs"])).unwrap();
     transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).unwrap();
     assert_eq!(transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).unwrap().changed(), 0);
     let archived = copy_id("bob", "alice", "goals", &archived);
-    assert_eq!(conn.query_row("SELECT ended_on FROM goals WHERE id=?1", [archived], |r| r.get::<_,String>(0)).unwrap(), "2026-01-09");
+    assert_eq!(conn.query_row("SELECT superseded FROM goals WHERE id=?1", [archived], |r| r.get::<_,i64>(0)).unwrap(), 1);
     assert_eq!(conn.query_row("SELECT count(*) FROM goals WHERE user_id='bob'", [], |r| r.get::<_,i64>(0)).unwrap(), 2);
 }
 
@@ -212,6 +214,8 @@ fn replacing_the_live_legacy_configuration_requires_review_and_keeps_archives_se
     source.execute("UPDATE goals SET prior_mean=2400,prior_sd=480", []).unwrap();
     let backup = crate::import::backup(&source, "alice").unwrap();
     let mut conn = destination();
+    conn.execute("INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)
+        VALUES ('bob-first','bob','2026-01-01T12:00:00Z','2026-01-01','UTC',80)", []).unwrap();
     let existing = tracker_db::goals::set_goal(&mut conn, "bob", 0.0, 1.8, 0.9).unwrap();
     let prepared = prepare(&conn, "bob", &backup, &categories(&["programs"])).unwrap();
     let report = transfer(&mut conn, "bob", &prepared, &Resolutions::default(), false).unwrap();
@@ -234,9 +238,13 @@ fn real_backwards_programs_and_unknown_legacy_markers_still_fail_atomically() {
     for (start, end, legacy) in [("2026-01-01", "2025-12-31", false),
         ("2026-01-01", "0000-12-31", false), ("0001-01-01", "0000-01-01", true)] {
         let source = source();
-        source.execute("UPDATE goals SET started_on=?1,ended_on=?2", [start,end]).unwrap();
-        if legacy { source.execute("UPDATE goals SET prior_mean=NULL,prior_sd=NULL", []).unwrap(); }
-        let backup = crate::import::backup(&source, "alice").unwrap();
+        let mut backup = crate::import::backup(&source, "alice").unwrap();
+        backup["tables"]["goals"][0]["started_on"] = start.into();
+        backup["tables"]["goals"][0]["ended_on"] = end.into();
+        if legacy {
+            backup["tables"]["goals"][0]["prior_mean"] = Value::Null;
+            backup["tables"]["goals"][0]["prior_sd"] = Value::Null;
+        }
         let mut conn = destination();
         let prepared = prepare(&conn, "bob", &backup, &categories(&["programs", "weights"])).unwrap();
         assert!(transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).err().unwrap().contains("ends before"));

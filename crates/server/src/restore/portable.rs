@@ -48,6 +48,9 @@ fn prepare(conn: &Connection, destination: &str, input: &Value, categories: &[St
     validate(conn, &backup, &source)?;
     let tables = backup["tables"].as_object().ok_or("Missing tables")?;
     let selected = |category: &str| categories.iter().any(|c| c == category);
+    let destination_first = if selected("programs") {
+        tracker_db::programs::first_recorded_day(conn,destination).map_err(|e| e.to_string())?
+    } else { None };
     let mut output: Map<String, Value> = SPECS.iter().map(|s| (s.table.into(), Value::Array(vec![]))).collect();
     let mut foods = BTreeSet::new();
     let mut entries = BTreeSet::new();
@@ -131,6 +134,13 @@ fn prepare(conn: &Connection, destination: &str, input: &Value, categories: &[St
                     else { mapped_id(spec.table, id) }.into();
             }
             if incoming.get("user_id").is_some() { incoming["user_id"] = destination.into(); }
+            // A pending configuration has no source history. Mirror the DB's
+            // coverage binding in preview so copying it onto recorded data is
+            // deterministic and repeat imports do not invent a new conflict.
+            if spec.table == "goals" && incoming["started_on"].is_null()
+                && incoming["superseded"].as_i64() == Some(0) {
+                incoming["started_on"] = destination_first.clone().into();
+            }
             for (column, parent) in spec.fks {
                 if let Some(id) = row[*column].as_str() {
                     if !parent_ids.get(parent).is_some_and(|ids| ids.contains(id)) {
@@ -186,8 +196,8 @@ fn reject_recipe_cycles(tables: &Map<String, Value>, selected: &BTreeSet<String>
     Ok(())
 }
 
-// Merging unrelated dated programs must not violate the non-overlapping
-// interval model. Legacy undated goal versions are not program intervals.
+// Merging programs must preserve valid, non-overlapping intervals. Pending
+// configurations and superseded versions have no fake calendar boundaries.
 fn validate_program_merge(conn: &Connection, owner: &str, tables: &Map<String, Value>, resolutions: &Resolutions) -> Result<(), String> {
     let incoming = rows(tables, "goals")?;
     if incoming.is_empty() { return Ok(()); }
@@ -211,22 +221,30 @@ fn validate_program_merge(conn: &Connection, owner: &str, tables: &Map<String, V
         projected.insert(id, row.clone());
     }
     let mut intervals = Vec::new();
-    let mut active_legacy = 0;
-    for row in projected.values().filter(|r| r["deleted_at"].is_null()) {
+    let mut undated = 0;
+    for row in projected.values() {
         let date = |column: &str| row[column].as_str().ok_or("Invalid program date").and_then(|s|
             chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| "Invalid program date"));
+        let superseded = row["superseded"].as_i64() == Some(1);
+        if superseded && (!row["started_on"].is_null() || !row["ended_on"].is_null()) {
+            return Err("Superseded configuration cannot have a program interval".into());
+        }
+        if undated_configuration(row) {
+            if !row["ended_on"].is_null() { return Err("Undated configuration cannot have a program end".into()); }
+            undated += usize::from(!superseded && row["deleted_at"].is_null());
+            continue;
+        }
         let start = date("started_on")?;
         let end = if row["ended_on"].is_null() { None } else { Some(date("ended_on")?) };
-        let legacy = undated_legacy_goal(row);
-        // set_goal/set_percent_goal retired older undated versions using the
-        // day before the placeholder start. Keep this exact historical marker
-        // and its target references; it is not a real backwards date interval.
-        let retired_marker = legacy && row["ended_on"].as_str() == Some("0000-12-31");
-        if !retired_marker && end.is_some_and(|end| end < start) { return Err("Program ends before it starts".into()); }
-        if legacy { active_legacy += usize::from(end.is_none()); }
-        else { intervals.push((start, end)); }
+        if end.is_some_and(|end| end < start) { return Err("Program ends before it starts".into()); }
+        if start <= chrono::NaiveDate::from_ymd_opt(1,1,1).unwrap()
+            || row["started_on"].as_str() != Some(start.to_string().as_str())
+            || row["ended_on"].as_str().is_some_and(|s| end.is_some_and(|d| s != d.to_string())) {
+            return Err("Invalid or placeholder program date; export again from the repaired source database".into());
+        }
+        if row["deleted_at"].is_null() { intervals.push((start, end)); }
     }
-    if active_legacy > 1 { return Err("Goals & Programs would contain multiple active legacy goals; review the current goal configuration first.".into()); }
+    if undated > 1 || (undated > 0 && !intervals.is_empty()) { return Err("Goals & Programs would contain an undated configuration alongside another program; review the current configuration first.".into()); }
     intervals.sort_by_key(|(start, _)| *start);
     if intervals.windows(2).any(|pair| pair[0].1.is_none_or(|end| end >= pair[1].0)) {
         return Err("Goals & Programs would overlap existing dated programs. Import other categories separately or reconcile program boundaries first; no records were changed.".into());

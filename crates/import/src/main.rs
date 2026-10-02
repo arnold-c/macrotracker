@@ -10,11 +10,11 @@ fn run(args: &[String]) -> Result<String, Box<dyn Error>> {
             conn.execute("INSERT OR IGNORE INTO users(id) VALUES (?1)", [user_id])?;
             let path = Path::new(workbook);
             let profile = tracker_import::macrofactor::import_profile(&conn, path, user_id)?;
-            let goal = tracker_import::macrofactor::import_goal(&mut conn, path, user_id)?;
             let weigh_ins = tracker_import::macrofactor::import_scale_weights(&mut conn, path, user_id)?;
             let incomplete_days = tracker_import::macrofactor::import_partial_logging(&mut conn, path, user_id)?;
             let targets = tracker_import::macrofactor::import_program_targets(&mut conn, path, user_id)?;
             let reference = tracker_import::macrofactor::import_reference_expenditure(&mut conn, path, user_id)?;
+            let goal = tracker_import::macrofactor::import_goal(&mut conn, path, user_id)?;
             Ok(format!("Imported profile: {profile}, goal: {goal}, {weigh_ins} weigh-ins, {incomplete_days} incomplete-day markers, {targets} historic weekday targets and {reference} reference expenditure days"))
         }
         [command, csv, database, user_id, zone] if command == "macrofactor-food-log"

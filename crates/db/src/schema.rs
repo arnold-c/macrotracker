@@ -355,19 +355,61 @@ CREATE TABLE auth_sessions (
 CREATE INDEX auth_sessions_user ON auth_sessions(user_id);
 CREATE INDEX auth_sessions_expiry ON auth_sessions(expires_at);
 "#,
+    include_str!("program_history.sql"),
+    include_str!("program_coverage.sql"),
 ];
 
 /// Applies every migration newer than the database's `user_version`.
 pub fn migrate(conn: &mut Connection) -> Result<()> {
     let current: usize = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     for (index, sql) in MIGRATIONS.iter().enumerate().skip(current) {
-        let tx = conn.transaction()?;
-        tx.execute_batch(sql)?;
-        tx.pragma_update(None, "user_version", index + 1)?;
-        tx.commit()?;
+        // SQLite's documented table-rebuild procedure temporarily disables FK
+        // enforcement outside the transaction. Retain/check all child rows and
+        // restore the original setting on success or rollback, before traffic.
+        let rebuild = *sql == include_str!("program_history.sql");
+        let foreign_keys: bool = conn.query_row("PRAGMA foreign_keys", [], |r| r.get(0))?;
+        if rebuild { conn.pragma_update(None, "foreign_keys", false)?; }
+        let result = (|| {
+            let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            if rebuild {
+                let (before, after) = sql.split_once("-- FILL_CANONICAL_INTERVALS").expect("program migration marker");
+                tx.execute_batch(before)?;
+                repair_program_intervals(&tx)?;
+                tx.execute_batch(after)?;
+            } else { tx.execute_batch(sql)?; }
+            if rebuild && tx.prepare("PRAGMA foreign_key_check")?.query([])?.next()?.is_some() {
+                return Err(rusqlite::Error::InvalidParameterName("Program migration would break saved-target references".into()));
+            }
+            tx.pragma_update(None, "user_version", index + 1)?;
+            tx.commit()
+        })();
+        if rebuild { conn.pragma_update(None, "foreign_keys", foreign_keys)?; }
+        result?;
     }
     Ok(())
 }
+
+fn repair_program_intervals(conn: &Connection) -> Result<()> {
+    let intervals = conn.prepare("SELECT g.id,g.started_on,g.ended_on,c.first_day,
+        EXISTS(SELECT 1 FROM goals successor WHERE successor.user_id=g.user_id
+          AND successor.id <> g.id AND successor.started_on=g.started_on
+          AND successor.deleted_at IS NULL
+          AND (successor.ended_on IS NULL OR successor.ended_on >= successor.started_on))
+        FROM goals g LEFT JOIN program_coverage c ON c.user_id=g.user_id")?
+        .query_map([], |r| Ok((r.get::<_,String>(0)?,r.get::<_,Option<String>>(1)?,
+            r.get::<_,Option<String>>(2)?,r.get::<_,Option<String>>(3)?,r.get::<_,bool>(4)?)))?
+        .collect::<Result<Vec<_>>>()?;
+    for (id,start,end,first,successor) in intervals {
+        let (start,end,superseded) = crate::programs::repair_legacy_interval(start.as_deref(),end.as_deref(),first.as_deref(),successor);
+        conn.execute("INSERT INTO repaired_program_intervals VALUES (?1,?2,?3,?4)",
+            rusqlite::params![id,start,end,superseded])?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "program_history_tests.rs"]
+mod program_history_tests;
 
 #[cfg(test)]
 mod tests {

@@ -1286,7 +1286,7 @@ struct GoalPayload {
     rate_percent_week: Option<f64>,
     protein_g_kg: f64,
     fat_g_kg: f64,
-    started_on: String,
+    started_on: Option<String>,
     prior_mean: Option<f64>,
     prior_sd: Option<f64>,
     target_weight_kg: Option<f64>,
@@ -1493,7 +1493,7 @@ async fn check_in(
             return Err(bad_input());
         }
         let goal = tracker_db::programs::for_date(conn, &user_id, &date)?.and_then(|p| p.goal).ok_or_else(bad_input)?;
-        if goal.started_on.as_str() >= monday.to_string().as_str() {
+        if goal.started_on.as_deref().is_some_and(|start| start >= monday.to_string().as_str()) {
             return Err(bad_input());
         }
         let history = expenditure_history(conn, &user_id, monday - Duration::days(1))?;

@@ -7,7 +7,17 @@
   import { weekOf, type WeekStart } from '$lib/diary-calendar';
 
   interface Profile { formula_sex: 'male' | 'female'; birth_date: string; height_cm: number; activity_factor: number }
-  interface Goal { target_weight_kg: number | null; rate_kg_week: number | null; rate_percent_week: number | null; protein_g_kg: number; fat_g_kg: number; started_on: string; prior_mean: number | null; prior_sd: number | null }
+  interface Goal {
+    target_weight_kg: number | null;
+    rate_kg_week: number | null;
+    rate_percent_week: number | null;
+    protein_g_kg: number;
+    fat_g_kg: number;
+    // A pending imported configuration has no dates until recorded coverage.
+    started_on: string | null;
+    prior_mean: number | null;
+    prior_sd: number | null;
+  }
   interface Prior { mean: number; sd: number; lower80: number; upper80: number }
   interface Target { week_start: string; calories: number; protein_g: number; fat_g: number; carbohydrate_g: number }
   let rateKind = $state<'kg' | 'percent'>('percent');

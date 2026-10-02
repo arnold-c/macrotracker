@@ -47,15 +47,20 @@ start dates still use the normal keep/replace review; compatible non-overlapping
 archives can merge. Profile/preferences control future calculation defaults;
 select Preferences if you need the original week-start setting for saved check-ins.
 
-Older exports can contain **undated legacy goal versions**: a placeholder
-start of `0001-01-01`, sometimes retired with the marker `0000-12-31`.
-Reports may have filled in a formula prior later; those values are preserved
-and do not change the placeholder date's meaning. Those dates are preserved
-as historical metadata, not interpreted
-as real backwards or overlapping program intervals. Archived versions and their
-saved-target references remain separate; the placeholder date is not a duplicate
-key. Replacing a matching live legacy configuration still requires review.
-Genuinely backwards dated programs remain invalid.
+Program dates now come from canonical stored history, not display-only fixes.
+The database migration anchors legacy placeholder starts to recorded coverage.
+**Superseded goal versions** retain IDs, priors and saved targets, with
+`superseded=1` and null start/end dates: they are configurations, not intervals.
+They remain in exports so saved-target references can round-trip. With no
+recorded data, a pending configuration has null dates and `superseded=0`;
+copying one onto existing recorded data binds it to that account's coverage.
+
+Older files without this metadata use the same evidence-based repair as the
+migration, before category selection: placeholder starts use the source's
+recorded coverage, and an empty version with a valid same-start successor
+becomes superseded. IDs and numeric values are never rewritten by that repair.
+Unknown backwards intervals and overlapping histories remain invalid. See
+[program history repair](program-history-repair.md) for upgrade precautions.
 
 Duplicate identity uses record IDs and existing natural keys (weigh-in timestamp
 and time zone, program start date, saved-target week, etc.), not guesses from

@@ -368,14 +368,19 @@ macro targets weekly.
   The implicit default program cannot be deleted.
   MacroFactor's exported expenditure
   is reference data, never evidence.
-- **Undated legacy goal version** — an older goal configuration with the
-  placeholder `started_on=0001-01-01`. Reports can later cache its formula
-  prior; a populated prior does not make this an explicit dated program.
-  These are historical versions, not explicit dated program intervals. Some retired versions carry
-  `ended_on=0000-12-31`, produced by the legacy setter, or a migration-supplied
-  retirement date. Import preserves these markers and saved-target references
-  without guessing real start/end dates. Archived versions retain separate IDs;
-  replacing the live legacy configuration requires duplicate review.
+- **Canonical program history** — stored dates, exports and dashboards agree.
+  Legacy placeholder starts are anchored to the owner's earliest recorded
+  diary/completeness/weigh-in date. Priors, IDs and saved targets stay intact.
+  Evidence of same-day supersession retires the empty version, not its targets;
+  unknown malformed or overlapping histories fail atomically rather than
+  inventing dates. Database constraints enforce valid non-overlapping intervals.
+- **Superseded goal version** — retained configuration with `superseded=1`
+  and null start/end dates. It is not a program interval, but keeps its ID,
+  numeric values and saved-target references in both export formats.
+- **Pending goal configuration** — no recorded coverage yet, represented by
+  a null start/end and `superseded=0`, never a fake calendar date. Its first
+  recorded day supplies its start; without data there is no dashboard or
+  expenditure estimate. See [program history repair](docs/program-history-repair.md).
 - **Default program** — maintenance from the first diary or weigh-in
   date until the day before the first explicit program, or through today
   if none exists. Its formula prior is frozen once a profile and weigh-in

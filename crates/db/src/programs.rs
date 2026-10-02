@@ -10,11 +10,30 @@ pub struct Program {
     pub goal: Option<Goal>,
 }
 
+/// Canonicalize old interval metadata only with evidence. Other malformed
+/// intervals are left intact so constraints reject them rather than guess.
+/// Returns (start, end, superseded); numeric configuration and IDs never change.
+pub fn repair_legacy_interval(start: Option<&str>, end: Option<&str>, first: Option<&str>, same_day_successor: bool)
+    -> (Option<String>, Option<String>, bool) {
+    let legacy = start == Some("0001-01-01");
+    let previous_day = start.and_then(|s| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
+        .and_then(|d| d.pred_opt()).map(|d| d.to_string());
+    let superseded = (legacy && (end == Some("0000-12-31")
+        || end.is_some_and(|end| end >= "0001-01-01" && first.is_none_or(|first| end < first))))
+        || (!legacy && same_day_successor && end.is_some() && end == previous_day.as_deref());
+    if superseded { (None, None, true) }
+    else { (if legacy { first } else { start }.map(str::to_owned), end.map(str::to_owned), false) }
+}
+
+pub fn first_recorded_day(conn: &Connection, user_id: &str) -> Result<Option<String>> {
+    Ok(conn.query_row("SELECT first_day FROM program_coverage WHERE user_id=?1", [user_id], |row| row.get(0)).optional()?.flatten())
+}
+
 pub fn timeline(conn: &Connection, user_id: &str, through: &str) -> Result<Vec<Program>> {
-    let mut programs = conn.prepare("SELECT id,rate_kg_week,protein_g_kg,fat_g_kg,rate_percent_week,started_on,prior_mean,prior_sd,ended_on,target_weight_kg FROM goals WHERE user_id=?1 AND deleted_at IS NULL AND started_on<=?2 ORDER BY started_on,id")?
+    let mut programs = conn.prepare("SELECT id,rate_kg_week,protein_g_kg,fat_g_kg,rate_percent_week,started_on,prior_mean,prior_sd,ended_on,target_weight_kg FROM goals WHERE user_id=?1 AND deleted_at IS NULL AND superseded=0 AND started_on<=?2 ORDER BY started_on,id")?
         .query_map(params![user_id,through], |row| {
             let goal = Goal { id: row.get(0)?, rate_kg_week: row.get(1)?, protein_g_kg: row.get(2)?, fat_g_kg: row.get(3)?, rate_percent_week: row.get(4)?, started_on: row.get(5)?, prior_mean: row.get(6)?, prior_sd: row.get(7)?, target_weight_kg: row.get(9)? };
-            Ok(Program { id: goal.id.clone(), started_on: goal.started_on.clone(), ended_on: row.get(8)?, goal: Some(goal) })
+            Ok(Program { id: goal.id.clone(), started_on: goal.started_on.clone().expect("dated query"), ended_on: row.get(8)?, goal: Some(goal) })
         })?.collect::<Result<Vec<_>>>()?;
     let first: Option<String> = conn.query_row("SELECT MIN(day) FROM (
         SELECT local_date AS day FROM log_entries WHERE user_id=?1 AND deleted_at IS NULL
@@ -25,12 +44,6 @@ pub fn timeline(conn: &Connection, user_id: &str, through: &str) -> Result<Vec<P
         if programs.first().is_none_or(|program| first < &program.started_on) {
             let ended_on = programs.first().map(|program| conn.query_row("SELECT date(?1,'-1 day')", [&program.started_on], |row| row.get(0))).transpose()?;
             programs.insert(0, Program { id: "default".into(), started_on: first.clone(), ended_on, goal: None });
-        }
-    }
-    // Legacy programs may precede the time series by years; display actual data coverage.
-    for program in &mut programs {
-        if program.started_on == "0001-01-01" {
-            if let Some(first) = &first { program.started_on = first.clone(); }
         }
     }
     Ok(programs)
@@ -49,7 +62,7 @@ pub fn set_target_weight(conn: &Connection, user_id: &str, id: &str, kg: f64) ->
     Ok(conn.execute(
         "UPDATE goals SET target_weight_kg=?3,
          updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-         WHERE id=?1 AND user_id=?2 AND deleted_at IS NULL",
+         WHERE id=?1 AND user_id=?2 AND deleted_at IS NULL AND superseded=0",
         params![id,user_id,kg],
     )? > 0)
 }
@@ -62,7 +75,7 @@ pub fn delete(conn: &mut Connection, user_id: &str, id: &str) -> Result<bool> {
     let changed = tx.execute(
         "UPDATE goals SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
          updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-         WHERE id=?1 AND user_id=?2 AND deleted_at IS NULL",
+         WHERE id=?1 AND user_id=?2 AND deleted_at IS NULL AND superseded=0",
         params![id,user_id],
     )?;
     if changed == 0 { return Ok(false); }
@@ -73,7 +86,7 @@ pub fn delete(conn: &mut Connection, user_id: &str, id: &str) -> Result<bool> {
         params![id,user_id],
     )?;
     let surviving = tx.prepare(
-        "SELECT id,started_on FROM goals WHERE user_id=?1 AND deleted_at IS NULL ORDER BY started_on,id",
+        "SELECT id,started_on FROM goals WHERE user_id=?1 AND deleted_at IS NULL AND superseded=0 AND started_on IS NOT NULL ORDER BY started_on,id",
     )?.query_map([user_id], |row| Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?)))?
         .collect::<Result<Vec<_>>>()?;
     for (index,(id,_)) in surviving.iter().enumerate() {
@@ -98,6 +111,10 @@ pub fn freeze_default_prior(conn: &Connection, user_id: &str, prior: tracker_cor
     conn.execute("INSERT OR IGNORE INTO default_program_priors(user_id,mean,sd) VALUES (?1,?2,?3)", params![user_id,prior.mean,prior.sd])?;
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "program_invariant_tests.rs"]
+mod invariant_tests;
 
 #[cfg(test)]
 mod tests {

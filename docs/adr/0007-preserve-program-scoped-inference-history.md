@@ -18,6 +18,17 @@ program closes its predecessor the previous day. Closed programs remain
 live historical records, with their confirmed priors intact. A migration
 recovers goals soft-deleted by the old supersession mechanism.
 
+Stored intervals are canonical, not repaired only at display time. Replace
+legacy placeholder starts with the owner's earliest recorded coverage date.
+If there is no dated evidence, retain a pending configuration with null dates
+until its first recorded day. A same-day superseded version never occupied
+an interval: retain its ID, priors and target references with `superseded=1`
+and null dates, rather than create a backwards interval or silently delete it.
+Unknown malformed/overlapping histories fail the transactional migration.
+Database constraints and triggers guard every writer, including raw restore
+and import paths. Legacy JSON uses the same evidence-based repair. See
+[upgrade procedure](../program-history-repair.md).
+
 Run the causal filter independently within each interval, then concatenate
 its outputs for main reports. New program priors and observations cannot
 change earlier interval outputs. An earlier raw measurement may initialise

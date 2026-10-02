@@ -12,6 +12,7 @@
 //! with fresh ids. Ids of matched rows are remapped for their child rows.
 
 mod portable;
+mod program_history;
 
 use crate::{AppState, request_context::OwnerState as State};
 use axum::{
@@ -425,9 +426,9 @@ fn lookup(
     }
 }
 
-/// Legacy goals use a placeholder start, even after reports cache a prior.
-fn undated_legacy_goal(row: &Map<String, Value>) -> bool {
-    row.get("started_on").and_then(Value::as_str) == Some("0001-01-01")
+/// Undated configurations have no interval; superseded versions keep their IDs.
+fn undated_configuration(row: &Map<String, Value>) -> bool {
+    row.get("started_on").is_none_or(Value::is_null)
 }
 
 /// The existing row that is the same logical row as `row`: the one with
@@ -442,14 +443,21 @@ fn find(
             .iter()
             .any(|c| row.get(*c).is_none_or(Value::is_null))
     };
-    if spec.table == "goals" && undated_legacy_goal(row) {
-        // The placeholder date cannot identify archived versions: each keeps
-        // its own ID and saved targets. Only the live legacy configuration is
-        // a singleton, and replacing it still requires normal conflict review.
-        if row.get("ended_on").is_some_and(Value::is_null)
-            && row.get("deleted_at").is_some_and(Value::is_null) {
+    if spec.table == "goals" {
+        if row.get("superseded").and_then(Value::as_i64) == Some(1)
+            || row.get("deleted_at").is_some_and(|v| !v.is_null()) {
+            return lookup(conn, spec.table, spec.pk, row);
+        }
+        if !undated_configuration(row) {
             if let Some(existing) = lookup(conn, spec.table,
-                &["user_id", "started_on", "ended_on", "deleted_at"], row)? {
+                &["user_id", "started_on", "deleted_at"], row)? {
+                return Ok(Some(existing));
+            }
+        } else {
+            // Only a pending configuration has a singleton null-date key.
+            // Superseded versions above always retain their primary identity.
+            if let Some(existing) = lookup(conn, spec.table,
+                &["user_id", "started_on", "ended_on", "deleted_at", "superseded"], row)? {
                 return Ok(Some(existing));
             }
         }
@@ -591,6 +599,7 @@ fn process(
     for spec in SPECS {
         let has_id = spec.pk == ["id"];
         let mut stats = TableStats::default();
+        let mut goal_writes = Vec::new();
         for (index, source) in rows(tables, spec.table)?.iter().enumerate() {
             let source = source.as_object().ok_or("Invalid row")?;
             let old_id = has_id.then(|| source["id"].as_str().unwrap_or_default().to_owned());
@@ -622,7 +631,8 @@ fn process(
                 None => {
                     stats.new += 1;
                     if apply {
-                        insert(conn, spec.table, &incoming)?;
+                        if spec.table == "goals" { goal_writes.push((incoming.clone(), None)); }
+                        else { insert(conn, spec.table, &incoming)?; }
                     }
                 }
                 Some(existing) => {
@@ -656,7 +666,11 @@ fn process(
                     if choice == Some(Choice::Replace) && owned {
                         stats.replaced += 1;
                         if apply {
-                            replace(conn, spec, &incoming, &existing)?;
+                            if spec.table == "goals" {
+                                let mut planned = incoming.clone();
+                                planned.entry("deleted_at").or_insert_with(|| existing.get("deleted_at").cloned().unwrap_or(Value::Null));
+                                goal_writes.push((planned, Some(existing.clone())));
+                            } else { replace(conn, spec, &incoming, &existing)?; }
                         }
                     } else {
                         stats.kept += 1;
@@ -674,6 +688,22 @@ fn process(
                         },
                     );
                 }
+            }
+        }
+        // Date-boundary replacements must be simultaneous logically. Hide only
+        // reviewed replacement rows within this transaction, then restore each
+        // final row under the DB interval guards. No reader sees the staging;
+        // any failed write rolls everything back, including child references.
+        for (_, existing) in &goal_writes {
+            if let Some(existing) = existing {
+                conn.execute("UPDATE goals SET deleted_at='restore-staging' WHERE id=?1 AND user_id=?2",
+                    tracker_db::rusqlite::params![existing["id"].as_str(),user_id]).map_err(|e| e.to_string())?;
+            }
+        }
+        for (incoming, existing) in goal_writes {
+            match existing {
+                Some(existing) => replace(conn, spec, &incoming, &existing)?,
+                None => insert(conn, spec.table, &incoming)?,
             }
         }
         report.tables.insert(spec.table, stats);
@@ -732,6 +762,7 @@ fn with_legacy_favorites(backup: &Value) -> Value {
                 }
             }
         }
+        program_history::normalize(tables);
         if let Some(imports) = tables.get_mut("library_imports").and_then(Value::as_array_mut) {
             for item in imports {
                 if item.get("state").and_then(Value::as_str)==Some("running") {

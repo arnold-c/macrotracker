@@ -335,8 +335,6 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
         write_file(&path, &bytes)?;
         result.profile = tracker_import::macrofactor::import_profile(conn, &path, user_id)
             .map_err(|e| e.to_string())?;
-        result.goal = tracker_import::macrofactor::import_goal(conn, &path, user_id)
-            .map_err(|e| e.to_string())?;
         result.incomplete_days =
             tracker_import::macrofactor::import_partial_logging(conn, &path, user_id)
                 .map_err(|e| e.to_string())?;
@@ -374,6 +372,13 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
         result.entries = stats.entries;
         result.foods = stats.foods;
         result.skipped += stats.skipped;
+    }
+    // Import the undated configuration only after all dated evidence, so its
+    // canonical start is the earliest recorded day, regardless of row order.
+    let workbook = dir.path().join("export.xlsx");
+    if workbook.exists() {
+        result.goal = tracker_import::macrofactor::import_goal(conn, &workbook, user_id)
+            .map_err(|e| e.to_string())?;
     }
     result.library_foods = tracker_import::macrofactor_library::save(conn, user_id, &preview.library).map_err(|e| e.to_string())?;
     Ok(result)

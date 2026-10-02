@@ -11,7 +11,7 @@ pub struct Goal {
     pub rate_percent_week: Option<f64>,
     pub protein_g_kg: f64,
     pub fat_g_kg: f64,
-    pub started_on: String,
+    pub started_on: Option<String>,
     pub prior_mean: Option<f64>,
     pub prior_sd: Option<f64>,
     pub target_weight_kg: Option<f64>,
@@ -19,7 +19,7 @@ pub struct Goal {
 
 pub fn current(conn: &Connection, user_id: &str) -> Result<Option<Goal>> {
     conn.query_row("SELECT id, rate_kg_week, protein_g_kg, fat_g_kg, rate_percent_week, started_on, prior_mean, prior_sd, target_weight_kg FROM goals
-        WHERE user_id = ?1 AND deleted_at IS NULL AND ended_on IS NULL ORDER BY started_on DESC, id DESC LIMIT 1",
+        WHERE user_id = ?1 AND deleted_at IS NULL AND superseded=0 AND ended_on IS NULL ORDER BY started_on DESC, id DESC LIMIT 1",
         [user_id], |row| Ok(Goal { id: row.get(0)?, rate_kg_week: row.get(1)?,
             protein_g_kg: row.get(2)?, fat_g_kg: row.get(3)?, rate_percent_week: row.get(4)?,
             started_on: row.get(5)?, prior_mean: row.get(6)?, prior_sd: row.get(7)?, target_weight_kg: row.get(8)? })).optional()
@@ -40,7 +40,7 @@ pub fn set_goal(
         None,
         protein_g_kg,
         fat_g_kg,
-        "0001-01-01",
+        None,
         None,
         None,
     )
@@ -61,7 +61,7 @@ pub fn set_percent_goal(
         Some(rate_percent_week),
         protein_g_kg,
         fat_g_kg,
-        "0001-01-01",
+        None,
         None,
         None,
     )
@@ -97,6 +97,7 @@ pub fn start_program_with_target(
 ) -> Result<String> {
     if rate_kg_week.is_some() == rate_percent_week.is_some()
         || chrono::NaiveDate::parse_from_str(started_on, "%Y-%m-%d").is_err()
+        || started_on <= "0001-01-01"
         || tracker_core::expenditure::Prior::new(prior.mean, prior.sd).is_none()
     {
         return Err(Error::InvalidParameterName("program".into()));
@@ -108,7 +109,7 @@ pub fn start_program_with_target(
         rate_percent_week,
         protein_g_kg,
         fat_g_kg,
-        started_on,
+        Some(started_on),
         Some(prior),
         target_weight_kg,
     )
@@ -121,7 +122,7 @@ fn set_goal_with_rate(
     rate_percent_week: Option<f64>,
     protein_g_kg: f64,
     fat_g_kg: f64,
-    started_on: &str,
+    started_on: Option<&str>,
     prior: Option<tracker_core::expenditure::Prior>,
     target_weight_kg: Option<f64>,
 ) -> Result<String> {
@@ -135,15 +136,25 @@ fn set_goal_with_rate(
     {
         return Err(Error::InvalidParameterName("goal".into()));
     }
-    let tx = conn.transaction()?;
-    if prior.is_some() && current(&tx, user_id)?.is_some_and(|goal| goal.started_on.as_str() >= started_on) {
-        return Err(Error::InvalidParameterName("New program must start after the current program's start date".into()));
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let previous = current(&tx, user_id)?;
+    if let Some(start) = started_on {
+        if previous.as_ref().and_then(|g| g.started_on.as_deref()).is_some_and(|date| date >= start) {
+            return Err(Error::InvalidParameterName("New program must start after the current program's start date".into()));
+        }
+        tx.execute("UPDATE goals SET ended_on=date(?2,'-1 day'),
+            updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            WHERE user_id=?1 AND superseded=0 AND deleted_at IS NULL
+              AND ended_on IS NULL AND started_on IS NOT NULL", params![user_id,start])?;
     }
-    tx.execute(
-        "UPDATE goals SET ended_on=date(?2,'-1 day'), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-        WHERE user_id=?1 AND deleted_at IS NULL AND ended_on IS NULL",
-        params![user_id,started_on],
-    )?;
+    // A configuration replacement retains identity and saved targets without
+    // pretending the superseded version occupied a backwards/zero-day interval.
+    tx.execute("UPDATE goals SET superseded=1,started_on=NULL,ended_on=NULL,
+        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        WHERE user_id=?1 AND superseded=0 AND deleted_at IS NULL AND ended_on IS NULL",
+        [user_id])?;
+    let coverage = crate::programs::first_recorded_day(&tx, user_id)?;
+    let started_on = started_on.or(coverage.as_deref());
     let id = Uuid::now_v7().to_string();
     tx.execute("INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,rate_percent_week,started_on,prior_mean,prior_sd,target_weight_kg)
         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)", params![id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,rate_percent_week,
@@ -259,6 +270,8 @@ mod tests {
         let mut conn = open_in_memory().unwrap();
         conn.execute("INSERT INTO users(id) VALUES ('user')", [])
             .unwrap();
+        conn.execute("INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)
+            VALUES ('first','user','2026-01-01T12:00:00Z','2026-01-01','UTC',80)", []).unwrap();
         let first_id = set_goal(&mut conn, "user", -0.5, 1.5, 0.8).unwrap();
         let first = check_in(&conn, "user", "2026-01-05", 2500.0, 80.0).unwrap();
         assert_eq!(first.calories, 1950.0);

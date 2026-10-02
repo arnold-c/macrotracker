@@ -536,16 +536,18 @@ week**; support that as well as kg/week.
         - In the calendar that appears, should colour the dates with a light blue when there are diary entries for that date so it's possible to quickly navigate back to the most recent entry
 - [x] When editing a food in the diary, it should be possible to search for a different food (including using the barcode and label scanner) to replace it with
     - Edit should show buttons to quickly navigate to those options that would then directly replace that particular food item with the selected one
-- [ ] Repair canonical program storage and JSON export (priority over further
+- [x] Repair canonical program storage and JSON export (priority over further
       import-only legacy exceptions): replace legacy placeholder starts with
       evidenced coverage dates and distinguish superseded zero-day goal
       versions from real program intervals. Preserve IDs, frozen priors and
       saved-target references; do not invent dates or silently merge histories.
       Prevent new invalid/overlapping intervals at the database/write boundary,
       including importer paths. Export must faithfully round-trip valid stored
-      history, not merely hide invalid rows. Design the treatment of undated
-      configurations without data and retained superseded versions before
-      applying a migration; rehearse on isolated fixtures, not production data.
+      history, not merely hide invalid rows. Pending configurations without
+      data use null dates; retained superseded versions have null dates and
+      `superseded=1`. Shared evidence-based repair also supports older JSON.
+      Rehearsed on isolated fixtures, not production data; upgrade precautions
+      in `docs/program-history-repair.md`.
 - [x] Preserve prior program estimates when starting a new program; provide a default maintenance interval and dated program dashboards with weight/expenditure changes and bounded plots.
 - [x] Allow target-weight edits on explicit program dashboards, including
       archived/legacy programs, without changing dates, inference or check-ins.
