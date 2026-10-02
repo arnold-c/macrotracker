@@ -1,32 +1,34 @@
 <script lang="ts">
-  import { getContext, onMount, untrack } from "svelte";
-  import { page } from "$app/state";
+  import { getContext, onMount, untrack } from 'svelte';
+  import { page } from '$app/state';
   import {
-    isProgressReport, progressChartViewKey, type ProgressChartSession,
-  } from "$lib/progress-chart-view";
-  import { arrowDirection } from "$lib/arrow-keys";
-  import { axisTicks } from "$lib/chart-axis";
-  import { api, localDay } from "$lib/api";
-  import { visiblePrograms, type ProgramSpan } from "$lib/programs";
+    isProgressReport,
+    progressChartViewKey,
+    type ProgressChartSession,
+  } from '$lib/progress-chart-view';
+  import { arrowDirection } from '$lib/arrow-keys';
+  import { axisTicks } from '$lib/chart-axis';
+  import { api, localDay } from '$lib/api';
+  import { visiblePrograms, type ProgramSpan } from '$lib/programs';
   let loadedPrograms = $state<ProgramSpan[]>([]);
-  let programError = $state("");
+  let programError = $state('');
   import {
     resizeWindow,
     shiftWindow,
     wheelZoomScale,
     zoomWindow,
-  } from "$lib/chart-window";
-  import { pointRuns, withNeighbours } from "$lib/chart-lines";
+  } from '$lib/chart-window';
+  import { pointRuns, withNeighbours } from '$lib/chart-lines';
   import {
     formatValue,
     tooltipRows,
     type TooltipSeries,
-  } from "$lib/chart-tooltip";
+  } from '$lib/chart-tooltip';
   const chartId = $props.id();
   const clipId = `time-chart-plot-${chartId}`;
   type Point = { date: string; value: number | null; marker?: boolean };
   type Band = { date: string; lower: number | null; upper: number | null };
-  type Series = Omit<TooltipSeries, "points"> & {
+  type Series = Omit<TooltipSeries, 'points'> & {
     points: Point[];
     band?: Band[];
     innerBand?: Band[];
@@ -39,7 +41,7 @@
   // Bind the same value across charts to link their zoom and navigation.
   let {
     series,
-    unit = "",
+    unit = '',
     programs,
     startDate,
     endDate,
@@ -52,18 +54,22 @@
     endDate?: string;
     sharedWindow?: DateWindow;
   } = $props();
-  const ranges = ["1W", "2W", "1M", "3M", "6M", "1Y", "All time"] as const;
+  const ranges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
   type Range = (typeof ranges)[number];
-  const chartSession = getContext<ProgressChartSession | undefined>(progressChartViewKey);
+  const chartSession = getContext<ProgressChartSession | undefined>(
+    progressChartViewKey,
+  );
   // Capture the visit and defaults once, not on subsequent route/prop updates.
   const reportSession = untrack(() =>
     !startDate && !endDate && isProgressReport(page.url.pathname)
-      ? chartSession : undefined,
+      ? chartSession
+      : undefined,
   );
   const savedView = reportSession?.view;
-  if (sharedWindow !== undefined && savedView) sharedWindow = savedView.customWindow;
-  let range = $state<Range | "Custom">(
-    untrack(() => savedView?.range ?? (endDate ? "All time" : "3M")),
+  if (sharedWindow !== undefined && savedView)
+    sharedWindow = savedView.customWindow;
+  let range = $state<Range | 'Custom'>(
+    untrack(() => savedView?.range ?? (endDate ? 'All time' : '3M')),
   );
   let customWindow = $state<DateWindow>(savedView?.customWindow ?? null);
   const sameWindow = (a: DateWindow | undefined, b: DateWindow) =>
@@ -74,8 +80,8 @@
     untrack(() => {
       if (sameWindow(shared, customWindow)) return;
       customWindow = shared;
-      if (shared) range = "Custom";
-      else if (range === "Custom") range = "All time";
+      if (shared) range = 'Custom';
+      else if (range === 'Custom') range = 'All time';
       hovered = null;
     });
   });
@@ -133,16 +139,16 @@
       viewportWidth = window.innerWidth;
     };
     resize();
-    window.addEventListener("resize", resize);
+    window.addEventListener('resize', resize);
     if (!programs)
       void api<ProgramSpan[]>(`/programs?date=${today}`)
         .then((result) => (loadedPrograms = result))
-        .catch(() => (programError = "Program spans unavailable"));
+        .catch(() => (programError = 'Program spans unavailable'));
     // Program charts open across their full history; reports share this visit's view.
     if (endDate && endDate < today) selectedEnd = endDate;
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", resize);
+      window.removeEventListener('resize', resize);
     };
   });
   function setEnd(date: string, preserveWindow = false) {
@@ -173,7 +179,7 @@
   }
   function setRange(option: Range) {
     const resized =
-      option === "All time"
+      option === 'All time'
         ? null
         : resizeWindow(
             windowStart / dayMs,
@@ -193,18 +199,22 @@
   let hoverY = $state(0);
   const dayMs = 86400000;
   const days: Record<string, number> = {
-    "1W": 7,
-    "2W": 14,
-    "1M": 30,
-    "3M": 90,
-    "6M": 180,
-    "1Y": 365,
+    '1W': 7,
+    '2W': 14,
+    '1M': 30,
+    '3M': 90,
+    '6M': 180,
+    '1Y': 365,
   };
   let offset = $state(savedView?.offset ?? 0);
   $effect(() => {
-    if (reportSession) reportSession.view = {
-      range, selectedEnd, customWindow, offset,
-    };
+    if (reportSession)
+      reportSession.view = {
+        range,
+        selectedEnd,
+        customWindow,
+        offset,
+      };
   });
   let available = $derived(
     series.flatMap((s) => s.points.map((p) => p.date)).sort(),
@@ -214,11 +224,11 @@
   const timestamp = (date: string) => Date.parse(`${date}T00:00:00Z`);
   const format = (time: number) => new Date(time).toISOString().slice(0, 10);
   let duration = $derived(
-    range === "Custom" && customWindow
+    range === 'Custom' && customWindow
       ? (customWindow.end - customWindow.start) / dayMs + 1
-      : range === "All time"
+      : range === 'All time'
         ? Math.max(1, (timestamp(endpoint) - timestamp(earliest)) / dayMs + 1)
-        : (days[range as Exclude<Range, "All time">] ?? 90),
+        : (days[range as Exclude<Range, 'All time'>] ?? 90),
   );
   let maxOffset = $derived(
     Math.max(
@@ -236,7 +246,7 @@
       startDate ? timestamp(startDate) : -Infinity,
       customWindow
         ? customWindow.start
-        : range === "All time"
+        : range === 'All time'
           ? timestamp(earliest)
           : windowEnd - (duration - 1) * dayMs,
     ),
@@ -248,15 +258,15 @@
   );
   let bottom = $derived(spans.length ? (compact ? 82 : 92) : compact ? 54 : 60);
   let canGoBack = $derived(
-    range !== "All time" && windowStart > timestamp(earliest),
+    range !== 'All time' && windowStart > timestamp(earliest),
   );
   let canGoForward = $derived(
-    range !== "All time" && windowEnd < timestamp(endpoint),
+    range !== 'All time' && windowEnd < timestamp(endpoint),
   );
   function navigate(direction: -1 | 1) {
     if (sharedWindow !== undefined && !customWindow) {
       customWindow = { start: windowStart, end: windowEnd };
-      range = "Custom";
+      range = 'Custom';
     }
     if (customWindow) {
       const next = shiftWindow(
@@ -288,7 +298,7 @@
   function setStart(date: string) {
     if (!validEnd(date) || date < earliest || date >= end) return;
     customWindow = { start: timestamp(date), end: windowEnd };
-    range = "Custom";
+    range = 'Custom';
     hovered = null;
   }
   const pointers = new Map<number, number>();
@@ -306,7 +316,7 @@
     };
   }
   function pointerDown(event: PointerEvent) {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
     if (!(event.currentTarget instanceof SVGElement)) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, event.clientX);
@@ -330,7 +340,7 @@
         timestamp(endpoint) / dayMs,
       );
       customWindow = { start: zoomed.start * dayMs, end: zoomed.end * dayMs };
-      range = "Custom";
+      range = 'Custom';
     } else if (now.length === 1) {
       const shift = Math.round(
         ((before[0] - now[0]) /
@@ -385,7 +395,7 @@
     )
       return;
     customWindow = { start: zoomed.start * dayMs, end: zoomed.end * dayMs };
-    range = "Custom";
+    range = 'Custom';
     hovered = null;
   }
   let dates = $derived(
@@ -441,7 +451,7 @@
   let max = $derived(high + pad);
   let verticalTicks = $derived(axisTicks(min, max, compact));
   const inlineValueLabel = (value: number, index: number) =>
-    `${Math.round(value)}${index === 0 && unit ? ` ${unit}` : ""}`;
+    `${Math.round(value)}${index === 0 && unit ? ` ${unit}` : ''}`;
   let axisButtonXAdjustment = $derived(
     compact
       ? Math.max(
@@ -461,7 +471,7 @@
   const y = (value: number) =>
     top + ((max - value) / (max - min)) * (height - top - bottom);
   const polyline = (run: { date: string; value: number }[]) =>
-    run.map((p) => `${x(p.date)},${y(p.value)}`).join(" ");
+    run.map((p) => `${x(p.date)},${y(p.value)}`).join(' ');
   // Zoomed in, every point of a primary line is marked; points that cannot
   // form a line are always marked so they never disappear.
   const stroke = (s: Series) => ({
@@ -478,7 +488,7 @@
           : compact
             ? 2
             : 3.5,
-    dash: s.dashed ? "5 4" : undefined,
+    dash: s.dashed ? '5 4' : undefined,
   });
   const markedWhenZoomed = (s: Series) =>
     (s.markers || !s.background) && !s.dashed;
@@ -502,7 +512,7 @@
           [
             ...current.map((p) => `${x(p.date)},${y(p.upper!)}`),
             ...current.toReversed().map((p) => `${x(p.date)},${y(p.lower!)}`),
-          ].join(" "),
+          ].join(' '),
         );
       current = [];
     };
@@ -545,15 +555,15 @@
     const day = Number(date.slice(8));
     const suffix =
       day % 100 >= 11 && day % 100 <= 13
-        ? "th"
+        ? 'th'
         : day % 10 === 1
-          ? "st"
+          ? 'st'
           : day % 10 === 2
-            ? "nd"
+            ? 'nd'
             : day % 10 === 3
-              ? "rd"
-              : "th";
-    return `${day}${suffix} ${new Date(timestamp(date)).toLocaleString("en", { month: "short", timeZone: "UTC" })}`;
+              ? 'rd'
+              : 'th';
+    return `${day}${suffix} ${new Date(timestamp(date)).toLocaleString('en', { month: 'short', timeZone: 'UTC' })}`;
   };
   let months = $derived(
     Array.from(
@@ -617,7 +627,7 @@
         onchange={(event) => setEnd(event.currentTarget.value)}
       /></label
     ><button type="button" onclick={() => setEnd(endDate ?? today, true)}
-      >{endDate ? "Program end" : "Today"}</button
+      >{endDate ? 'Program end' : 'Today'}</button
     >
   </div>
   <div class="range-controls" aria-label="Chart date range">
@@ -625,10 +635,10 @@
         type="button"
         class:active={range === option}
         onclick={() => setRange(option)}>{option}</button
-      >{/each}{#if range === "Custom"}<span class="custom-range">Custom</span
+      >{/each}{#if range === 'Custom'}<span class="custom-range">Custom</span
       >{/if}
   </div>
-  {#if range !== "All time"}
+  {#if range !== 'All time'}
     <div class="range-controls" aria-label="Navigate chart timeline">
       <button
         type="button"
@@ -707,8 +717,7 @@
               x={left - 5}
               y={y(value) + 4}
               text-anchor="end"
-              font-size={fontSize}
-              >{Math.round(value)}</text
+              font-size={fontSize}>{Math.round(value)}</text
             >{/if}
         {/each}
         <defs>
@@ -764,9 +773,9 @@
             transform={`translate(12 ${top + (height - top - bottom) / 2}) rotate(-90)`}
             text-anchor="middle"
             font-size={fontSize}
-            >{series.length === 1 ? series[0].label : "Value"}{unit
+            >{series.length === 1 ? series[0].label : 'Value'}{unit
               ? ` (${unit})`
-              : ""}</text
+              : ''}</text
           >
         {/if}
         <g
@@ -774,13 +783,13 @@
           role="button"
           tabindex="0"
           aria-label={fixedAxis
-            ? "Use flexible vertical axis bounds"
-            : "Use full-series vertical axis bounds"}
+            ? 'Use flexible vertical axis bounds'
+            : 'Use full-series vertical axis bounds'}
           aria-pressed={fixedAxis}
           onpointerdown={(event) => event.stopPropagation()}
           onclick={() => (fixedAxis = !fixedAxis)}
           onkeydown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
+            if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault();
               fixedAxis = !fixedAxis;
             }
@@ -788,8 +797,8 @@
         >
           <title
             >{fixedAxis
-              ? "Switch to flexible vertical axis bounds"
-              : "Switch to full-series vertical axis bounds"}</title
+              ? 'Switch to flexible vertical axis bounds'
+              : 'Switch to full-series vertical axis bounds'}</title
           >
           <circle
             cx={axisButtonX}
@@ -884,7 +893,7 @@
         {#each spans as program}
           <a
             href={`/programs/${encodeURIComponent(program.id)}`}
-            aria-label={`${program.label}: ${program.started_on} to ${program.ended_on ?? "ongoing"}`}
+            aria-label={`${program.label}: ${program.started_on} to ${program.ended_on ?? 'ongoing'}`}
           >
             <rect
               x={x(program.from)}
@@ -919,10 +928,10 @@
             x={x(date)}
             y={height - bottom + 18}
             text-anchor={date === ticks[0]
-              ? "start"
+              ? 'start'
               : date === ticks.at(-1)
-                ? "end"
-                : "middle"}
+                ? 'end'
+                : 'middle'}
             font-size={fontSize}>{tickLabel(date)}</text
           >{/each}
         {#if hovered !== null}<line
@@ -943,7 +952,7 @@
           role="status"
           style:left={`${(hoverX / width) * 100}%`}
           style:top={`${(hoverY / height) * 100}%`}
-          style:transform={`translate(${hoverX > left + (width - left - right) / 2 ? "calc(-100% - 12px)" : "12px"}, ${hoverY > top + (height - top - bottom) / 2 ? "-100%" : "0"})`}
+          style:transform={`translate(${hoverX > left + (width - left - right) / 2 ? 'calc(-100% - 12px)' : '12px'}, ${hoverY > top + (height - top - bottom) / 2 ? '-100%' : '0'})`}
         >
           <strong>{tickLabel(date)} {date.slice(0, 4)}</strong>
           {#each tooltipRows(shown, date) as row}
@@ -952,7 +961,7 @@
               ></span>{row.label}:
               <strong
                 >{row.value === null
-                  ? "—"
+                  ? '—'
                   : formatValue(row.value, unit, row.signed)}</strong
               >
             </div>
@@ -965,7 +974,7 @@
             href={`/programs/${encodeURIComponent(program.id)}`}
             style:color={program.color}
             >━ {program.label}: {program.started_on} – {program.ended_on ??
-              "ongoing"}</a
+              'ongoing'}</a
           >{/each}
       </div>{/if}
     <ul class="chart-legend" aria-label="Chart legend">

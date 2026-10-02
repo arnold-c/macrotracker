@@ -4,14 +4,20 @@ function storage() {
   const values = new Map<string, string>();
   vi.stubGlobal('sessionStorage', {
     getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => { values.set(key, value); },
-    clear: () => values.clear()
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
+    clear: () => values.clear(),
   });
   return values;
 }
-afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.resetModules();
+});
 it('clears legacy drafts before first authentication and preserves same-owner drafts on refresh', async () => {
-  const values = storage(); values.set('recipe-draft', 'private legacy draft');
+  const values = storage();
+  values.set('recipe-draft', 'private legacy draft');
   const { preparePrivateOwner, privateOwner } = await import('./private-owner');
   const cleanup = vi.fn().mockResolvedValue(undefined);
   expect(await preparePrivateOwner('alice', cleanup)).toBe('ready');
@@ -45,8 +51,16 @@ it('never publishes identity from a stale session response after asynchronous cl
   const { preparePrivateOwner, privateOwner } = await import('./private-owner');
   let current = true;
   let finish!: () => void;
-  const waiting = preparePrivateOwner('stale', () => new Promise<void>((resolve) => { finish = resolve; }), () => current);
-  current = false; finish();
+  const waiting = preparePrivateOwner(
+    'stale',
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    () => current,
+  );
+  current = false;
+  finish();
   expect(await waiting).toBe('stale');
   expect(privateOwner()).toBeNull();
   expect(values.has('tracker-private-owner')).toBe(false);

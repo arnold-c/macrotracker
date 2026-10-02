@@ -11,10 +11,21 @@
   let error = $state('');
   let loading = $state(true);
   onMount(() => {
-    api<ExpenditureDay[]>(`/expenditure?date=${localDay(new Date())}&today=${localDay(new Date())}`)
-      .then(result => { days = result; })
-      .catch(cause => { error = cause instanceof Error ? cause.message : 'Could not load calorie balance'; })
-      .finally(() => { loading = false; });
+    api<ExpenditureDay[]>(
+      `/expenditure?date=${localDay(new Date())}&today=${localDay(new Date())}`,
+    )
+      .then((result) => {
+        days = result;
+      })
+      .catch((cause) => {
+        error =
+          cause instanceof Error
+            ? cause.message
+            : 'Could not load calorie balance';
+      })
+      .finally(() => {
+        loading = false;
+      });
   });
   let chartSeries = $derived(balanceSeries(days));
 </script>
@@ -24,10 +35,21 @@
   <AppHeader title="Calorie Balance" />
   <ProgressTabs current="balance" />
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if loading}<p>Loading…</p>{:else if !days.length}<p>Start a program and log food to see your calorie balance.</p>{:else}
+  {#if loading}<p>Loading…</p>{:else if !days.length}<p>
+      Start a program and log food to see your calorie balance.
+    </p>{:else}
     <section aria-label="Estimated calorie balance chart">
       <TimeChart series={chartSeries} unit="kcal" />
     </section>
   {/if}
-  <details class="chart-notes"><summary>About this chart</summary><p>Logged intake minus estimated expenditure: positive is a surplus, negative is a deficit. Shading shows model-conditional 50% and 80% credible intervals; the estimate is provisional, not calibrated. Missing intake is not treated as zero. A dashed line indicates expenditure carried forward without enough evidence.</p></details>
+  <details class="chart-notes">
+    <summary>About this chart</summary>
+    <p>
+      Logged intake minus estimated expenditure: positive is a surplus, negative
+      is a deficit. Shading shows model-conditional 50% and 80% credible
+      intervals; the estimate is provisional, not calibrated. Missing intake is
+      not treated as zero. A dashed line indicates expenditure carried forward
+      without enough evidence.
+    </p>
+  </details>
 </main>

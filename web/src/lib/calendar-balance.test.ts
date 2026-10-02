@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { balanceTone, balanceTones, monthWindow } from './calendar-balance';
 
-const day = (intake_kcal: number | null, target_kcal: number | null = 2000) => ({ intake_kcal, target_kcal });
+const day = (
+  intake_kcal: number | null,
+  target_kcal: number | null = 2000,
+) => ({ intake_kcal, target_kcal });
 
 describe('calendar balance tone', () => {
   it('is blue when more than 300 kcal under target', () => {
@@ -27,7 +30,11 @@ describe('calendar balance tone', () => {
     expect(monthWindow('2026-01-05')).toEqual(['2025-12-01', '2026-02-28']);
   });
   it('maps dates to tones, skipping unknown days', () => {
-    expect(balanceTones([{ date: '2026-01-01', ...day(2600) }, { date: '2026-01-02', ...day(null) }]))
-      .toEqual({ '2026-01-01': 'surplus' });
+    expect(
+      balanceTones([
+        { date: '2026-01-01', ...day(2600) },
+        { date: '2026-01-02', ...day(null) },
+      ]),
+    ).toEqual({ '2026-01-01': 'surplus' });
   });
 });

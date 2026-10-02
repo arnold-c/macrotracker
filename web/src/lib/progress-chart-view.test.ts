@@ -1,16 +1,30 @@
 import { expect, it } from 'vitest';
-import { enterProgressReports, isProgressReport, type ProgressChartSession } from './progress-chart-view';
+import {
+  enterProgressReports,
+  isProgressReport,
+  type ProgressChartSession,
+} from './progress-chart-view';
 import layout from '../routes/+layout.svelte?raw';
 
-const visit = (): ProgressChartSession => ({ view: {
-  range: '6M', selectedEnd: '2026-09-01', offset: 20,
-  customWindow: { start: 100, end: 200 },
-} });
+const visit = (): ProgressChartSession => ({
+  view: {
+    range: '6M',
+    selectedEnd: '2026-09-01',
+    offset: 20,
+    customWindow: { start: 100, end: 200 },
+  },
+});
 
 it('keeps range, end date, zoom and scrolling between all progress reports', () => {
   const session = visit();
   const saved = session.view;
-  for (const to of ['/expenditure', '/balance', '/macros', '/progress', '/weight']) {
+  for (const to of [
+    '/expenditure',
+    '/balance',
+    '/macros',
+    '/progress',
+    '/weight',
+  ]) {
     enterProgressReports(session, '/weight', to);
     expect(session.view).toBe(saved);
   }

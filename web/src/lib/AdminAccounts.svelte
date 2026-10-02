@@ -2,7 +2,13 @@
   import { onMount } from 'svelte';
   import { api } from './api';
   import { authentication, refreshSession } from './auth';
-  interface Account { user_id: string; username: string; is_admin: boolean; disabled: boolean; must_change_password: boolean }
+  interface Account {
+    user_id: string;
+    username: string;
+    is_admin: boolean;
+    disabled: boolean;
+    must_change_password: boolean;
+  }
   let accounts = $state<Account[]>([]);
   let username = $state('');
   let temporaryPassword = $state('');
@@ -12,112 +18,318 @@
   let busy = $state(false);
   let error = $state('');
   let message = $state('');
-  async function load() { accounts = await api<Account[]>('/admin/accounts'); }
-  onMount(() => { void load().catch((cause) => { error = cause.message; }); });
+  async function load() {
+    accounts = await api<Account[]>('/admin/accounts');
+  }
+  onMount(() => {
+    void load().catch((cause) => {
+      error = cause.message;
+    });
+  });
   async function mutate(path: string, body: object, success: string) {
     if (busy) return;
-    if (!currentPassword) { error = 'Enter your current administrator password to authorize this action.'; return; }
-    busy = true; error = ''; message = '';
+    if (!currentPassword) {
+      error =
+        'Enter your current administrator password to authorize this action.';
+      return;
+    }
+    busy = true;
+    error = '';
+    message = '';
     try {
-      await api(path, { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ current_password: currentPassword, ...body }) });
-      currentPassword = ''; temporaryPassword = ''; resetTarget = null;
+      await api(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ current_password: currentPassword, ...body }),
+      });
+      currentPassword = '';
+      temporaryPassword = '';
+      resetTarget = null;
       await refreshSession();
       if ($authentication.account?.is_admin) await load();
       message = success;
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Account action failed'; }
-    finally { busy = false; }
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Account action failed';
+    } finally {
+      busy = false;
+    }
   }
   function create(event: SubmitEvent) {
     event.preventDefault();
-    void mutate('/admin/accounts', { username, temporary_password: temporaryPassword, is_admin: administrator }, 'Account created. Supply the temporary password privately; it must be changed on first sign-in.');
+    void mutate(
+      '/admin/accounts',
+      {
+        username,
+        temporary_password: temporaryPassword,
+        is_admin: administrator,
+      },
+      'Account created. Supply the temporary password privately; it must be changed on first sign-in.',
+    );
   }
   function setRole(account: Account) {
-    if (!confirm(`${account.is_admin ? 'Remove administrator access from' : 'Grant administrator access to'} ${account.username}?`)) return;
-    void mutate(`/admin/accounts/${encodeURIComponent(account.user_id)}/role`, { is_admin: !account.is_admin }, 'Administrator role updated. Existing sessions use the new permissions on their next request.');
+    if (
+      !confirm(
+        `${account.is_admin ? 'Remove administrator access from' : 'Grant administrator access to'} ${account.username}?`,
+      )
+    )
+      return;
+    void mutate(
+      `/admin/accounts/${encodeURIComponent(account.user_id)}/role`,
+      { is_admin: !account.is_admin },
+      'Administrator role updated. Existing sessions use the new permissions on their next request.',
+    );
   }
   function setStatus(account: Account) {
-    if (!confirm(`${account.disabled ? 'Enable' : 'Disable'} ${account.username}? Disabling revokes all sessions but preserves personal records.`)) return;
-    void mutate(`/admin/accounts/${encodeURIComponent(account.user_id)}/status`, { disabled: !account.disabled }, 'Account status updated; personal data was preserved.');
+    if (
+      !confirm(
+        `${account.disabled ? 'Enable' : 'Disable'} ${account.username}? Disabling revokes all sessions but preserves personal records.`,
+      )
+    )
+      return;
+    void mutate(
+      `/admin/accounts/${encodeURIComponent(account.user_id)}/status`,
+      { disabled: !account.disabled },
+      'Account status updated; personal data was preserved.',
+    );
   }
   function deleteAccess(account: Account) {
-    if (!confirm(`Permanently delete sign-in access for ${account.username}? Sessions and credentials will be removed. Personal records are retained, but cannot be accessed by this account again. Export first if needed.`)) return;
-    void mutate(`/admin/accounts/${encodeURIComponent(account.user_id)}/delete-access`, {}, 'Sign-in access deleted; personal records were retained.');
+    if (
+      !confirm(
+        `Permanently delete sign-in access for ${account.username}? Sessions and credentials will be removed. Personal records are retained, but cannot be accessed by this account again. Export first if needed.`,
+      )
+    )
+      return;
+    void mutate(
+      `/admin/accounts/${encodeURIComponent(account.user_id)}/delete-access`,
+      {},
+      'Sign-in access deleted; personal records were retained.',
+    );
   }
   async function exportAccount(account: Account) {
     if (busy) return;
-    if (!currentPassword) { error = 'Enter your current administrator password to authorize this action.'; return; }
-    busy = true; error = ''; message = '';
+    if (!currentPassword) {
+      error =
+        'Enter your current administrator password to authorize this action.';
+      return;
+    }
+    busy = true;
+    error = '';
+    message = '';
     try {
-      const data = await api<unknown>(`/admin/accounts/${encodeURIComponent(account.user_id)}/export`, {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ current_password: currentPassword })
-      });
+      const data = await api<unknown>(
+        `/admin/accounts/${encodeURIComponent(account.user_id)}/export`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ current_password: currentPassword }),
+        },
+      );
       currentPassword = '';
-      const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(data)], { type: 'application/json' }),
+      );
       const link = document.createElement('a');
-      link.href = url; link.download = `fitness-tracker-${account.user_id}.json`; link.click();
+      link.href = url;
+      link.download = `fitness-tracker-${account.user_id}.json`;
+      link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       message = `Exported personal records for ${account.username}; credentials and sessions are excluded.`;
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Export failed'; }
-    finally { busy = false; }
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Export failed';
+    } finally {
+      busy = false;
+    }
   }
   function reset(event: SubmitEvent) {
     event.preventDefault();
-    if (!resetTarget || !confirm(`Reset ${resetTarget.username}'s password and revoke all their sessions?`)) return;
-    void mutate(`/admin/accounts/${encodeURIComponent(resetTarget.user_id)}/password`, { temporary_password: temporaryPassword }, 'Password reset. All target sessions were revoked; the temporary password must be changed.');
+    if (
+      !resetTarget ||
+      !confirm(
+        `Reset ${resetTarget.username}'s password and revoke all their sessions?`,
+      )
+    )
+      return;
+    void mutate(
+      `/admin/accounts/${encodeURIComponent(resetTarget.user_id)}/password`,
+      { temporary_password: temporaryPassword },
+      'Password reset. All target sessions were revoked; the temporary password must be changed.',
+    );
   }
 </script>
 
 <section class="card" aria-label="Administrator account management">
   <h2>Admin · Accounts</h2>
-  <p>Multiple users can be administrators. Personal diaries and Library remain separate; administrator access does not switch you into another user's data. The last enabled administrator cannot be demoted or disabled.</p>
-  <p>Disabling preserves records and prevents sign-in. Delete access permanently removes credentials and sessions, not personal records. Export before deleting access if those records are needed.</p>
-  <label>Your current administrator password <input type="password" autocomplete="current-password" bind:value={currentPassword} disabled={busy} /></label>
+  <p>
+    Multiple users can be administrators. Personal diaries and Library remain
+    separate; administrator access does not switch you into another user's data.
+    The last enabled administrator cannot be demoted or disabled.
+  </p>
+  <p>
+    Disabling preserves records and prevents sign-in. Delete access permanently
+    removes credentials and sessions, not personal records. Export before
+    deleting access if those records are needed.
+  </p>
+  <label
+    >Your current administrator password <input
+      type="password"
+      autocomplete="current-password"
+      bind:value={currentPassword}
+      disabled={busy}
+    /></label
+  >
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
-  <div class="table-scroll"><table>
-    <thead><tr><th>Username / internal ID</th><th>Role &amp; status</th><th>Actions</th></tr></thead>
-    <tbody>
-      {#each accounts as account (account.user_id)}
-        <tr>
-          <td><strong>{account.username}</strong>{#if account.user_id === $authentication.account?.user_id} (you){/if}<br /><small>{account.user_id}</small></td>
-          <td>{account.is_admin ? 'Administrator' : 'User'} · {account.disabled ? 'Disabled' : 'Enabled'}{#if account.must_change_password}<br />Password change required{/if}</td>
-          <td>
-            <button class="quiet" disabled={busy} onclick={() => setRole(account)}>{account.is_admin ? 'Demote to user' : 'Make administrator'}</button>
-            <button class="quiet" disabled={busy} onclick={() => setStatus(account)}>{account.disabled ? 'Enable account' : 'Disable account'}</button>
-            <button class="quiet" disabled={busy} onclick={() => { resetTarget = account; temporaryPassword = ''; }}>Reset password</button>
-            <button class="quiet" disabled={busy} onclick={() => exportAccount(account)}>Export user data</button>
-            <button class="quiet" disabled={busy} onclick={() => deleteAccess(account)}>Delete access permanently</button>
-          </td>
-        </tr>
-      {/each}
-    </tbody>
-  </table></div>
+  <div class="table-scroll">
+    <table>
+      <thead
+        ><tr
+          ><th>Username / internal ID</th><th>Role &amp; status</th><th
+            >Actions</th
+          ></tr
+        ></thead
+      >
+      <tbody>
+        {#each accounts as account (account.user_id)}
+          <tr>
+            <td
+              ><strong>{account.username}</strong
+              >{#if account.user_id === $authentication.account?.user_id}
+                (you){/if}<br /><small>{account.user_id}</small></td
+            >
+            <td
+              >{account.is_admin ? 'Administrator' : 'User'} · {account.disabled
+                ? 'Disabled'
+                : 'Enabled'}{#if account.must_change_password}<br />Password
+                change required{/if}</td
+            >
+            <td>
+              <button
+                class="quiet"
+                disabled={busy}
+                onclick={() => setRole(account)}
+                >{account.is_admin
+                  ? 'Demote to user'
+                  : 'Make administrator'}</button
+              >
+              <button
+                class="quiet"
+                disabled={busy}
+                onclick={() => setStatus(account)}
+                >{account.disabled
+                  ? 'Enable account'
+                  : 'Disable account'}</button
+              >
+              <button
+                class="quiet"
+                disabled={busy}
+                onclick={() => {
+                  resetTarget = account;
+                  temporaryPassword = '';
+                }}>Reset password</button
+              >
+              <button
+                class="quiet"
+                disabled={busy}
+                onclick={() => exportAccount(account)}>Export user data</button
+              >
+              <button
+                class="quiet"
+                disabled={busy}
+                onclick={() => deleteAccess(account)}
+                >Delete access permanently</button
+              >
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
 </section>
 {#if resetTarget}
   <form class="card" onsubmit={reset}>
     <h2>Reset password for {resetTarget.username}</h2>
-    <p>The account's role and enabled/disabled status will not change. Supply the new password privately.</p>
-    <label>New temporary password <input type="password" required autocomplete="new-password" bind:value={temporaryPassword} disabled={busy} /></label>
+    <p>
+      The account's role and enabled/disabled status will not change. Supply the
+      new password privately.
+    </p>
+    <label
+      >New temporary password <input
+        type="password"
+        required
+        autocomplete="new-password"
+        bind:value={temporaryPassword}
+        disabled={busy}
+      /></label
+    >
     <button class="action" disabled={busy}>Reset and revoke sessions</button>
-    <button type="button" class="quiet" disabled={busy} onclick={() => { resetTarget = null; temporaryPassword = ''; }}>Cancel</button>
+    <button
+      type="button"
+      class="quiet"
+      disabled={busy}
+      onclick={() => {
+        resetTarget = null;
+        temporaryPassword = '';
+      }}>Cancel</button
+    >
   </form>
 {:else}
   <form class="card" onsubmit={create}>
     <h2>Create account</h2>
-    <label>Username <input required type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" bind:value={username} disabled={busy} /></label>
-    <label>Temporary password <input required type="password" autocomplete="new-password" bind:value={temporaryPassword} disabled={busy} /></label>
-    <p>At least 12 characters, at most 1024 UTF-8 bytes; not all whitespace. Username uniqueness is case-insensitive.</p>
-    <label><input type="checkbox" bind:checked={administrator} disabled={busy} /> Administrator</label>
+    <label
+      >Username <input
+        required
+        type="text"
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        maxlength="64"
+        bind:value={username}
+        disabled={busy}
+      /></label
+    >
+    <label
+      >Temporary password <input
+        required
+        type="password"
+        autocomplete="new-password"
+        bind:value={temporaryPassword}
+        disabled={busy}
+      /></label
+    >
+    <p>
+      At least 12 characters, at most 1024 UTF-8 bytes; not all whitespace.
+      Username uniqueness is case-insensitive.
+    </p>
+    <label
+      ><input type="checkbox" bind:checked={administrator} disabled={busy} /> Administrator</label
+    >
     <button class="action" disabled={busy}>Create account</button>
   </form>
 {/if}
 
 <style>
-  .table-scroll { overflow: auto; max-height: 28rem; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { padding: 0.6rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--hairline); }
-  td small { overflow-wrap: anywhere; }
-  td button { display: block; min-height: 2.75rem; text-align: left; white-space: nowrap; }
+  .table-scroll {
+    overflow: auto;
+    max-height: 28rem;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th,
+  td {
+    padding: 0.6rem;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--hairline);
+  }
+  td small {
+    overflow-wrap: anywhere;
+  }
+  td button {
+    display: block;
+    min-height: 2.75rem;
+    text-align: left;
+    white-space: nowrap;
+  }
 </style>

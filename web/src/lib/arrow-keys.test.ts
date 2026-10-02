@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { arrowDirection } from './arrow-keys';
 
-const key = (name: string, init: Record<string, unknown> = {}) =>
-  ({ key: name, defaultPrevented: false, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, target: null, ...init });
+const key = (name: string, init: Record<string, unknown> = {}) => ({
+  key: name,
+  defaultPrevented: false,
+  altKey: false,
+  ctrlKey: false,
+  metaKey: false,
+  shiftKey: false,
+  target: null,
+  ...init,
+});
 
 describe('arrowDirection', () => {
   it('maps left and right arrows', () => {
@@ -15,7 +23,9 @@ describe('arrowDirection', () => {
     expect(arrowDirection(key('ArrowLeft', { metaKey: true }))).toBeNull();
   });
   it('ignores arrows typed into form controls', () => {
-    const target = { closest: (selector: string) => selector.includes('input') ? {} : null };
+    const target = {
+      closest: (selector: string) => (selector.includes('input') ? {} : null),
+    };
     expect(arrowDirection(key('ArrowLeft', { target }))).toBeNull();
   });
 });

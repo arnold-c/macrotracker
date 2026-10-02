@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { overviewFoldedAt, preserveOverviewScrollRange } from './diary-overview';
+import {
+  overviewFoldedAt,
+  preserveOverviewScrollRange,
+} from './diary-overview';
 
 let resize: () => void;
 const disconnect = vi.fn();
@@ -8,22 +11,36 @@ class Page extends EventTarget {
   style = { minHeight: '' };
   animations: unknown[] = [];
   getBoundingClientRect() {
-    return { height: Math.max(this.naturalHeight, parseFloat(this.style.minHeight) || 0) };
+    return {
+      height: Math.max(
+        this.naturalHeight,
+        parseFloat(this.style.minHeight) || 0,
+      ),
+    };
   }
-  querySelector() { return { getAnimations: () => this.animations }; }
+  querySelector() {
+    return { getAnimations: () => this.animations };
+  }
 }
 function setup() {
   const page = new Page();
-  const action = preserveOverviewScrollRange(page as unknown as HTMLElement, { folded: false });
+  const action = preserveOverviewScrollRange(page as unknown as HTMLElement, {
+    folded: false,
+  });
   return { page, action };
 }
 beforeEach(() => {
   disconnect.mockClear();
-  vi.stubGlobal('ResizeObserver', class {
-    constructor(callback: () => void) { resize = callback; }
-    observe() {}
-    disconnect = disconnect;
-  });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        resize = callback;
+      }
+      observe() {}
+      disconnect = disconnect;
+    },
+  );
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -42,29 +59,38 @@ describe('diary overview folding', () => {
     expect(overviewFoldedAt(0, true, false)).toBe(false);
   });
 
-  it.each([true, false])('preserves a manual folded=%s choice at every scroll position', (folded) => {
-    for (const top of [200, 0, -10, -65, -500]) {
-      expect(overviewFoldedAt(top, folded, true)).toBe(folded);
-    }
-  });
+  it.each([true, false])(
+    'preserves a manual folded=%s choice at every scroll position',
+    (folded) => {
+      for (const top of [200, 0, -10, -65, -500]) {
+        expect(overviewFoldedAt(top, folded, true)).toBe(folded);
+      }
+    },
+  );
 
   it.each([
     [800, 200, 180], // short laptop diary
-    [700, 300, 280] // short phone diary
-  ])('keeps the scroll range on a %s px viewport throughout folding', (viewport, scrollTop, loss) => {
-    const { page, action } = setup();
-    const markerTop = scrollTop - 80;
-    expect(overviewFoldedAt(markerTop - scrollTop, false, false)).toBe(true);
-    action.update({ folded: true });
-    for (const fraction of [0.25, 0.5, 0.75, 1]) {
-      page.naturalHeight = 1000 - loss * fraction;
-      resize();
-      // Model the browser clamping to the bottom of the document.
-      const clamped = Math.min(scrollTop, page.getBoundingClientRect().height - viewport);
-      expect(clamped).toBe(scrollTop);
-      expect(overviewFoldedAt(markerTop - clamped, true, false)).toBe(true);
-    }
-  });
+    [700, 300, 280], // short phone diary
+  ])(
+    'keeps the scroll range on a %s px viewport throughout folding',
+    (viewport, scrollTop, loss) => {
+      const { page, action } = setup();
+      const markerTop = scrollTop - 80;
+      expect(overviewFoldedAt(markerTop - scrollTop, false, false)).toBe(true);
+      action.update({ folded: true });
+      for (const fraction of [0.25, 0.5, 0.75, 1]) {
+        page.naturalHeight = 1000 - loss * fraction;
+        resize();
+        // Model the browser clamping to the bottom of the document.
+        const clamped = Math.min(
+          scrollTop,
+          page.getBoundingClientRect().height - viewport,
+        );
+        expect(clamped).toBe(scrollTop);
+        expect(overviewFoldedAt(markerTop - clamped, true, false)).toBe(true);
+      }
+    },
+  );
 
   it('reserves the last expanded layout even when reduced motion folds immediately', () => {
     const { page, action } = setup();
@@ -137,7 +163,9 @@ describe('diary overview folding', () => {
   it('restores styles and disconnects on navigation, including pending expansion', async () => {
     const page = new Page();
     page.style.minHeight = '20px';
-    const action = preserveOverviewScrollRange(page as unknown as HTMLElement, { folded: false });
+    const action = preserveOverviewScrollRange(page as unknown as HTMLElement, {
+      folded: false,
+    });
     action.update({ folded: true });
     action.update({ folded: false });
     action.destroy();

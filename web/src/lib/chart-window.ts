@@ -5,21 +5,55 @@ export function wheelZoomScale(deltaY: number, deltaMode: number) {
   return Math.exp(-deltaY * speed);
 }
 
-export function zoomWindow(start: number, end: number, scale: number, earliest: number, latest: number, anchor = 0.5) {
-  const span = Math.max(0, Math.min(latest - earliest, Math.max(1, Math.round((end - start) / scale))));
+export function zoomWindow(
+  start: number,
+  end: number,
+  scale: number,
+  earliest: number,
+  latest: number,
+  anchor = 0.5,
+) {
+  const span = Math.max(
+    0,
+    Math.min(latest - earliest, Math.max(1, Math.round((end - start) / scale))),
+  );
   const position = Math.max(0, Math.min(1, anchor));
-  const from = Math.max(earliest, Math.min(latest - span, Math.round(start + (end - start - span) * position)));
+  const from = Math.max(
+    earliest,
+    Math.min(
+      latest - span,
+      Math.round(start + (end - start - span) * position),
+    ),
+  );
   return { start: from, end: from + span };
 }
 
-export function resizeWindow(start: number, end: number, days: number, earliest: number, latest: number) {
+export function resizeWindow(
+  start: number,
+  end: number,
+  days: number,
+  earliest: number,
+  latest: number,
+) {
   const span = Math.max(0, Math.min(latest - earliest, days - 1));
-  const from = Math.max(earliest, Math.min(latest - span, Math.round((start + end - span) / 2)));
+  const from = Math.max(
+    earliest,
+    Math.min(latest - span, Math.round((start + end - span) / 2)),
+  );
   return { start: from, end: from + span };
 }
 
-export function shiftWindow(start: number, end: number, shift: number, earliest: number, latest: number) {
+export function shiftWindow(
+  start: number,
+  end: number,
+  shift: number,
+  earliest: number,
+  latest: number,
+) {
   const span = end - start;
-  const from = Math.max(earliest, Math.min(latest - span, Math.round(start + shift)));
+  const from = Math.max(
+    earliest,
+    Math.min(latest - span, Math.round(start + shift)),
+  );
   return { start: from, end: from + span };
 }

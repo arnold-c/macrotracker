@@ -1,4 +1,8 @@
-import { parseServingName, type MeasureInput, type NewPortion } from './custom-portions';
+import {
+  parseServingName,
+  type MeasureInput,
+  type NewPortion,
+} from './custom-portions';
 import type { Portion } from './portions';
 
 export interface PortionReference extends MeasureInput {
@@ -7,10 +11,18 @@ export interface PortionReference extends MeasureInput {
   quote: string;
   note: string;
 }
-export interface CopySelection { portionId: string; quantity: number }
+export interface CopySelection {
+  portionId: string;
+  quantity: number;
+}
 
 function normalizedLabel(label: string): string {
-  return label.replace(/\s*\([^)]*\)/g, '').trim().toLowerCase().replace(/\.$/, '').replace(/s$/, '');
+  return label
+    .replace(/\s*\([^)]*\)/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.$/, '')
+    .replace(/s$/, '');
 }
 
 /** Canonical units use the app's metric volumes, not an assumed food density. */
@@ -24,7 +36,11 @@ export function volumeUnit(label: string): string | null {
 }
 
 /** The current household amount, including portions named with more than one unit. */
-export function selectedMeasure(portions: Portion[], portionId: string, quantity: number): MeasureInput | undefined {
+export function selectedMeasure(
+  portions: Portion[],
+  portionId: string,
+  quantity: number,
+): MeasureInput | undefined {
   const portion = portions.find((p) => p.id === portionId);
   if (!portion || ['1g', '1oz', '100g'].includes(portion.id)) return undefined;
   const measure = parseServingName(portion.name);
@@ -32,26 +48,50 @@ export function selectedMeasure(portions: Portion[], portionId: string, quantity
 }
 
 /** Match the whole unit; tbsp must never match tsp by a substring accident. */
-export function describedSelection(portions: Portion[], measure: MeasureInput): CopySelection | null {
-  const normalize = (label: string) => volumeUnit(label) ?? normalizedLabel(label);
+export function describedSelection(
+  portions: Portion[],
+  measure: MeasureInput,
+): CopySelection | null {
+  const normalize = (label: string) =>
+    volumeUnit(label) ?? normalizedLabel(label);
   const unit = normalize(measure.label);
-  const massId = ['g', 'gram'].includes(unit) ? '1g' : ['oz', 'ounce'].includes(unit) ? '1oz' : null;
-  if (massId && portions.some((p) => p.id === massId)) return { portionId: massId, quantity: measure.quantity };
+  const massId = ['g', 'gram'].includes(unit)
+    ? '1g'
+    : ['oz', 'ounce'].includes(unit)
+      ? '1oz'
+      : null;
+  if (massId && portions.some((p) => p.id === massId))
+    return { portionId: massId, quantity: measure.quantity };
   for (const portion of portions) {
     const named = parseServingName(portion.name);
     if (named.quantity > 0 && normalize(named.label) === unit) {
-      return { portionId: portion.id, quantity: measure.quantity / named.quantity };
+      return {
+        portionId: portion.id,
+        quantity: measure.quantity / named.quantity,
+      };
     }
   }
   return null;
 }
 
 /** Do not copy virtual gram/ounce choices or contradictory old volume portions. */
-export function copyPortions(added: NewPortion[], existing: Portion[]): NewPortion[] {
+export function copyPortions(
+  added: NewPortion[],
+  existing: Portion[],
+): NewPortion[] {
   const names = new Set(added.map((p) => p.name.toLowerCase()));
-  const hasVolume = added.some((p) => volumeUnit(parseServingName(p.name).label));
-  return [...added, ...existing.filter((p) => !['1g', '1oz', '100g'].includes(p.id)
-    && !names.has(p.name.toLowerCase())
-    && !(hasVolume && volumeUnit(parseServingName(p.name).label)))
-    .map((p) => ({ name: p.name, grams: p.grams, is_label_serving: false }))];
+  const hasVolume = added.some((p) =>
+    volumeUnit(parseServingName(p.name).label),
+  );
+  return [
+    ...added,
+    ...existing
+      .filter(
+        (p) =>
+          !['1g', '1oz', '100g'].includes(p.id) &&
+          !names.has(p.name.toLowerCase()) &&
+          !(hasVolume && volumeUnit(parseServingName(p.name).label)),
+      )
+      .map((p) => ({ name: p.name, grams: p.grams, is_label_serving: false })),
+  ];
 }

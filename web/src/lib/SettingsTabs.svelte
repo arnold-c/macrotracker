@@ -5,13 +5,17 @@
     { id: 'user', label: 'User' },
     { id: 'export', label: 'Export' },
     { id: 'import', label: 'Import' },
-    { id: 'reset', label: 'Reset' }
+    { id: 'reset', label: 'Reset' },
   ];
 </script>
 
 <nav class="report-tabs" aria-label="Settings sections">
   {#each tabs as tab}
-    <a href={`/settings/${tab.id}`} aria-current={current === tab.id ? 'page' : undefined}>{tab.label}</a>
+    <a
+      href={`/settings/${tab.id}`}
+      aria-current={current === tab.id ? 'page' : undefined}>{tab.label}</a
+    >
   {/each}
-  {#if $authentication.account?.is_admin}<a href="/admin">Administration</a>{/if}
+  {#if $authentication.account?.is_admin}<a href="/admin">Administration</a
+    >{/if}
 </nav>

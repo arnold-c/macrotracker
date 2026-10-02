@@ -20,12 +20,17 @@ class Row extends EventTarget {
 }
 function pointer(type: string, values: Record<string, unknown> = {}) {
   return Object.assign(new Event(type, { cancelable: true }), {
-    pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 25, clientY: 80, ...values
+    pointerType: 'touch',
+    pointerId: 1,
+    isPrimary: true,
+    clientX: 25,
+    clientY: 80,
+    ...values,
   });
 }
 function touchMove(x: number, y: number) {
   const event = Object.assign(new Event('touchmove', { cancelable: true }), {
-    touches: [{ clientX: x, clientY: y }]
+    touches: [{ clientX: x, clientY: y }],
   });
   window.dispatchEvent(event);
   return event;
@@ -38,8 +43,13 @@ function setup() {
   const down = vi.fn();
   row.endpoint.addEventListener('mousedown', down);
   const hold = { x: 25, y: 80, isActive: vi.fn(() => true) };
-  const start = () => beginHeldDiaryDrag(row as unknown as HTMLElement, hold, callbacks);
-  const begin = () => { const gesture = start(); gesture?.arm(); return gesture; };
+  const start = () =>
+    beginHeldDiaryDrag(row as unknown as HTMLElement, hold, callbacks);
+  const begin = () => {
+    const gesture = start();
+    gesture?.arm();
+    return gesture;
+  };
   return { row, hold, callbacks, onCancel, onRelease, down, start, begin };
 }
 
@@ -48,7 +58,10 @@ beforeEach(() => {
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('MouseEvent', TestMouseEvent);
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('held diary drag handoff', () => {
   it('arms the invisible endpoint at the original touch coordinates without another hold', () => {
@@ -57,7 +70,12 @@ describe('held diary drag handoff', () => {
     expect(row.querySelector).toHaveBeenCalledWith('.diary-drag-start');
     expect(down).toHaveBeenCalledTimes(1);
     expect(down.mock.calls[0][0]).toMatchObject({
-      type: 'mousedown', clientX: 25, clientY: 80, button: 0, bubbles: true, cancelable: true
+      type: 'mousedown',
+      clientX: 25,
+      clientY: 80,
+      button: 0,
+      bubbles: true,
+      cancelable: true,
     });
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -72,7 +90,11 @@ describe('held diary drag handoff', () => {
       window.addEventListener('touchend', drop);
     });
     const action = holdToSelect(row as unknown as HTMLElement, async (hold) => {
-      const gesture = beginHeldDiaryDrag(row as unknown as HTMLElement, hold, callbacks);
+      const gesture = beginHeldDiaryDrag(
+        row as unknown as HTMLElement,
+        hold,
+        callbacks,
+      );
       select();
       await Promise.resolve(); // The selection render/tick.
       gesture?.arm();
@@ -84,7 +106,11 @@ describe('held diary drag handoff', () => {
     expect(onRelease).not.toHaveBeenCalled();
     const nativeMove = touchMove(25, 130);
     expect(move).toHaveBeenCalledTimes(1);
-    expect(move.mock.calls[0][0]).toMatchObject({ type: 'mousemove', clientX: 25, clientY: 130 });
+    expect(move.mock.calls[0][0]).toMatchObject({
+      type: 'mousemove',
+      clientX: 25,
+      clientY: 130,
+    });
     expect(nativeMove.defaultPrevented).toBe(true);
     row.dispatchEvent(pointer('pointerup'));
     window.dispatchEvent(new Event('touchend'));
@@ -111,15 +137,23 @@ describe('held diary drag handoff', () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 
-  it.each([[25, 79], [26, 80], [25, 20], [90, 80]])('remembers ANY movement to (%s, %s), even when returning to the original position', (x, y) => {
-    const { begin, onRelease } = setup();
-    begin();
-    touchMove(x, y);
-    touchMove(25, 80);
-    expect(onRelease).not.toHaveBeenCalled();
-    window.dispatchEvent(new Event('touchend'));
-    expect(onRelease).toHaveBeenCalledExactlyOnceWith(true);
-  });
+  it.each([
+    [25, 79],
+    [26, 80],
+    [25, 20],
+    [90, 80],
+  ])(
+    'remembers ANY movement to (%s, %s), even when returning to the original position',
+    (x, y) => {
+      const { begin, onRelease } = setup();
+      begin();
+      touchMove(x, y);
+      touchMove(25, 80);
+      expect(onRelease).not.toHaveBeenCalled();
+      window.dispatchEvent(new Event('touchend'));
+      expect(onRelease).toHaveBeenCalledExactlyOnceWith(true);
+    },
+  );
 
   it('does not count a touchmove with unchanged coordinates as movement', () => {
     const { begin, onRelease } = setup();
@@ -153,30 +187,45 @@ describe('held diary drag handoff', () => {
     expect(move.mock.calls[0][0]).toMatchObject({ clientX: 25, clientY: 40 });
   });
 
-  it.each(['pointerup', 'pointercancel', 'destroy'])('does not arm a stale hold after %s while selection is rendering', async (end) => {
-    const { row, down, callbacks, onRelease } = setup();
-    let finishSelection!: () => void;
-    const selection = new Promise<void>((resolve) => { finishSelection = resolve; });
-    const select = vi.fn();
-    const action = holdToSelect(row as unknown as HTMLElement, async (hold) => {
-      const gesture = beginHeldDiaryDrag(row as unknown as HTMLElement, hold, callbacks);
-      select();
+  it.each(['pointerup', 'pointercancel', 'destroy'])(
+    'does not arm a stale hold after %s while selection is rendering',
+    async (end) => {
+      const { row, down, callbacks, onRelease } = setup();
+      let finishSelection!: () => void;
+      const selection = new Promise<void>((resolve) => {
+        finishSelection = resolve;
+      });
+      const select = vi.fn();
+      const action = holdToSelect(
+        row as unknown as HTMLElement,
+        async (hold) => {
+          const gesture = beginHeldDiaryDrag(
+            row as unknown as HTMLElement,
+            hold,
+            callbacks,
+          );
+          select();
+          await selection;
+          gesture?.arm();
+        },
+      );
+      row.dispatchEvent(pointer('pointerdown'));
+      vi.advanceTimersByTime(selectionHoldMs);
+      if (end === 'destroy') action.destroy();
+      else row.dispatchEvent(pointer(end));
+      window.dispatchEvent(
+        new Event(end === 'pointerup' ? 'touchend' : 'touchcancel'),
+      );
+      finishSelection();
       await selection;
-      gesture?.arm();
-    });
-    row.dispatchEvent(pointer('pointerdown'));
-    vi.advanceTimersByTime(selectionHoldMs);
-    if (end === 'destroy') action.destroy();
-    else row.dispatchEvent(pointer(end));
-    window.dispatchEvent(new Event(end === 'pointerup' ? 'touchend' : 'touchcancel'));
-    finishSelection();
-    await selection;
-    expect(select).toHaveBeenCalledTimes(1);
-    expect(down).not.toHaveBeenCalled();
-    if (end === 'pointerup') expect(onRelease).toHaveBeenCalledExactlyOnceWith(false);
-    else expect(onRelease).not.toHaveBeenCalled();
-    action.destroy();
-  });
+      expect(select).toHaveBeenCalledTimes(1);
+      expect(down).not.toHaveBeenCalled();
+      if (end === 'pointerup')
+        expect(onRelease).toHaveBeenCalledExactlyOnceWith(false);
+      else expect(onRelease).not.toHaveBeenCalled();
+      action.destroy();
+    },
+  );
 
   it('keeps ordinary taps and swipes from arming the endpoint', async () => {
     const { row, down, callbacks } = setup();
@@ -218,7 +267,9 @@ describe('held diary drag handoff', () => {
   it('cancels a drag if another finger is added', () => {
     const { onCancel, onRelease, begin } = setup();
     begin();
-    window.dispatchEvent(Object.assign(new Event('touchstart'), { touches: [{}, {}] }));
+    window.dispatchEvent(
+      Object.assign(new Event('touchstart'), { touches: [{}, {}] }),
+    );
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onRelease).not.toHaveBeenCalled();
   });
@@ -248,7 +299,9 @@ describe('held diary drag handoff', () => {
 
   it('can start a selected row mouse drag without a visible grip', () => {
     const { row, down } = setup();
-    expect(armDiaryDrag(row as unknown as HTMLElement, { x: 90, y: 120 })).toBe(true);
+    expect(armDiaryDrag(row as unknown as HTMLElement, { x: 90, y: 120 })).toBe(
+      true,
+    );
     expect(down.mock.calls[0][0]).toMatchObject({ clientX: 90, clientY: 120 });
   });
 
@@ -260,7 +313,9 @@ describe('held diary drag handoff', () => {
     window.dispatchEvent(new Event('touchend'));
     window.dispatchEvent(new Event('touchend'));
     window.dispatchEvent(new Event('touchcancel'));
-    window.dispatchEvent(Object.assign(new Event('touchstart'), { touches: [{}, {}] }));
+    window.dispatchEvent(
+      Object.assign(new Event('touchstart'), { touches: [{}, {}] }),
+    );
     expect(onRelease).toHaveBeenCalledExactlyOnceWith(false);
     expect(onCancel).not.toHaveBeenCalled();
   });

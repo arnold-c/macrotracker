@@ -1,6 +1,13 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { sources, sourceLabels, readSources, saveSources, moveSource, type Source } from './source-preferences';
+  import {
+    sources,
+    sourceLabels,
+    readSources,
+    saveSources,
+    moveSource,
+    type Source,
+  } from './source-preferences';
   import { api } from './api';
   import type { Food, Results } from './food-search';
   import LastUsed from './LastUsed.svelte';
@@ -8,10 +15,24 @@
   import AiTrace from './AiTrace.svelte';
   import { classifierLabel, type ClassifierReport } from './ai-diagnostics';
 
-  let { query = $bindable(''), results = $bindable<Results | null>(null),
-    onSelect, onInput = () => {}, showResults = true, barcode = false, time = '', label = 'Search foods' }: {
-    query: string; results: Results | null; onSelect: (food: Food) => void;
-    onInput?: () => void; showResults?: boolean; barcode?: boolean; time?: string; label?: string;
+  let {
+    query = $bindable(''),
+    results = $bindable<Results | null>(null),
+    onSelect,
+    onInput = () => {},
+    showResults = true,
+    barcode = false,
+    time = '',
+    label = 'Search foods',
+  }: {
+    query: string;
+    results: Results | null;
+    onSelect: (food: Food) => void;
+    onInput?: () => void;
+    showResults?: boolean;
+    barcode?: boolean;
+    time?: string;
+    label?: string;
   } = $props();
 
   let error = $state('');
@@ -26,62 +47,101 @@
   let recommendation = $state<string | null>(null);
   let classifierMessage = $state('');
   let classifierReport = $state<ClassifierReport | null>(null);
-  let nutrition = $state<Record<string, { key: string; amount_per_100g: number }[]>>({});
+  let nutrition = $state<
+    Record<string, { key: string; amount_per_100g: number }[]>
+  >({});
   const macroKeys = [
     { key: 'energy', label: 'Calories', unit: 'kcal' },
     { key: 'protein', label: 'Protein', unit: 'g' },
     { key: 'carbohydrate', label: 'Carbs', unit: 'g' },
-    { key: 'fat', label: 'Fat', unit: 'g' }
+    { key: 'fat', label: 'Fat', unit: 'g' },
   ];
   const pendingNutrition = new Set<string>();
   async function loadMacros(food: Food) {
     if (nutrition[food.id] || pendingNutrition.has(food.id)) return;
     pendingNutrition.add(food.id);
     try {
-      const detail = await api<{ nutrients: { key: string; amount_per_100g: number }[] }>(`/foods/${encodeURIComponent(food.id)}`);
+      const detail = await api<{
+        nutrients: { key: string; amount_per_100g: number }[];
+      }>(`/foods/${encodeURIComponent(food.id)}`);
       nutrition = { ...nutrition, [food.id]: detail.nutrients };
-    } catch { error = 'Could not load nutrition for some foods'; }
-    finally { pendingNutrition.delete(food.id); }
+    } catch {
+      error = 'Could not load nutrition for some foods';
+    } finally {
+      pendingNutrition.delete(food.id);
+    }
   }
   $effect(() => {
     if (showMacros && showResults && results) {
-      for (const food of [...results.custom, ...results.common, ...results.branded]) void loadMacros(food);
+      for (const food of [
+        ...results.custom,
+        ...results.common,
+        ...results.branded,
+      ])
+        void loadMacros(food);
     }
   });
   onMount(() => {
-    const preference = readSources(); order = preference.order; enabled = preference.enabled;
+    const preference = readSources();
+    order = preference.order;
+    enabled = preference.enabled;
     api<{ routing: { tasks: Record<string, unknown> } }>('/ai/keys')
-      .then((status) => classifierEnabled = !!status.routing.tasks.food_classifier).catch(() => {});
-    api<string[]>('/favorites').then((ids) => favorites = ids).catch(() => { error = 'Could not load favourites'; });
+      .then(
+        (status) =>
+          (classifierEnabled = !!status.routing.tasks.food_classifier),
+      )
+      .catch(() => {});
+    api<string[]>('/favorites')
+      .then((ids) => (favorites = ids))
+      .catch(() => {
+        error = 'Could not load favourites';
+      });
   });
   async function toggleFavorite(food: Food) {
     const isFavorite = favorites.includes(food.id);
     try {
-      await api<void>(`/favorites/${encodeURIComponent(food.id)}`, { method: isFavorite ? 'DELETE' : 'PUT' });
-      favorites = isFavorite ? favorites.filter((id) => id !== food.id) : [...favorites, food.id];
+      await api<void>(`/favorites/${encodeURIComponent(food.id)}`, {
+        method: isFavorite ? 'DELETE' : 'PUT',
+      });
+      favorites = isFavorite
+        ? favorites.filter((id) => id !== food.id)
+        : [...favorites, food.id];
       if (query.trim()) search();
-    } catch { error = 'Could not update favourite'; }
+    } catch {
+      error = 'Could not update favourite';
+    }
   }
   function toggle(source: Source) {
-    enabled = enabled.includes(source) ? enabled.filter((s) => s !== source) : [...enabled, source];
-    saveSources(order, enabled); search();
+    enabled = enabled.includes(source)
+      ? enabled.filter((s) => s !== source)
+      : [...enabled, source];
+    saveSources(order, enabled);
+    search();
   }
   function move(source: Source, direction: -1 | 1) {
     order = moveSource(order, source, direction);
     saveSources(order, enabled);
   }
-  onDestroy(() => { clearTimeout(timer); request++; });
+  onDestroy(() => {
+    clearTimeout(timer);
+    request++;
+  });
 
   async function classify() {
     if (!results || classifying) return;
     const current = request;
     const ids = [...results.custom, ...results.common, ...results.branded]
-      .filter((food) => enabled.includes(food.source as Source)).map((food) => food.id);
-    classifying = true; classifierMessage = ''; recommendation = null; classifierReport = null;
+      .filter((food) => enabled.includes(food.source as Source))
+      .map((food) => food.id);
+    classifying = true;
+    classifierMessage = '';
+    recommendation = null;
+    classifierReport = null;
     try {
       const decision = await api<ClassifierReport>('/foods/classify', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ query: query.trim(), ids })
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ query: query.trim(), ids }),
       });
       if (current === request) {
         recommendation = decision.food_id;
@@ -89,13 +149,19 @@
         classifierMessage = classifierLabel(decision);
       }
     } catch {
-      if (current === request) classifierMessage = 'AI recommendation unavailable. You can still choose any result.';
-    } finally { classifying = false; }
+      if (current === request)
+        classifierMessage =
+          'AI recommendation unavailable. You can still choose any result.';
+    } finally {
+      classifying = false;
+    }
   }
 
   function search() {
     clearTimeout(timer);
-    recommendation = null; classifierMessage = ''; classifierReport = null;
+    recommendation = null;
+    classifierMessage = '';
+    classifierReport = null;
     const current = ++request;
     results = null;
     error = '';
@@ -103,67 +169,164 @@
     if (!query.trim() || (!barcode && !enabled.length)) return;
     timer = setTimeout(async () => {
       try {
-        const found = await api<Results>(`/foods/search?complete_macros=true&q=${encodeURIComponent(query.trim())}&sources=${encodeURIComponent(enabled.join(','))}&${foodTimeQuery(time)}`);
+        const found = await api<Results>(
+          `/foods/search?complete_macros=true&q=${encodeURIComponent(query.trim())}&sources=${encodeURIComponent(enabled.join(','))}&${foodTimeQuery(time)}`,
+        );
         if (current === request) results = found;
-      } catch { if (current === request) error = 'Search failed'; }
+      } catch {
+        if (current === request) error = 'Search failed';
+      }
     }, 250);
   }
 </script>
 
-<label>{label} <input type="search" placeholder="Banana, eggs, protein bar…" bind:value={query} oninput={search} /></label>
+<label
+  >{label}
+  <input
+    type="search"
+    placeholder="Banana, eggs, protein bar…"
+    bind:value={query}
+    oninput={search}
+  /></label
+>
 {#if !barcode}
-  <details><summary>Food sources</summary>
-    <ul class="source-order">{#each order as source, index (source)}
-      <li>
-        <label><input type="checkbox" checked={enabled.includes(source)} onchange={() => toggle(source)} /> {sourceLabels[source]}</label>
-        <button type="button" aria-label={`Move ${sourceLabels[source]} up`} disabled={index === 0} onclick={() => move(source, -1)}>↑</button>
-        <button type="button" aria-label={`Move ${sourceLabels[source]} down`} disabled={index === order.length - 1} onclick={() => move(source, 1)}>↓</button>
-      </li>
-    {/each}</ul>
+  <details>
+    <summary>Food sources</summary>
+    <ul class="source-order">
+      {#each order as source, index (source)}
+        <li>
+          <label
+            ><input
+              type="checkbox"
+              checked={enabled.includes(source)}
+              onchange={() => toggle(source)}
+            />
+            {sourceLabels[source]}</label
+          >
+          <button
+            type="button"
+            aria-label={`Move ${sourceLabels[source]} up`}
+            disabled={index === 0}
+            onclick={() => move(source, -1)}>↑</button
+          >
+          <button
+            type="button"
+            aria-label={`Move ${sourceLabels[source]} down`}
+            disabled={index === order.length - 1}
+            onclick={() => move(source, 1)}>↓</button
+          >
+        </li>
+      {/each}
+    </ul>
   </details>
 {/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if showResults && results}
-  <label><input type="checkbox" bind:checked={showMacros} /> Show macros per 100 g</label>
+  <label
+    ><input type="checkbox" bind:checked={showMacros} /> Show macros per 100 g</label
+  >
   {#if classifierEnabled && !barcode && [...results.custom, ...results.common, ...results.branded].length}
-    <button type="button" disabled={classifying} onclick={classify}>{classifying ? 'Finding best match…' : 'Suggest best match with AI'}</button>
+    <button type="button" disabled={classifying} onclick={classify}
+      >{classifying
+        ? 'Finding best match…'
+        : 'Suggest best match with AI'}</button
+    >
   {/if}
   {#if classifierMessage}<p role="status">{classifierMessage}</p>{/if}
-  {#if classifierReport?.trace}<AiTrace trace={classifierReport.trace} label="Food decision" />{/if}
+  {#if classifierReport?.trace}<AiTrace
+      trace={classifierReport.trace}
+      label="Food decision"
+    />{/if}
   {#each barcode ? ['barcode'] : [...(recommendation ? ['recommended'] : []), 'favorites', ...order] as group}
-    {@const foods = barcode ? [...results.custom, ...results.common, ...results.branded] :
-      [...results.custom, ...results.common, ...results.branded].filter((food) =>
-        group === 'recommended' ? food.id === recommendation && enabled.includes(food.source as Source) :
-        group === 'favorites' ? food.id !== recommendation && favorites.includes(food.id) && enabled.includes(food.source as Source) :
-        food.id !== recommendation && food.source === group && enabled.includes(group as Source) && !favorites.includes(food.id))}
+    {@const foods = barcode
+      ? [...results.custom, ...results.common, ...results.branded]
+      : [...results.custom, ...results.common, ...results.branded].filter(
+          (food) =>
+            group === 'recommended'
+              ? food.id === recommendation &&
+                enabled.includes(food.source as Source)
+              : group === 'favorites'
+                ? food.id !== recommendation &&
+                  favorites.includes(food.id) &&
+                  enabled.includes(food.source as Source)
+                : food.id !== recommendation &&
+                  food.source === group &&
+                  enabled.includes(group as Source) &&
+                  !favorites.includes(food.id),
+        )}
     {#if foods.length}
-      <section><h2>{barcode ? 'Barcode matches' : group === 'recommended' ? 'AI recommended' : group === 'favorites' ? 'Favourites' : sourceLabels[group as Source]}</h2>
-        <ul>{#each foods as food (food.id)}
-          <li class="card food-search-row"><button type="button" class="food-result" onclick={() => onSelect(food)}>
-            <strong>{food.name}</strong><small>{food.brand || food.source}</small>
-            <LastUsed foodId={food.id} />
-            {#if showMacros}
-              {#if nutrition[food.id]}
-                <small>{macroKeys.map((macro) => {
-                  const value = nutrition[food.id].find((item) => item.key === macro.key)?.amount_per_100g;
-                  return `${macro.label}: ${value === undefined ? '—' : Number(value.toFixed(1))} ${macro.unit}`;
-                }).join(' · ')}</small>
-              {:else}<small>Loading nutrition…</small>{/if}
-            {/if}
-          </button>
-          <button type="button" class="quiet" aria-label={`${favorites.includes(food.id) ? 'Remove' : 'Add'} ${food.name} ${favorites.includes(food.id) ? 'from' : 'to'} favourites`}
-            aria-pressed={favorites.includes(food.id)} onclick={() => toggleFavorite(food)}>{favorites.includes(food.id) ? '★' : '☆'}</button></li>
-        {/each}</ul>
+      <section>
+        <h2>
+          {barcode
+            ? 'Barcode matches'
+            : group === 'recommended'
+              ? 'AI recommended'
+              : group === 'favorites'
+                ? 'Favourites'
+                : sourceLabels[group as Source]}
+        </h2>
+        <ul>
+          {#each foods as food (food.id)}
+            <li class="card food-search-row">
+              <button
+                type="button"
+                class="food-result"
+                onclick={() => onSelect(food)}
+              >
+                <strong>{food.name}</strong><small
+                  >{food.brand || food.source}</small
+                >
+                <LastUsed foodId={food.id} />
+                {#if showMacros}
+                  {#if nutrition[food.id]}
+                    <small
+                      >{macroKeys
+                        .map((macro) => {
+                          const value = nutrition[food.id].find(
+                            (item) => item.key === macro.key,
+                          )?.amount_per_100g;
+                          return `${macro.label}: ${value === undefined ? '—' : Number(value.toFixed(1))} ${macro.unit}`;
+                        })
+                        .join(' · ')}</small
+                    >
+                  {:else}<small>Loading nutrition…</small>{/if}
+                {/if}
+              </button>
+              <button
+                type="button"
+                class="quiet"
+                aria-label={`${favorites.includes(food.id) ? 'Remove' : 'Add'} ${food.name} ${favorites.includes(food.id) ? 'from' : 'to'} favourites`}
+                aria-pressed={favorites.includes(food.id)}
+                onclick={() => toggleFavorite(food)}
+                >{favorites.includes(food.id) ? '★' : '☆'}</button
+              >
+            </li>
+          {/each}
+        </ul>
       </section>
     {/if}
   {/each}
-  {#if !results.custom.length && !results.common.length && !results.branded.length || (!barcode && !enabled.length)}
-    <p>{barcode ? 'No barcode match. Try a name search or create a custom food.' : 'No matches. Try a different name.'}</p>
+  {#if (!results.custom.length && !results.common.length && !results.branded.length) || (!barcode && !enabled.length)}
+    <p>
+      {barcode
+        ? 'No barcode match. Try a name search or create a custom food.'
+        : 'No matches. Try a different name.'}
+    </p>
   {/if}
 {/if}
 
 <style>
-  .source-order li { display: flex; align-items: center; gap: .5rem; margin: .25rem 0; }
-  .source-order label { flex: 1; }
-  .source-order button { min-width: 2.75rem; min-height: 2.75rem; }
+  .source-order li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.25rem 0;
+  }
+  .source-order label {
+    flex: 1;
+  }
+  .source-order button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
 </style>

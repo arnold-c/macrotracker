@@ -6,10 +6,19 @@
     const id = foodId;
     let active = true;
     label = 'Loading usage…';
-    if (id) void foodUsage(id).then((usage) => { if (active) label = usageLabel(usage); })
-      .catch(() => { if (active) label = 'Usage unavailable'; });
+    if (id)
+      void foodUsage(id)
+        .then((usage) => {
+          if (active) label = usageLabel(usage);
+        })
+        .catch(() => {
+          if (active) label = 'Usage unavailable';
+        });
     else label = '';
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   });
 </script>
+
 {#if label}<small>{label}</small>{/if}

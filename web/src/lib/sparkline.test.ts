@@ -3,7 +3,10 @@ import { sparklineSegments } from './sparkline';
 
 describe('sparklineSegments', () => {
   it('keeps missing estimates as gaps rather than zero', () => {
-    expect(sparklineSegments([100, null, 200, 300])).toEqual(['0,82', '200,45 300,8']);
+    expect(sparklineSegments([100, null, 200, 300])).toEqual([
+      '0,82',
+      '200,45 300,8',
+    ]);
   });
   it('handles empty, constant and single point series', () => {
     expect(sparklineSegments([null, null])).toEqual([]);

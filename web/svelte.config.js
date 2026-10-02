@@ -5,6 +5,6 @@ export default {
   preprocess: vitePreprocess(),
   kit: {
     adapter: adapter({ fallback: 'index.html' }),
-    paths: { relative: false }
-  }
+    paths: { relative: false },
+  },
 };

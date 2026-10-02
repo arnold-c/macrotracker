@@ -4,9 +4,13 @@ import EditDeleteAction from './EditDeleteAction.svelte';
 
 describe('shared edit/delete actions', () => {
   it('renders an edit link with the diary icon and reserved label width', () => {
-    const { body } = render(EditDeleteAction, { props: {
-      kind: 'edit', href: '/recipe?edit=milk', ariaLabel: 'Edit Milk'
-    } });
+    const { body } = render(EditDeleteAction, {
+      props: {
+        kind: 'edit',
+        href: '/recipe?edit=milk',
+        ariaLabel: 'Edit Milk',
+      },
+    });
     expect(body).toContain('<a');
     expect(body).toContain('href="/recipe?edit=milk"');
     expect(body).toContain('aria-label="Edit Milk"');
@@ -16,9 +20,15 @@ describe('shared edit/delete actions', () => {
     expect(body).toContain('aria-hidden="true"');
   });
   it('keeps destructive buttons non-submitting, disabled and burgundy', () => {
-    const { body } = render(EditDeleteAction, { props: {
-      kind: 'delete', label: 'Delete', ariaLabel: 'Delete Milk', disabled: true, danger: true
-    } });
+    const { body } = render(EditDeleteAction, {
+      props: {
+        kind: 'delete',
+        label: 'Delete',
+        ariaLabel: 'Delete Milk',
+        disabled: true,
+        danger: true,
+      },
+    });
     expect(body).toContain('<button');
     expect(body).toContain('type="button"');
     expect(body).toContain('disabled');
@@ -28,9 +38,14 @@ describe('shared edit/delete actions', () => {
     expect(body).toContain('aria-label="Delete Milk"');
   });
   it('preserves queue disclosure semantics', () => {
-    const { body } = render(EditDeleteAction, { props: {
-      kind: 'edit', label: 'Hide', expanded: true, controls: 'queue-edit-milk'
-    } });
+    const { body } = render(EditDeleteAction, {
+      props: {
+        kind: 'edit',
+        label: 'Hide',
+        expanded: true,
+        controls: 'queue-edit-milk',
+      },
+    });
     expect(body).toContain('aria-expanded="true"');
     expect(body).toContain('aria-controls="queue-edit-milk"');
     expect(body).toContain('data-label="Hide"');

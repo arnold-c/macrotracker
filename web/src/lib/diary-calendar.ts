@@ -11,7 +11,14 @@ export function weekOf(date: string, start: WeekStart): string[] {
 }
 export function monthOf(date: string, start: WeekStart): (string | null)[] {
   const first = `${date.slice(0, 7)}-01`;
-  const last = new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0).getDate();
+  const last = new Date(
+    Number(date.slice(0, 4)),
+    Number(date.slice(5, 7)),
+    0,
+  ).getDate();
   const padding = weekOf(first, start).indexOf(first);
-  return [...Array<null>(padding).fill(null), ...Array.from({ length: last }, (_, index) => moveDay(first, index))];
+  return [
+    ...Array<null>(padding).fill(null),
+    ...Array.from({ length: last }, (_, index) => moveDay(first, index)),
+  ];
 }

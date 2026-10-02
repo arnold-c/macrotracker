@@ -7,7 +7,16 @@ import AdminTabs from './AdminTabs.svelte';
 
 afterEach(() => authentication.set({ ready: false, account: null, error: '' }));
 function account(is_admin: boolean) {
-  authentication.set({ ready: true, account: { user_id: 'legacy', username: 'user', is_admin, must_change_password: false }, error: '' });
+  authentication.set({
+    ready: true,
+    account: {
+      user_id: 'legacy',
+      username: 'user',
+      is_admin,
+      must_change_password: false,
+    },
+    error: '',
+  });
 }
 it('shows administrator account management only to administrators, while personal import stays available', () => {
   account(false);
@@ -25,7 +34,9 @@ it('shows administrator account management only to administrators, while persona
   expect(body).toContain('/admin/ai');
   expect(body).toContain('/admin/restore');
   account(false);
-  expect(render(AdminTabs, { props: { current: 'accounts' } }).body).not.toContain('/admin/accounts');
+  expect(
+    render(AdminTabs, { props: { current: 'accounts' } }).body,
+  ).not.toContain('/admin/accounts');
 });
 it('makes reauthentication and non-destructive disable semantics explicit', () => {
   const { body } = render(AdminAccounts);
@@ -33,7 +44,9 @@ it('makes reauthentication and non-destructive disable semantics explicit', () =
   expect(body).toContain('Multiple users can be administrators');
   expect(body).toContain('last enabled administrator');
   expect(body).toContain('Disabling preserves records');
-  expect(body).toContain('Delete access permanently removes credentials and sessions, not personal records');
+  expect(body).toContain(
+    'Delete access permanently removes credentials and sessions, not personal records',
+  );
   expect(body).toContain('Create account');
   expect(body).toContain('autocomplete="new-password"');
 });

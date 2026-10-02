@@ -4,7 +4,7 @@ import create from '../routes/programs/new/+page.svelte?raw';
 import archived from '../routes/programs/[id]/+page.svelte?raw';
 import dashboard from './ProgramDashboard.svelte?raw';
 
- describe('program navigation', () => {
+describe('program navigation', () => {
   it('defaults to the shared current dashboard and offers a separate history view', () => {
     expect(goals).toContain("page.url.searchParams.get('view') === 'programs'");
     expect(goals).toContain("page.url.hash === '#programs'");
@@ -15,7 +15,9 @@ import dashboard from './ProgramDashboard.svelte?raw';
     expect(dashboard).toContain('currentProgramReport(date)');
   });
   it('opens program creation through an accessible plus link and returns to the dashboard', () => {
-    expect(goals).toContain('href="/programs/new" aria-label="Start a new program"');
+    expect(goals).toContain(
+      'href="/programs/new" aria-label="Start a new program"',
+    );
     expect(create).toContain("await api('/goal'");
     expect(create).toContain("await goto('/goals')");
     expect(create).toContain('disabled={loading || saving}');

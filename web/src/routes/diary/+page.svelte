@@ -1,32 +1,71 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api, ApiError, amount, localDay, moveDay, type DiaryEntry, type TodaySummary } from '$lib/api';
+  import {
+    api,
+    ApiError,
+    amount,
+    localDay,
+    moveDay,
+    type DiaryEntry,
+    type TodaySummary,
+  } from '$lib/api';
   import AppHeader from '$lib/AppHeader.svelte';
   import AddMenu from '$lib/AddMenu.svelte';
-  import { diaryHours, hourOf, type HourGroup, type DiaryHourPreferences } from '$lib/diary-hours';
+  import {
+    diaryHours,
+    hourOf,
+    type HourGroup,
+    type DiaryHourPreferences,
+  } from '$lib/diary-hours';
   import MacroSummary from '$lib/MacroSummary.svelte';
-  import { calorieColor, diaryNutrients as keys, diaryProgress, diaryTotals } from '$lib/diary-totals';
+  import {
+    calorieColor,
+    diaryNutrients as keys,
+    diaryProgress,
+    diaryTotals,
+  } from '$lib/diary-totals';
   import { dragHandleZone, dragHandle, TRIGGERS } from 'svelte-dnd-action';
   import { holdToSelect, selectionHoldMs } from '$lib/hold-to-select';
   import { armDiaryDrag, beginHeldDiaryDrag } from '$lib/held-diary-drag';
   import { swipeDays } from '$lib/swipe-days';
-  import { Flame, Drumstick, Wheat, Droplet, ChevronDown, ChevronUp, Trash2 } from '@lucide/svelte';
+  import {
+    Flame,
+    Drumstick,
+    Wheat,
+    Droplet,
+    ChevronDown,
+    ChevronUp,
+    Trash2,
+  } from '@lucide/svelte';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import DiaryCalendar from '$lib/DiaryCalendar.svelte';
   import DiaryQueue from '$lib/DiaryQueue.svelte';
   import ShareItems from '$lib/ShareItems.svelte';
   import { diaryShareItems } from '$lib/sharing';
   import DiaryRecipeEdit from '$lib/DiaryRecipeEdit.svelte';
-  import { recipeDraft, type DiaryRecipe, type RecipeDetails, type RecipeMode } from '$lib/diary-recipes';
+  import {
+    recipeDraft,
+    type DiaryRecipe,
+    type RecipeDetails,
+    type RecipeMode,
+  } from '$lib/diary-recipes';
   import { diaryQueue } from '$lib/diary-queue';
   import { queuedCopies } from '$lib/queued-copies';
   import { destinationTimes, entryTime } from '$lib/diary-destination';
   import { selectionScrollDelta } from '$lib/diary-selection-scroll';
   import { diarySelectionRange } from '$lib/diary-selection';
-  import { overviewFoldedAt, preserveOverviewScrollRange } from '$lib/diary-overview';
+  import {
+    overviewFoldedAt,
+    preserveOverviewScrollRange,
+  } from '$lib/diary-overview';
   import type { Portion } from '$lib/portions';
-  import { balanceTones, monthWindow, type BalanceTone, type DayBalance } from '$lib/calendar-balance';
+  import {
+    balanceTones,
+    monthWindow,
+    type BalanceTone,
+    type DayBalance,
+  } from '$lib/calendar-balance';
   import type { WeekStart } from '$lib/diary-calendar';
   let weekStart = $state<WeekStart>('monday');
   let loggedDates = $state<string[]>([]);
@@ -34,26 +73,39 @@
   // Replace the tones within [from, to]; days outside it keep their colour. Colours are optional, so failures are ignored.
   async function loadBalances(from: string, to: string) {
     try {
-      const days = await api<DayBalance[]>(`/diary/balance?from=${from}&to=${to}&today=${localDay(new Date())}`);
-      const kept = Object.fromEntries(Object.entries(tones).filter(([day]) => day < from || day > to));
+      const days = await api<DayBalance[]>(
+        `/diary/balance?from=${from}&to=${to}&today=${localDay(new Date())}`,
+      );
+      const kept = Object.fromEntries(
+        Object.entries(tones).filter(([day]) => day < from || day > to),
+      );
       tones = { ...kept, ...balanceTones(days) };
-    } catch { /* calendar falls back to plain logged-day colouring */ }
+    } catch {
+      /* calendar falls back to plain logged-day colouring */
+    }
   }
-  import { isMassOnly, isVolumeOnly, millilitrePortion, portionChoices } from '$lib/portions';
+  import {
+    isMassOnly,
+    isVolumeOnly,
+    millilitrePortion,
+    portionChoices,
+  } from '$lib/portions';
 
   let date = $state('');
   let entries = $state<DiaryEntry[]>([]);
   let summary = $state<TodaySummary | null>(null);
   let totalsView = $state<'remaining' | 'consumed'>('remaining');
   const dailyValues = $derived(summary ? diaryTotals(summary, totalsView) : []);
-  const consumedValues = $derived(summary ? diaryTotals(summary, 'consumed') : []);
+  const consumedValues = $derived(
+    summary ? diaryTotals(summary, 'consumed') : [],
+  );
   const progress = $derived(summary ? diaryProgress(summary) : []);
   const caloriesTone = $derived(summary ? calorieColor(summary) : undefined);
   const overBy = (fraction: number) => Math.max(0, fraction - 1);
   const macroRows = $derived([
     { name: 'Protein', cls: 'protein', icon: Drumstick, index: 1 },
     { name: 'Carbs', cls: 'carbs', icon: Wheat, index: 2 },
-    { name: 'Fat', cls: 'fat', icon: Droplet, index: 3 }
+    { name: 'Fat', cls: 'fat', icon: Droplet, index: 3 },
   ]);
   let loading = $state(false);
   let error = $state('');
@@ -89,7 +141,12 @@
   let actionsFolded = $state(false);
   let selectionActionsVisible = $state(false);
   const hasSelection = $derived(selected.length > 0);
-  $effect(() => { if (!hasSelection) { actionsFolded = false; selectionActionsVisible = false; } });
+  $effect(() => {
+    if (!hasSelection) {
+      actionsFolded = false;
+      selectionActionsVisible = false;
+    }
+  });
   // Selection does not change the overview's expanded state.
   let destinationDate = $state('');
   let destinationTime = $state('');
@@ -98,9 +155,12 @@
   let showAllHours = $state(false);
   let startHour = $state(0);
   let endHour = $state(23);
-  const groupEntries = (list: DiaryEntry[]) => diaryHours(list, showAllHours, startHour, endHour);
+  const groupEntries = (list: DiaryEntry[]) =>
+    diaryHours(list, showAllHours, startHour, endHour);
   let groups = $state<HourGroup[]>([]);
-  $effect(() => { groups = groupEntries(entries); });
+  $effect(() => {
+    groups = groupEntries(entries);
+  });
 
   // Drag and drop between hours of the current day; drops land on the top of the hour.
   let dropHour = $state('');
@@ -114,24 +174,51 @@
       const { items, draggable } = current;
       const gesture = beginHeldDiaryDrag(node, hold, {
         onRelease(moved) {
-          if (!moved && !transferring && items.some((item) => selected.includes(item.id))) {
+          if (
+            !moved &&
+            !transferring &&
+            items.some((item) => selected.includes(item.id))
+          ) {
             void revealSelection(node);
           }
         },
-        onCancel() { dragCanceled = true; selectionActionsVisible = false; }
+        onCancel() {
+          dragCanceled = true;
+          selectionActionsVisible = false;
+        },
       });
       if (!allSelected(items)) await toggle(items, false);
-      else { selectionActionsVisible = false; await tick(); }
+      else {
+        selectionActionsVisible = false;
+        await tick();
+      }
       if (draggable && !transferring) gesture?.arm();
     });
-    return { update(options: HoldItems) { current = options; }, destroy: action.destroy };
+    return {
+      update(options: HoldItems) {
+        current = options;
+      },
+      destroy: action.destroy,
+    };
   }
   function startMouseDrag(event: MouseEvent, entry: DiaryEntry) {
-    if (event.button !== 0 || transferring || !selected.includes(entry.id)) return;
-    if ((event.target as HTMLElement).closest('input, button:not(.entry-name), a, form, label, .diary-drag-start')) return;
-    armDiaryDrag(event.currentTarget as HTMLElement, { x: event.clientX, y: event.clientY });
+    if (event.button !== 0 || transferring || !selected.includes(entry.id))
+      return;
+    if (
+      (event.target as HTMLElement).closest(
+        'input, button:not(.entry-name), a, form, label, .diary-drag-start',
+      )
+    )
+      return;
+    armDiaryDrag(event.currentTarget as HTMLElement, {
+      x: event.clientX,
+      y: event.clientY,
+    });
   }
-  function considerDrop(hour: string, event: CustomEvent<{ items: DiaryEntry[]; info: { trigger: string } }>) {
+  function considerDrop(
+    hour: string,
+    event: CustomEvent<{ items: DiaryEntry[]; info: { trigger: string } }>,
+  ) {
     if (event.detail.info.trigger === TRIGGERS.DRAG_STARTED) {
       dragCanceled = false;
       selectionActionsVisible = false;
@@ -141,24 +228,45 @@
     const group = groups.find((g) => g.hour === hour);
     if (group) group.items = event.detail.items;
   }
-  async function finalizeDrop(hour: string, event: CustomEvent<{ items: DiaryEntry[]; info: { id: string } }>) {
+  async function finalizeDrop(
+    hour: string,
+    event: CustomEvent<{ items: DiaryEntry[]; info: { id: string } }>,
+  ) {
     dropHour = '';
     suppressEntryClickUntil = Date.now() + 800;
-    if (dragCanceled) { groups = groupEntries(entries); return; }
+    if (dragCanceled) {
+      groups = groupEntries(entries);
+      return;
+    }
     const group = groups.find((g) => g.hour === hour);
     if (group) group.items = event.detail.items;
-    const moved = event.detail.items.find((item) => item.id === event.detail.info.id);
-    if (!moved || !selected.includes(moved.id) || hourOf(moved) === hour) return;
+    const moved = event.detail.items.find(
+      (item) => item.id === event.detail.info.id,
+    );
+    if (!moved || !selected.includes(moved.id) || hourOf(moved) === hour)
+      return;
     const ids = [...selected];
     const when = new Date(`${date}T${hour}:00:00`);
-    transferring = true; error = '';
+    transferring = true;
+    error = '';
     try {
-      await api<void>('/diary/transfer', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ids, eaten_at: when.toISOString(), local_date: date,
-          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone, copy: false }) });
+      await api<void>('/diary/transfer', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          ids,
+          eaten_at: when.toISOString(),
+          local_date: date,
+          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          copy: false,
+        }),
+      });
       selected = [];
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not move entry'; }
-    finally { transferring = false; }
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Could not move entry';
+    } finally {
+      transferring = false;
+    }
     const failure = error;
     await load(date, true);
     error = failure;
@@ -168,8 +276,10 @@
   let timeline: HTMLElement | undefined = $state();
   let frame = 0;
   function parallax() {
-    if (!timeline || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const overview = document.querySelector('.overview')?.getBoundingClientRect().bottom ?? 0;
+    if (!timeline || matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return;
+    const overview =
+      document.querySelector('.overview')?.getBoundingClientRect().bottom ?? 0;
     for (const block of timeline.querySelectorAll<HTMLElement>('.hour-block')) {
       const label = block.querySelector<HTMLElement>('.hour-label');
       if (!label) continue;
@@ -187,36 +297,76 @@
       parallax();
     });
   };
-  $effect(() => { void groups; requestAnimationFrame(parallax); });
+  $effect(() => {
+    void groups;
+    requestAnimationFrame(parallax);
+  });
   const clickRow = (event: MouseEvent, entry: DiaryEntry) => {
-    if ((event.target as HTMLElement).closest('input, button, a, form, label, .diary-drag-start')) return;
+    if (
+      (event.target as HTMLElement).closest(
+        'input, button, a, form, label, .diary-drag-start',
+      )
+    )
+      return;
     activateEntry(entry, event);
   };
   function activateEntry(entry: DiaryEntry, event?: MouseEvent) {
-    if (transferring || (event?.detail !== 0 && Date.now() < suppressEntryClickUntil)) return;
+    if (
+      transferring ||
+      (event?.detail !== 0 && Date.now() < suppressEntryClickUntil)
+    )
+      return;
     if (hasSelection) void toggle([entry]);
     else void edit(entry);
   }
   function clickHour(event: MouseEvent, items: DiaryEntry[]) {
-    if ((event.target as HTMLElement).closest('input, label, .add-menu') || transferring || !items.length) return;
+    if (
+      (event.target as HTMLElement).closest('input, label, .add-menu') ||
+      transferring ||
+      !items.length
+    )
+      return;
     if (hasSelection || event.detail === 0) void toggle(items);
   }
-  const allSelected = (items: DiaryEntry[]) => items.length > 0 && items.every((item) => selected.includes(item.id));
+  const allSelected = (items: DiaryEntry[]) =>
+    items.length > 0 && items.every((item) => selected.includes(item.id));
   function clickEntryCheckbox(event: MouseEvent, entry: DiaryEntry) {
     const ordered = groups.flatMap((group) => group.items);
     const ids = event.shiftKey
-      ? diarySelectionRange(ordered.map((item) => item.id), selectionAnchor, entry.id)
+      ? diarySelectionRange(
+          ordered.map((item) => item.id),
+          selectionAnchor,
+          entry.id,
+        )
       : [entry.id];
-    if (!event.shiftKey || !selectionAnchor || !ordered.some((item) => item.id === selectionAnchor)) {
+    if (
+      !event.shiftKey ||
+      !selectionAnchor ||
+      !ordered.some((item) => item.id === selectionAnchor)
+    ) {
       selectionAnchor = entry.id;
     }
-    void toggle(ordered.filter((item) => ids.includes(item.id)), true, !selected.includes(entry.id));
+    void toggle(
+      ordered.filter((item) => ids.includes(item.id)),
+      true,
+      !selected.includes(entry.id),
+    );
   }
-  async function toggle(items: DiaryEntry[], reveal = true, adding = !allSelected(items)) {
+  async function toggle(
+    items: DiaryEntry[],
+    reveal = true,
+    adding = !allSelected(items),
+  ) {
     const rows = [...(timeline?.querySelectorAll<HTMLElement>('.entry') ?? [])];
     const row = adding
-      ? rows.find((element) => items.some((item) => item.id === element.dataset.entryId))
-      : rows.find((element) => element.getBoundingClientRect().bottom > (overviewPanel?.getBoundingClientRect().bottom ?? 0));
+      ? rows.find((element) =>
+          items.some((item) => item.id === element.dataset.entryId),
+        )
+      : rows.find(
+          (element) =>
+            element.getBoundingClientRect().bottom >
+            (overviewPanel?.getBoundingClientRect().bottom ?? 0),
+        );
     const previousTop = row?.getBoundingClientRect().top;
     const startingSelection = selected.length === 0;
     if (startingSelection) {
@@ -231,10 +381,17 @@
     if (!selected.length) selectionAnchor = null;
     if (!timeChosen) {
       const item = entries.find((entry) => selected.includes(entry.id));
-      destinationTime = selected.length === 1 && item ? entryTime(item).slice(0, 5) : '';
+      destinationTime =
+        selected.length === 1 && item ? entryTime(item).slice(0, 5) : '';
     }
     selectionActionsVisible = reveal && selected.length > 0;
-    if (reveal) await adjustSelectionViewport(row, previousTop, adding, startingSelection);
+    if (reveal)
+      await adjustSelectionViewport(
+        row,
+        previousTop,
+        adding,
+        startingSelection,
+      );
     else await tick();
   }
   async function revealSelection(row: HTMLElement) {
@@ -242,20 +399,37 @@
     selectionActionsVisible = selected.length > 0;
     await adjustSelectionViewport(row, previousTop, true, true);
   }
-  async function adjustSelectionViewport(row: HTMLElement | undefined, previousTop: number | undefined, adding: boolean, startingSelection: boolean) {
+  async function adjustSelectionViewport(
+    row: HTMLElement | undefined,
+    previousTop: number | undefined,
+    adding: boolean,
+    startingSelection: boolean,
+  ) {
     await tick();
     // The capped overview has its own scroll area: reveal actions without
     // folding the macros or scrolling the diary itself.
     if (startingSelection && overviewPanel) {
-      const actions = overviewPanel.querySelector<HTMLElement>('.selection-bar');
-      if (actions && actions.getBoundingClientRect().bottom > overviewPanel.getBoundingClientRect().bottom) {
-        overviewPanel.scrollTop += actions.getBoundingClientRect().top - overviewPanel.getBoundingClientRect().top - 12;
+      const actions =
+        overviewPanel.querySelector<HTMLElement>('.selection-bar');
+      if (
+        actions &&
+        actions.getBoundingClientRect().bottom >
+          overviewPanel.getBoundingClientRect().bottom
+      ) {
+        overviewPanel.scrollTop +=
+          actions.getBoundingClientRect().top -
+          overviewPanel.getBoundingClientRect().top -
+          12;
       }
     }
     if (!row || previousTop === undefined || !row.isConnected) return;
     const currentTop = row.getBoundingClientRect().top;
     const panelBottom = overviewPanel?.getBoundingClientRect().bottom ?? 0;
-    const delta = selectionScrollDelta(previousTop, currentTop, adding ? panelBottom : -8);
+    const delta = selectionScrollDelta(
+      previousTop,
+      currentTop,
+      adding ? panelBottom : -8,
+    );
     if (Math.abs(delta) > 1) {
       selectionScrolling = true;
       window.scrollBy({ top: delta, behavior: 'instant' });
@@ -264,52 +438,95 @@
   }
   async function transfer(copy: boolean) {
     if (!destinationDate || !selected.length) return;
-    transferring = true; error = '';
+    transferring = true;
+    error = '';
     try {
       const items = entries.filter((entry) => selected.includes(entry.id));
       const times = destinationTimes(items, destinationDate, destinationTime);
-      await api<void>('/diary/transfer', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ids: items.map((item) => item.id), ...times[0],
-          eaten_ats: times.map((when) => when.eaten_at), copy }) });
+      await api<void>('/diary/transfer', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          ids: items.map((item) => item.id),
+          ...times[0],
+          eaten_ats: times.map((when) => when.eaten_at),
+          copy,
+        }),
+      });
       selected = [];
       await load(date, true);
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not transfer entries'; }
-    finally { transferring = false; }
+    } catch (cause) {
+      error =
+        cause instanceof Error ? cause.message : 'Could not transfer entries';
+    } finally {
+      transferring = false;
+    }
   }
   async function queueCopies() {
-    if (!destinationDate || !selected.length || transferring || $diaryQueue.busy) return;
+    if (
+      !destinationDate ||
+      !selected.length ||
+      transferring ||
+      $diaryQueue.busy
+    )
+      return;
     const items = entries.filter((entry) => selected.includes(entry.id));
     if (!items.length) return;
     const target = `${destinationDate}T${destinationTime}`;
-    transferring = true; error = '';
+    transferring = true;
+    error = '';
     try {
       const drafts = await queuedCopies(items, target, async (foodId) => {
-        const detail = await api<{ portions: Portion[] }>(`/foods/${encodeURIComponent(foodId)}`);
+        const detail = await api<{ portions: Portion[] }>(
+          `/foods/${encodeURIComponent(foodId)}`,
+        );
         return detail.portions;
       });
       diaryQueue.hydrate(sessionStorage);
       diaryQueue.add(drafts);
       selected = [];
-      await goto(`/foods?date=${encodeURIComponent(drafts[0].local_date)}${destinationTime ? `&time=${encodeURIComponent(destinationTime)}` : ''}`);
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not queue copied foods'; }
-    finally { transferring = false; }
+      await goto(
+        `/foods?date=${encodeURIComponent(drafts[0].local_date)}${destinationTime ? `&time=${encodeURIComponent(destinationTime)}` : ''}`,
+      );
+    } catch (cause) {
+      error =
+        cause instanceof Error ? cause.message : 'Could not queue copied foods';
+    } finally {
+      transferring = false;
+    }
   }
   async function createRecipe() {
     const items = entries.filter((entry) => selected.includes(entry.id));
     if (!items.length || transferring) return;
-    transferring = true; error = '';
+    transferring = true;
+    error = '';
     const cache = new Map<string, Promise<RecipeDetails | null>>();
     const lookup = (foodId: string) => {
-      if (!cache.has(foodId)) cache.set(foodId, api<RecipeDetails>(`/recipes/${encodeURIComponent(foodId)}`)
-        .catch((cause) => { if (cause instanceof ApiError && cause.status === 404) return null; throw cause; }));
+      if (!cache.has(foodId))
+        cache.set(
+          foodId,
+          api<RecipeDetails>(`/recipes/${encodeURIComponent(foodId)}`).catch(
+            (cause) => {
+              if (cause instanceof ApiError && cause.status === 404)
+                return null;
+              throw cause;
+            },
+          ),
+        );
       return cache.get(foodId)!;
     };
     try {
       const draft = await recipeDraft(items, recipeMode, lookup);
       sessionStorage.setItem('recipe-from-diary', JSON.stringify(draft));
       await goto('/recipe');
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not create recipe draft'; }
-    finally { transferring = false; }
+    } catch (cause) {
+      error =
+        cause instanceof Error
+          ? cause.message
+          : 'Could not create recipe draft';
+    } finally {
+      transferring = false;
+    }
   }
 
   // `quiet` refreshes in place (no clearing or spinner) so the scroll position is kept.
@@ -327,13 +544,24 @@
     try {
       const [diary, today, dates] = await Promise.all([
         api<DiaryEntry[]>(`/diary?date=${day}`),
-        api<TodaySummary>(`/summary/today?date=${day}&today=${localDay(new Date())}`),
-        api<string[]>('/diary/dates')
+        api<TodaySummary>(
+          `/summary/today?date=${day}&today=${localDay(new Date())}`,
+        ),
+        api<string[]>('/diary/dates'),
       ]);
-      if (current === request) { entries = diary; summary = today; loggedDates = dates; void loadBalances(...monthWindow(day)); }
-      if (quiet && current === request) selected = selected.filter((id) => diary.some((entry) => entry.id === id));
+      if (current === request) {
+        entries = diary;
+        summary = today;
+        loggedDates = dates;
+        void loadBalances(...monthWindow(day));
+      }
+      if (quiet && current === request)
+        selected = selected.filter((id) =>
+          diary.some((entry) => entry.id === id),
+        );
     } catch (cause) {
-      if (current === request) error = cause instanceof Error ? cause.message : 'Could not load diary';
+      if (current === request)
+        error = cause instanceof Error ? cause.message : 'Could not load diary';
     } finally {
       if (current === request && !quiet) loading = false;
     }
@@ -350,20 +578,29 @@
   }
   onMount(() => {
     updateOverview();
-    selectDay(new URLSearchParams(window.location.search).get('date') || localDay(new Date()));
-    void api<DiaryHourPreferences & { week_start: WeekStart }>('/preferences').then((preferences) => {
-      weekStart = preferences.week_start;
-      showAllHours = preferences.diary_show_all_hours;
-      startHour = preferences.diary_start_hour;
-      endHour = preferences.diary_end_hour;
-    })
-      .catch(() => { error = 'Could not load week preferences'; });
+    selectDay(
+      new URLSearchParams(window.location.search).get('date') ||
+        localDay(new Date()),
+    );
+    void api<DiaryHourPreferences & { week_start: WeekStart }>('/preferences')
+      .then((preferences) => {
+        weekStart = preferences.week_start;
+        showAllHours = preferences.diary_show_all_hours;
+        startHour = preferences.diary_start_hour;
+        endHour = preferences.diary_end_hour;
+      })
+      .catch(() => {
+        error = 'Could not load week preferences';
+      });
   });
 
   async function edit(entry: DiaryEntry) {
     if (transferring) return;
     const current = ++editRequest;
-    if (editing === entry.id) { editing = ''; return; }
+    if (editing === entry.id) {
+      editing = '';
+      return;
+    }
     editing = entry.id;
     editPortions = [];
     editRecipe = null;
@@ -372,21 +609,32 @@
     editQuantity = entry.quantity;
     try {
       const [detail, recipe] = await Promise.all([
-        api<{ portions: { id: string; name: string; grams: number }[] }>(`/foods/${entry.food_id}`),
-        entry.is_recipe ? api<DiaryRecipe>(`/diary/${encodeURIComponent(entry.id)}/recipe`) : Promise.resolve(null)
+        api<{ portions: { id: string; name: string; grams: number }[] }>(
+          `/foods/${entry.food_id}`,
+        ),
+        entry.is_recipe
+          ? api<DiaryRecipe>(`/diary/${encodeURIComponent(entry.id)}/recipe`)
+          : Promise.resolve(null),
       ]);
       if (editing === entry.id && current === editRequest) {
         editRecipe = recipe;
         editPortions = detail.portions;
-        if (!portionChoices(detail.portions).some((p) => p.id === entry.portion_id)) {
-          const ml = isVolumeOnly(entry.portion_name) ? millilitrePortion(detail.portions) : undefined;
+        if (
+          !portionChoices(detail.portions).some(
+            (p) => p.id === entry.portion_id,
+          )
+        ) {
+          const ml = isVolumeOnly(entry.portion_name)
+            ? millilitrePortion(detail.portions)
+            : undefined;
           editPortion = ml?.id ?? '1g';
           editQuantity = ml ? entry.grams / ml.grams : entry.grams;
         }
       }
     } catch (cause) {
       if (editing === entry.id && current === editRequest) {
-        error = cause instanceof Error ? cause.message : 'Could not load portions';
+        error =
+          cause instanceof Error ? cause.message : 'Could not load portions';
         editing = '';
       }
     }
@@ -396,36 +644,69 @@
     event.preventDefault();
     if (!Number.isFinite(editQuantity) || editQuantity <= 0) return;
     try {
-      await api<void>(`/diary/${entry.id}`, { method: 'PATCH',
+      await api<void>(`/diary/${entry.id}`, {
+        method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ portion_id: editPortion, quantity: editQuantity }) });
+        body: JSON.stringify({
+          portion_id: editPortion,
+          quantity: editQuantity,
+        }),
+      });
       if (editing === entry.id) editing = '';
       await load(date, true);
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not update amount'; }
+    } catch (cause) {
+      error =
+        cause instanceof Error ? cause.message : 'Could not update amount';
+    }
   }
 
   async function removeSelected() {
     const ids = [...selected];
-    if (!ids.length || !confirm(`Remove ${ids.length} selected food ${ids.length === 1 ? 'entry' : 'entries'}?`)) return;
-    transferring = true; error = '';
+    if (
+      !ids.length ||
+      !confirm(
+        `Remove ${ids.length} selected food ${ids.length === 1 ? 'entry' : 'entries'}?`,
+      )
+    )
+      return;
+    transferring = true;
+    error = '';
     try {
-      await Promise.all(ids.map((id) => api<void>(`/diary/${id}`, { method: 'DELETE' })));
+      await Promise.all(
+        ids.map((id) => api<void>(`/diary/${id}`, { method: 'DELETE' })),
+      );
       await load(date, true);
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : 'Could not remove selected entries';
+      error =
+        cause instanceof Error
+          ? cause.message
+          : 'Could not remove selected entries';
       await load(date, true);
-      error = cause instanceof Error ? cause.message : 'Could not remove selected entries';
-    } finally { transferring = false; }
+      error =
+        cause instanceof Error
+          ? cause.message
+          : 'Could not remove selected entries';
+    } finally {
+      transferring = false;
+    }
   }
 
   async function setIncomplete(incomplete: boolean) {
     try {
-      await api<void>(`/logged-days/${date}`, incomplete ? {
-        method: 'PUT', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ complete: false })
-      } : { method: 'DELETE' });
+      await api<void>(
+        `/logged-days/${date}`,
+        incomplete
+          ? {
+              method: 'PUT',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ complete: false }),
+            }
+          : { method: 'DELETE' },
+      );
       await load(date, true);
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not update day'; }
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Could not update day';
+    }
   }
 
   const show = (value: number | undefined, suffix = '') =>
@@ -436,115 +717,293 @@
 {#snippet meter(fraction: number, label: string, tone?: string)}
   {@const scale = Math.max(1, fraction)}
   <div class="meter" class:over={fraction > 1} style:--tone={tone}>
-    <div class="bar target" title={`${label} target`} style:width={`${100 / scale}%`}></div>
-    <div class="bar consumed" role="progressbar" aria-label={`${label} consumed`} aria-valuemin="0"
-      aria-valuemax="100" aria-valuenow={Math.round(fraction * 100)} aria-valuetext={`${Math.round(fraction * 100)}% of target`}>
-      <i class="base" style:width={`${Math.min(1, fraction) / scale * 100}%`}></i>
-      <i class="extra" style:width={`${overBy(fraction) / scale * 100}%`}></i>
+    <div
+      class="bar target"
+      title={`${label} target`}
+      style:width={`${100 / scale}%`}
+    ></div>
+    <div
+      class="bar consumed"
+      role="progressbar"
+      aria-label={`${label} consumed`}
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow={Math.round(fraction * 100)}
+      aria-valuetext={`${Math.round(fraction * 100)}% of target`}
+    >
+      <i class="base" style:width={`${(Math.min(1, fraction) / scale) * 100}%`}
+      ></i>
+      <i class="extra" style:width={`${(overBy(fraction) / scale) * 100}%`}></i>
     </div>
   </div>
 {/snippet}
 
 <svelte:head><title>Diary · Fitness Tracker</title></svelte:head>
 <svelte:window onscroll={onScroll} onresize={onScroll} />
-<main class="diary-page" use:preserveOverviewScrollRange={{ folded: compactScreen && overviewFolded }}
-  use:swipeDays={{ enabled: !!date && !transferring, navigate: (direction) => selectDay(moveDay(date, direction)) }}>
+<main
+  class="diary-page"
+  use:preserveOverviewScrollRange={{ folded: compactScreen && overviewFolded }}
+  use:swipeDays={{
+    enabled: !!date && !transferring,
+    navigate: (direction) => selectDay(moveDay(date, direction)),
+  }}
+>
   <AppHeader title="Diary" {date} />
   {#if date}
-    <DiaryCalendar {date} start={weekStart} {loggedDates} {tones} onSelect={selectDay} onRange={loadBalances} />
+    <DiaryCalendar
+      {date}
+      start={weekStart}
+      {loggedDates}
+      {tones}
+      onSelect={selectDay}
+      onRange={loadBalances}
+    />
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if loading}<p aria-live="polite">Loading…</p>{/if}
     {#if summary}
-      <div bind:this={overviewMarker} class="overview-marker" aria-hidden="true"></div>
-      <section bind:this={overviewPanel} class="card overview" class:folded={overviewFolded} aria-label="Daily totals">
+      <div
+        bind:this={overviewMarker}
+        class="overview-marker"
+        aria-hidden="true"
+      ></div>
+      <section
+        bind:this={overviewPanel}
+        class="card overview"
+        class:folded={overviewFolded}
+        aria-label="Daily totals"
+      >
         <div class="overview-toggle">
-          <button class="quiet caret-toggle" aria-expanded={!overviewFolded} aria-controls="daily-overview-details"
-            aria-label={overviewFolded ? 'Expand macro overview' : 'Collapse macro overview'} onclick={toggleOverview}>
-            {#if overviewFolded}<ChevronDown size={20} aria-hidden="true" />{:else}<ChevronUp size={20} aria-hidden="true" />{/if}
+          <button
+            class="quiet caret-toggle"
+            aria-expanded={!overviewFolded}
+            aria-controls="daily-overview-details"
+            aria-label={overviewFolded
+              ? 'Expand macro overview'
+              : 'Collapse macro overview'}
+            onclick={toggleOverview}
+          >
+            {#if overviewFolded}<ChevronDown
+                size={20}
+                aria-hidden="true"
+              />{:else}<ChevronUp size={20} aria-hidden="true" />{/if}
           </button>
         </div>
-        <div class="compact-progress" aria-hidden={!overviewFolded} inert={!overviewFolded}>
+        <div
+          class="compact-progress"
+          aria-hidden={!overviewFolded}
+          inert={!overviewFolded}
+        >
           <div class="compact-bars">
-            {#if progress[0] !== undefined}<div class="energy">{@render meter(progress[0], 'Calories', caloriesTone)}</div>{/if}
+            {#if progress[0] !== undefined}<div class="energy">
+                {@render meter(progress[0], 'Calories', caloriesTone)}
+              </div>{/if}
             {#each macroRows as macro (macro.name)}
-              {#if progress[macro.index] !== undefined}<div class={macro.cls}>{@render meter(progress[macro.index]!, macro.name)}</div>{/if}
+              {#if progress[macro.index] !== undefined}<div class={macro.cls}>
+                  {@render meter(progress[macro.index]!, macro.name)}
+                </div>{/if}
             {/each}
           </div>
         </div>
-        <div id="daily-overview-details" class="overview-details" inert={compactScreen && overviewFolded}>
+        <div
+          id="daily-overview-details"
+          class="overview-details"
+          inert={compactScreen && overviewFolded}
+        >
           <div class="overview-details-inner">
-          <div class="tabs" role="tablist" aria-label="Daily nutrition">
-            <button role="tab" aria-selected={totalsView === 'remaining'} onclick={() => totalsView = 'remaining'}>Remaining</button>
-            <button role="tab" aria-selected={totalsView === 'consumed'} onclick={() => totalsView = 'consumed'}>Consumed</button>
-          </div>
-          <div role="tabpanel" aria-label={totalsView === 'remaining' ? 'Remaining nutrition' : 'Consumed nutrition'}>
-            <div class="calories energy" style:--tone={caloriesTone}>
-              <Flame size={28} strokeWidth={1.25} aria-hidden="true" />
-              <strong class="hero-number toned">{show(dailyValues[0])}</strong>
-              <span>kcal {totalsView}{summary.target ? ` / ${show(summary.target.calories)} target` : ''}</span>
+            <div class="tabs" role="tablist" aria-label="Daily nutrition">
+              <button
+                role="tab"
+                aria-selected={totalsView === 'remaining'}
+                onclick={() => (totalsView = 'remaining')}>Remaining</button
+              >
+              <button
+                role="tab"
+                aria-selected={totalsView === 'consumed'}
+                onclick={() => (totalsView = 'consumed')}>Consumed</button
+              >
             </div>
-            {#if progress[0] !== undefined}<div class="energy">{@render meter(progress[0], 'Calories', caloriesTone)}</div>{/if}
-            <div class="macro-bars">
-              {#each macroRows as macro (macro.name)}
-                <div class={`macro ${macro.cls}`}>
-                  <div class="macro-head">
-                    <macro.icon size={18} strokeWidth={1.5} aria-hidden="true" />
-                    <span class="label">{macro.name}</span>
+            <div
+              role="tabpanel"
+              aria-label={totalsView === 'remaining'
+                ? 'Remaining nutrition'
+                : 'Consumed nutrition'}
+            >
+              <div class="calories energy" style:--tone={caloriesTone}>
+                <Flame size={28} strokeWidth={1.25} aria-hidden="true" />
+                <strong class="hero-number toned">{show(dailyValues[0])}</strong
+                >
+                <span
+                  >kcal {totalsView}{summary.target
+                    ? ` / ${show(summary.target.calories)} target`
+                    : ''}</span
+                >
+              </div>
+              {#if progress[0] !== undefined}<div class="energy">
+                  {@render meter(progress[0], 'Calories', caloriesTone)}
+                </div>{/if}
+              <div class="macro-bars">
+                {#each macroRows as macro (macro.name)}
+                  <div class={`macro ${macro.cls}`}>
+                    <div class="macro-head">
+                      <macro.icon
+                        size={18}
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      <span class="label">{macro.name}</span>
+                    </div>
+                    <span class="macro-value"
+                      >{show(dailyValues[macro.index], ' g')}{totalsView ===
+                        'remaining' && summary.target
+                        ? ' left'
+                        : ''}</span
+                    >
+                    {#if progress[macro.index] !== undefined}
+                      {@render meter(progress[macro.index]!, macro.name)}
+                      <span class="macro-sub"
+                        >{show(consumedValues[macro.index], ' g')} of {show(
+                          summary.target?.[
+                            ['', 'protein_g', 'carbohydrate_g', 'fat_g'][
+                              macro.index
+                            ] as 'protein_g'
+                          ],
+                          ' g',
+                        )}{progress[macro.index]! > 1
+                          ? ` \u00b7 ${show((progress[macro.index]! - 1) * (summary.target?.[['', 'protein_g', 'carbohydrate_g', 'fat_g'][macro.index] as 'protein_g'] ?? 0), ' g')} over`
+                          : ''}</span
+                      >
+                    {/if}
                   </div>
-                  <span class="macro-value">{show(dailyValues[macro.index], ' g')}{totalsView === 'remaining' && summary.target ? ' left' : ''}</span>
-                  {#if progress[macro.index] !== undefined}
-                    {@render meter(progress[macro.index]!, macro.name)}
-                    <span class="macro-sub">{show(consumedValues[macro.index], ' g')} of {show(summary.target?.[['', 'protein_g', 'carbohydrate_g', 'fat_g'][macro.index] as 'protein_g'], ' g')}{progress[macro.index]! > 1 ? ` \u00b7 ${show((progress[macro.index]! - 1) * (summary.target?.[['', 'protein_g', 'carbohydrate_g', 'fat_g'][macro.index] as 'protein_g'] ?? 0), ' g')} over` : ''}</span>
-                  {/if}
-                </div>
-              {/each}
+                {/each}
+              </div>
+              {#if totalsView === 'remaining' && !summary.target}<small
+                  >Add a profile and weigh-in to estimate maintenance targets,
+                  or start a program with a confirmed prior.</small
+                >{/if}
             </div>
-            {#if totalsView === 'remaining' && !summary.target}<small>Add a profile and weigh-in to estimate maintenance targets, or start a program with a confirmed prior.</small>{/if}
-          </div>
-          {#if summary.diary.entry_count > 0 && date < localDay(new Date())}
-            <button class="quiet" onclick={() => setIncomplete(!summary!.diary.incomplete)}>
-              {summary.diary.incomplete ? 'Marked incomplete · Undo' : 'Mark day incomplete'}
-            </button>
-          {:else if date === localDay(new Date())}
-            <small>Today’s log is provisional; it will count after today.</small>
-          {/if}
+            {#if summary.diary.entry_count > 0 && date < localDay(new Date())}
+              <button
+                class="quiet"
+                onclick={() => setIncomplete(!summary!.diary.incomplete)}
+              >
+                {summary.diary.incomplete
+                  ? 'Marked incomplete · Undo'
+                  : 'Mark day incomplete'}
+              </button>
+            {:else if date === localDay(new Date())}
+              <small
+                >Today’s log is provisional; it will count after today.</small
+              >
+            {/if}
           </div>
         </div>
         {#if selected.length && selectionActionsVisible}
-          <div class="selection-bar" role="group" aria-label="Selected food actions">
+          <div
+            class="selection-bar"
+            role="group"
+            aria-label="Selected food actions"
+          >
             <div class="selection-heading">
               <strong>{selected.length} selected</strong>
-              <button class="quiet caret-toggle" aria-expanded={!actionsFolded} aria-controls="selected-food-action-details"
-                aria-label={actionsFolded ? 'Expand selected food actions' : 'Collapse selected food actions'}
-                onclick={() => actionsFolded = !actionsFolded}>
-                {#if actionsFolded}<ChevronDown size={20} aria-hidden="true" />{:else}<ChevronUp size={20} aria-hidden="true" />{/if}
+              <button
+                class="quiet caret-toggle"
+                aria-expanded={!actionsFolded}
+                aria-controls="selected-food-action-details"
+                aria-label={actionsFolded
+                  ? 'Expand selected food actions'
+                  : 'Collapse selected food actions'}
+                onclick={() => (actionsFolded = !actionsFolded)}
+              >
+                {#if actionsFolded}<ChevronDown
+                    size={20}
+                    aria-hidden="true"
+                  />{:else}<ChevronUp size={20} aria-hidden="true" />{/if}
               </button>
             </div>
-            <div id="selected-food-action-details" class="selection-details" class:folded={actionsFolded} inert={actionsFolded}>
+            <div
+              id="selected-food-action-details"
+              class="selection-details"
+              class:folded={actionsFolded}
+              inert={actionsFolded}
+            >
               <div class="selection-details-inner">
                 <div class="copy-actions">
-                  <input type="date" aria-label="Destination date" bind:value={destinationDate} disabled={transferring} />
+                  <input
+                    type="date"
+                    aria-label="Destination date"
+                    bind:value={destinationDate}
+                    disabled={transferring}
+                  />
                   <span class="destination-time" class:empty={!destinationTime}>
-                    <input type="time" aria-label="Destination time (blank preserves original times)" bind:value={destinationTime}
-                      disabled={transferring} oninput={() => { timeChosen = true; }} />
-                    {#if !destinationTime}<span class="time-placeholder" aria-hidden="true">--:--</span>{/if}
+                    <input
+                      type="time"
+                      aria-label="Destination time (blank preserves original times)"
+                      bind:value={destinationTime}
+                      disabled={transferring}
+                      oninput={() => {
+                        timeChosen = true;
+                      }}
+                    />
+                    {#if !destinationTime}<span
+                        class="time-placeholder"
+                        aria-hidden="true">--:--</span
+                      >{/if}
                   </span>
-                  <button disabled={transferring || !destinationDate} onclick={() => transfer(true)}>Copy</button>
-                  <button disabled={transferring || $diaryQueue.busy || !destinationDate} onclick={queueCopies}>Queue copies</button>
+                  <button
+                    disabled={transferring || !destinationDate}
+                    onclick={() => transfer(true)}>Copy</button
+                  >
+                  <button
+                    disabled={transferring ||
+                      $diaryQueue.busy ||
+                      !destinationDate}
+                    onclick={queueCopies}>Queue copies</button
+                  >
                 </div>
                 <div class="selected-actions">
-                  <button class="unselect-items" disabled={transferring} onclick={() => toggle(entries.filter((entry) => selected.includes(entry.id)))}>Unselect items</button>
-                  <button disabled={transferring || !destinationDate} onclick={() => transfer(false)}>Reassign</button>
-                  <button disabled={transferring} onclick={createRecipe}>Create recipe</button>
-                  {#if shareItems.length}<ShareItems items={shareItems} disabled={transferring} />{/if}
-                  <button class="selection-remove danger" type="button" aria-label="Remove selected diary entries" title="Remove selected diary entries"
-                    disabled={transferring} onclick={removeSelected}><Trash2 size={18} strokeWidth={1.5} aria-hidden="true" /></button>
+                  <button
+                    class="unselect-items"
+                    disabled={transferring}
+                    onclick={() =>
+                      toggle(
+                        entries.filter((entry) => selected.includes(entry.id)),
+                      )}>Unselect items</button
+                  >
+                  <button
+                    disabled={transferring || !destinationDate}
+                    onclick={() => transfer(false)}>Reassign</button
+                  >
+                  <button disabled={transferring} onclick={createRecipe}
+                    >Create recipe</button
+                  >
+                  {#if shareItems.length}<ShareItems
+                      items={shareItems}
+                      disabled={transferring}
+                    />{/if}
+                  <button
+                    class="selection-remove danger"
+                    type="button"
+                    aria-label="Remove selected diary entries"
+                    title="Remove selected diary entries"
+                    disabled={transferring}
+                    onclick={removeSelected}
+                    ><Trash2
+                      size={18}
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    /></button
+                  >
                 </div>
                 {#if entries.some((entry) => selected.includes(entry.id) && entry.is_recipe)}
-                  <label>Recipes in the new recipe
+                  <label
+                    >Recipes in the new recipe
                     <select bind:value={recipeMode} disabled={transferring}>
-                      <option value="whole">Keep each recipe as a single ingredient</option>
-                      <option value="ingredients">Expand recipes into their ingredients</option>
+                      <option value="whole"
+                        >Keep each recipe as a single ingredient</option
+                      >
+                      <option value="ingredients"
+                        >Expand recipes into their ingredients</option
+                      >
                     </select>
                   </label>
                 {/if}
@@ -557,85 +1016,256 @@
     <DiaryQueue {date} onLogged={() => load(date, true)} />
     <section aria-label="Food entries" class="timeline" bind:this={timeline}>
       <h2>Foods</h2>
-      {#if !loading && entries.length === 0}<p>No foods logged on this day.</p>{/if}
+      {#if !loading && entries.length === 0}<p>
+          No foods logged on this day.
+        </p>{/if}
       {#if entries.length}
-        <label><input type="checkbox" checked={allSelected(entries)} onchange={() => toggle(entries)} /> Select whole day</label>
-        <p class="selection-hint">Tap a food to edit its amount. Hold a food or hour header to start selecting, then tap foods or hours to toggle selection. Release a stationary hold to show selected-food actions. Any drag movement keeps the actions hidden, even if you return to the starting position. To move a food, keep holding and drag it to another hour without lifting your finger.</p>
+        <label
+          ><input
+            type="checkbox"
+            checked={allSelected(entries)}
+            onchange={() => toggle(entries)}
+          /> Select whole day</label
+        >
+        <p class="selection-hint">
+          Tap a food to edit its amount. Hold a food or hour header to start
+          selecting, then tap foods or hours to toggle selection. Release a
+          stationary hold to show selected-food actions. Any drag movement keeps
+          the actions hidden, even if you return to the starting position. To
+          move a food, keep holding and drag it to another hour without lifting
+          your finger.
+        </p>
       {/if}
       {#each groups as group (group.hour)}
-        <section aria-label={`${group.hour}:00 food entries`} class="hour-block" class:drop-target={dropHour === group.hour}>
+        <section
+          aria-label={`${group.hour}:00 food entries`}
+          class="hour-block"
+          class:drop-target={dropHour === group.hour}
+        >
           <div class="hour-label" aria-hidden="true">{group.hour}:00</div>
           <!-- The hour button provides keyboard selection; touch starts with a hold. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-          <header class="hour-header" class:selected={allSelected(group.items)}
+          <header
+            class="hour-header"
+            class:selected={allSelected(group.items)}
             use:holdItems={{ items: group.items, draggable: false }}
-            onclick={(event) => clickHour(event, group.items)}>
-            <label class="desktop-selection"><input type="checkbox" checked={allSelected(group.items)} disabled={transferring || !group.items.length} onchange={() => toggle(group.items)} aria-label={`Select all entries at ${group.hour}:00`} /></label>
-            <button class="hour-select" aria-label={`Select all entries at ${group.hour}:00`} aria-pressed={allSelected(group.items)} disabled={transferring || !group.items.length}>
-              <span class="hour-header-time">{group.hour}:00</span><span class="label">Select hour</span>
+            onclick={(event) => clickHour(event, group.items)}
+          >
+            <label class="desktop-selection"
+              ><input
+                type="checkbox"
+                checked={allSelected(group.items)}
+                disabled={transferring || !group.items.length}
+                onchange={() => toggle(group.items)}
+                aria-label={`Select all entries at ${group.hour}:00`}
+              /></label
+            >
+            <button
+              class="hour-select"
+              aria-label={`Select all entries at ${group.hour}:00`}
+              aria-pressed={allSelected(group.items)}
+              disabled={transferring || !group.items.length}
+            >
+              <span class="hour-header-time">{group.hour}:00</span><span
+                class="label">Select hour</span
+              >
             </button>
-            <MacroSummary values={{ energy: group.totals[0], protein: group.totals[1], carbohydrate: group.totals[2], fat: group.totals[3] }} />
-            <AddMenu {date} time={`${group.hour}:00`} compact foodOnly label={`Add items at ${group.hour}:00`} />
+            <MacroSummary
+              values={{
+                energy: group.totals[0],
+                protein: group.totals[1],
+                carbohydrate: group.totals[2],
+                fat: group.totals[3],
+              }}
+            />
+            <AddMenu
+              {date}
+              time={`${group.hour}:00`}
+              compact
+              foodOnly
+              label={`Add items at ${group.hour}:00`}
+            />
           </header>
-          <ul aria-label={`Drag selected foods at ${group.hour}:00`}
-            use:dragHandleZone={{ items: group.items, type: 'diary-entry', flipDurationMs: 150,
-              dropTargetStyle: {}, dragDisabled: transferring || !selected.length, delayTouchStart: selectionHoldMs }}
-            onconsider={(event) => considerDrop(group.hour, event)} onfinalize={(event) => finalizeDrop(group.hour, event)}>
-        {#each group.items as entry (entry.id)}
-          <!-- Row and food-name clicks select in selection mode, otherwise edit. -->
-          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-          <li class="entry" data-entry-id={entry.id} class:selected={selected.includes(entry.id)} aria-label={entry.food_name}
-            use:holdItems={{ items: [entry], draggable: true }}
-            onmousedown={(event) => startMouseDrag(event, entry)} onclick={(event) => clickRow(event, entry)}>
-            {#if selected.includes(entry.id)}
-              <!-- No visible grip/spacer; retain a keyboard-accessible move action. -->
-              <span class="diary-drag-start sr-only" use:dragHandle role="button" tabindex="0" aria-disabled={transferring}
-                aria-label={`Move selected foods using ${entry.food_name}`}>Move selected foods</span>
-            {/if}
-            <label class="desktop-selection"><input type="checkbox" checked={selected.includes(entry.id)} disabled={transferring} onclick={(event) => clickEntryCheckbox(event, entry)} aria-label={`Select ${entry.food_name} at ${new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}`} /></label>
-            <div class="entry-body">
-              <button class="entry-name" aria-label={hasSelection ? `Select ${entry.food_name}` : `Edit amount of ${entry.food_name}`} aria-pressed={hasSelection ? selected.includes(entry.id) : undefined} aria-expanded={editing === entry.id}
-                aria-controls={editing === entry.id && editPortions.length ? `edit-${entry.id}` : undefined}
-                disabled={transferring} onclick={(event) => activateEntry(entry, event)}>{entry.food_name}</button>
-              {#if entry.recipe_modified}<small>One-time recipe edit</small>{/if}
-              {#if entry.brand}<small>{entry.brand}</small>{/if}
-              <small>{entry.portion_id === '1oz' ? `${Number(entry.quantity.toFixed(2))} oz`
-                : /^1\s*mL$/i.test(entry.portion_name)
-                ? `${Number(entry.quantity.toFixed(2))} mL`
-                : entry.portion_id === '1g' || entry.portion_id === '100g' || isMassOnly(entry.portion_name)
-                ? `${Number(entry.grams.toFixed(2))} g` : `${entry.quantity} × ${entry.portion_name}`} · {new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}</small>
-              <span class="chips">
-                <span class="macro-chip protein"><Drumstick size={13} strokeWidth={1.5} aria-hidden="true" /><b>{show(amount(entry.nutrients, 'protein'), ' g')}</b><span class="sr-only"> protein</span></span>
-                <span class="macro-chip carbs"><Wheat size={13} strokeWidth={1.5} aria-hidden="true" /><b>{show(amount(entry.nutrients, 'carbohydrate'), ' g')}</b><span class="sr-only"> carbs</span></span>
-                <span class="macro-chip fat"><Droplet size={13} strokeWidth={1.5} aria-hidden="true" /><b>{show(amount(entry.nutrients, 'fat'), ' g')}</b><span class="sr-only"> fat</span></span>
-              </span>
-            </div>
-            <div class="entry-actions">
-              <span class="entry-kcal">{show(amount(entry.nutrients, 'energy'))} <small>kcal</small></span>
-            </div>
-            {#if editing === entry.id && !editPortions.length}<small role="status">Loading serving options…</small>{/if}
-            {#if editing === entry.id && editPortions.length}
-              <form id={`edit-${entry.id}`} class="edit-form" onsubmit={(event) => saveAmount(event, entry)}>
-                {#if !oneTimeEdit}<PortionPicker portions={editPortions} bind:portionId={editPortion} bind:quantity={editQuantity} />{/if}
-                <div class="amount-actions">
-                  {#if !oneTimeEdit}<button class="action compact-save" type="submit">Save amount</button>{/if}
-                  <button class="quiet" type="button" onclick={() => editing = ''}>Cancel</button>
-                  {#if editRecipe}
-                    <a class="quiet" href={`/recipe?edit=${encodeURIComponent(editRecipe.original_food_id)}`}>Edit Library recipe</a>
-                    <button class="quiet" type="button" disabled={!editRecipe.recipe.ingredients.length} aria-expanded={oneTimeEdit}
-                      onclick={() => oneTimeEdit = !oneTimeEdit}>One-time edit</button>
-                  {/if}
+          <ul
+            aria-label={`Drag selected foods at ${group.hour}:00`}
+            use:dragHandleZone={{
+              items: group.items,
+              type: 'diary-entry',
+              flipDurationMs: 150,
+              dropTargetStyle: {},
+              dragDisabled: transferring || !selected.length,
+              delayTouchStart: selectionHoldMs,
+            }}
+            onconsider={(event) => considerDrop(group.hour, event)}
+            onfinalize={(event) => finalizeDrop(group.hour, event)}
+          >
+            {#each group.items as entry (entry.id)}
+              <!-- Row and food-name clicks select in selection mode, otherwise edit. -->
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+              <li
+                class="entry"
+                data-entry-id={entry.id}
+                class:selected={selected.includes(entry.id)}
+                aria-label={entry.food_name}
+                use:holdItems={{ items: [entry], draggable: true }}
+                onmousedown={(event) => startMouseDrag(event, entry)}
+                onclick={(event) => clickRow(event, entry)}
+              >
+                {#if selected.includes(entry.id)}
+                  <!-- No visible grip/spacer; retain a keyboard-accessible move action. -->
+                  <span
+                    class="diary-drag-start sr-only"
+                    use:dragHandle
+                    role="button"
+                    tabindex="0"
+                    aria-disabled={transferring}
+                    aria-label={`Move selected foods using ${entry.food_name}`}
+                    >Move selected foods</span
+                  >
+                {/if}
+                <label class="desktop-selection"
+                  ><input
+                    type="checkbox"
+                    checked={selected.includes(entry.id)}
+                    disabled={transferring}
+                    onclick={(event) => clickEntryCheckbox(event, entry)}
+                    aria-label={`Select ${entry.food_name} at ${new Date(entry.eaten_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: entry.time_zone })}`}
+                  /></label
+                >
+                <div class="entry-body">
+                  <button
+                    class="entry-name"
+                    aria-label={hasSelection
+                      ? `Select ${entry.food_name}`
+                      : `Edit amount of ${entry.food_name}`}
+                    aria-pressed={hasSelection
+                      ? selected.includes(entry.id)
+                      : undefined}
+                    aria-expanded={editing === entry.id}
+                    aria-controls={editing === entry.id && editPortions.length
+                      ? `edit-${entry.id}`
+                      : undefined}
+                    disabled={transferring}
+                    onclick={(event) => activateEntry(entry, event)}
+                    >{entry.food_name}</button
+                  >
+                  {#if entry.recipe_modified}<small>One-time recipe edit</small
+                    >{/if}
+                  {#if entry.brand}<small>{entry.brand}</small>{/if}
+                  <small
+                    >{entry.portion_id === '1oz'
+                      ? `${Number(entry.quantity.toFixed(2))} oz`
+                      : /^1\s*mL$/i.test(entry.portion_name)
+                        ? `${Number(entry.quantity.toFixed(2))} mL`
+                        : entry.portion_id === '1g' ||
+                            entry.portion_id === '100g' ||
+                            isMassOnly(entry.portion_name)
+                          ? `${Number(entry.grams.toFixed(2))} g`
+                          : `${entry.quantity} × ${entry.portion_name}`} · {new Date(
+                      entry.eaten_at,
+                    ).toLocaleTimeString([], {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                      timeZone: entry.time_zone,
+                    })}</small
+                  >
+                  <span class="chips">
+                    <span class="macro-chip protein"
+                      ><Drumstick
+                        size={13}
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      /><b>{show(amount(entry.nutrients, 'protein'), ' g')}</b
+                      ><span class="sr-only"> protein</span></span
+                    >
+                    <span class="macro-chip carbs"
+                      ><Wheat
+                        size={13}
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      /><b
+                        >{show(
+                          amount(entry.nutrients, 'carbohydrate'),
+                          ' g',
+                        )}</b
+                      ><span class="sr-only"> carbs</span></span
+                    >
+                    <span class="macro-chip fat"
+                      ><Droplet
+                        size={13}
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      /><b>{show(amount(entry.nutrients, 'fat'), ' g')}</b><span
+                        class="sr-only"
+                      >
+                        fat</span
+                      ></span
+                    >
+                  </span>
                 </div>
-              </form>
-              {#if oneTimeEdit && editRecipe}
-                {#key entry.id}
-                  <DiaryRecipeEdit entryId={entry.id} detail={editRecipe}
-                    onSaved={() => { if (editing === entry.id) editing = ''; void load(date, true); }} onCancel={() => oneTimeEdit = false} />
-                {/key}
-              {/if}
-            {/if}
-          </li>
-        {/each}
+                <div class="entry-actions">
+                  <span class="entry-kcal"
+                    >{show(amount(entry.nutrients, 'energy'))}
+                    <small>kcal</small></span
+                  >
+                </div>
+                {#if editing === entry.id && !editPortions.length}<small
+                    role="status">Loading serving options…</small
+                  >{/if}
+                {#if editing === entry.id && editPortions.length}
+                  <form
+                    id={`edit-${entry.id}`}
+                    class="edit-form"
+                    onsubmit={(event) => saveAmount(event, entry)}
+                  >
+                    {#if !oneTimeEdit}<PortionPicker
+                        portions={editPortions}
+                        bind:portionId={editPortion}
+                        bind:quantity={editQuantity}
+                      />{/if}
+                    <div class="amount-actions">
+                      {#if !oneTimeEdit}<button
+                          class="action compact-save"
+                          type="submit">Save amount</button
+                        >{/if}
+                      <button
+                        class="quiet"
+                        type="button"
+                        onclick={() => (editing = '')}>Cancel</button
+                      >
+                      {#if editRecipe}
+                        <a
+                          class="quiet"
+                          href={`/recipe?edit=${encodeURIComponent(editRecipe.original_food_id)}`}
+                          >Edit Library recipe</a
+                        >
+                        <button
+                          class="quiet"
+                          type="button"
+                          disabled={!editRecipe.recipe.ingredients.length}
+                          aria-expanded={oneTimeEdit}
+                          onclick={() => (oneTimeEdit = !oneTimeEdit)}
+                          >One-time edit</button
+                        >
+                      {/if}
+                    </div>
+                  </form>
+                  {#if oneTimeEdit && editRecipe}
+                    {#key entry.id}
+                      <DiaryRecipeEdit
+                        entryId={entry.id}
+                        detail={editRecipe}
+                        onSaved={() => {
+                          if (editing === entry.id) editing = '';
+                          void load(date, true);
+                        }}
+                        onCancel={() => (oneTimeEdit = false)}
+                      />
+                    {/key}
+                  {/if}
+                {/if}
+              </li>
+            {/each}
           </ul>
         </section>
       {/each}

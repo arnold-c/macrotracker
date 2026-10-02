@@ -9,6 +9,11 @@ describe('daily weigh-in reminder', () => {
     expect(needsWeighIn([{ local_date: '2026-06-11' }], now)).toBe(true);
   });
   it('uses the local calendar day and accepts any measurement today', () => {
-    expect(needsWeighIn([{ local_date: '2026-06-09' }, { local_date: '2026-06-10' }], now)).toBe(false);
+    expect(
+      needsWeighIn(
+        [{ local_date: '2026-06-09' }, { local_date: '2026-06-10' }],
+        now,
+      ),
+    ).toBe(false);
   });
 });

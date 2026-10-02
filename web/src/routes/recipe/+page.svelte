@@ -10,22 +10,50 @@
   import { readPhoto } from '$lib/photo';
   import { storeRecipePhoto, takeRecipePhoto } from '$lib/recipe-photo-draft';
   import { forPortion, type NutrientPer100g } from '$lib/nutrition';
-  import { ingredientNutritionIssues, recipeNutrition } from '$lib/recipe-nutrition';
+  import {
+    ingredientNutritionIssues,
+    recipeNutrition,
+  } from '$lib/recipe-nutrition';
   import PortionPicker from '$lib/PortionPicker.svelte';
   import IngredientCopy from '$lib/IngredientCopy.svelte';
   import PortionReference from '$lib/PortionReference.svelte';
-  import { selectedMeasure, type PortionReference as Reference } from '$lib/serving-lookup';
+  import {
+    selectedMeasure,
+    type PortionReference as Reference,
+  } from '$lib/serving-lookup';
   import { initialPortion, type Portion } from '$lib/portions';
   import { foodTimeQuery } from '$lib/food-time';
   let mealTime = $state('');
 
-  type RecipeSource = { kind: 'url'; url: string } | { kind: 'photo'; image: string };
+  type RecipeSource =
+    { kind: 'url'; url: string } | { kind: 'photo'; image: string };
   type IngredientSource = { text: string; grams: number | null };
-  type Ingredient = { food_id: string; name: string; brand?: string | null; grams: number; text?: string; source?: IngredientSource | null;
-    portionId: string; quantity: number; portions: Portion[]; showNutrition: boolean; portionReference?: Reference | null;
-    matches: Food[]; lookup: string; results: Results | null };
-  type Proposal = { name: string; servings: number; ingredients: { text: string; search: string;
-    grams: number; matches: Food[] }[] };
+  type Ingredient = {
+    food_id: string;
+    name: string;
+    brand?: string | null;
+    grams: number;
+    text?: string;
+    source?: IngredientSource | null;
+    portionId: string;
+    quantity: number;
+    portions: Portion[];
+    showNutrition: boolean;
+    portionReference?: Reference | null;
+    matches: Food[];
+    lookup: string;
+    results: Results | null;
+  };
+  type Proposal = {
+    name: string;
+    servings: number;
+    ingredients: {
+      text: string;
+      search: string;
+      grams: number;
+      matches: Food[];
+    }[];
+  };
   let id = $state('');
   let name = $state('');
   let cookedGrams = $state(0);
@@ -34,7 +62,9 @@
   let itemLabel = $state('');
   let itemCount = $state(12);
   let itemsPerServing = $state(3);
-  const recipeServings = $derived(itemLabel.trim() ? itemCount / itemsPerServing : servings);
+  const recipeServings = $derived(
+    itemLabel.trim() ? itemCount / itemsPerServing : servings,
+  );
   let ingredients = $state<Ingredient[]>([]);
   let exportNotes = $state('');
   let original: unknown = undefined;
@@ -58,48 +88,91 @@
   let nutrition = $state<Record<string, NutrientPer100g[]>>({});
   const pendingNutrition = new Set<string>();
   let failedNutrition = $state<Record<string, boolean>>({});
-  const previewNutrition = $derived(nutritionBasis === 'exported' && !useIngredientNutrition
-    ? wholeNutrition.map((nutrient) => ({ ...nutrient, amount_per_100g: nutrient.amount_per_100g * savedGrams / cookedGrams }))
-    : recipeNutrition(ingredients.map((item) => ({ grams: ingredientGrams(item), nutrients: nutrition[item.food_id] })), cookedGrams));
-  const previewReady = $derived(Number.isFinite(cookedGrams) && cookedGrams > 0 && Number.isFinite(recipeServings) && recipeServings > 0 &&
-    (nutritionBasis === 'exported' && !useIngredientNutrition ? wholeNutrition.length > 0 : previewNutrition.length > 0));
+  const previewNutrition = $derived(
+    nutritionBasis === 'exported' && !useIngredientNutrition
+      ? wholeNutrition.map((nutrient) => ({
+          ...nutrient,
+          amount_per_100g:
+            (nutrient.amount_per_100g * savedGrams) / cookedGrams,
+        }))
+      : recipeNutrition(
+          ingredients.map((item) => ({
+            grams: ingredientGrams(item),
+            nutrients: nutrition[item.food_id],
+          })),
+          cookedGrams,
+        ),
+  );
+  const previewReady = $derived(
+    Number.isFinite(cookedGrams) &&
+      cookedGrams > 0 &&
+      Number.isFinite(recipeServings) &&
+      recipeServings > 0 &&
+      (nutritionBasis === 'exported' && !useIngredientNutrition
+        ? wholeNutrition.length > 0
+        : previewNutrition.length > 0),
+  );
   const macros = [
     { key: 'energy', label: 'Calories', unit: 'kcal' },
     { key: 'protein', label: 'Protein', unit: 'g' },
     { key: 'carbohydrate', label: 'Carbs', unit: 'g' },
     { key: 'fat', label: 'Fat', unit: 'g' },
     { key: 'fibre', label: 'Fibre', unit: 'g' },
-    { key: 'sugars', label: 'Sugars', unit: 'g' }
+    { key: 'sugars', label: 'Sugars', unit: 'g' },
   ];
-  const nutritionIssues = $derived(ingredientNutritionIssues(ingredients.map((item) => ({
-    name: item.name || item.text || '', foodId: item.food_id,
-    nutrients: nutrition[item.food_id], failed: failedNutrition[item.food_id]
-  })), macros));
+  const nutritionIssues = $derived(
+    ingredientNutritionIssues(
+      ingredients.map((item) => ({
+        name: item.name || item.text || '',
+        foodId: item.food_id,
+        nutrients: nutrition[item.food_id],
+        failed: failedNutrition[item.food_id],
+      })),
+      macros,
+    ),
+  );
 
   function ingredientAmount(item: Ingredient) {
     const portion = item.portions.find((p) => p.id === item.portionId);
     if (!portion) return `${display(ingredientGrams(item))} g`;
     if (portion.id === '1g') return `${display(item.quantity)} g`;
     if (portion.id === '1oz') return `${display(item.quantity)} oz`;
-    if (/^1(?:\.0+)?\s*ml$/i.test(portion.name.trim())) return `${display(item.quantity)} mL`;
+    if (/^1(?:\.0+)?\s*ml$/i.test(portion.name.trim()))
+      return `${display(item.quantity)} mL`;
     return `${display(item.quantity)} × ${portion.name}`;
   }
 
   function display(value: number | undefined) {
-    return value === undefined || !Number.isFinite(value) ? '—' : Number(value.toFixed(1)).toString();
+    return value === undefined || !Number.isFinite(value)
+      ? '—'
+      : Number(value.toFixed(1)).toString();
   }
   async function loadNutrition(foodId: string, retry = false) {
-    if (nutrition[foodId] || pendingNutrition.has(foodId) || (failedNutrition[foodId] && !retry)) return;
+    if (
+      nutrition[foodId] ||
+      pendingNutrition.has(foodId) ||
+      (failedNutrition[foodId] && !retry)
+    )
+      return;
     pendingNutrition.add(foodId);
     try {
-      const detail = await api<{ nutrients: NutrientPer100g[] }>(`/foods/${encodeURIComponent(foodId)}`);
+      const detail = await api<{ nutrients: NutrientPer100g[] }>(
+        `/foods/${encodeURIComponent(foodId)}`,
+      );
       nutrition = { ...nutrition, [foodId]: detail.nutrients };
       failedNutrition = { ...failedNutrition, [foodId]: false };
-    } catch { failedNutrition = { ...failedNutrition, [foodId]: true }; }
-    finally { pendingNutrition.delete(foodId); }
+    } catch {
+      failedNutrition = { ...failedNutrition, [foodId]: true };
+    } finally {
+      pendingNutrition.delete(foodId);
+    }
   }
   $effect(() => {
-    if (!yieldEdited) cookedGrams = ingredients.reduce((total, item) => total + (ingredientGrams(item) || 0), 0);
+    if (!yieldEdited)
+      cookedGrams = ingredients.reduce(
+        (total, item) => total + (ingredientGrams(item) || 0),
+        0,
+      );
   });
   $effect(() => {
     for (const ingredient of ingredients) {
@@ -116,20 +189,32 @@
     if (!item.food_id) return;
     const foodId = item.food_id;
     try {
-      const detail = await api<{ brand: string | null; portions: Portion[]; default_portion_id: string; default_quantity: number; portion_reference: Reference | null }>(`/foods/${encodeURIComponent(foodId)}?${foodTimeQuery(mealTime)}`);
+      const detail = await api<{
+        brand: string | null;
+        portions: Portion[];
+        default_portion_id: string;
+        default_quantity: number;
+        portion_reference: Reference | null;
+      }>(`/foods/${encodeURIComponent(foodId)}?${foodTimeQuery(mealTime)}`);
       if (item.food_id !== foodId) return;
       item.brand = detail.brand;
       item.portionReference = detail.portion_reference;
       item.portions = detail.portions;
       if (useDefault) {
-        const initial = initialPortion(detail.portions, detail.default_portion_id, detail.default_quantity);
+        const initial = initialPortion(
+          detail.portions,
+          detail.default_portion_id,
+          detail.default_quantity,
+        );
         item.portionId = initial.id;
         item.quantity = initial.quantity;
       } else {
         item.portionId = '1g';
         item.quantity = item.grams;
       }
-    } catch { error = `Could not load portions for ${item.name}`; }
+    } catch {
+      error = `Could not load portions for ${item.name}`;
+    }
   }
 
   onMount(async () => {
@@ -140,25 +225,46 @@
     if (described) {
       sessionStorage.removeItem('recipe-described');
       try {
-        const draft = JSON.parse(sessionStorage.getItem('recipe-draft') || '{}');
+        const draft = JSON.parse(
+          sessionStorage.getItem('recipe-draft') || '{}',
+        );
         sessionStorage.removeItem('recipe-draft');
         name = draft.name || '';
         importNotice = draft.notice || '';
         importSource = draft.importSource || null;
-        if (draft.photoDraftKey) importSource = { kind: 'photo', image: await takeRecipePhoto(draft.photoDraftKey) };
+        if (draft.photoDraftKey)
+          importSource = {
+            kind: 'photo',
+            image: await takeRecipePhoto(draft.photoDraftKey),
+          };
         original = draft.original;
         stagingId = draft.stagingId || '';
         servings = draft.servings || 1;
         itemLabel = draft.itemLabel || '';
         itemCount = draft.itemCount ?? 12;
         itemsPerServing = draft.itemsPerServing ?? 3;
-        ingredients = [...(draft.ingredients || []), ...JSON.parse(described)].map((item: Ingredient) =>
-          ({ ...item, portions: item.portions || [], portionId: item.portionId || '1g',
-            quantity: item.quantity ?? item.grams, showNutrition: item.showNutrition ?? true,
-            matches: [], lookup: '', results: null }));
-        for (const item of ingredients) if (!item.portions.length) void loadPortions(item);
-        if (draft.yieldEdited) { yieldEdited = true; cookedGrams = draft.cookedGrams; }
-      } catch { error = 'Could not read described ingredients'; }
+        ingredients = [
+          ...(draft.ingredients || []),
+          ...JSON.parse(described),
+        ].map((item: Ingredient) => ({
+          ...item,
+          portions: item.portions || [],
+          portionId: item.portionId || '1g',
+          quantity: item.quantity ?? item.grams,
+          showNutrition: item.showNutrition ?? true,
+          matches: [],
+          lookup: '',
+          results: null,
+        }));
+        for (const item of ingredients)
+          if (!item.portions.length) void loadPortions(item);
+        if (draft.yieldEdited) {
+          yieldEdited = true;
+          cookedGrams = draft.cookedGrams;
+        }
+      } catch {
+        error = 'Could not read described ingredients';
+      }
       return;
     }
     if (!id) {
@@ -167,37 +273,78 @@
         sessionStorage.removeItem('recipe-from-diary');
         try {
           const parsed = JSON.parse(draft);
-          const items = (Array.isArray(parsed) ? parsed : parsed.ingredients) as { food_id: string; name: string; grams: number }[];
-          ingredients = items.map((item) => ({ ...item, portionId: '1g', quantity: item.grams,
-            portions: [], showNutrition: true, matches: [], lookup: '', results: null }));
-          if (!Array.isArray(parsed) && Number.isFinite(parsed.cookedGrams) && parsed.cookedGrams > 0) {
+          const items = (
+            Array.isArray(parsed) ? parsed : parsed.ingredients
+          ) as { food_id: string; name: string; grams: number }[];
+          ingredients = items.map((item) => ({
+            ...item,
+            portionId: '1g',
+            quantity: item.grams,
+            portions: [],
+            showNutrition: true,
+            matches: [],
+            lookup: '',
+            results: null,
+          }));
+          if (
+            !Array.isArray(parsed) &&
+            Number.isFinite(parsed.cookedGrams) &&
+            parsed.cookedGrams > 0
+          ) {
             yieldEdited = true;
             cookedGrams = parsed.cookedGrams;
           }
           for (const item of ingredients) void loadPortions(item);
-          importNotice = 'Review ingredient weights and adjust the cooked yield if needed.';
-        } catch { error = 'Could not read the selected diary items'; }
+          importNotice =
+            'Review ingredient weights and adjust the cooked yield if needed.';
+        } catch {
+          error = 'Could not read the selected diary items';
+        }
       }
       return;
     }
     try {
-      const detail = await api<{ name: string; cooked_grams: number; servings: number; item_yield: { label: string; count: number } | null; import_source: RecipeSource | null; reference_url: string | null; ingredients: Ingredient[]; export_notes: string; nutrition_basis: string }>(`/recipes/${encodeURIComponent(id)}`);
+      const detail = await api<{
+        name: string;
+        cooked_grams: number;
+        servings: number;
+        item_yield: { label: string; count: number } | null;
+        import_source: RecipeSource | null;
+        reference_url: string | null;
+        ingredients: Ingredient[];
+        export_notes: string;
+        nutrition_basis: string;
+      }>(`/recipes/${encodeURIComponent(id)}`);
       yieldEdited = true;
-      name = detail.name; cookedGrams = detail.cooked_grams; exportNotes = detail.export_notes;
+      name = detail.name;
+      cookedGrams = detail.cooked_grams;
+      exportNotes = detail.export_notes;
       nutritionBasis = detail.nutrition_basis;
       importSource = detail.import_source;
       referenceUrl = savedReferenceUrl = detail.reference_url || '';
       itemLabel = detail.item_yield?.label || '';
       itemCount = detail.item_yield?.count ?? 12;
       itemsPerServing = itemCount / detail.servings;
-      servings = detail.servings; ingredients = detail.ingredients.map((item) =>
-        ({ ...item, portionId: '1g', quantity: item.grams, portions: [], showNutrition: true,
-          matches: [], lookup: '', results: null }));
+      servings = detail.servings;
+      ingredients = detail.ingredients.map((item) => ({
+        ...item,
+        portionId: '1g',
+        quantity: item.grams,
+        portions: [],
+        showNutrition: true,
+        matches: [],
+        lookup: '',
+        results: null,
+      }));
       for (const item of ingredients) void loadPortions(item);
-      const food = await api<{ nutrients: NutrientPer100g[] }>(`/foods/${encodeURIComponent(id)}`);
+      const food = await api<{ nutrients: NutrientPer100g[] }>(
+        `/foods/${encodeURIComponent(id)}`,
+      );
       wholeNutrition = food.nutrients;
       savedGrams = detail.cooked_grams;
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not load recipe'; }
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Could not load recipe';
+    }
   });
 
   function applyProposal(proposal: Proposal, source: RecipeSource) {
@@ -207,279 +354,789 @@
     yieldEdited = false;
     itemLabel = '';
     ingredients = proposal.ingredients.map((item) => ({
-      food_id: item.matches[0]?.id || '', name: item.matches[0]?.name || '',
-      brand: item.matches[0]?.brand, grams: item.grams,
-      portionId: '1g', quantity: item.grams, portions: [], showNutrition: true,
-      text: item.text, source: { text: item.text, grams: item.grams > 0 ? item.grams : null },
-      matches: item.matches, lookup: item.search, results: null
+      food_id: item.matches[0]?.id || '',
+      name: item.matches[0]?.name || '',
+      brand: item.matches[0]?.brand,
+      grams: item.grams,
+      portionId: '1g',
+      quantity: item.grams,
+      portions: [],
+      showNutrition: true,
+      text: item.text,
+      source: { text: item.text, grams: item.grams > 0 ? item.grams : null },
+      matches: item.matches,
+      lookup: item.search,
+      results: null,
     }));
     for (const item of ingredients) void loadPortions(item);
-    importNotice = 'Review each catalogue match and weight. Adjust the cooked yield if needed.';
+    importNotice =
+      'Review each catalogue match and weight. Adjust the cooked yield if needed.';
   }
 
   async function importUrl(event: SubmitEvent) {
-    event.preventDefault(); busy = true; error = ''; importNotice = '';
+    event.preventDefault();
+    busy = true;
+    error = '';
+    importNotice = '';
     try {
       const sourceUrl = url;
-      const proposal = await api<Proposal>('/recipes/import-url', { method: 'POST',
-        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: sourceUrl }) });
+      const proposal = await api<Proposal>('/recipes/import-url', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: sourceUrl }),
+      });
       applyProposal(proposal, { kind: 'url', url: sourceUrl });
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not import recipe'; }
-    finally { busy = false; }
+    } catch (cause) {
+      error =
+        cause instanceof Error ? cause.message : 'Could not import recipe';
+    } finally {
+      busy = false;
+    }
   }
 
   async function importPhoto(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
-    busy = true; error = ''; importNotice = '';
+    busy = true;
+    error = '';
+    importNotice = '';
     try {
       const image = await readPhoto(file);
-      const proposal = await api<Proposal>('/recipes/import-photo', { method: 'POST',
-        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image }) });
+      const proposal = await api<Proposal>('/recipes/import-photo', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ image }),
+      });
       applyProposal(proposal, { kind: 'photo', image });
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not read cookbook photo'; }
-    finally { busy = false; input.value = ''; }
+    } catch (cause) {
+      error =
+        cause instanceof Error
+          ? cause.message
+          : 'Could not read cookbook photo';
+    } finally {
+      busy = false;
+      input.value = '';
+    }
   }
 
   function selectIngredient(index: number, food: Food) {
-    ingredients = ingredients.map((item, i) => i === index ? { ...item, food_id: food.id, name: food.name, brand: food.brand,
-      grams: ingredientGrams(item), portions: [], portionId: '1g', quantity: ingredientGrams(item), results: null } : item);
+    ingredients = ingredients.map((item, i) =>
+      i === index
+        ? {
+            ...item,
+            food_id: food.id,
+            name: food.name,
+            brand: food.brand,
+            grams: ingredientGrams(item),
+            portions: [],
+            portionId: '1g',
+            quantity: ingredientGrams(item),
+            results: null,
+          }
+        : item,
+    );
     void loadPortions(ingredients[index]);
   }
 
   async function describeIngredients() {
     try {
-      const photoDraftKey = importSource?.kind === 'photo' ? await storeRecipePhoto(importSource.image) : null;
-      sessionStorage.setItem('recipe-draft', JSON.stringify({ name, servings, itemLabel, itemCount, itemsPerServing, cookedGrams, yieldEdited, ingredients,
-        notice: importNotice, importSource: importSource?.kind === 'url' ? importSource : null, photoDraftKey, original, stagingId }));
+      const photoDraftKey =
+        importSource?.kind === 'photo'
+          ? await storeRecipePhoto(importSource.image)
+          : null;
+      sessionStorage.setItem(
+        'recipe-draft',
+        JSON.stringify({
+          name,
+          servings,
+          itemLabel,
+          itemCount,
+          itemsPerServing,
+          cookedGrams,
+          yieldEdited,
+          ingredients,
+          notice: importNotice,
+          importSource: importSource?.kind === 'url' ? importSource : null,
+          photoDraftKey,
+          original,
+          stagingId,
+        }),
+      );
       await goto('/describe?recipe=1');
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not preserve the recipe draft'; }
+    } catch (cause) {
+      error =
+        cause instanceof Error
+          ? cause.message
+          : 'Could not preserve the recipe draft';
+    }
   }
 
   function add(food: Food) {
-    const item: Ingredient = { food_id: food.id, name: food.name, brand: food.brand, grams: 100,
-      portionId: '1g', quantity: 100, portions: [], showNutrition: true,
-      matches: [], lookup: '', results: null };
+    const item: Ingredient = {
+      food_id: food.id,
+      name: food.name,
+      brand: food.brand,
+      grams: 100,
+      portionId: '1g',
+      quantity: 100,
+      portions: [],
+      showNutrition: true,
+      matches: [],
+      lookup: '',
+      results: null,
+    };
     ingredients = [...ingredients, item];
     void loadPortions(ingredients[ingredients.length - 1], true);
-    query = ''; results = null;
+    query = '';
+    results = null;
   }
 
   async function saveReferenceUrl(event: SubmitEvent) {
-    event.preventDefault(); referenceBusy = true; referenceNotice = ''; error = '';
+    event.preventDefault();
+    referenceBusy = true;
+    referenceNotice = '';
+    error = '';
     try {
       const value = referenceUrl.trim();
-      await api<void>(`/recipes/${encodeURIComponent(id)}/reference-url`, { method: 'PUT',
-        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: value }) });
+      await api<void>(`/recipes/${encodeURIComponent(id)}/reference-url`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: value }),
+      });
       referenceUrl = savedReferenceUrl = value;
       referenceNotice = value ? 'Recipe URL saved.' : 'Recipe URL removed.';
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save recipe URL'; }
-    finally { referenceBusy = false; }
+    } catch (cause) {
+      error =
+        cause instanceof Error ? cause.message : 'Could not save recipe URL';
+    } finally {
+      referenceBusy = false;
+    }
   }
 
   async function save(event: SubmitEvent) {
-    event.preventDefault(); busy = true; error = '';
+    event.preventDefault();
+    busy = true;
+    error = '';
     try {
-      const recipe = { name: name.trim(), cooked_grams: cookedGrams, servings: recipeServings,
-        item_yield: itemLabel.trim() ? { label: itemLabel.trim(), count: itemCount } : null,
+      const recipe = {
+        name: name.trim(),
+        cooked_grams: cookedGrams,
+        servings: recipeServings,
+        item_yield: itemLabel.trim()
+          ? { label: itemLabel.trim(), count: itemCount }
+          : null,
         import_source: importSource,
-        ingredients: ingredients.map((item) => ({ food_id: item.food_id, portion_id: '1g', quantity: ingredientGrams(item), source: item.source || null })) };
+        ingredients: ingredients.map((item) => ({
+          food_id: item.food_id,
+          portion_id: '1g',
+          quantity: ingredientGrams(item),
+          source: item.source || null,
+        })),
+      };
       if (id) {
-        await api<void>(`/recipes/${encodeURIComponent(id)}`, { method: 'PUT',
-          headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...recipe, revise_history: reviseHistory, use_ingredient_nutrition: useIngredientNutrition }) });
+        await api<void>(`/recipes/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            ...recipe,
+            revise_history: reviseHistory,
+            use_ingredient_nutrition: useIngredientNutrition,
+          }),
+        });
       } else {
-        await api<{ id: string }>('/recipes', { method: 'POST',
-          headers: { 'content-type': 'application/json' }, body: JSON.stringify(recipe) });
-        if (stagingId) await api<void>(`/library/staging/${encodeURIComponent(stagingId)}`, { method: 'DELETE' });
+        await api<{ id: string }>('/recipes', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(recipe),
+        });
+        if (stagingId)
+          await api<void>(`/library/staging/${encodeURIComponent(stagingId)}`, {
+            method: 'DELETE',
+          });
       }
       await goto('/library/recipes');
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not save recipe'; }
-    finally { busy = false; }
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Could not save recipe';
+    } finally {
+      busy = false;
+    }
   }
 </script>
-<svelte:head><title>{id ? 'Edit' : 'Create'} recipe · Fitness Tracker</title></svelte:head>
-<main><AppHeader title={id ? 'Edit recipe' : 'Create recipe'} />
+
+<svelte:head
+  ><title>{id ? 'Edit' : 'Create'} recipe · Fitness Tracker</title></svelte:head
+>
+<main>
+  <AppHeader title={id ? 'Edit recipe' : 'Create recipe'} />
   <p><a href="/library/recipes">Back to recipes</a></p>
   {#if ingredients.length || wholeNutrition.length}
-    <section class="card" aria-label="Recipe nutrition"><h2>Nutrition</h2>
-      {#if previewReady}<div class="table-scroll"><table class="nutrition"><thead><tr><th>Nutrient</th><th>Per 100 g</th><th>Per serving ({display(cookedGrams / recipeServings)} g)</th></tr></thead>
-        <tbody>{#each macros as macro}<tr><th>{macro.label}</th>
-          <td>{display(previewReady ? forPortion(previewNutrition, macro.key, 100) : undefined)} {macro.unit}</td>
-          <td>{display(previewReady ? forPortion(previewNutrition, macro.key, cookedGrams / recipeServings) : undefined)} {macro.unit}</td></tr>{/each}</tbody></table></div>{/if}
-      {#if !previewReady}<p>Match every ingredient and enter a valid yield to calculate nutrition. Ingredient nutrition may still be loading.</p>{/if}
+    <section class="card" aria-label="Recipe nutrition">
+      <h2>Nutrition</h2>
+      {#if previewReady}<div class="table-scroll">
+          <table class="nutrition">
+            <thead
+              ><tr
+                ><th>Nutrient</th><th>Per 100 g</th><th
+                  >Per serving ({display(cookedGrams / recipeServings)} g)</th
+                ></tr
+              ></thead
+            >
+            <tbody
+              >{#each macros as macro}<tr
+                  ><th>{macro.label}</th>
+                  <td
+                    >{display(
+                      previewReady
+                        ? forPortion(previewNutrition, macro.key, 100)
+                        : undefined,
+                    )}
+                    {macro.unit}</td
+                  >
+                  <td
+                    >{display(
+                      previewReady
+                        ? forPortion(
+                            previewNutrition,
+                            macro.key,
+                            cookedGrams / recipeServings,
+                          )
+                        : undefined,
+                    )}
+                    {macro.unit}</td
+                  ></tr
+                >{/each}</tbody
+            >
+          </table>
+        </div>{/if}
+      {#if !previewReady}<p>
+          Match every ingredient and enter a valid yield to calculate nutrition.
+          Ingredient nutrition may still be loading.
+        </p>{/if}
       {#if nutritionIssues.length}
         <div class="nutrition-warning" role="alert">
-          <strong>Cannot calculate recipe nutrition: required macros are missing</strong>
+          <strong
+            >Cannot calculate recipe nutrition: required macros are missing</strong
+          >
           {#if nutritionBasis === 'exported' && !useIngredientNutrition}
-            <p>Exported recipe totals are still used. The following issues prevent complete ingredient-calculated totals:</p>
-          {:else}<p>Calories, protein, carbs and fat must be reported for every ingredient. Check:</p>{/if}
-          <ul>{#each nutritionIssues as issue}<li><strong>{issue.name}:</strong> {issue.message}</li>{/each}</ul>
+            <p>
+              Exported recipe totals are still used. The following issues
+              prevent complete ingredient-calculated totals:
+            </p>
+          {:else}<p>
+              Calories, protein, carbs and fat must be reported for every
+              ingredient. Check:
+            </p>{/if}
+          <ul>
+            {#each nutritionIssues as issue}<li>
+                <strong>{issue.name}:</strong>
+                {issue.message}
+              </li>{/each}
+          </ul>
           <p>Expand the ingredient below to replace its catalogue match.</p>
         </div>
       {/if}
-      <p>Missing fibre and sugars are assumed to be 0 in calculated recipe totals. Calories, protein, carbs and fat are never assumed to be 0.</p>
+      <p>
+        Missing fibre and sugars are assumed to be 0 in calculated recipe
+        totals. Calories, protein, carbs and fat are never assumed to be 0.
+      </p>
     </section>
   {/if}
-  {#if !id}<button type="button" class="recipe-describe" onclick={describeIngredients}>Describe ingredients with AI</button>{/if}
+  {#if !id}<button
+      type="button"
+      class="recipe-describe"
+      onclick={describeIngredients}>Describe ingredients with AI</button
+    >{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if !id}<form class="card" onsubmit={importUrl}>
-    <label>Import recipe URL (HTTPS) <input type="url" required bind:value={url} placeholder="https://example.com/recipe" /></label>
-    <button type="submit" class="quiet" disabled={busy}>{busy ? 'Reading…' : 'Read recipe'}</button>
-    <p>Structured recipe data is used first. AI is only used if the page has no usable recipe data. Nothing is saved yet.</p>
-  </form>
-  <section class="card"><label>Or photograph a cookbook recipe page (JPEG, PNG or WebP)
-    <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onchange={importPhoto} disabled={busy} />
-  </label><p>AI extracts an editable draft. Check the matches and weigh the ingredients; no recipe is saved until you submit below.</p></section>{/if}
-  {#if importNotice}<p role="status" style="white-space: pre-wrap">{importNotice}</p>{/if}
+      <label
+        >Import recipe URL (HTTPS) <input
+          type="url"
+          required
+          bind:value={url}
+          placeholder="https://example.com/recipe"
+        /></label
+      >
+      <button type="submit" class="quiet" disabled={busy}
+        >{busy ? 'Reading…' : 'Read recipe'}</button
+      >
+      <p>
+        Structured recipe data is used first. AI is only used if the page has no
+        usable recipe data. Nothing is saved yet.
+      </p>
+    </form>
+    <section class="card">
+      <label
+        >Or photograph a cookbook recipe page (JPEG, PNG or WebP)
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          capture="environment"
+          onchange={importPhoto}
+          disabled={busy}
+        />
+      </label>
+      <p>
+        AI extracts an editable draft. Check the matches and weigh the
+        ingredients; no recipe is saved until you submit below.
+      </p>
+    </section>{/if}
+  {#if importNotice}<p role="status" style="white-space: pre-wrap">
+      {importNotice}
+    </p>{/if}
   {#if importSource}
-    <section class="card" aria-label="Original recipe source"><h2>Original recipe source</h2>
+    <section class="card" aria-label="Original recipe source">
+      <h2>Original recipe source</h2>
       {#if importSource.kind === 'url'}
-        <p>Imported from
-          {#if importSource.url.startsWith('https://')}<a href={importSource.url} target="_blank" rel="noopener noreferrer">{importSource.url}</a>
+        <p>
+          Imported from
+          {#if importSource.url.startsWith('https://')}<a
+              href={importSource.url}
+              target="_blank"
+              rel="noopener noreferrer">{importSource.url}</a
+            >
           {:else}{importSource.url}{/if}
         </p>
       {:else}
         <p>Imported from this cookbook photo:</p>
         {#if /^data:image\/(?:jpeg|png|webp);base64,/.test(importSource.image)}
-          <img class="source-photo" src={importSource.image} alt="Original cookbook recipe page" />
+          <img
+            class="source-photo"
+            src={importSource.image}
+            alt="Original cookbook recipe page"
+          />
         {:else}<p>The saved source photo has an unsupported format.</p>{/if}
       {/if}
     </section>
   {/if}
   {#if id}
-    <form class="card" onsubmit={saveReferenceUrl} aria-label="Recipe reference URL">
+    <form
+      class="card"
+      onsubmit={saveReferenceUrl}
+      aria-label="Recipe reference URL"
+    >
       <h2>Recipe URL</h2>
-      <label>Reference URL (HTTPS) <input type="url" pattern="https://.*" maxlength="2048" bind:value={referenceUrl} placeholder="https://example.com/recipe" /></label>
-      <p>Add or change a source link without importing ingredients or changing nutrition. Leave blank to remove it. Any original import URL or cookbook photo is kept.</p>
-      {#if savedReferenceUrl.startsWith('https://')}<p><a href={savedReferenceUrl} target="_blank" rel="noopener noreferrer">Open saved recipe URL</a></p>{/if}
-      <button type="submit" disabled={referenceBusy}>{referenceBusy ? 'Saving…' : 'Save recipe URL'}</button>
+      <label
+        >Reference URL (HTTPS) <input
+          type="url"
+          pattern="https://.*"
+          maxlength="2048"
+          bind:value={referenceUrl}
+          placeholder="https://example.com/recipe"
+        /></label
+      >
+      <p>
+        Add or change a source link without importing ingredients or changing
+        nutrition. Leave blank to remove it. Any original import URL or cookbook
+        photo is kept.
+      </p>
+      {#if savedReferenceUrl.startsWith('https://')}<p>
+          <a href={savedReferenceUrl} target="_blank" rel="noopener noreferrer"
+            >Open saved recipe URL</a
+          >
+        </p>{/if}
+      <button type="submit" disabled={referenceBusy}
+        >{referenceBusy ? 'Saving…' : 'Save recipe URL'}</button
+      >
       {#if referenceNotice}<p role="status">{referenceNotice}</p>{/if}
     </form>
   {/if}
   <form onsubmit={save}>
     <section class="card">
       <label>Recipe name <input required bind:value={name} /></label>
-      <label>Cooked yield (g) <input required type="number" min="0.01" step="any" bind:value={cookedGrams} oninput={() => yieldEdited = true} /></label>
-      <p>Defaults to the sum of ingredient weights; adjust for cooking losses or gains.</p>
-      <label>Item label (optional, e.g. taco) <input bind:value={itemLabel} placeholder="taco" /></label>
+      <label
+        >Cooked yield (g) <input
+          required
+          type="number"
+          min="0.01"
+          step="any"
+          bind:value={cookedGrams}
+          oninput={() => (yieldEdited = true)}
+        /></label
+      >
+      <p>
+        Defaults to the sum of ingredient weights; adjust for cooking losses or
+        gains.
+      </p>
+      <label
+        >Item label (optional, e.g. taco) <input
+          bind:value={itemLabel}
+          placeholder="taco"
+        /></label
+      >
       {#if itemLabel.trim()}
-        <label>Number of items made <input required type="number" min="0.01" step="any" bind:value={itemCount} /></label>
-        <label>Items per serving <input required type="number" min="0.01" step="any" bind:value={itemsPerServing} /></label>
-        <p>Makes {display(recipeServings)} servings. Log by {itemLabel.trim()}, full serving, or grams.</p>
+        <label
+          >Number of items made <input
+            required
+            type="number"
+            min="0.01"
+            step="any"
+            bind:value={itemCount}
+          /></label
+        >
+        <label
+          >Items per serving <input
+            required
+            type="number"
+            min="0.01"
+            step="any"
+            bind:value={itemsPerServing}
+          /></label
+        >
+        <p>
+          Makes {display(recipeServings)} servings. Log by {itemLabel.trim()},
+          full serving, or grams.
+        </p>
       {:else}
-        <label>Number of servings <input required type="number" min="0.01" step="any" bind:value={servings} /></label>
+        <label
+          >Number of servings <input
+            required
+            type="number"
+            min="0.01"
+            step="any"
+            bind:value={servings}
+          /></label
+        >
       {/if}
     </section>
-    {#if exportNotes}<section class="card"><h2>Original MacroFactor recipe</h2>
-      <p>Original exported ingredient text is preserved below (instructions are not imported). Ingredient matches may have been reconstructed automatically; check their identities and amounts.</p>
-      {#if nutritionBasis === 'exported'}
-        <p>Exported nutrition is authoritative. Saving ingredient corrections alone does not replace it.</p>
-        <label><input type="checkbox" bind:checked={useIngredientNutrition} /> Switch to ingredient-calculated nutrition when saving</label>
-      {:else}<p>Nutrition is calculated from ingredients.</p>{/if}
-      <pre style="white-space: pre-wrap">{exportNotes}</pre>
-    </section>{/if}
-    <section class="card"><h2>Ingredients</h2>
-      <label><input type="checkbox" checked={ingredients.every((item) => item.showNutrition)}
-        onchange={(event) => ingredients = ingredients.map((item) => ({ ...item, showNutrition: event.currentTarget.checked }))} /> Show all ingredient nutrition</label>
+    {#if exportNotes}<section class="card">
+        <h2>Original MacroFactor recipe</h2>
+        <p>
+          Original exported ingredient text is preserved below (instructions are
+          not imported). Ingredient matches may have been reconstructed
+          automatically; check their identities and amounts.
+        </p>
+        {#if nutritionBasis === 'exported'}
+          <p>
+            Exported nutrition is authoritative. Saving ingredient corrections
+            alone does not replace it.
+          </p>
+          <label
+            ><input type="checkbox" bind:checked={useIngredientNutrition} /> Switch
+            to ingredient-calculated nutrition when saving</label
+          >
+        {:else}<p>Nutrition is calculated from ingredients.</p>{/if}
+        <pre style="white-space: pre-wrap">{exportNotes}</pre>
+      </section>{/if}
+    <section class="card">
+      <h2>Ingredients</h2>
+      <label
+        ><input
+          type="checkbox"
+          checked={ingredients.every((item) => item.showNutrition)}
+          onchange={(event) =>
+            (ingredients = ingredients.map((item) => ({
+              ...item,
+              showNutrition: event.currentTarget.checked,
+            })))}
+        /> Show all ingredient nutrition</label
+      >
       {#each ingredients as ingredient, index (index)}
         <details class="ingredient-card" class:alternate={index % 2 === 1}>
           <summary>
-            <span class="ingredient-heading">{ingredient.name || ingredient.text || 'Unmatched ingredient'}</span>
-            <span class="ingredient-amount">Added: {ingredientAmount(ingredient)}</span>
+            <span class="ingredient-heading"
+              >{ingredient.name ||
+                ingredient.text ||
+                'Unmatched ingredient'}</span
+            >
+            <span class="ingredient-amount"
+              >Added: {ingredientAmount(ingredient)}</span
+            >
             {#if ingredient.source}
-              <span class="ingredient-source">Source: {ingredient.source.text}{ingredient.source.grams !== null ? ` · ${display(ingredient.source.grams)} g originally` : ''}</span>
+              <span class="ingredient-source"
+                >Source: {ingredient.source.text}{ingredient.source.grams !==
+                null
+                  ? ` · ${display(ingredient.source.grams)} g originally`
+                  : ''}</span
+              >
             {/if}
             <span class="ingredient-macros">
               {#each macros.slice(0, 4) as macro}
-                <span>{macro.label}: {display(forPortion(nutrition[ingredient.food_id] || [], macro.key, ingredientGrams(ingredient)))} {macro.unit}</span>
+                <span
+                  >{macro.label}: {display(
+                    forPortion(
+                      nutrition[ingredient.food_id] || [],
+                      macro.key,
+                      ingredientGrams(ingredient),
+                    ),
+                  )}
+                  {macro.unit}</span
+                >
               {/each}
             </span>
           </summary>
           <div class="ingredient-editor">
-          {#if ingredient.source}<p>Original ingredient: {ingredient.source.text}{ingredient.source.grams !== null ? ` · ${display(ingredient.source.grams)} g originally` : ''}</p>
-          {:else if ingredient.text}<p>From recipe: {ingredient.text}</p>{/if}
-          <strong>{ingredient.name || 'No catalogue match — search below'}</strong>
-          {#if ingredient.food_id}<LastUsed foodId={ingredient.food_id} />{/if}
-          {#if ingredient.brand}<span class="ingredient-brand">{ingredient.brand}</span>{/if}
-          <label><input type="checkbox" bind:checked={ingredient.showNutrition} /> Show nutrition for {ingredient.name || 'this ingredient'}</label>
-          {#if ingredient.showNutrition && ingredient.food_id}
-            {#if nutrition[ingredient.food_id]}
-              <table class="nutrition"><thead><tr><th>Nutrient</th><th>Per 100 g</th><th>For {display(ingredientGrams(ingredient))} g</th></tr></thead>
-                <tbody>{#each macros as macro}
-                  <tr><th>{macro.label}</th>
-                    <td>{display(forPortion(nutrition[ingredient.food_id], macro.key, 100))} {macro.unit}</td>
-                    <td>{display(forPortion(nutrition[ingredient.food_id], macro.key, ingredientGrams(ingredient)))} {macro.unit}</td></tr>
-                {/each}</tbody>
-              </table>
-              <details><summary>All reported nutrients</summary><ul>
-                {#each nutrition[ingredient.food_id] as nutrient}
-                  <li>{nutrient.key}: {display(nutrient.amount_per_100g)} per 100 g · {display(forPortion(nutrition[ingredient.food_id], nutrient.key, ingredientGrams(ingredient)))} for {display(ingredientGrams(ingredient))} g</li>
+            {#if ingredient.source}<p>
+                Original ingredient: {ingredient.source.text}{ingredient.source
+                  .grams !== null
+                  ? ` · ${display(ingredient.source.grams)} g originally`
+                  : ''}
+              </p>
+            {:else if ingredient.text}<p>From recipe: {ingredient.text}</p>{/if}
+            <strong
+              >{ingredient.name || 'No catalogue match — search below'}</strong
+            >
+            {#if ingredient.food_id}<LastUsed
+                foodId={ingredient.food_id}
+              />{/if}
+            {#if ingredient.brand}<span class="ingredient-brand"
+                >{ingredient.brand}</span
+              >{/if}
+            <label
+              ><input type="checkbox" bind:checked={ingredient.showNutrition} />
+              Show nutrition for {ingredient.name || 'this ingredient'}</label
+            >
+            {#if ingredient.showNutrition && ingredient.food_id}
+              {#if nutrition[ingredient.food_id]}
+                <table class="nutrition">
+                  <thead
+                    ><tr
+                      ><th>Nutrient</th><th>Per 100 g</th><th
+                        >For {display(ingredientGrams(ingredient))} g</th
+                      ></tr
+                    ></thead
+                  >
+                  <tbody
+                    >{#each macros as macro}
+                      <tr
+                        ><th>{macro.label}</th>
+                        <td
+                          >{display(
+                            forPortion(
+                              nutrition[ingredient.food_id],
+                              macro.key,
+                              100,
+                            ),
+                          )}
+                          {macro.unit}</td
+                        >
+                        <td
+                          >{display(
+                            forPortion(
+                              nutrition[ingredient.food_id],
+                              macro.key,
+                              ingredientGrams(ingredient),
+                            ),
+                          )}
+                          {macro.unit}</td
+                        ></tr
+                      >
+                    {/each}</tbody
+                  >
+                </table>
+                <details>
+                  <summary>All reported nutrients</summary>
+                  <ul>
+                    {#each nutrition[ingredient.food_id] as nutrient}
+                      <li>
+                        {nutrient.key}: {display(nutrient.amount_per_100g)} per 100
+                        g · {display(
+                          forPortion(
+                            nutrition[ingredient.food_id],
+                            nutrient.key,
+                            ingredientGrams(ingredient),
+                          ),
+                        )} for {display(ingredientGrams(ingredient))} g
+                      </li>
+                    {/each}
+                  </ul>
+                </details>
+              {:else if failedNutrition[ingredient.food_id]}
+                <p>Could not load nutrition for {ingredient.name}.</p>
+                <button
+                  type="button"
+                  class="quiet"
+                  onclick={() => loadNutrition(ingredient.food_id, true)}
+                  >Retry nutrition</button
+                >
+              {:else}<p>Loading nutrition…</p>{/if}
+            {/if}
+            {#if ingredient.matches?.length}
+              <details>
+                <summary>Matched foods</summary>
+                {#each ingredient.matches as match (match.id)}
+                  <button
+                    type="button"
+                    aria-pressed={ingredient.food_id === match.id}
+                    onclick={() => selectIngredient(index, match)}
+                  >
+                    {match.name} · {match.brand || match.source}<LastUsed
+                      foodId={match.id}
+                    />
+                  </button>
                 {/each}
-              </ul></details>
-            {:else if failedNutrition[ingredient.food_id]}
-              <p>Could not load nutrition for {ingredient.name}.</p>
-              <button type="button" class="quiet" onclick={() => loadNutrition(ingredient.food_id, true)}>Retry nutrition</button>
-            {:else}<p>Loading nutrition…</p>{/if}
-          {/if}
-          {#if ingredient.matches?.length}
-            <details><summary>Matched foods</summary>
-              {#each ingredient.matches as match (match.id)}
-                <button type="button" aria-pressed={ingredient.food_id === match.id} onclick={() => selectIngredient(index, match)}>
-                  {match.name} · {match.brand || match.source}<LastUsed foodId={match.id} />
-                </button>
-              {/each}
-            </details>
-          {/if}
-          <FoodSearch bind:query={ingredient.lookup} bind:results={ingredient.results} time={mealTime}
-            label="Find a different ingredient" onSelect={(food) => selectIngredient(index, food)} />
-          {#if ingredient.portions.length}
-            <PortionPicker portions={ingredient.portions} group={`recipe-${index}`}
-              bind:portionId={ingredient.portionId} bind:quantity={ingredient.quantity} />
-          {:else}<p>Loading portions…</p>{/if}
-          {#if ingredient.portionReference}<PortionReference reference={ingredient.portionReference} />{/if}
-          {#if ingredient.food_id}
-            {#key ingredient.food_id}
-              <IngredientCopy foodId={ingredient.food_id} foodName={ingredient.name}
-                existingReference={ingredient.portionReference} existingPortions={ingredient.portions}
-                requestedMeasure={selectedMeasure(ingredient.portions, ingredient.portionId, ingredient.quantity)}
-                onCreated={(food, selection) => {
-                  const grams = ingredientGrams(ingredient);
-                  ingredient.food_id = food.id; ingredient.name = food.name; ingredient.brand = food.brand;
-                  ingredient.portions = food.portions; ingredient.portionReference = food.portion_reference;
-                  const portion = food.portions[0];
-                  ingredient.portionId = selection?.portionId ?? portion.id;
-                  ingredient.quantity = selection?.quantity ?? grams / portion.grams;
-                }} />
-            {/key}
-          {/if}
-          <EditDeleteAction kind="delete" ariaLabel={`Remove ${ingredient.name} from recipe`} onclick={() => ingredients = ingredients.filter((_, i) => i !== index)} />
+              </details>
+            {/if}
+            <FoodSearch
+              bind:query={ingredient.lookup}
+              bind:results={ingredient.results}
+              time={mealTime}
+              label="Find a different ingredient"
+              onSelect={(food) => selectIngredient(index, food)}
+            />
+            {#if ingredient.portions.length}
+              <PortionPicker
+                portions={ingredient.portions}
+                group={`recipe-${index}`}
+                bind:portionId={ingredient.portionId}
+                bind:quantity={ingredient.quantity}
+              />
+            {:else}<p>Loading portions…</p>{/if}
+            {#if ingredient.portionReference}<PortionReference
+                reference={ingredient.portionReference}
+              />{/if}
+            {#if ingredient.food_id}
+              {#key ingredient.food_id}
+                <IngredientCopy
+                  foodId={ingredient.food_id}
+                  foodName={ingredient.name}
+                  existingReference={ingredient.portionReference}
+                  existingPortions={ingredient.portions}
+                  requestedMeasure={selectedMeasure(
+                    ingredient.portions,
+                    ingredient.portionId,
+                    ingredient.quantity,
+                  )}
+                  onCreated={(food, selection) => {
+                    const grams = ingredientGrams(ingredient);
+                    ingredient.food_id = food.id;
+                    ingredient.name = food.name;
+                    ingredient.brand = food.brand;
+                    ingredient.portions = food.portions;
+                    ingredient.portionReference = food.portion_reference;
+                    const portion = food.portions[0];
+                    ingredient.portionId = selection?.portionId ?? portion.id;
+                    ingredient.quantity =
+                      selection?.quantity ?? grams / portion.grams;
+                  }}
+                />
+              {/key}
+            {/if}
+            <EditDeleteAction
+              kind="delete"
+              ariaLabel={`Remove ${ingredient.name} from recipe`}
+              onclick={() =>
+                (ingredients = ingredients.filter((_, i) => i !== index))}
+            />
           </div>
         </details>
       {/each}
-      <label>Meal time for ingredient defaults <input type="time" bind:value={mealTime} /></label>
-      <small>New ingredients use your latest amount near this time; existing amounts are unchanged.</small>
+      <label
+        >Meal time for ingredient defaults <input
+          type="time"
+          bind:value={mealTime}
+        /></label
+      >
+      <small
+        >New ingredients use your latest amount near this time; existing amounts
+        are unchanged.</small
+      >
       <FoodSearch bind:query bind:results time={mealTime} onSelect={add} />
     </section>
-    {#if id}<section class="card"><p><strong>History warning:</strong> editing a recipe normally affects only future logs. Recalculating past entries also updates historical expenditure estimates. Prior servings use the revised yield; direct gram logs stay unchanged.</p>
-      <label><input type="checkbox" bind:checked={reviseHistory} /> Edit prior entries</label>
-    </section>{/if}
-    <button class="action" type="submit" disabled={busy || !ingredients.length || ingredients.some((item) => !item.food_id || !item.portions.some((p) => p.id === item.portionId) || !Number.isFinite(ingredientGrams(item)) || ingredientGrams(item) <= 0)}>Save recipe</button>
+    {#if id}<section class="card">
+        <p>
+          <strong>History warning:</strong> editing a recipe normally affects only
+          future logs. Recalculating past entries also updates historical expenditure
+          estimates. Prior servings use the revised yield; direct gram logs stay unchanged.
+        </p>
+        <label
+          ><input type="checkbox" bind:checked={reviseHistory} /> Edit prior entries</label
+        >
+      </section>{/if}
+    <button
+      class="action"
+      type="submit"
+      disabled={busy ||
+        !ingredients.length ||
+        ingredients.some(
+          (item) =>
+            !item.food_id ||
+            !item.portions.some((p) => p.id === item.portionId) ||
+            !Number.isFinite(ingredientGrams(item)) ||
+            ingredientGrams(item) <= 0,
+        )}>Save recipe</button
+    >
   </form>
 </main>
+
 <style>
-  .recipe-describe { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .75rem 1.5rem; border: 1px solid var(--ink); border-radius: 0; background: var(--ink); color: var(--paper); font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; }
-  .recipe-describe:hover, .recipe-describe:focus-visible { background: var(--ink-hover); }
-  .ingredient-card { border: 1px solid var(--hairline); padding: 0; margin: 1rem 0; background: var(--paper); }
-  .ingredient-card.alternate { background: color-mix(in srgb, var(--ink) 7%, var(--paper)); }
-  .ingredient-card > summary { padding: 1rem; cursor: pointer; }
-  .ingredient-heading { font-weight: 600; overflow-wrap: anywhere; }
-  .ingredient-amount { display: block; margin-top: .35rem; color: var(--ink-soft); }
-  .ingredient-macros { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .5rem; font-size: .85rem; }
-  .ingredient-editor { padding: 1rem; border-top: 1px solid var(--hairline); }
-  .nutrition-warning { border-left: 3px solid var(--ink-soft); padding: 1rem; margin-top: 1rem; background: color-mix(in srgb, var(--ink) 7%, var(--paper)); }
-  .nutrition-warning p:last-child, .nutrition-warning ul { margin-bottom: 0; }
-  .source-photo { display: block; width: 100%; height: auto; max-height: 32rem; object-fit: contain; }
-  .ingredient-source { display: block; margin-top: .35rem; font-size: .85rem; overflow-wrap: anywhere; }
-  .ingredient-brand { display: block; font-style: italic; color: var(--ink-soft); }
+  .recipe-describe {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3rem;
+    padding: 0.75rem 1.5rem;
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: 0.85rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .recipe-describe:hover,
+  .recipe-describe:focus-visible {
+    background: var(--ink-hover);
+  }
+  .ingredient-card {
+    border: 1px solid var(--hairline);
+    padding: 0;
+    margin: 1rem 0;
+    background: var(--paper);
+  }
+  .ingredient-card.alternate {
+    background: color-mix(in srgb, var(--ink) 7%, var(--paper));
+  }
+  .ingredient-card > summary {
+    padding: 1rem;
+    cursor: pointer;
+  }
+  .ingredient-heading {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .ingredient-amount {
+    display: block;
+    margin-top: 0.35rem;
+    color: var(--ink-soft);
+  }
+  .ingredient-macros {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin-top: 0.5rem;
+    font-size: 0.85rem;
+  }
+  .ingredient-editor {
+    padding: 1rem;
+    border-top: 1px solid var(--hairline);
+  }
+  .nutrition-warning {
+    border-left: 3px solid var(--ink-soft);
+    padding: 1rem;
+    margin-top: 1rem;
+    background: color-mix(in srgb, var(--ink) 7%, var(--paper));
+  }
+  .nutrition-warning p:last-child,
+  .nutrition-warning ul {
+    margin-bottom: 0;
+  }
+  .source-photo {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 32rem;
+    object-fit: contain;
+  }
+  .ingredient-source {
+    display: block;
+    margin-top: 0.35rem;
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+  .ingredient-brand {
+    display: block;
+    font-style: italic;
+    color: var(--ink-soft);
+  }
 </style>

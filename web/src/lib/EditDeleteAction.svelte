@@ -1,8 +1,17 @@
 <script lang="ts">
   import { Pencil, Trash2 } from '@lucide/svelte';
 
-  let { kind, label = kind === 'edit' ? 'Edit' : 'Remove', ariaLabel = label,
-    href, onclick, disabled = false, expanded, controls, danger = false }: {
+  let {
+    kind,
+    label = kind === 'edit' ? 'Edit' : 'Remove',
+    ariaLabel = label,
+    href,
+    onclick,
+    disabled = false,
+    expanded,
+    controls,
+    danger = false,
+  }: {
     kind: 'edit' | 'delete';
     label?: string;
     ariaLabel?: string;
@@ -25,13 +34,30 @@
 {/snippet}
 
 {#if href}
-  <a class="icon-action" class:danger {href} aria-label={ariaLabel}>{@render content()}</a>
+  <a class="icon-action" class:danger {href} aria-label={ariaLabel}
+    >{@render content()}</a
+  >
 {:else}
-  <button type="button" class="icon-action" class:danger {disabled} {onclick}
-    aria-label={ariaLabel} aria-expanded={expanded} aria-controls={controls}>{@render content()}</button>
+  <button
+    type="button"
+    class="icon-action"
+    class:danger
+    {disabled}
+    {onclick}
+    aria-label={ariaLabel}
+    aria-expanded={expanded}
+    aria-controls={controls}>{@render content()}</button
+  >
 {/if}
 
 <style>
-  .danger { margin: 0; background: #661b32; color: #fff; }
-  .danger:hover, .danger:focus-visible { background: #4c1123; }
+  .danger {
+    margin: 0;
+    background: #661b32;
+    color: #fff;
+  }
+  .danger:hover,
+  .danger:focus-visible {
+    background: #4c1123;
+  }
 </style>

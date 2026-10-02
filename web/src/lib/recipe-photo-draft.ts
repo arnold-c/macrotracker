@@ -7,7 +7,8 @@ function photoStore(): Promise<IDBDatabase> {
     request.onupgradeneeded = () => request.result.createObjectStore('photos');
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('Could not open recipe photo storage'));
+    request.onblocked = () =>
+      reject(new Error('Could not open recipe photo storage'));
   });
 }
 
@@ -21,7 +22,9 @@ export async function clearRecipePhotos(): Promise<void> {
       transaction.onabort = () => reject(transaction.error);
       transaction.onerror = () => reject(transaction.error);
     });
-  } finally { database.close(); }
+  } finally {
+    database.close();
+  }
 }
 
 export async function storeRecipePhoto(image: string): Promise<string> {
@@ -47,7 +50,9 @@ export async function storeRecipePhoto(image: string): Promise<string> {
       transaction.onerror = () => reject(transaction.error);
     });
     return key;
-  } finally { database.close(); }
+  } finally {
+    database.close();
+  }
 }
 
 export async function takeRecipePhoto(key: string): Promise<string> {
@@ -60,10 +65,18 @@ export async function takeRecipePhoto(key: string): Promise<string> {
       const store = transaction.objectStore('photos');
       const request = store.get(key);
       store.delete(key);
-      transaction.oncomplete = () => request.result?.image && request.result.owner === owner
-        ? resolve(request.result.image) : reject(new Error('The original recipe photo draft is missing. Import the photo again.'));
+      transaction.oncomplete = () =>
+        request.result?.image && request.result.owner === owner
+          ? resolve(request.result.image)
+          : reject(
+              new Error(
+                'The original recipe photo draft is missing. Import the photo again.',
+              ),
+            );
       transaction.onabort = () => reject(transaction.error);
       transaction.onerror = () => reject(transaction.error);
     });
-  } finally { database.close(); }
+  } finally {
+    database.close();
+  }
 }

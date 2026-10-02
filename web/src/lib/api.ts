@@ -1,4 +1,7 @@
-export interface Nutrient { key: string; amount: number }
+export interface Nutrient {
+  key: string;
+  amount: number;
+}
 export interface DiaryEntry {
   id: string;
   food_id: string;
@@ -18,17 +21,36 @@ export interface DiaryEntry {
 }
 export interface TodaySummary {
   date: string;
-  diary: { entry_count: number; logged: boolean; incomplete: boolean; nutrients: Nutrient[] };
-  target: { calories: number; protein_g: number; fat_g: number; carbohydrate_g: number } | null;
+  diary: {
+    entry_count: number;
+    logged: boolean;
+    incomplete: boolean;
+    nutrients: Nutrient[];
+  };
+  target: {
+    calories: number;
+    protein_g: number;
+    fat_g: number;
+    carbohydrate_g: number;
+  } | null;
   trend_kg: number | null;
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, public details: unknown = null) {
-    const message = typeof details === 'string' && details.trim()
-      ? details.trim()
-      : details && typeof details === 'object' && 'message' in details && typeof details.message === 'string' && details.message.trim()
-        ? details.message : `Request failed (${status})`;
+  constructor(
+    public status: number,
+    public details: unknown = null,
+  ) {
+    const message =
+      typeof details === 'string' && details.trim()
+        ? details.trim()
+        : details &&
+            typeof details === 'object' &&
+            'message' in details &&
+            typeof details.message === 'string' &&
+            details.message.trim()
+          ? details.message
+          : `Request failed (${status})`;
     super(message);
     this.name = 'ApiError';
   }
@@ -38,28 +60,51 @@ async function failure(response: Response): Promise<ApiError> {
   let details: unknown = null;
   try {
     const body = await response.text();
-    try { details = JSON.parse(body); } catch {
+    try {
+      details = JSON.parse(body);
+    } catch {
       // Import validation uses text/plain; never expose a proxy's HTML error page.
-      if (response.headers.get('content-type')?.split(';')[0].trim() === 'text/plain') details = body;
+      if (
+        response.headers.get('content-type')?.split(';')[0].trim() ===
+        'text/plain'
+      )
+        details = body;
     }
-  } catch { /* Preserve HTTP status/authentication handling if the body cannot be read. */ }
+  } catch {
+    /* Preserve HTTP status/authentication handling if the body cannot be read. */
+  }
   const error = new ApiError(response.status, details);
-  const passwordRequired = details && typeof details === 'object' && 'code' in details
-    && details.code === 'password_change_required';
-  if (typeof window !== 'undefined' && (response.status === 401 || passwordRequired)) {
+  const passwordRequired =
+    details &&
+    typeof details === 'object' &&
+    'code' in details &&
+    details.code === 'password_change_required';
+  if (
+    typeof window !== 'undefined' &&
+    (response.status === 401 || passwordRequired)
+  ) {
     window.dispatchEvent(new Event('tracker-auth-required'));
   }
   return error;
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/v1${path}`, { ...init, credentials: 'same-origin', cache: 'no-store' });
+  const response = await fetch(`/api/v1${path}`, {
+    ...init,
+    credentials: 'same-origin',
+    cache: 'no-store',
+  });
   if (!response.ok) throw await failure(response);
-  return response.status === 204 ? undefined as T : response.json() as Promise<T>;
+  return response.status === 204
+    ? (undefined as T)
+    : (response.json() as Promise<T>);
 }
 
 export async function apiOptional<T>(path: string): Promise<T | null> {
-  const response = await fetch(`/api/v1${path}`, { credentials: 'same-origin', cache: 'no-store' });
+  const response = await fetch(`/api/v1${path}`, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+  });
   if (response.status === 404) return null;
   if (!response.ok) throw await failure(response);
   return response.json() as Promise<T>;

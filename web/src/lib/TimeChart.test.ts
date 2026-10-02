@@ -8,7 +8,9 @@ it('defaults reports to 3M and programs to all time, restoring only this report 
   expect(chart).toContain('sharedWindow = savedView.customWindow');
   expect(chart).toContain('savedView?.offset ?? 0');
   expect(chart).toContain('reportSession.view = {');
-  expect(chart).toContain('if (endDate && endDate < today) selectedEnd = endDate');
+  expect(chart).toContain(
+    'if (endDate && endDate < today) selectedEnd = endDate',
+  );
   expect(chart).not.toContain('localStorage');
   const mount = chart.slice(
     chart.indexOf('onMount(() =>'),

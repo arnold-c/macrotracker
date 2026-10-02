@@ -9,7 +9,10 @@ const day = (offset: number) => {
 // Ten distinct measurements in the past 14 days means at most four missing.
 describe('weight trend coverage', () => {
   it('switches from dotted to solid at 10 days and back after coverage decays', () => {
-    const points = Array.from({ length: 27 }, (_, i) => ({ date: day(i), value: 80 - i / 10 }));
+    const points = Array.from({ length: 27 }, (_, i) => ({
+      date: day(i),
+      value: 80 - i / 10,
+    }));
     const dates = Array.from({ length: 10 }, (_, i) => day(i));
     const { solid, sparse } = weightTrendLines(points, dates);
     expect(sparse[8].value).toBe(points[8].value);
@@ -21,7 +24,10 @@ describe('weight trend coverage', () => {
   });
 
   it('does not count multiple weigh-ins on the same day twice', () => {
-    const points = Array.from({ length: 10 }, (_, i) => ({ date: day(i), value: 80 }));
+    const points = Array.from({ length: 10 }, (_, i) => ({
+      date: day(i),
+      value: 80,
+    }));
     const dates = [...Array.from({ length: 9 }, (_, i) => day(i)), day(0)];
     const { solid, sparse } = weightTrendLines(points, dates);
     expect(solid[9].value).toBeNull();

@@ -7,13 +7,21 @@ class Surface extends EventTarget {
 }
 function pointer(type: string, values: Record<string, unknown> = {}) {
   return Object.assign(new Event(type, { cancelable: true }), {
-    pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 0, clientY: 0, ...values
+    pointerType: 'touch',
+    pointerId: 1,
+    isPrimary: true,
+    clientX: 0,
+    clientY: 0,
+    ...values,
   });
 }
 function setup(enabled = true) {
   const surface = new Surface();
   const navigate = vi.fn();
-  const action = swipeDays(surface as unknown as HTMLElement, { navigate, enabled });
+  const action = swipeDays(surface as unknown as HTMLElement, {
+    navigate,
+    enabled,
+  });
   const send = (type: string, values: Record<string, unknown> = {}) => {
     const event = pointer(type, values);
     surface.dispatchEvent(event);
@@ -26,10 +34,16 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('window', new EventTarget());
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('diary day swipes', () => {
-  it.each([[80, -1], [-80, 1]])('maps a %s px swipe to day offset %s', (x, direction) => {
+  it.each([
+    [80, -1],
+    [-80, 1],
+  ])('maps a %s px swipe to day offset %s', (x, direction) => {
     const { send, navigate } = setup();
     send('pointerdown');
     const move = send('pointermove', { clientX: x, clientY: 10 });
@@ -45,7 +59,11 @@ describe('diary day swipes', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it.each([[0, 100], [70, 60], [80, 100]])('ignores vertical and diagonal movement (%s, %s)', (x, y) => {
+  it.each([
+    [0, 100],
+    [70, 60],
+    [80, 100],
+  ])('ignores vertical and diagonal movement (%s, %s)', (x, y) => {
     const { send, navigate } = setup();
     send('pointerdown');
     send('pointermove', { clientX: x, clientY: y });
@@ -82,15 +100,22 @@ describe('diary day swipes', () => {
     send('pointermove', { clientX: -80 });
     vi.advanceTimersByTime(selectionHoldMs);
     send('pointerup', { clientX: -80 });
-    const click = Object.assign(new Event('click', { cancelable: true }), { detail: 1 });
+    const click = Object.assign(new Event('click', { cancelable: true }), {
+      detail: 1,
+    });
     surface.dispatchEvent(click);
     expect(navigate).toHaveBeenCalledExactlyOnceWith(1);
     expect(select).not.toHaveBeenCalled();
     expect(click.defaultPrevented).toBe(true);
-    const mouse = Object.assign(new Event('click', { cancelable: true }), { detail: 1, pointerType: 'mouse' });
+    const mouse = Object.assign(new Event('click', { cancelable: true }), {
+      detail: 1,
+      pointerType: 'mouse',
+    });
     surface.dispatchEvent(mouse);
     expect(mouse.defaultPrevented).toBe(false);
-    const keyboard = Object.assign(new Event('click', { cancelable: true }), { detail: 0 });
+    const keyboard = Object.assign(new Event('click', { cancelable: true }), {
+      detail: 0,
+    });
     surface.dispatchEvent(keyboard);
     expect(keyboard.defaultPrevented).toBe(false);
     hold.destroy();
@@ -118,7 +143,9 @@ describe('diary day swipes', () => {
     send('pointerdown');
     send('pointerup', { clientX: 100 });
     expect(navigate).not.toHaveBeenCalled();
-    expect(surface.closest).toHaveBeenCalledWith('input, textarea, select, form, a, button:not(.entry-name):not(.hour-select), .diary-drag-start, [contenteditable]');
+    expect(surface.closest).toHaveBeenCalledWith(
+      'input, textarea, select, form, a, button:not(.entry-name):not(.hour-select), .diary-drag-start, [contenteditable]',
+    );
   });
 
   it('does not block a separate control tap after a swipe', () => {
@@ -126,7 +153,9 @@ describe('diary day swipes', () => {
     send('pointerdown');
     send('pointerup', { clientX: 100 });
     surface.closest.mockReturnValue({});
-    const controlTap = Object.assign(new Event('click', { cancelable: true }), { detail: 1 });
+    const controlTap = Object.assign(new Event('click', { cancelable: true }), {
+      detail: 1,
+    });
     surface.dispatchEvent(controlTap);
     expect(controlTap.defaultPrevented).toBe(false);
   });
@@ -166,7 +195,9 @@ describe('diary day swipes', () => {
     send('pointerup', { clientX: 100 });
     send('pointerdown');
     send('pointerup', { clientX: 100 });
-    const click = Object.assign(new Event('click', { cancelable: true }), { detail: 1 });
+    const click = Object.assign(new Event('click', { cancelable: true }), {
+      detail: 1,
+    });
     surface.dispatchEvent(click);
     expect(navigate).not.toHaveBeenCalled();
     expect(click.defaultPrevented).toBe(false);

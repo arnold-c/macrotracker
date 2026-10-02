@@ -16,13 +16,17 @@ describe('diary logging date and time', () => {
   });
 
   it('shows a date selector before scanning, with time chosen after the scan', () => {
-    const { body } = render(DiaryDateTime, { props: { date, showTime: false } });
+    const { body } = render(DiaryDateTime, {
+      props: { date, showTime: false },
+    });
     expect(body).toContain('type="date"');
     expect(body).not.toContain('type="time"');
   });
 
   it('disables both selectors during logging', () => {
-    const { body } = render(DiaryDateTime, { props: { date, time, disabled: true } });
+    const { body } = render(DiaryDateTime, {
+      props: { date, time, disabled: true },
+    });
     expect(body.match(/disabled/g)).toHaveLength(2);
   });
 
@@ -30,8 +34,13 @@ describe('diary logging date and time', () => {
     const draft = diaryTime(date, time);
     const eaten = new Date(draft.eaten_at);
     expect(draft.local_date).toBe(date);
-    expect([eaten.getFullYear(), eaten.getMonth() + 1, eaten.getDate(), eaten.getHours(), eaten.getMinutes()])
-      .toEqual([2026, 10, 3, 9, 45]);
+    expect([
+      eaten.getFullYear(),
+      eaten.getMonth() + 1,
+      eaten.getDate(),
+      eaten.getHours(),
+      eaten.getMinutes(),
+    ]).toEqual([2026, 10, 3, 9, 45]);
     expect(() => diaryTime('', time)).toThrow('valid');
     expect(() => diaryTime(date, '')).toThrow('valid');
   });

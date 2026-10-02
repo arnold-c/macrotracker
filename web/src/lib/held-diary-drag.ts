@@ -1,20 +1,33 @@
 import type { SelectionHold } from './hold-to-select';
 
 type Point = { x: number; y: number };
-type HeldDragCallbacks = { onRelease: (moved: boolean) => void; onCancel: () => void };
+type HeldDragCallbacks = {
+  onRelease: (moved: boolean) => void;
+  onCancel: () => void;
+};
 
 /** The hidden endpoint enables the library's zone without a visible grip. */
 export function armDiaryDrag(node: HTMLElement, point: Point): boolean {
   const handle = node.querySelector<HTMLElement>('.diary-drag-start');
   if (!handle) return false;
-  handle.dispatchEvent(new MouseEvent('mousedown', {
-    bubbles: true, cancelable: true, button: 0, clientX: point.x, clientY: point.y
-  }));
+  handle.dispatchEvent(
+    new MouseEvent('mousedown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: point.x,
+      clientY: point.y,
+    }),
+  );
   return true;
 }
 
 /** Track a held touch immediately; arm dragging after selection has rendered. */
-export function beginHeldDiaryDrag(node: HTMLElement, hold: SelectionHold, callbacks: HeldDragCallbacks) {
+export function beginHeldDiaryDrag(
+  node: HTMLElement,
+  hold: SelectionHold,
+  callbacks: HeldDragCallbacks,
+) {
   if (!hold.isActive()) return;
   let finished = false;
   let armed = false;
@@ -29,7 +42,9 @@ export function beginHeldDiaryDrag(node: HTMLElement, hold: SelectionHold, callb
     window.removeEventListener('touchmove', move, { capture: true });
     window.removeEventListener('touchend', release, { capture: true });
     window.removeEventListener('touchcancel', cancel, { capture: true });
-    window.removeEventListener('touchstart', additionalTouch, { capture: true });
+    window.removeEventListener('touchstart', additionalTouch, {
+      capture: true,
+    });
   }
   function release() {
     cleanup();
@@ -44,10 +59,15 @@ export function beginHeldDiaryDrag(node: HTMLElement, hold: SelectionHold, callb
   function forwardMove() {
     // Use the mouse path before native touch handlers run, so their touch-delay
     // guard cannot cancel this already-held gesture or require another hold.
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: position.x, clientY: position.y }));
+    window.dispatchEvent(
+      new MouseEvent('mousemove', { clientX: position.x, clientY: position.y }),
+    );
   }
   function move(event: TouchEvent) {
-    if (event.touches.length !== 1) { cancel(); return; }
+    if (event.touches.length !== 1) {
+      cancel();
+      return;
+    }
     event.preventDefault();
     const touch = event.touches[0];
     position = { x: touch.clientX, y: touch.clientY };
@@ -69,6 +89,6 @@ export function beginHeldDiaryDrag(node: HTMLElement, hold: SelectionHold, callb
       // Arming alone does not move anything: a stationary release just selects.
       armed = armDiaryDrag(node, hold);
       if (armed && moved) forwardMove();
-    }
+    },
   };
 }

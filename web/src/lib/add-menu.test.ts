@@ -7,7 +7,10 @@ it('uses the food-only menu in hour headers, leaving the main Add menu unrestric
   expect(diary).toMatch(/<AddMenu[^>]*\bfoodOnly\b/);
   expect(nav).toContain('<AddMenu date={selectedDate} />');
   expect(source).toContain('foodOnly = false');
-  const foodOnlySource = source.replace(/\{#if !foodOnly\}[\s\S]*?\{\/if\}/g, '');
+  const foodOnlySource = source.replace(
+    /\{#if !foodOnly\}[\s\S]*?\{\/if\}/g,
+    '',
+  );
   expect(foodOnlySource).toContain("dated('/foods')");
   expect(foodOnlySource).toContain("dated('/scan')");
   expect(foodOnlySource).toContain("dated('/describe')");

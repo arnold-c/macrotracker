@@ -6,9 +6,16 @@ export interface DescribedSource {
 }
 
 /** Source amounts are a read-only reference, never the edited selected mass. */
-export function describedIngredient(source: DescribedSource, food: Pick<Food, 'id' | 'name' | 'brand'>, grams: number) {
+export function describedIngredient(
+  source: DescribedSource,
+  food: Pick<Food, 'id' | 'name' | 'brand'>,
+  grams: number,
+) {
   return {
-    food_id: food.id, name: food.name, brand: food.brand, grams,
-    source: { text: source.source_text, grams: source.source_grams }
+    food_id: food.id,
+    name: food.name,
+    brand: food.brand,
+    grams,
+    source: { text: source.source_text, grams: source.source_grams },
   };
 }

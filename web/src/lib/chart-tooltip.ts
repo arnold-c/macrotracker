@@ -11,20 +11,35 @@ export interface TooltipSeries {
   /** Show an explicit + for positive values, e.g. a calorie surplus. */
   signed?: boolean;
 }
-export interface TooltipRow { label: string; color: string; value: number | null; signed: boolean }
+export interface TooltipRow {
+  label: string;
+  color: string;
+  value: number | null;
+  signed: boolean;
+}
 
 /** One row per hover label with the value on `date`. The last point on a
  * date wins, so a step's inferred value is shown rather than its corner. */
-export function tooltipRows(series: TooltipSeries[], date: string): TooltipRow[] {
+export function tooltipRows(
+  series: TooltipSeries[],
+  date: string,
+): TooltipRow[] {
   const rows = new Map<string, TooltipRow & { optional: boolean }>();
   for (const s of series) {
     const label = s.hoverLabel ?? s.label;
-    const row = rows.get(label) ?? { label, color: s.color, value: null, signed: !!s.signed, optional: true };
-    row.value ??= s.points.findLast(p => p.date === date)?.value ?? null;
+    const row = rows.get(label) ?? {
+      label,
+      color: s.color,
+      value: null,
+      signed: !!s.signed,
+      optional: true,
+    };
+    row.value ??= s.points.findLast((p) => p.date === date)?.value ?? null;
     row.optional &&= !!s.optional;
     rows.set(label, row);
   }
-  return [...rows.values()].filter(row => row.value !== null || !row.optional)
+  return [...rows.values()]
+    .filter((row) => row.value !== null || !row.optional)
     .map(({ optional: _, ...row }) => row);
 }
 

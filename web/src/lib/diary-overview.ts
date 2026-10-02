@@ -1,6 +1,10 @@
 // Separate thresholds keep small scroll movements from reversing a fold.
 // A manual choice belongs to the current diary date, not the scroll position.
-export function overviewFoldedAt(top: number, folded: boolean, manual: boolean): boolean {
+export function overviewFoldedAt(
+  top: number,
+  folded: boolean,
+  manual: boolean,
+): boolean {
   if (manual) return folded;
   return folded ? top < 0 : top < -64;
 }
@@ -11,7 +15,10 @@ type Options = { folded: boolean };
 // up AFTER the entries, not between them and the overview. Otherwise a short
 // diary loses scroll range, the browser clamps scrollY, and its overview marker
 // crosses the unfolding threshold again.
-export function preserveOverviewScrollRange(page: HTMLElement, options: Options) {
+export function preserveOverviewScrollRange(
+  page: HTMLElement,
+  options: Options,
+) {
   let folded = options.folded;
   let expandedHeight = page.getBoundingClientRect().height;
   let unfolding = false;
@@ -21,7 +28,8 @@ export function preserveOverviewScrollRange(page: HTMLElement, options: Options)
   function measure() {
     if (destroyed) return;
     const panel = page.querySelector('.overview');
-    if (unfolding && !panel?.getAnimations({ subtree: true }).length) unfolding = false;
+    if (unfolding && !panel?.getAnimations({ subtree: true }).length)
+      unfolding = false;
     if (!folded && !unfolding) {
       page.style.minHeight = originalMinHeight;
       expandedHeight = page.getBoundingClientRect().height;
@@ -49,6 +57,6 @@ export function preserveOverviewScrollRange(page: HTMLElement, options: Options)
       observer.disconnect();
       page.removeEventListener('transitionend', measure);
       page.style.minHeight = originalMinHeight;
-    }
+    },
   };
 }

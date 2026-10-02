@@ -7,11 +7,19 @@ class Row extends EventTarget {
 }
 function pointer(type: string, values: Record<string, unknown> = {}) {
   return Object.assign(new Event(type, { cancelable: true }), {
-    pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 0, clientY: 0, ...values
+    pointerType: 'touch',
+    pointerId: 1,
+    isPrimary: true,
+    clientX: 0,
+    clientY: 0,
+    ...values,
   });
 }
 function click(values: Record<string, unknown> = {}) {
-  return Object.assign(new Event('click', { cancelable: true }), { detail: 1, ...values });
+  return Object.assign(new Event('click', { cancelable: true }), {
+    detail: 1,
+    ...values,
+  });
 }
 
 beforeEach(() => {
@@ -91,16 +99,19 @@ describe('touch diary selection', () => {
     expect(select).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['pointerup', 'pointercancel'])('cancels on %s before the hold completes', (type) => {
-    const { row, select } = setup();
-    row.dispatchEvent(pointer('pointerdown'));
-    row.dispatchEvent(pointer(type));
-    vi.advanceTimersByTime(selectionHoldMs);
-    expect(select).not.toHaveBeenCalled();
-    const afterGesture = click();
-    row.dispatchEvent(afterGesture);
-    expect(afterGesture.defaultPrevented).toBe(type === 'pointercancel');
-  });
+  it.each(['pointerup', 'pointercancel'])(
+    'cancels on %s before the hold completes',
+    (type) => {
+      const { row, select } = setup();
+      row.dispatchEvent(pointer('pointerdown'));
+      row.dispatchEvent(pointer(type));
+      vi.advanceTimersByTime(selectionHoldMs);
+      expect(select).not.toHaveBeenCalled();
+      const afterGesture = click();
+      row.dispatchEvent(afterGesture);
+      expect(afterGesture.defaultPrevented).toBe(type === 'pointercancel');
+    },
+  );
 
   it('cancels when the page scrolls', () => {
     const { row, select } = setup();
@@ -117,7 +128,9 @@ describe('touch diary selection', () => {
   it('cancels on a second finger', () => {
     const { row, select } = setup();
     row.dispatchEvent(pointer('pointerdown'));
-    row.dispatchEvent(pointer('pointerdown', { pointerId: 2, isPrimary: false }));
+    row.dispatchEvent(
+      pointer('pointerdown', { pointerId: 2, isPrimary: false }),
+    );
     vi.advanceTimersByTime(selectionHoldMs);
     expect(select).not.toHaveBeenCalled();
   });
@@ -131,7 +144,9 @@ describe('touch diary selection', () => {
     row.dispatchEvent(tap);
     expect(select).not.toHaveBeenCalled();
     expect(tap.defaultPrevented).toBe(false);
-    expect(row.closest).toHaveBeenCalledWith('input, button:not(.entry-name):not(.hour-select), a, form, label, .diary-drag-start, .add-menu');
+    expect(row.closest).toHaveBeenCalledWith(
+      'input, button:not(.entry-name):not(.hour-select), a, form, label, .diary-drag-start, .add-menu',
+    );
   });
 
   it('suppresses the post-hold tap on hour headers just like food rows', () => {
@@ -143,7 +158,9 @@ describe('touch diary selection', () => {
     row.dispatchEvent(tap);
     expect(select).toHaveBeenCalledTimes(1);
     expect(tap.defaultPrevented).toBe(true);
-    expect(row.closest).toHaveBeenCalledWith('input, button:not(.entry-name):not(.hour-select), a, form, label, .diary-drag-start, .add-menu');
+    expect(row.closest).toHaveBeenCalledWith(
+      'input, button:not(.entry-name):not(.hour-select), a, form, label, .diary-drag-start, .add-menu',
+    );
   });
 
   it('preserves mouse and keyboard clicks, even immediately after a touch gesture', () => {
@@ -153,7 +170,10 @@ describe('touch diary selection', () => {
     expect(select).not.toHaveBeenCalled();
     row.dispatchEvent(pointer('pointerdown'));
     row.dispatchEvent(pointer('pointerup'));
-    for (const event of [click({ pointerType: 'mouse' }), click({ detail: 0 })]) {
+    for (const event of [
+      click({ pointerType: 'mouse' }),
+      click({ detail: 0 }),
+    ]) {
       row.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(false);
     }
@@ -174,16 +194,22 @@ describe('touch diary selection', () => {
     expect(hold.isActive()).toBe(false);
   });
 
-  it.each(['pointerup', 'pointercancel', 'second touch', 'destroy'])('invalidates the hold on %s before asynchronous selection finishes', (end) => {
-    const { row, select, action } = setup();
-    row.dispatchEvent(pointer('pointerdown'));
-    vi.advanceTimersByTime(selectionHoldMs);
-    const hold = select.mock.calls[0][0];
-    if (end === 'destroy') action.destroy();
-    else if (end === 'second touch') row.dispatchEvent(pointer('pointerdown', { pointerId: 2, isPrimary: false }));
-    else row.dispatchEvent(pointer(end));
-    expect(hold.isActive()).toBe(false);
-  });
+  it.each(['pointerup', 'pointercancel', 'second touch', 'destroy'])(
+    'invalidates the hold on %s before asynchronous selection finishes',
+    (end) => {
+      const { row, select, action } = setup();
+      row.dispatchEvent(pointer('pointerdown'));
+      vi.advanceTimersByTime(selectionHoldMs);
+      const hold = select.mock.calls[0][0];
+      if (end === 'destroy') action.destroy();
+      else if (end === 'second touch')
+        row.dispatchEvent(
+          pointer('pointerdown', { pointerId: 2, isPrimary: false }),
+        );
+      else row.dispatchEvent(pointer(end));
+      expect(hold.isActive()).toBe(false);
+    },
+  );
 
   it('does not let a later touch revive an earlier hold', () => {
     const { row, select } = setup();

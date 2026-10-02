@@ -1,7 +1,25 @@
 <script lang="ts">
-  import { Plus, Utensils, Scale, ScanBarcode, Sparkles, PackagePlus, ChefHat } from '@lucide/svelte';
-  let { date = '', time = '', label = 'Add items', compact = false, foodOnly = false }: {
-    date?: string; time?: string; label?: string; compact?: boolean; foodOnly?: boolean;
+  import {
+    Plus,
+    Utensils,
+    Scale,
+    ScanBarcode,
+    Sparkles,
+    PackagePlus,
+    ChefHat,
+  } from '@lucide/svelte';
+  let {
+    date = '',
+    time = '',
+    label = 'Add items',
+    compact = false,
+    foodOnly = false,
+  }: {
+    date?: string;
+    time?: string;
+    label?: string;
+    compact?: boolean;
+    foodOnly?: boolean;
   } = $props();
   const dated = (path: string) => {
     const params = new URLSearchParams();
@@ -17,22 +35,53 @@
     {#if !compact}<span class="icon-label" data-label="Add">Add</span>{/if}
   </summary>
   <div class="add-options">
-    <a href={dated('/foods')}><Utensils size={18} strokeWidth={1.5} aria-hidden="true" />Add food to diary</a>
-    {#if !foodOnly}<a href="/weight/new"><Scale size={18} strokeWidth={1.5} aria-hidden="true" />Add weigh-in</a>{/if}
-    <a href={dated('/scan')}><ScanBarcode size={18} strokeWidth={1.5} aria-hidden="true" />Scan barcode</a>
-    <a href={dated('/describe')}><Sparkles size={18} strokeWidth={1.5} aria-hidden="true" />Describe food</a>
+    <a href={dated('/foods')}
+      ><Utensils size={18} strokeWidth={1.5} aria-hidden="true" />Add food to
+      diary</a
+    >
+    {#if !foodOnly}<a href="/weight/new"
+        ><Scale size={18} strokeWidth={1.5} aria-hidden="true" />Add weigh-in</a
+      >{/if}
+    <a href={dated('/scan')}
+      ><ScanBarcode size={18} strokeWidth={1.5} aria-hidden="true" />Scan
+      barcode</a
+    >
+    <a href={dated('/describe')}
+      ><Sparkles size={18} strokeWidth={1.5} aria-hidden="true" />Describe food</a
+    >
     {#if !foodOnly}
-    <a href={dated('/custom-food')}><PackagePlus size={18} strokeWidth={1.5} aria-hidden="true" />Create custom food</a>
-    <a href="/recipe"><ChefHat size={18} strokeWidth={1.5} aria-hidden="true" />Create recipe</a>
+      <a href={dated('/custom-food')}
+        ><PackagePlus size={18} strokeWidth={1.5} aria-hidden="true" />Create
+        custom food</a
+      >
+      <a href="/recipe"
+        ><ChefHat size={18} strokeWidth={1.5} aria-hidden="true" />Create recipe</a
+      >
     {/if}
   </div>
 </details>
 
 <style>
-  .hour-add { margin-left: auto; position: relative; }
-  .hour-add summary { color: inherit; padding: 0.35rem; }
-  .hour-add .add-options { color: var(--ink); top: 100%; bottom: auto; right: 0; left: auto; z-index: 10; }
+  .hour-add {
+    margin-left: auto;
+    position: relative;
+  }
+  .hour-add summary {
+    color: inherit;
+    padding: 0.35rem;
+  }
+  .hour-add .add-options {
+    color: var(--ink);
+    top: 100%;
+    bottom: auto;
+    right: 0;
+    left: auto;
+    z-index: 10;
+  }
   @media (max-width: 899.98px) {
-    .hour-add { grid-column: 2; grid-row: 1; }
+    .hour-add {
+      grid-column: 2;
+      grid-row: 1;
+    }
   }
 </style>

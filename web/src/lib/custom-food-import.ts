@@ -9,13 +9,19 @@ export interface CustomFoodImport {
   nutrients: Record<string, number>;
 }
 export function customFoodImportDraft(row: CustomFoodImport): {
-  name: string; serving: MeasureInput; equivalents: MeasureInput[]; values: Record<string, string>;
+  name: string;
+  serving: MeasureInput;
+  equivalents: MeasureInput[];
+  values: Record<string, string>;
 } {
   const serving = { quantity: row.servings, label: row.serving || 'serving' };
   const massOnly = ['g', 'oz'].includes(serving.label.trim().toLowerCase());
   return {
-    name: row.name, serving,
+    name: row.name,
+    serving,
     equivalents: massOnly ? [] : [{ quantity: row.grams ?? 0, label: 'g' }],
-    values: Object.fromEntries(Object.entries(row.nutrients).map(([key, value]) => [key, String(value)]))
+    values: Object.fromEntries(
+      Object.entries(row.nutrients).map(([key, value]) => [key, String(value)]),
+    ),
   };
 }

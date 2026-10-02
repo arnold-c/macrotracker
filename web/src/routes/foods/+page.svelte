@@ -17,7 +17,12 @@
   import { diaryQueue, diaryTime } from '$lib/diary-queue';
   let replaceId = $state('');
 
-  interface Portion { id: string; name: string; grams: number; is_label_serving: boolean }
+  interface Portion {
+    id: string;
+    name: string;
+    grams: number;
+    is_label_serving: boolean;
+  }
   interface Detail {
     portions: Portion[];
     default_portion_id: string;
@@ -42,10 +47,18 @@
     date = params.get('date') || localDay(new Date());
     replaceId = params.get('replace') || '';
     const now = new Date();
-    time = params.get('time') || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    time =
+      params.get('time') ||
+      `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const barcode = params.get('barcode');
     const saved = params.get('selected');
-    if (saved) void choose({ id: saved, name: params.get('name') || 'Custom food', brand: null, source: 'custom' });
+    if (saved)
+      void choose({
+        id: saved,
+        name: params.get('name') || 'Custom food',
+        brand: null,
+        source: 'custom',
+      });
     else if (barcode) void lookupBarcode(barcode);
   });
 
@@ -53,12 +66,23 @@
     scannedBarcode = code;
     error = '';
     try {
-      const matches = await api<Food[]>(`/foods/barcode/${encodeURIComponent(code)}`);
+      const matches = await api<Food[]>(
+        `/foods/barcode/${encodeURIComponent(code)}`,
+      );
       const preferred = preferredBarcodeMatch(matches);
       if (preferred) await choose(preferred);
-      else if (!matches.length) await goto(withReplacement(`/custom-food?date=${encodeURIComponent(date)}&barcode=${encodeURIComponent(code)}`, replaceId, time));
+      else if (!matches.length)
+        await goto(
+          withReplacement(
+            `/custom-food?date=${encodeURIComponent(date)}&barcode=${encodeURIComponent(code)}`,
+            replaceId,
+            time,
+          ),
+        );
       else results = { custom: matches, common: [], branded: [] };
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Barcode lookup failed'; }
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Barcode lookup failed';
+    }
   }
 
   function searchInput() {
@@ -72,17 +96,27 @@
     detail = null;
     error = '';
     try {
-      const found = await api<Detail>(`/foods/${food.id}?${foodTimeQuery(time)}`);
+      const found = await api<Detail>(
+        `/foods/${food.id}?${foodTimeQuery(time)}`,
+      );
       if (selected?.id === food.id) {
         detail = found;
-        const initial = initialPortion(found.portions, found.default_portion_id, found.default_quantity);
+        const initial = initialPortion(
+          found.portions,
+          found.default_portion_id,
+          found.default_quantity,
+        );
         portionId = initial.id;
         quantity = initial.quantity;
       }
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not load food'; }
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Could not load food';
+    }
   }
 
-  let portion = $derived(detail?.portions.find((item) => item.id === portionId));
+  let portion = $derived(
+    detail?.portions.find((item) => item.id === portionId),
+  );
   let mass = $derived((portion?.grams || 0) * quantity);
   const macros = [
     { key: 'energy', label: 'Calories', unit: 'kcal' },
@@ -90,90 +124,244 @@
     { key: 'carbohydrate', label: 'Carbs', unit: 'g' },
     { key: 'fat', label: 'Fat', unit: 'g' },
     { key: 'fibre', label: 'Fibre', unit: 'g' },
-    { key: 'sugars', label: 'Sugars', unit: 'g' }
+    { key: 'sugars', label: 'Sugars', unit: 'g' },
   ];
-  function display(value: number | undefined) { return value === undefined ? '—' : Number(value.toFixed(1)).toString(); }
+  function display(value: number | undefined) {
+    return value === undefined ? '—' : Number(value.toFixed(1)).toString();
+  }
   async function log(event: SubmitEvent) {
     event.preventDefault();
-    if (!selected || !detail || !portion || !Number.isFinite(quantity) || quantity <= 0) return;
-    const queue = !replaceId && (event.submitter as HTMLButtonElement | null)?.value === 'queue';
+    if (
+      !selected ||
+      !detail ||
+      !portion ||
+      !Number.isFinite(quantity) ||
+      quantity <= 0
+    )
+      return;
+    const queue =
+      !replaceId &&
+      (event.submitter as HTMLButtonElement | null)?.value === 'queue';
     busy = true;
     error = '';
     try {
-      const draft = { food_id: selected.id, portion_id: portion.id, quantity, ...diaryTime(date, time) };
+      const draft = {
+        food_id: selected.id,
+        portion_id: portion.id,
+        quantity,
+        ...diaryTime(date, time),
+      };
       if (queue) {
         diaryQueue.hydrate(sessionStorage);
-        diaryQueue.add([{ ...draft, name: selected.name, brand: selected.brand, portions: detail.portions }]);
+        diaryQueue.add([
+          {
+            ...draft,
+            name: selected.name,
+            brand: selected.brand,
+            portions: detail.portions,
+          },
+        ]);
         selected = null;
         detail = null;
         query = '';
         results = null;
         scannedBarcode = '';
       } else {
-        await api(replaceId ? `/diary/${encodeURIComponent(replaceId)}` : '/diary', { method: replaceId ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(draft) });
+        await api(
+          replaceId ? `/diary/${encodeURIComponent(replaceId)}` : '/diary',
+          {
+            method: replaceId ? 'PATCH' : 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(draft),
+          },
+        );
         await goto(`/diary?date=${date}`);
       }
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not log food'; }
-    finally { busy = false; }
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Could not log food';
+    } finally {
+      busy = false;
+    }
   }
 </script>
 
 <svelte:head><title>Add food · Fitness Tracker</title></svelte:head>
 <main>
   <AppHeader title={replaceId ? 'Replace diary food' : 'Add food'} {date} />
-  {#if replaceId}<p>The selected food will replace the existing entry in place, preserving its date and time.</p>
+  {#if replaceId}<p>
+      The selected food will replace the existing entry in place, preserving its
+      date and time.
+    </p>
     <a href={`/diary?date=${date}`}>Cancel replacement</a>
-    <a href={withReplacement(`/scan?date=${date}`, replaceId, time)}>Barcode scan</a>
-    <a href={withReplacement(`/custom-food?date=${date}`, replaceId, time)}>Label scan</a>
+    <a href={withReplacement(`/scan?date=${date}`, replaceId, time)}
+      >Barcode scan</a
+    >
+    <a href={withReplacement(`/custom-food?date=${date}`, replaceId, time)}
+      >Label scan</a
+    >
   {/if}
-  {#if !replaceId}<DiaryDateTime bind:date bind:time disabled={busy || $diaryQueue.busy} />{/if}
-  <FoodSearch bind:query bind:results {time} onSelect={choose} onInput={searchInput} showResults={!selected} barcode={!!scannedBarcode} />
+  {#if !replaceId}<DiaryDateTime
+      bind:date
+      bind:time
+      disabled={busy || $diaryQueue.busy}
+    />{/if}
+  <FoodSearch
+    bind:query
+    bind:results
+    {time}
+    onSelect={choose}
+    onInput={searchInput}
+    showResults={!selected}
+    barcode={!!scannedBarcode}
+  />
   {#if error}<p class="error" role="alert">{error}</p>
-    {#if scannedBarcode && !selected}<p><a href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`, replaceId, time)}>Create food or scan its label</a></p>{/if}
+    {#if scannedBarcode && !selected}<p>
+        <a
+          href={withReplacement(
+            `/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`,
+            replaceId,
+            time,
+          )}>Create food or scan its label</a
+        >
+      </p>{/if}
   {/if}
   {#if scannedBarcode && results && !selected && !results.custom.length && !results.common.length && !results.branded.length}
-    <a class="action" href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`, replaceId, time)}>Create food or scan its label for this barcode</a>
+    <a
+      class="action"
+      href={withReplacement(
+        `/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}`,
+        replaceId,
+        time,
+      )}>Create food or scan its label for this barcode</a
+    >
   {/if}
-  {#if !selected}<p><a href={withReplacement(date ? `/custom-food?date=${date}` : '/custom-food', replaceId, time)}>Create a custom food</a></p>{/if}
+  {#if !selected}<p>
+      <a
+        href={withReplacement(
+          date ? `/custom-food?date=${date}` : '/custom-food',
+          replaceId,
+          time,
+        )}>Create a custom food</a
+      >
+    </p>{/if}
   {#if selected}
-    <button class="quiet" onclick={() => { selected = null; detail = null; }}>← Results</button>
+    <button
+      class="quiet"
+      onclick={() => {
+        selected = null;
+        detail = null;
+      }}>← Results</button
+    >
     <h2>{selected.name}</h2>
     <LastUsed foodId={selected.id} />
     {#if scannedBarcode}
-      <p>Not the right nutrition or serving size? <a href={withReplacement(`/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}&from=${encodeURIComponent(selected.id)}&name=${encodeURIComponent(selected.name)}&brand=${encodeURIComponent(selected.brand || '')}`, replaceId, time)}>Create a corrected food for this barcode</a>. It will be offered first next time you scan.</p>
+      <p>
+        Not the right nutrition or serving size? <a
+          href={withReplacement(
+            `/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}&from=${encodeURIComponent(selected.id)}&name=${encodeURIComponent(selected.name)}&brand=${encodeURIComponent(selected.brand || '')}`,
+            replaceId,
+            time,
+          )}>Create a corrected food for this barcode</a
+        >. It will be offered first next time you scan.
+      </p>
     {/if}
     {#if detail}
       <form class="card" onsubmit={log}>
-        <PortionPicker portions={detail.portions} bind:portionId bind:quantity />
+        <PortionPicker
+          portions={detail.portions}
+          bind:portionId
+          bind:quantity
+        />
         <h3>Nutrition preview</h3>
-        <p>Values from {selected.source === 'custom' ? 'your custom food' : selected.source === 'off' ? 'Open Food Facts' : selected.source.toUpperCase()}. Confirm the label before logging.</p>
-        <table class="nutrition"><thead><tr><th>Nutrient</th><th>Per 100 g</th><th>For {display(mass)} g</th></tr></thead>
-          <tbody>{#each macros as macro}
-            <tr><th>{macro.label}</th><td>{display(detail.nutrients.find((n) => n.key === macro.key)?.amount_per_100g)} {macro.unit}</td>
-              <td>{display(forPortion(detail.nutrients, macro.key, mass))} {macro.unit}</td></tr>
-          {/each}</tbody>
+        <p>
+          Values from {selected.source === 'custom'
+            ? 'your custom food'
+            : selected.source === 'off'
+              ? 'Open Food Facts'
+              : selected.source.toUpperCase()}. Confirm the label before
+          logging.
+        </p>
+        <table class="nutrition">
+          <thead
+            ><tr
+              ><th>Nutrient</th><th>Per 100 g</th><th>For {display(mass)} g</th
+              ></tr
+            ></thead
+          >
+          <tbody
+            >{#each macros as macro}
+              <tr
+                ><th>{macro.label}</th><td
+                  >{display(
+                    detail.nutrients.find((n) => n.key === macro.key)
+                      ?.amount_per_100g,
+                  )}
+                  {macro.unit}</td
+                >
+                <td
+                  >{display(forPortion(detail.nutrients, macro.key, mass))}
+                  {macro.unit}</td
+                ></tr
+              >
+            {/each}</tbody
+          >
         </table>
-        <details><summary>All reported nutrients</summary><ul>
-          {#each detail.nutrients as nutrient}
-            <li>{nutrient.key}: {display(nutrient.amount_per_100g)} per 100 g · {display(forPortion(detail.nutrients, nutrient.key, mass))} for {display(mass)} g</li>
-          {/each}
-        </ul></details>
+        <details>
+          <summary>All reported nutrients</summary>
+          <ul>
+            {#each detail.nutrients as nutrient}
+              <li>
+                {nutrient.key}: {display(nutrient.amount_per_100g)} per 100 g · {display(
+                  forPortion(detail.nutrients, nutrient.key, mass),
+                )} for {display(mass)} g
+              </li>
+            {/each}
+          </ul>
+        </details>
         <div class="logging-actions">
-          <button class="action" type="submit" value="log" disabled={busy || $diaryQueue.busy || !portion}>{replaceId ? 'Replace food' : 'Log'}</button>
-          {#if !replaceId}<button class="action queue-action" type="submit" value="queue" disabled={busy || $diaryQueue.busy || !portion}>Queue</button>{/if}
+          <button
+            class="action"
+            type="submit"
+            value="log"
+            disabled={busy || $diaryQueue.busy || !portion}
+            >{replaceId ? 'Replace food' : 'Log'}</button
+          >
+          {#if !replaceId}<button
+              class="action queue-action"
+              type="submit"
+              value="queue"
+              disabled={busy || $diaryQueue.busy || !portion}>Queue</button
+            >{/if}
         </div>
       </form>
     {:else}<p>Loading food…</p>{/if}
   {/if}
   {#if !replaceId && date}
-    <DiaryQueue {date} onLogged={(complete) => { if (complete) return goto(`/diary?date=${date}`); }} />
+    <DiaryQueue
+      {date}
+      onLogged={(complete) => {
+        if (complete) return goto(`/diary?date=${date}`);
+      }}
+    />
   {/if}
 </main>
 
 <style>
-  .logging-actions { display: flex; gap: 0.75rem; }
-  .logging-actions .action { flex: 1; min-width: 0; width: auto; border-radius: 0; }
-  .queue-action { background: var(--paper); color: var(--ink); }
-  .queue-action:hover { background: var(--surface); }
+  .logging-actions {
+    display: flex;
+    gap: 0.75rem;
+  }
+  .logging-actions .action {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    border-radius: 0;
+  }
+  .queue-action {
+    background: var(--paper);
+    color: var(--ink);
+  }
+  .queue-action:hover {
+    background: var(--surface);
+  }
 </style>

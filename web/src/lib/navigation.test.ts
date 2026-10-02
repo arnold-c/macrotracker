@@ -3,7 +3,14 @@ import { activeSection } from './navigation';
 
 it('marks the current main section, including its report and program pages', () => {
   expect(activeSection('/diary')).toBe('diary');
-  for (const path of ['/', '/progress', '/weight', '/expenditure', '/balance', '/macros']) {
+  for (const path of [
+    '/',
+    '/progress',
+    '/weight',
+    '/expenditure',
+    '/balance',
+    '/macros',
+  ]) {
     expect(activeSection(path)).toBe('progress');
   }
   for (const path of ['/goals', '/programs', '/programs/123']) {
@@ -15,7 +22,17 @@ it('marks the current main section, including its report and program pages', () 
 });
 
 it('leaves all sections inactive during search, add-item flows and settings', () => {
-  for (const path of ['/foods', '/scan', '/describe', '/custom-food', '/recipe', '/weight/new', '/settings', '/settings/ai', '/import']) {
+  for (const path of [
+    '/foods',
+    '/scan',
+    '/describe',
+    '/custom-food',
+    '/recipe',
+    '/weight/new',
+    '/settings',
+    '/settings/ai',
+    '/import',
+  ]) {
     expect(activeSection(path)).toBeNull();
   }
 });
