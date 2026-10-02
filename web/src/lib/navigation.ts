@@ -4,7 +4,7 @@ export type MainSection = 'diary' | 'progress' | 'goals' | 'library';
 export function activeSection(pathname: string): MainSection | null {
   if (pathname === '/diary') return 'diary';
   if (pathname === '/' || pathname === '/progress' || pathname.startsWith('/progress/')
-    || ['/weight', '/expenditure', '/balance'].includes(pathname)) return 'progress';
+    || ['/weight', '/expenditure', '/balance', '/macros'].includes(pathname)) return 'progress';
   if (pathname === '/goals' || pathname === '/programs' || pathname.startsWith('/programs/')) return 'goals';
   if (pathname === '/library' || pathname.startsWith('/library/')) return 'library';
   return null;

@@ -3,7 +3,7 @@ import { activeSection } from './navigation';
 
 it('marks the current main section, including its report and program pages', () => {
   expect(activeSection('/diary')).toBe('diary');
-  for (const path of ['/', '/progress', '/weight', '/expenditure', '/balance']) {
+  for (const path of ['/', '/progress', '/weight', '/expenditure', '/balance', '/macros']) {
     expect(activeSection(path)).toBe('progress');
   }
   for (const path of ['/goals', '/programs', '/programs/123']) {

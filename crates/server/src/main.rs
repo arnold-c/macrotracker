@@ -10,6 +10,7 @@ mod describe;
 mod food_classifier;
 mod import;
 mod programs;
+mod macro_reports;
 mod label_scan;
 mod library;
 mod sharing;
@@ -1411,6 +1412,12 @@ fn target_for_day(
 
 fn target_for_day_at(conn: &Connection, user_id: &str, day: NaiveDate, today: &str)
     -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
+    target_for_day_with_history(conn, user_id, day, today, None)
+}
+
+/// Reports reuse one inferred history rather than recalculating it for each day.
+fn target_for_day_with_history(conn: &Connection, user_id: &str, day: NaiveDate, today: &str,
+    history: Option<&[ExpenditurePoint]>) -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
     let monday = program_week_start(conn, user_id, day)?;
     let program = tracker_db::programs::for_date(conn, user_id, &day.to_string())?;
     if let Some(target) = tracker_db::goals::for_week(conn, user_id, &monday.to_string())? {
@@ -1419,8 +1426,13 @@ fn target_for_day_at(conn: &Connection, user_id: &str, day: NaiveDate, today: &s
         if matches_program { return Ok(Some(target.into())); }
     }
     if let Some(program) = &program {
-        let history = expenditure_history_at(conn, user_id, day, today)?;
-        if let Some(point) = history.last() {
+        let computed;
+        let history = match history {
+            Some(history) => history,
+            None => { computed = expenditure_history_at(conn, user_id, day, today)?; &computed }
+        };
+        let date = day.to_string();
+        if let Some(point) = history.iter().rev().find(|point| point.date <= date) {
             if let (Some(expenditure),Some(kg)) = (point.kcal,point.trend_kg) {
                 let goal = program.goal.as_ref();
                 let rate = goal.map_or(0.0, |g| g.rate_percent_week.map_or(g.rate_kg_week, |percent| kg * percent / 100.0));
@@ -1977,6 +1989,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/foods/usage", get(food_usage))
         .route("/api/v1/diary/dates", get(diary_dates))
         .route("/api/v1/diary/balance", get(diary_balance))
+        .route("/api/v1/diary/macros", get(macro_reports::series))
         .route("/api/v1/check-ins/{date}", axum::routing::post(check_in))
         .with_state(state);
     #[cfg(feature = "web")]

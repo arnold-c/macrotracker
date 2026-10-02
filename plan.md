@@ -660,4 +660,7 @@ week**; support that as well as kg/week.
       setup calls use general files. Existing redaction and limits remain.
 - [x] On touch devices, text controls keep a minimum 16px font to prevent
       focus-triggered mobile zoom while preserving user-controlled pinch zoom.
-- [ ] create macaroni, specific progress versus target plots like the calorie expenditure pot except it should show the daily macro nutrient consumption versus the daily target set for the program. There should be a toggle button that switches between raw total comparisons and a deficit surplus plot much like the calorie surplus plot.
+- [x] Add daily protein, carbohydrate and fat intake-versus-target plots
+      to Progress, with a raw totals / deficit-surplus toggle. Historical
+      targets follow the day's program/check-in; missing and incomplete
+      intake stays unknown. Charts share date navigation and zoom.

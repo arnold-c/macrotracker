@@ -420,6 +420,15 @@ macro targets weekly.
   +3% is increasing, below −3% is decreasing, otherwise flat. The latest
   expenditure estimate is shown separately, even if prior-only or carried.
 
+- **Macronutrient progress** — daily protein, carbohydrate and fat intake
+  compared with the target applicable to that historical day (program,
+  confirmed check-in or imported weekday target). Raw charts show intake
+  and target; balance charts show intake minus target, positive for surplus
+  and negative for deficit. Explicit zero amounts are valid. Unlogged days,
+  explicitly incomplete days and nutrients missing from any entry stay
+  unknown rather than becoming zero; today's intake is provisional.
+  The three charts share date navigation and zoom.
+
 ### Goals
 
 - **Goal** — the user's objective: lose, maintain or gain, with a goal
