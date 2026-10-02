@@ -84,6 +84,19 @@ fn from_grams(unit: NutrientUnit) -> f64 {
     }
 }
 
+/// Registry metadata is invariant across products; resolve it once instead
+/// of searching the registry for each nutrient of every streamed row.
+static NUTRIENT_FIELDS: std::sync::LazyLock<Vec<(&'static str, &'static str, f64)>> =
+    std::sync::LazyLock::new(|| {
+        NUTRIENT_COLUMNS
+            .iter()
+            .map(|(column, key)| {
+                let nutrient = nutrients::by_key(key).expect("registry key");
+                (*column, nutrient.key, from_grams(nutrient.unit))
+            })
+            .collect()
+    });
+
 /// Header indices are resolved once; normalization reads fields without
 /// constructing a JSON object (or copying any field) for each streamed row.
 struct Columns {
@@ -218,10 +231,9 @@ pub fn normalize_product<'a>(
         .or_else(|| finite("energy_100g").map(|kj| kj / KJ_PER_KCAL))
         .filter(|kcal| (0.0..=MAX_KCAL_PER_100G).contains(kcal))?;
     let nutrients = std::iter::once(("energy", kcal))
-        .chain(NUTRIENT_COLUMNS.iter().filter_map(|(column, key)| {
+        .chain(NUTRIENT_FIELDS.iter().filter_map(|(column, key, factor)| {
             let grams = finite(column).filter(|grams| (0.0..=100.0).contains(grams))?;
-            let nutrient = nutrients::by_key(key).expect("registry key");
-            Some((nutrient.key, grams * from_grams(nutrient.unit)))
+            Some((*key, grams * factor))
         }))
         .collect();
     let brand = text("brands")
