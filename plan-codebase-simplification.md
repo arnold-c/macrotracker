@@ -6,7 +6,8 @@ run started after it). Execution started: Phases 1A–1C are implemented except 
 cleanup (scheduled in Phase 5). Phase 2D is implemented independently;
 Phase 2C is implemented with byte-exact response characterization before
 removing the copies. Phases 2A–2B and later work remain pending.
-Phase 0 baseline/tooling inventory and frontend formatting are also complete.
+Phase 0 inventory and frontend formatting are implemented; exact watcher
+launch commands remain unconfirmed.
 See the execution record below for validation and tooling constraints.
 
 Purpose: make the codebase as simple and understandable as possible by
@@ -205,9 +206,10 @@ Remaining:
 
 - [x] Preserve the user's root manifest/lockfile deletions; record any other
       in-flight work.
-- [x] Record current watcher results and observable suite coverage as the
-      baseline. Exact launch commands are not printed in available logs;
-      embedded-web coverage remains unconfirmed and is not claimed.
+- [ ] Record current watcher results and commands as the baseline.
+      Results and observable suite coverage are recorded, but exact launch
+      commands are not printed in available logs. Embedded-web coverage
+      remains unconfirmed and is not claimed.
 - [x] Decide the single frontend formatter: either declare `prettier` and
       `prettier-plugin-svelte` in `web/package.json` and move `.prettierrc`
       into `web/` (or point to it explicitly), or remove `.prettierrc`. Today
@@ -853,7 +855,7 @@ interaction sequences and logging/copy semantics.
 
 Documentation also changes inline with each phase.
 
-- [ ] ADR 0001: current SQLite implementation is `rusqlite`, not `sqlx`;
+- [x] ADR 0001: current SQLite implementation is `rusqlite`, not `sqlx`;
       preserve historical rationale.
 - [ ] ADR 0006: administration and payload-log browsing/toggling require
       enabled administrator sessions.
