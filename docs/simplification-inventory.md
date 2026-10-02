@@ -174,4 +174,9 @@ flags, assume embedded-web coverage, or count ignored tests as passes.
 Latest passing initial gates: backend `20261002T202003Z-11763`; frontend
 `20261002T204751Z-23762` after formatting/assertion maintenance. Future gates
 must have starts after their own final relevant edits. Embedded-web validation
-and real-device/browser checks remain open.
+and real-device/browser checks remain open. After the formatter sandbox
+update, targeted embedded validation was attempted with
+`cargo test -p tracker-server --features web serves_embedded_web_and_rejects_unknown_api_paths`;
+cold Linux compilation timed out after 600 seconds without running tests.
+This attempt is not a pass. Subsequent default watcher evidence is recorded
+in the simplification plan's second checkpoint.

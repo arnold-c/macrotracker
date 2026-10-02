@@ -5,7 +5,10 @@ Status: revised execution plan. Phase 0's Rust formatting step is complete
 run started after it). Execution started: Phases 1A–1C are implemented except for AI entry-point
 cleanup (scheduled in Phase 5). Phase 2D is implemented independently;
 Phase 2C is implemented with byte-exact response characterization before
-removing the copies. Phases 2A–2B and later work remain pending.
+removing the copies. Phase 6 is complete. Phases 2A–2B are partially
+implemented (request-extension fixtures, weigh-in validation and today
+fallback); Phase 8 table classification and 9A device-zone consolidation are
+also implemented. Their remaining work and other later phases remain open.
 Phase 0 inventory and frontend formatting are implemented; exact watcher
 launch commands remain unconfirmed.
 See the execution record below for validation and tooling constraints.
@@ -130,7 +133,7 @@ Additional findings from the second review:
 | N8. SQL split across crates (server `library.rs` job state machine; inline SQL in handlers and reporting) | 2, 3, 4 |
 | N9. MacroFactor workbook round-tripped through the browser as `number[]`, written to temp files repeatedly, and import order duplicated between CLI and web | 7, 11 |
 | N10. Ignored catalogue spike test deletes `data/spike.sqlite`, the default development database | 1 |
-| N11. Formatting never scheduled | 0 (Rust done; frontend pending) |
+| N11. Formatting never scheduled | 0 (Rust and frontend done) |
 | N12. Bootstrap/session owner distinction enforced only by convention | 2 |
 | N13. Frontend: repeated JSON request boilerplate, repeated time-zone lookup, duplicated wire types, very small single-function modules, OFF nutrient set differs between adapters | 6, 9 |
 
@@ -228,8 +231,8 @@ Remaining:
 Inventory appendix: [HTTP, commands, formats, storage and test intent](docs/simplification-inventory.md).
 The appendix flags uncoupled list endpoints as well as the date-summary
 endpoint; none is removed. Frontend watcher passed after formatting and
-incidental assertion maintenance (`20261002T204751Z-23762`). Rust formatting
-of new changes remains blocked by the missing sandbox toolchain component.
+incidental assertion maintenance (`20261002T204751Z-23762`). The updated
+sandbox now provides rustfmt; subsequent Rust revisions use `cargo fmt --all`.
 
 Acceptance: baseline recorded; one frontend formatting invocation is
 documented and works from `web/`; endpoint inventory exists in this plan or
@@ -243,8 +246,8 @@ an appendix.
   finished 19:14:34Z (`backend-20261002T191413Z-26929.log`).
 - Baseline frontend: successful run started 2026-10-02T19:03:57Z,
   finished 19:04:14Z (`frontend-20261002T190357Z-21650.log`).
-- Rust formatting attempt: `cargo fmt --all` is blocked in this sandbox
-  because `cargo-fmt` is absent from its stable aarch64 Linux toolchain.
+- Initial Rust formatting attempt was blocked because `cargo-fmt` was
+  absent. The user updated the sandbox; `cargo fmt --all` now succeeds.
   Tool installation is outside the current restricted-exec allowlist.
 - Phase 0 formatter: Prettier and prettier-plugin-svelte are declared only
   in `web/package.json`. `corepack yarn --cwd web format` explicitly uses
@@ -268,7 +271,7 @@ an appendix.
   validation uses watcher logs per the user's instruction. Manual tests are
   allowed only when watchers do not appear to update (including after installs).
 
-### Completed revisions and validation checkpoint
+### First completed-revision checkpoint
 
 | Revision | Resolution | Evidence |
 | --- | --- | --- |
@@ -295,12 +298,46 @@ production build. No manual run is presented as a passing watcher result.
 **This is an intermediate checkpoint, not completion of the plan.** Next is
 2A (router/verified-owner separation), then the remaining 2B helpers and
 Phases 3–13. Reporting/query-count consolidation, wrapper-chain collapse,
-OFF normalization, import staging/order, personal table classification,
+import staging/order, ingestion/export separation,
 frontend feature/draft/settings/chart restructuring and final regressions
-are not implemented. No date policy, workbook HTTP contract, schema/model
+are not implemented. Later independent normalization/classification/helper
+steps are recorded in the second checkpoint below. No date policy, workbook HTTP contract, schema/model
 constant or live-provider behavior has been changed. Remaining documentation,
 embedded-web coverage and real-device checks are explicitly open. Rustfmt
 is now available in the updated sandbox and is used after Rust edits.
+
+### Second checkpoint — after sandbox formatter update
+
+| Revision | Implemented step | Passing watcher gate |
+| --- | --- | --- |
+| `xpolyonu` | 2A remove extractor's test fallback; explicit fixture/verified owner precedence | Backend `20261002T211615Z-42714` |
+| `wzqtmluw` | 6 equivalent OFF transport characterization | Backend `20261002T211839Z-43907` |
+| `myzyopst` | 6 shared field-based normalization, preserving prior outputs | Backend `20261002T212300Z-46834` |
+| `zukzykvx` | 6 adopt full HTTP nutrients; remove compatibility filter | Backend `20261002T212523Z-48111` |
+| `onqmwooy` | 6 derive invariant registry metadata once | Backend `20261002T212733Z-49442` |
+| `svomkzmt` | 2B centralize existing today validation/UTC fallback | Backend `20261002T213121Z-51569` |
+| `pyytuosu` | 9A one dynamic device-zone lookup at all five callers | Frontend `20261002T214256Z-55980` |
+| `xyqwmrwz` | 8 shared personal-table/reset metadata and schema/spec coverage | Backend `20261002T214822Z-58913` |
+
+All named gates completed with exit 0 after their relevant final source edits.
+Rust revisions were formatted with `cargo fmt --all`; frontend changes used
+its existing formatter. No root package or dependency installation was made.
+This is still an intermediate checkpoint; outstanding checkboxes are not
+claimed complete. Owner/router type separation remains the next foundation.
+
+Uncovered validation attempted explicitly:
+`cargo test -p tracker-server --features web serves_embedded_web_and_rejects_unknown_api_paths`.
+The sandbox's cold Linux compilation timed out at 600 seconds before running
+any test. This is **not a pass**. Feature-gated embedded coverage remains open;
+use a completed native watcher/explicit run before claiming it. Default
+backend and frontend gates above remain green. No live/provider/device checks
+or approval-dependent workbook contract changes were attempted.
+
+Paused at the user's request for the pi 1.0/code-mode upgrade. All source
+changes above are in separate described revisions. Resume with owner/router
+state separation (2A), remaining 2B helpers, then reporting consolidation.
+Read the current plan and watcher statuses first; do not treat the timed-out
+embedded compilation as test evidence or mark remaining phases complete.
 
 ## Phase 1 — Safety fixes and pure deletions
 
