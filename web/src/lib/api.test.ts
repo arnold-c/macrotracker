@@ -13,6 +13,14 @@ it('retains structured failure details and the server message for both API helpe
   }
 });
 
+it('shows check-in validation messages instead of a generic 400', async () => {
+  const details = { code: 'missing_prior_weigh_in', message: 'This check-in needs a weigh-in dated before 2026-01-05.' };
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(details), { status: 400, headers: { 'content-type': 'application/json' } })));
+  await expect(api('/check-ins/2026-01-05', { method: 'POST' })).rejects.toMatchObject({
+    status: 400, message: details.message, details
+  });
+});
+
 it('shows plain-text import validation reasons for both API helpers', async () => {
   for (const message of ['Goals & Programs would overlap existing dated programs.', 'Program ends before it starts', 'Missing goals dependency for targets']) {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(message, { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8' } })));

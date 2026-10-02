@@ -11,6 +11,7 @@ mod food_classifier;
 mod import;
 mod programs;
 mod macro_reports;
+mod check_ins;
 mod label_scan;
 mod library;
 mod sharing;
@@ -1481,49 +1482,6 @@ fn program_week_start(conn: &Connection, user_id: &str, day: NaiveDate) -> track
     Ok(day - Duration::days(i64::from(offset)))
 }
 
-async fn check_in(
-    State(state): State<AppState>,
-    Path(date): Path<String>,
-) -> Result<Json<TargetPayload>, StatusCode> {
-    let monday =
-        NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| StatusCode::BAD_REQUEST)?;
-    let user_id = state.user_id.clone();
-    let target = with_db(state, move |conn| {
-        use tracker_db::rusqlite::Error;
-        let bad_input =
-            || Error::InvalidParameterName("check-in needs profile and weigh-in".into());
-        if program_week_start(conn, &user_id, monday)? != monday {
-            return Err(Error::InvalidParameterName("check-in must be on the first day of the week".into()));
-        }
-        let weights = tracker_db::weigh_ins::list(conn, &user_id)?;
-        let weights: Vec<_> = weights
-            .into_iter()
-            .filter_map(|weight| {
-                let day = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d").ok()?;
-                (day < monday).then_some((day, weight.kg))
-            })
-            .collect();
-        let (last_day, last_kg) = weights.last().ok_or_else(bad_input)?;
-        // A stale weigh-in must not seed a new check-in indefinitely.
-        if monday.signed_duration_since(*last_day).num_days() > 28 {
-            return Err(bad_input());
-        }
-        let goal = tracker_db::programs::for_date(conn, &user_id, &date)?.and_then(|p| p.goal).ok_or_else(bad_input)?;
-        if goal.started_on.as_deref().is_some_and(|start| start >= monday.to_string().as_str()) {
-            return Err(bad_input());
-        }
-        let history = expenditure_history(conn, &user_id, monday - Duration::days(1))?;
-        let estimate = history
-            .last()
-            .and_then(|point| point.kcal)
-            .ok_or_else(bad_input)?;
-        let trend_kg = history.last().and_then(|p| p.trend_kg).unwrap_or(*last_kg);
-        tracker_db::goals::check_in(conn, &user_id, &date, estimate, trend_kg)
-    })
-    .await?;
-    Ok(Json(target.into()))
-}
-
 async fn week_target(
     State(state): State<AppState>,
     Path(date): Path<String>,
@@ -1990,7 +1948,7 @@ fn app(state: AppState) -> Router {
         .route("/api/v1/diary/dates", get(diary_dates))
         .route("/api/v1/diary/balance", get(diary_balance))
         .route("/api/v1/diary/macros", get(macro_reports::series))
-        .route("/api/v1/check-ins/{date}", axum::routing::post(check_in))
+        .route("/api/v1/check-ins/{date}", axum::routing::post(check_ins::check_in))
         .with_state(state);
     #[cfg(feature = "web")]
     {

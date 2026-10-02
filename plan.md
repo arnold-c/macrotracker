@@ -664,3 +664,7 @@ week**; support that as well as kg/week.
       to Progress, with a raw totals / deficit-surplus toggle. Historical
       targets follow the day's program/check-in; missing and incomplete
       intake stays unknown. Charts share date navigation and zoom.
+- [x] Return specific, actionable check-in validation messages to both
+      Goals & Programs and Weekly check-in instead of a bare HTTP 400.
+      Distinguish missing/stale pre-week weigh-ins, missing program history,
+      unavailable expenditure and unachievable targets; keep target rules.
