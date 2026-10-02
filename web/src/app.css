@@ -229,7 +229,7 @@ form .action { width: 100%; }
   padding: 0 0.25rem var(--safe-bottom);
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   align-items: stretch;
   gap: 0;
   background: var(--surface);
@@ -237,6 +237,8 @@ form .action { width: 100%; }
   transition: transform var(--ease);
 }
 .main-nav .icon-action { border-top: 2px solid transparent; min-width: 0; }
+.main-nav .goals-with-reminder > .icon-action,
+.main-nav .add-with-reminder > .add-menu { height: 100%; }
 .main-nav .icon-action[aria-current='page'] { border-top-color: var(--ink); background: var(--tint); }
 .nav-spacer { display: none; }
 :root[data-nav='hidden'] .main-nav { transform: translateY(100%); }

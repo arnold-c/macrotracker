@@ -534,8 +534,6 @@
                     </select>
                   </label>
                 {/if}
-                {#if !destinationTime}<small>--:-- keeps each item’s original time on the destination date. Choose a time to use it for all items.</small>{/if}
-                <small>Copy adds immediately. Queue copies lets you review amounts and add more foods first, using current food nutrition.</small>
               </div>
             </div>
           </div>

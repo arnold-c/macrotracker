@@ -83,6 +83,10 @@
     <Library size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Library">Library</span>
   </a>
+  <a class="icon-action" href="/tutorials" aria-current={page.url.pathname.startsWith('/tutorials') ? 'page' : undefined}>
+    <BookOpen size={22} strokeWidth={1.5} aria-hidden="true" />
+    <span class="icon-label" data-label="Help">Tutorials</span>
+  </a>
   <span class="nav-spacer"></span>
   <div class="add-with-reminder">
     {#if missingWeighIn}

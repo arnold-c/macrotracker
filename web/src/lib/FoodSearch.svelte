@@ -113,7 +113,6 @@
 <label>{label} <input type="search" placeholder="Banana, eggs, protein bar…" bind:value={query} oninput={search} /></label>
 {#if !barcode}
   <details><summary>Food sources</summary>
-    <p>Choose sources and use the arrows to change their display priority. Saved on this device.</p>
     <ul class="source-order">{#each order as source, index (source)}
       <li>
         <label><input type="checkbox" checked={enabled.includes(source)} onchange={() => toggle(source)} /> {sourceLabels[source]}</label>
@@ -128,7 +127,6 @@
   <label><input type="checkbox" bind:checked={showMacros} /> Show macros per 100 g</label>
   {#if classifierEnabled && !barcode && [...results.custom, ...results.common, ...results.branded].length}
     <button type="button" disabled={classifying} onclick={classify}>{classifying ? 'Finding best match…' : 'Suggest best match with AI'}</button>
-    <small>Uses your food-classifier model. Nothing is added automatically.</small>
   {/if}
   {#if classifierMessage}<p role="status">{classifierMessage}</p>{/if}
   {#if classifierReport?.trace}<AiTrace trace={classifierReport.trace} label="Food decision" />{/if}

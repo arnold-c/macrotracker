@@ -37,7 +37,6 @@
 {#if items.length || error}
   <section class="card" aria-label="Queued foods">
     <h2>Queue for {date} · {items.length}</h2>
-    <p>Not logged yet. Keep adding foods, then log this date’s queue when ready. Drafts stay in this browser tab.</p>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <form onsubmit={log}>
       <fieldset disabled={$diaryQueue.busy}>

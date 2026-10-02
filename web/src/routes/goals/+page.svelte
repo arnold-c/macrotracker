@@ -111,10 +111,8 @@
   <AppHeader title="Goals & Programs" />
   {#if error}<p role="alert" class="error">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
-  <p><a href="/settings/user">Edit your user profile and first day of the week in Settings → User.</a></p>
   <form class="card" onsubmit={saveGoal}>
     <h2>Start a new program</h2>
-    <p>Starting a new program closes the current one on the previous day and resets inference only from the selected start date. Earlier estimates, programs and check-ins remain available in <a href="#programs">program dashboards</a> and the main reports. The start must be after the current program’s start. Use a negative weekly rate for weight loss, 0 for maintenance, or positive for gain.</p>
     <label>Program start date <input type="date" max={localDay(new Date())} required bind:value={startedOn} onchange={suggestPrior} /></label>
     <label>Target weight ({weightUnit}) <input type="number" min="0.1" step="0.1" required value={targetWeight} oninput={(event) => { const value = event.currentTarget.valueAsNumber; targetWeightKg = Number.isFinite(value) ? value / (weightUnit === 'lb' ? poundsPerKg : 1) : null; }} /></label>
     <label>Rate unit <select bind:value={rateKind}>
@@ -124,7 +122,6 @@
     <label>Protein (g/kg) <input type="number" min="0" step="0.1" required bind:value={protein} /></label>
     <label>Fat (g/kg) <input type="number" min="0" step="0.1" required bind:value={fat} /></label>
     <h3>Starting expenditure prior</h3>
-    <p>Normal distribution; formula suggestion uses your profile and most recent weigh-in on or before the start date. Your choices are saved with this program.</p>
     <button type="button" onclick={suggestPrior}>Suggest from profile</button>
     {#if priorMessage}<p>{priorMessage}</p>{/if}
     <label>Mean (kcal/day) <input type="number" min="1" step="1" required bind:value={priorMean} /></label>
@@ -134,7 +131,6 @@
   </form>
   <section class="card">
     <h2>Weekly check-in · {monday}</h2>
-    <p>Uses the program's latest inferred expenditure through the day before check-in. A recent weigh-in and active program are required.</p>
     <button class="action" disabled={!hasProfile || !hasGoal || !monday} onclick={checkIn}>Calculate this week's targets</button>
     {#if target}
       <p>Week of {target.week_start}: <strong>{Math.round(target.calories)} kcal/day</strong></p>
