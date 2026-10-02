@@ -650,7 +650,13 @@ Known difference: the CSV table maps more nutrients than the HTTP adapter
 The HTTP request already fetches all `nutriments`, so unification will add
 these to barcode lookups.
 
-- [ ] Characterize HTTP and CSV outputs on equivalent synthetic inputs first.
+- [x] Characterize HTTP and CSV outputs on equivalent synthetic inputs first.
+      Equivalent fixture passes (`20261002T211839Z-43907`): common values,
+      kcal/kJ and mg/µg conversion, unknown versus zero, UPC-E, brand, yield.
+      Additional discrepancy: CSV unnamed/numeric servings use `1 serving`;
+      HTTP uses `1 serving (<mass> g)` and relabels bare gram text. Preserve
+      this presentation policy explicitly; do not silently unify those names.
+      Phase 6 is independent of the remaining owner type migration.
 - [ ] Put shared normalization in `tracker-import` (the server already depends
       on it): nutrient mapping, unit conversion, kcal/kJ fallback and
       plausibility limit, brand extraction, barcode storage exceptions (8-digit

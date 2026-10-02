@@ -198,6 +198,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn csv_and_http_characterize_shared_values_and_legacy_differences() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("products.csv");
+        std::fs::write(&path, "code\tproduct_name\tbrands\tcountries_tags\tserving_size\tserving_quantity\tenergy-kcal_100g\tenergy-kj_100g\tenergy_100g\tfat_100g\tsodium_100g\tvitamin-d_100g\talpha-linolenic-acid_100g\n06407014\tFood\tBrand, Other\ten:canada\t\t30\t\t836.8\t\t0\t0.25\t0.000001\t0.5\n").unwrap();
+        let mut conn = tracker_db::open_in_memory().unwrap();
+        tracker_import::off::import(&mut conn, &path, &["en:canada"]).unwrap();
+        let csv = tracker_db::foods::foods_by_barcode(&conn, "00000006407014")
+            .unwrap()
+            .remove(0);
+        let http = parse_product(&serde_json::json!({"status":1,"product":{
+            "code":"06407014", "product_name":"Food", "brands":"Brand, Other",
+            "serving_size":"", "serving_quantity":30, "nutriments":{
+                "energy-kj_100g":836.8, "fat_100g":0, "sodium_100g":0.25,
+                "vitamin-d_100g":0.000001, "alpha-linolenic-acid_100g":0.5
+            }
+        }}))
+        .unwrap();
+        assert_eq!(csv.name, http.name);
+        assert_eq!(csv.brand, http.brand);
+        let csv_nutrients = tracker_db::foods::nutrients(&conn, &csv.id).unwrap();
+        for (key, amount) in &http.nutrients {
+            assert_eq!(
+                csv_nutrients
+                    .iter()
+                    .find(|(k, _)| k == key)
+                    .map(|(_, v)| *v),
+                Some(*amount)
+            );
+        }
+        assert!(http.nutrients.contains(&("fat", 0.0)));
+        assert!(!http.nutrients.iter().any(|(key, _)| *key == "protein"));
+        assert!(
+            csv_nutrients
+                .iter()
+                .any(|(key, value)| key == "omega_3_ala" && *value == 0.5)
+        );
+        assert!(!http.nutrients.iter().any(|(key, _)| *key == "omega_3_ala"));
+        let csv_portions = tracker_db::foods::portions(&conn, &csv.id).unwrap();
+        assert_eq!(csv_portions[0].name, "1 serving");
+        assert_eq!(http.portions[0].name, "1 serving (30 g)");
+        assert_eq!(csv_portions[0].grams, http.portions[0].grams);
+    }
+
+    #[test]
     fn does_not_treat_liquid_volume_as_mass() {
         let response = serde_json::json!({"status":1,"product":{
             "code":"06407014", "product_name":"Drink", "serving_size":"1 bottle (250 ml)",
