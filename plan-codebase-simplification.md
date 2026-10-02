@@ -293,7 +293,10 @@ users, so future personal categories cannot bypass this check. OFF CSV/gzip
 loads after the four FDC datasets with Canada/US filtering. Import categories
 retain independent transactions; the command never claims batch atomicity.
 Synthetic tests cover refusal before input reads, explicit opt-in, retained
-owner rows, and temporary spike output.
+owner rows, and temporary spike output. A follow-up CLI preflight checks
+existing databases before initialization can run migrations or nutrient
+seeding; an older synthetic personal database is refused with its schema
+version and table count unchanged. The importer retains its own owner check.
 
 ### 1B. Remove the legacy trend comparison and interpolated trend
 
