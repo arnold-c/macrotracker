@@ -2682,6 +2682,7 @@ dependencies = [
  "flate2",
  "serde",
  "serde_json",
+ "tempfile",
  "tracker-core",
  "tracker-db",
  "uuid",

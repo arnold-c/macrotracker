@@ -2,7 +2,8 @@
 
 Status: revised execution plan. Phase 0's Rust formatting step is complete
 (revision `mrqoytqk`, "fmt: all rust files"; the backend watcher passed on a
-run started after it). No other implementation has started.
+run started after it). Execution started: Phase 1A is implemented; remaining phases are pending.
+See the execution record below for validation and tooling constraints.
 
 Purpose: make the codebase as simple and understandable as possible by
 removing duplicated implementation and repeated computation, concentrating
@@ -220,6 +221,20 @@ Acceptance: baseline recorded; one frontend formatting invocation is
 documented and works from `web/`; endpoint inventory exists in this plan or
 an appendix.
 
+## Execution record
+
+- Initial working copy: clean (`txvxtvrz`, parent `ytwzwmlp`); no in-flight
+  edits. Root JS manifest/lockfiles remain absent.
+- Baseline backend: successful run started 2026-10-02T19:14:13Z,
+  finished 19:14:34Z (`backend-20261002T191413Z-26929.log`).
+- Baseline frontend: successful run started 2026-10-02T19:03:57Z,
+  finished 19:04:14Z (`frontend-20261002T190357Z-21650.log`).
+- Rust formatting attempt: `cargo fmt --all` is blocked in this sandbox
+  because `cargo-fmt` is absent from its stable aarch64 Linux toolchain.
+  Tool installation is outside the current restricted-exec allowlist.
+- Phase 0 formatter/tooling inventory remains open; no dependency install
+  or formatting-only frontend change has been made.
+
 ## Phase 1 — Safety fixes and pure deletions
 
 Low risk, independent of later phases.
@@ -232,15 +247,23 @@ deletes `data/<name>`, and `spike_all` uses `spike.sqlite`, which is the default
 `TRACKER_DATABASE` in `.cargo/config.toml` and the database used in
 `docs/backups.md` examples. Running ignored import tests can therefore wipe it.
 
-- [ ] Add a `tracker-import catalogue <data-dir> <database>` subcommand that
+- [x] Add a `tracker-import catalogue <data-dir> <database>` subcommand that
       runs the existing CNF/FDC/OFF importers in their current order, without
       changing importer behavior.
-- [ ] The command refuses to run against a database containing any personal
+- [x] The command refuses to run against a database containing any personal
       rows (users with diary, weigh-in, recipe, or account data) unless an
       explicit `--allow-existing` flag is given, and never deletes files.
-- [ ] Change ignored spike tests to write to a temporary directory; remove
+- [x] Change ignored spike tests to write to a temporary directory; remove
       `fresh_db`'s file deletion. Keep them ignored.
-- [ ] Update `plan.md`'s "Food data spike" instructions to the new command.
+- [x] Update `plan.md`'s "Food data spike" instructions to the new command.
+
+Execution note: the safety check conservatively refuses *any* user row,
+including inactive owners without activity. Valid personal rows reference
+users, so future personal categories cannot bypass this check. OFF CSV/gzip
+loads after the four FDC datasets with Canada/US filtering. Import categories
+retain independent transactions; the command never claims batch atomicity.
+Synthetic tests cover refusal before input reads, explicit opt-in, retained
+owner rows, and temporary spike output.
 
 ### 1B. Remove the legacy trend comparison and interpolated trend
 

@@ -344,14 +344,14 @@ mod tests {
         assert_eq!(lookups[0].name, "All-Bran Buds");
     }
 
-    /// Spike: imports the real export into `data/spike.sqlite` (built by
-    /// `spike_all`), then looks up the user's barcodes. Run with
+    /// Spike: imports the real export into a temporary database,
+    /// then looks up the user's barcodes. Run with
     /// `cargo test --release -p tracker-import spike_off -- --ignored --nocapture`.
     #[test]
-    #[ignore = "needs data/off/en.openfoodfacts.org.products.csv[.gz] and data/spike.sqlite"]
+    #[ignore = "needs data/off/en.openfoodfacts.org.products.csv[.gz]"]
     fn spike_off() {
         let data = crate::spike::data_dir();
-        let mut conn = tracker_db::open(&data.join("spike.sqlite")).unwrap();
+        let (_dir, mut conn) = crate::spike::fresh_db("spike-off.sqlite");
         let csv = data.join("off/en.openfoodfacts.org.products.csv");
         let path = if csv.exists() {
             csv

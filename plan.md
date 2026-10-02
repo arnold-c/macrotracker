@@ -317,8 +317,15 @@ configurable):
 
 ## Food data spike (results)
 
-Run: `cargo test --release -p tracker-import spike_all -- --ignored
---nocapture` → `data/spike.sqlite`.
+Run: `cargo run --release -p tracker-import -- catalogue data
+<database.sqlite>` to load CNF, FDC Foundation/SR Legacy/FNDDS/Branded,
+then North American OFF products (CSV or gzip). This never deletes the
+output database; repeated imports use each importer's existing skip rules.
+Databases with any user rows are refused unless `--allow-existing` is
+explicitly supplied, including inactive owners without activity. Categories
+commit independently; a later failure does not roll back earlier imports.
+Ignored catalogue spike tests write only to isolated temporary directories.
+The following figures are historical spike results:
 
 | Source | Foods | Time |
 | --- | --- | --- |

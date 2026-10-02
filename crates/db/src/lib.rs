@@ -43,6 +43,13 @@ pub fn open_existing(path: &Path) -> Result<Connection> {
     Ok(conn)
 }
 
+/// Whether a database has an owner, even one without recorded activity.
+/// All personal records reference users; retaining inactive owners makes the
+/// catalogue-import safety check conservative rather than category-dependent.
+pub fn has_personal_data(conn: &Connection) -> Result<bool> {
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM users)", [], |row| row.get(0))
+}
+
 /// Opens a fresh in-memory database, for tests.
 pub fn open_in_memory() -> Result<Connection> {
     prepare(Connection::open_in_memory()?)

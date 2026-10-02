@@ -4,6 +4,12 @@ use std::{error::Error, path::Path};
 
 fn run(args: &[String]) -> Result<String, Box<dyn Error>> {
     match args {
+        [command, data, database] if command == "catalogue" => {
+            import_catalogue(data, database, false)
+        }
+        [command, data, database, flag] if command == "catalogue" && flag == "--allow-existing" => {
+            import_catalogue(data, database, true)
+        }
         [command, workbook, database, user_id] if command == "macrofactor"
             && workbook.ends_with(".xlsx") && !user_id.is_empty() => {
             let mut conn = tracker_db::open(Path::new(database))?;
@@ -27,8 +33,15 @@ fn run(args: &[String]) -> Result<String, Box<dyn Error>> {
             Ok(format!("Imported {} entries and {} foods ({} skipped)",
                 stats.entries, stats.foods, stats.skipped))
         }
-        _ => Err("usage: tracker-import macrofactor <export.xlsx> <database.sqlite> <user-id>\n       tracker-import macrofactor-food-log <export.csv> <database.sqlite> <user-id> <IANA-zone>".into()),
+        _ => Err("usage: tracker-import catalogue <data-dir> <database.sqlite> [--allow-existing]\n       tracker-import macrofactor <export.xlsx> <database.sqlite> <user-id>\n       tracker-import macrofactor-food-log <export.csv> <database.sqlite> <user-id> <IANA-zone>".into()),
     }
+}
+
+fn import_catalogue(data: &str, database: &str, allow_existing: bool) -> Result<String, Box<dyn Error>> {
+    let mut conn = tracker_db::open(Path::new(database))?;
+    let results = tracker_import::catalogue::import(&mut conn, Path::new(data), allow_existing)
+        .map_err(|error| -> Box<dyn Error> { error })?;
+    Ok(results.into_iter().map(|(name, stats)| format!("{name}: {} added, {} skipped", stats.added, stats.skipped)).collect::<Vec<_>>().join("\n"))
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -40,6 +53,24 @@ fn main() -> Result<(), Box<dyn Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catalogue_cli_refuses_existing_owner_without_deleting_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("owned.sqlite");
+        {
+            let conn = tracker_db::open(&database).unwrap();
+            conn.execute("INSERT INTO users(id) VALUES ('owner')", []).unwrap();
+        }
+        let args = vec!["catalogue".into(), "missing-inputs".into(), database.to_str().unwrap().into()];
+        assert!(run(&args).unwrap_err().to_string().contains("--allow-existing"));
+        let conn = tracker_db::open_existing(&database).unwrap();
+        assert!(tracker_db::has_personal_data(&conn).unwrap());
+        let mut allowed = args;
+        allowed.push("--allow-existing".into());
+        assert!(!run(&allowed).unwrap_err().to_string().contains("--allow-existing"));
+        assert!(tracker_db::has_personal_data(&conn).unwrap());
+    }
 
     #[test]
     fn rejects_missing_or_unknown_commands() {
