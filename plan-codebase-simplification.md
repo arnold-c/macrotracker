@@ -432,6 +432,13 @@ never overwrites an already verified owner. Tests cover missing-extension
 401 and verified-owner precedence; authenticated isolation tests passed in
 backend run `20261002T211615Z-42714`. The state/type split remains open.
 
+Additional discrepancy found during the type audit: the classifier handler
+imports axum's router `State`, unlike the other personal handlers. A verified
+non-bootstrap user cannot classify their own custom food (400). This is pinned
+by a real authenticated fixture before correction; the fix must be a separate
+behavioral security revision. Characterization gate:
+`20261002T223033Z-86188`, exit 0.
+
 ### 2B. Small shared handler helpers
 
 Starting counts in `crates/server/src`: ~60 `state.user_id.clone()`, ~40

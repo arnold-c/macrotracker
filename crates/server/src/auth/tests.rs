@@ -1165,3 +1165,42 @@ fn cookie_parser_rejects_ambiguous_and_malformed_tokens() {
     );
     assert!(session_token(&headers, "__Host-tracker_session").is_none());
 }
+
+#[tokio::test]
+async fn classifier_characterizes_router_owner_discrepancy() {
+    let fixture = Fixture::new(false);
+    let conn = fixture.conn();
+    conn.execute("INSERT INTO users(id) VALUES ('classifier-owner')", [])
+        .unwrap();
+    conn.execute("INSERT INTO auth_accounts(user_id,username,password_hash,must_change_password) VALUES ('classifier-owner','classifier-owner',?1,0)", [hash_password(PASSWORD).unwrap()]).unwrap();
+    conn.execute("INSERT INTO foods(id,user_id,source,name) VALUES ('classifier-food','classifier-owner','custom','Food')", []).unwrap();
+    drop(conn);
+    let login = fixture
+        .request(
+            "POST",
+            "/api/v1/auth/login",
+            None,
+            Some(ORIGIN),
+            serde_json::json!({"username":"classifier-owner","password":PASSWORD}),
+        )
+        .await;
+    assert_eq!(login.status(), StatusCode::OK);
+    let cookie = login.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let response = fixture
+        .request(
+            "POST",
+            "/api/v1/foods/classify",
+            Some(&cookie),
+            Some(ORIGIN),
+            serde_json::json!({"query":"Food","ids":["classifier-food"]}),
+        )
+        .await;
+    // Characterize the existing bug before correcting request ownership.
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
