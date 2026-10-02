@@ -414,22 +414,7 @@ const BACKUP_FOODS: &str = "SELECT id FROM foods WHERE user_id=?1
     UNION SELECT food_id FROM favorite_foods WHERE user_id=?1
     UNION SELECT i.food_id FROM recipe_ingredients i JOIN recipes r ON r.id=i.recipe_id WHERE r.user_id=?1
     UNION SELECT food_id FROM library_imports WHERE user_id=?1";
-const USER_TABLES: &[(&str, &str)] = &[
-    ("preferences", "user_id"),
-    ("default_program_priors", "user_id"),
-    ("profiles", "user_id"),
-    ("weigh_ins", "user_id"),
-    ("logged_days", "user_id"),
-    ("goals", "user_id"),
-    ("targets", "user_id"),
-    ("historical_targets", "user_id"),
-    ("reference_expenditure", "user_id"),
-    ("favorite_foods", "user_id"),
-    ("recipes", "user_id"),
-    ("library_imports", "user_id"),
-    ("log_entries", "user_id"),
-    ("foods", "user_id"),
-];
+use crate::personal_data::{FOOD_CHILDREN, OWNER_TABLES, RESET_SQL};
 
 pub(super) fn backup(conn: &Connection, user_id: &str) -> Result<serde_json::Value, String> {
     // A read transaction keeps every table from the same SQLite snapshot,
@@ -443,12 +428,12 @@ pub(super) fn backup(conn: &Connection, user_id: &str) -> Result<serde_json::Val
 
 pub(crate) fn backup_tables(conn: &Connection, user_id: &str) -> Result<serde_json::Value, String> {
     let mut tables = serde_json::Map::new();
-    for &(table, column) in USER_TABLES.iter().filter(|(table, _)| *table != "foods") {
+    for &table in OWNER_TABLES.iter().filter(|table| **table != "foods") {
         tables.insert(
             table.into(),
             table_rows(
                 conn,
-                &format!("SELECT * FROM {table} WHERE {column}=?1"),
+                &format!("SELECT * FROM {table} WHERE user_id=?1"),
                 user_id,
             )?,
         );
@@ -457,7 +442,7 @@ pub(crate) fn backup_tables(conn: &Connection, user_id: &str) -> Result<serde_js
     // rows but never overwrite existing shared foods.
     tables.insert("foods".into(), table_rows(conn,
         &format!("SELECT * FROM foods WHERE id IN ({BACKUP_FOODS}) AND (user_id=?1 OR user_id IS NULL)"), user_id)?);
-    for name in ["food_nutrients", "portions", "barcodes"] {
+    for &name in FOOD_CHILDREN {
         let sql = format!(
             "SELECT child.* FROM {name} child JOIN foods f ON f.id=child.food_id
             WHERE f.id IN ({BACKUP_FOODS}) AND (f.user_id=?1 OR f.user_id IS NULL)"
@@ -601,23 +586,7 @@ fn clear_user(conn: &mut Connection, user_id: &str) -> tracker_db::rusqlite::Res
     let tx = conn.transaction()?;
     // Remove this user's logs first; other users may still log the shared
     // reference foods, which must remain untouched.
-    for sql in [
-        "DELETE FROM library_imports WHERE user_id=?1",
-        "DELETE FROM favorite_foods WHERE user_id=?1",
-        "DELETE FROM log_entries WHERE user_id=?1",
-        "DELETE FROM recipe_ingredients WHERE recipe_id IN (SELECT id FROM recipes WHERE user_id=?1)",
-        "DELETE FROM recipes WHERE user_id=?1",
-        "DELETE FROM targets WHERE user_id=?1",
-        "DELETE FROM historical_targets WHERE user_id=?1",
-        "DELETE FROM reference_expenditure WHERE user_id=?1",
-        "DELETE FROM default_program_priors WHERE user_id=?1",
-        "DELETE FROM goals WHERE user_id=?1",
-        "DELETE FROM logged_days WHERE user_id=?1",
-        "DELETE FROM weigh_ins WHERE user_id=?1",
-        "DELETE FROM profiles WHERE user_id=?1",
-        "DELETE FROM preferences WHERE user_id=?1",
-        "DELETE FROM foods WHERE user_id=?1",
-    ] {
+    for sql in RESET_SQL {
         tx.execute(sql, [user_id])?;
     }
     tx.commit()

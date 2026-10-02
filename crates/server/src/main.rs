@@ -17,6 +17,7 @@ mod library;
 mod macro_reports;
 mod maintenance;
 mod off;
+mod personal_data;
 mod programs;
 mod recipe_import;
 mod request_context;

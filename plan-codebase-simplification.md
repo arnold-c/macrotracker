@@ -751,7 +751,7 @@ and maintenance reset ordering.
 - [ ] Separate MacroFactor ingestion from personal export/reset/recovery.
 - [ ] Inventory export table lists, restore specs, ownership checks,
       dependencies, defaults, format identifiers, and reset ordering.
-- [ ] Consolidate shared table knowledge where semantics match; encode
+- [x] Consolidate shared table knowledge where semantics match; encode
       differing operation policies explicitly.
 - [ ] Preserve foreign-key ordering, natural-key/NULL identity rules,
       tombstones, dependency bundling, hidden variants, consistent snapshots,
@@ -763,7 +763,18 @@ and maintenance reset ordering.
       credential/session exclusion; foreign owner rejection; repeat import;
       malformed dependencies; overlapping programs; concurrent changes;
       rollback.
-- [ ] Migrations unchanged.
+- [x] Migrations unchanged.
+
+Execution note: `personal_data.rs` now owns the matching direct-owner table
+list, food-child list and existing foreign-key reset order. Export and
+recovery share eligibility names, but recovery retains its own natural-key,
+NULL/default and dependency policies. Schema coverage follows foreign keys
+transitively from users, requiring classification even for new child tables
+without `user_id`. It explicitly excludes identity/access/share bookkeeping
+from personal export/recovery and direct reset. A separate test checks
+recovery spec coverage; every direct-owner table must have explicit reset SQL.
+Backend `20261002T214822Z-58913` passed. Ingestion/export separation and the
+remaining format inventory are still open; Phase 8 is not wholly complete.
 
 Acceptance: a test fails if a personal table is added to the schema without
 being classified for export, restore, and reset.

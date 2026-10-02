@@ -149,12 +149,20 @@ separate from formatting; it does not fulfill later interaction-test extraction.
   in `schema.rs`. Program repair remains upgrade/recovery-only.
 - `crates/import/src/lib.rs`: external data adapters; `src/main.rs` owns CLI
   dispatch. `catalogue.rs` owns catalogue ordering and safety checks.
+  `off.rs` owns transport-independent field normalization for CSV and HTTP;
+  presentation policy preserves their distinct unnamed-serving labels.
 - `crates/server/src/main.rs`: startup, current handler bulk and composition;
   existing feature route functions are in the HTTP table above.
+  `personal_data.rs` owns shared direct-owner/food-child classification and
+  reset order; recovery natural keys and portable remapping remain separate.
+  Schema coverage follows user dependencies transitively, including children
+  without an owner column. `request_context.rs` requires owner extensions in
+  all builds and centralizes the existing reporting UTC fallback.
 - `web/src/routes/+layout.svelte`: auth/layout, report visit context and owner
   lifecycle; route pages currently compose lib components and sometimes own
   feature logic. Request/error handling lives in `lib/api.ts`; auth refresh
-  transport in `lib/auth.ts`. Directory moves remain pending.
+  transport in `lib/auth.ts`. `lib/api.ts` also owns local-day/device-zone
+  helpers; zone lookups remain dynamic. Directory moves remain pending.
 
 ## Validation evidence
 

@@ -161,22 +161,20 @@ const SPECS: &[Spec] = &[
         &[("entry_id", "log_entries")],
     ),
 ];
-const USER_TABLES: &[&str] = &[
-    "preferences",
-    "default_program_priors",
-    "profiles",
-    "weigh_ins",
-    "logged_days",
-    "goals",
-    "targets",
-    "historical_targets",
-    "reference_expenditure",
-    "favorite_foods",
-    "foods",
-    "recipes",
-    "library_imports",
-    "log_entries",
-];
+use crate::personal_data::OWNER_TABLES;
+
+#[cfg(test)]
+#[test]
+fn recovery_specs_cover_all_classified_personal_tables_without_instance_tables() {
+    let expected: BTreeSet<&str> = OWNER_TABLES
+        .iter()
+        .chain(crate::personal_data::FOOD_CHILDREN)
+        .copied()
+        .chain(["recipe_ingredients", "log_nutrients"])
+        .collect();
+    let actual: BTreeSet<&str> = SPECS.iter().map(|spec| spec.table).collect();
+    assert_eq!(actual, expected);
+}
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -328,7 +326,7 @@ fn validate(conn: &Connection, backup: &Value, user_id: &str) -> Result<(), Stri
                     object.get("source").and_then(Value::as_str),
                     Some("cnf" | "usda" | "off")
                 );
-            if USER_TABLES.contains(&table)
+            if OWNER_TABLES.contains(&table)
                 && !shared_food
                 && object.get("user_id").and_then(Value::as_str) != Some(user_id)
             {
