@@ -437,7 +437,10 @@ imports axum's router `State`, unlike the other personal handlers. A verified
 non-bootstrap user cannot classify their own custom food (400). This is pinned
 by a real authenticated fixture before correction; the fix must be a separate
 behavioral security revision. Characterization gate:
-`20261002T223033Z-86188`, exit 0.
+`20261002T223033Z-86188`, exit 0. The separate fix uses the verified
+extractor; the authenticated owner can classify their food while a foreign
+account is rejected. No paid calls: the fixture has classification disabled.
+Fix gate: `20261002T223146Z-88094`, exit 0.
 
 ### 2B. Small shared handler helpers
 

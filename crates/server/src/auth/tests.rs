@@ -1167,7 +1167,7 @@ fn cookie_parser_rejects_ambiguous_and_malformed_tokens() {
 }
 
 #[tokio::test]
-async fn classifier_characterizes_router_owner_discrepancy() {
+async fn classifier_uses_verified_owner_instead_of_router_owner() {
     let fixture = Fixture::new(false);
     let conn = fixture.conn();
     conn.execute("INSERT INTO users(id) VALUES ('classifier-owner')", [])
@@ -1201,6 +1201,17 @@ async fn classifier_characterizes_router_owner_discrepancy() {
             serde_json::json!({"query":"Food","ids":["classifier-food"]}),
         )
         .await;
-    // Characterize the existing bug before correcting request ownership.
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json(response).await["status"], "disabled");
+    let (bootstrap_cookie, _) = fixture.login().await;
+    let foreign = fixture
+        .request(
+            "POST",
+            "/api/v1/foods/classify",
+            Some(&bootstrap_cookie),
+            Some(ORIGIN),
+            serde_json::json!({"query":"Food","ids":["classifier-food"]}),
+        )
+        .await;
+    assert_eq!(foreign.status(), StatusCode::BAD_REQUEST);
 }
