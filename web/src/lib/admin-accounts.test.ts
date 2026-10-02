@@ -33,6 +33,7 @@ it('makes reauthentication and non-destructive disable semantics explicit', () =
   expect(body).toContain('Multiple users can be administrators');
   expect(body).toContain('last enabled administrator');
   expect(body).toContain('Disabling preserves records');
+  expect(body).toContain('Delete access permanently removes credentials and sessions, not personal records');
   expect(body).toContain('Create account');
   expect(body).toContain('autocomplete="new-password"');
 });

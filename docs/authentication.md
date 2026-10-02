@@ -6,7 +6,7 @@ IDs. Each authenticated session selects its own diary, weights, programs,
 profile, Library, imports and exports. No open registration or identity headers
 are accepted. Administrators provision accounts and manage roles/recovery in
 Settings. Ordinary users can send independent food/recipe copies to other
-enabled accounts (`sharing.md`). Passkeys and permanent account deletion
+enabled accounts (`sharing.md`). Passkeys and permanent personal-data erasure
 remain follow-up work in `../plan-multi-user.md`.
 
 ## First launch
@@ -137,7 +137,7 @@ server, not into the frontend build.
 
 ## Administrator account management
 
-**Settings → Admin · Accounts** is available to enabled administrators who
+**Settings → Administration → Accounts** is available to enabled administrators who
 have completed temporary-password setup. All mutations require the acting
 administrator's current password and exact browser Origin; permissions, live
 session and the verified password hash are rechecked under a SQLite write
@@ -158,12 +158,20 @@ transaction. Password verification shares the instance-wide attempt limit.
 - **Reset password**: set a new temporary password, revoke every target session
   and require replacement on next login. This works for ordinary users and
   administrators. It does not change roles or re-enable a disabled account.
-- The **last enabled administrator cannot be demoted or disabled**. Concurrent
+- **Export user data**: password-authorize a personal JSON export for the
+  selected account. The consistent snapshot includes personal records and
+  referenced catalogue foods, not credentials or sessions.
+- **Delete access permanently**: remove the selected account's credentials
+  and sessions. Personal records and independently shared copies remain.
+  This is not data erasure; export first if records will be needed. Creating
+  the same username later creates a new owner ID, not access to old records.
+- The **last enabled administrator cannot be demoted, disabled or deleted**. Concurrent
   administrative operations enforce this invariant in the same transaction.
   You may demote/disable yourself only after another enabled administrator
   exists; verify their login/password replacement first.
-- There is no permanent account deletion or data-retention policy yet. Disable
-  an obsolete account instead. The original ID need not be renamed to a UUID.
+- Use Disable for reversible revocation. Permanent access deletion cannot
+  be reversed through the UI. Personal-data erasure remains separate planned
+  work. The original ID need not be renamed to a UUID.
 
 To migrate your personal records to a new account, export personal JSON, create
 and sign in to the new account, and use **Settings → Import** to copy selected

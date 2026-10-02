@@ -24,7 +24,10 @@ macro targets weekly.
   and configuration. Multiple administrators are supported, with password-
   authorized promotion/demotion and atomic protection against demoting or
   disabling the last enabled administrator. Disabling preserves personal data;
-  permanent deletion and temporary-password expiry remain planned. Administrative
+  permanent deletion of sign-in access removes credentials and sessions but
+  retains personal records. Administrators can password-authorize a user's
+  personal JSON export before removing access; exports exclude credentials.
+  Permanent personal-data deletion and temporary-password expiry remain planned. Administrative
   settings are unavailable to ordinary users; ordinary users can change their
   own password in their profile.
 - **Shared copy** — an explicitly shared food or recipe copied into another

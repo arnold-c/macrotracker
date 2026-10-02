@@ -108,10 +108,37 @@ async fn reset(State(state): State<AuthState>, Extension(actor): Extension<Sessi
         Ok(StatusCode::NO_CONTENT)
     }).await
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Authorize { current_password: String }
+
+async fn export_account(State(state): State<AuthState>, Extension(actor): Extension<Session>, Path(user): Path<String>, Json(input): Json<Authorize>) -> Result<impl IntoResponse, AuthError> {
+    let data = mutate(state, actor, input.current_password, move |tx| {
+        let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM auth_accounts WHERE user_id=?1)", [&user], |r| r.get(0))?;
+        if !exists { return Err(AuthError(StatusCode::NOT_FOUND, "account_missing", "Account not found.")); }
+        // Already inside the authorization transaction: do not open a nested backup transaction.
+        crate::import::backup_tables(tx, &user).map_err(server_error)
+    }).await?;
+    Ok(([(header::CONTENT_TYPE, "application/json"), (header::CONTENT_DISPOSITION, "attachment; filename=fitness-tracker-user-backup.json")], Json(data)))
+}
+
+/// Permanently remove sign-in access, not personal records or shared copies.
+async fn delete_access(State(state): State<AuthState>, Extension(actor): Extension<Session>, Path(user): Path<String>, Json(input): Json<Authorize>) -> Result<StatusCode, AuthError> {
+    mutate(state, actor, input.current_password, move |tx| {
+        tx.execute("DELETE FROM auth_sessions WHERE user_id=?1", [&user])?;
+        if tx.execute("DELETE FROM auth_accounts WHERE user_id=?1", [&user])? != 1 {
+            return Err(AuthError(StatusCode::NOT_FOUND, "account_missing", "Account not found."));
+        }
+        Ok(StatusCode::NO_CONTENT)
+    }).await
+}
+
 pub(super) fn route() -> Router<AuthState> {
     Router::new().route("/api/v1/admin/accounts", get(accounts).post(create))
         .route("/api/v1/admin/accounts/{id}/role", post(role))
         .route("/api/v1/admin/accounts/{id}/status", post(status))
         .route("/api/v1/admin/accounts/{id}/password", post(reset))
+        .route("/api/v1/admin/accounts/{id}/export", post(export_account))
+        .route("/api/v1/admin/accounts/{id}/delete-access", post(delete_access))
 }
 

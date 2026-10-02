@@ -435,7 +435,7 @@ pub(super) fn backup(conn: &Connection, user_id: &str) -> Result<serde_json::Val
     result
 }
 
-fn backup_tables(conn: &Connection, user_id: &str) -> Result<serde_json::Value, String> {
+pub(crate) fn backup_tables(conn: &Connection, user_id: &str) -> Result<serde_json::Value, String> {
     let mut tables = serde_json::Map::new();
     for &(table, column) in USER_TABLES.iter().filter(|(table, _)| *table != "foods") {
         tables.insert(

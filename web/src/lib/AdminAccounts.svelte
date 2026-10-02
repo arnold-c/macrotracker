@@ -40,6 +40,28 @@
     if (!confirm(`${account.disabled ? 'Enable' : 'Disable'} ${account.username}? Disabling revokes all sessions but preserves personal records.`)) return;
     void mutate(`/admin/accounts/${encodeURIComponent(account.user_id)}/status`, { disabled: !account.disabled }, 'Account status updated; personal data was preserved.');
   }
+  function deleteAccess(account: Account) {
+    if (!confirm(`Permanently delete sign-in access for ${account.username}? Sessions and credentials will be removed. Personal records are retained, but cannot be accessed by this account again. Export first if needed.`)) return;
+    void mutate(`/admin/accounts/${encodeURIComponent(account.user_id)}/delete-access`, {}, 'Sign-in access deleted; personal records were retained.');
+  }
+  async function exportAccount(account: Account) {
+    if (busy) return;
+    if (!currentPassword) { error = 'Enter your current administrator password to authorize this action.'; return; }
+    busy = true; error = ''; message = '';
+    try {
+      const data = await api<unknown>(`/admin/accounts/${encodeURIComponent(account.user_id)}/export`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ current_password: currentPassword })
+      });
+      currentPassword = '';
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url; link.download = `fitness-tracker-${account.user_id}.json`; link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      message = `Exported personal records for ${account.username}; credentials and sessions are excluded.`;
+    } catch (cause) { error = cause instanceof Error ? cause.message : 'Export failed'; }
+    finally { busy = false; }
+  }
   function reset(event: SubmitEvent) {
     event.preventDefault();
     if (!resetTarget || !confirm(`Reset ${resetTarget.username}'s password and revoke all their sessions?`)) return;
@@ -50,7 +72,7 @@
 <section class="card" aria-label="Administrator account management">
   <h2>Admin · Accounts</h2>
   <p>Multiple users can be administrators. Personal diaries and Library remain separate; administrator access does not switch you into another user's data. The last enabled administrator cannot be demoted or disabled.</p>
-  <p>Disabling preserves records and prevents sign-in. Permanent account/data deletion, passkeys and food sharing are not available yet.</p>
+  <p>Disabling preserves records and prevents sign-in. Delete access permanently removes credentials and sessions, not personal records. Export before deleting access if those records are needed.</p>
   <label>Your current administrator password <input type="password" autocomplete="current-password" bind:value={currentPassword} disabled={busy} /></label>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
@@ -65,6 +87,8 @@
             <button class="quiet" disabled={busy} onclick={() => setRole(account)}>{account.is_admin ? 'Demote to user' : 'Make administrator'}</button>
             <button class="quiet" disabled={busy} onclick={() => setStatus(account)}>{account.disabled ? 'Enable account' : 'Disable account'}</button>
             <button class="quiet" disabled={busy} onclick={() => { resetTarget = account; temporaryPassword = ''; }}>Reset password</button>
+            <button class="quiet" disabled={busy} onclick={() => exportAccount(account)}>Export user data</button>
+            <button class="quiet" disabled={busy} onclick={() => deleteAccess(account)}>Delete access permanently</button>
           </td>
         </tr>
       {/each}
