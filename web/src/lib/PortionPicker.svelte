@@ -10,6 +10,16 @@
   let choices = $derived(portionChoices(portions));
   let selected = $derived(portions.find((p) => p.id === portionId));
   let ml = $derived(millilitrePortion(portions));
+  let touchEditing = $state(false);
+
+  function editQuantity(event: FocusEvent) {
+    if (!window.matchMedia('(pointer: coarse)').matches) return;
+    touchEditing = true;
+    const input = event.currentTarget as HTMLInputElement;
+    // Number inputs do not support text selection; keep numeric parsing explicit.
+    input.type = 'text';
+    input.select();
+  }
 
   function choose(id: string) {
     if (id === portionId) return;
@@ -36,6 +46,7 @@
 </fieldset>
 <label>{portionId === GRAMS_ID ? 'Amount (g)' : portionId === OUNCES_ID ? 'Amount (oz)'
   : portionId === ml?.id ? 'Amount (mL)' : 'Quantity'}
-  <input type="number" min="0.01" step="any" required bind:value={quantity}
-    oninput={(event) => { quantity = event.currentTarget.valueAsNumber; onChange?.(portionId, quantity); }} />
+  <input type={touchEditing ? 'text' : 'number'} inputmode="decimal" min="0.01" step="any" required value={Number.isFinite(quantity) ? quantity : ''}
+    onfocus={editQuantity} onblur={() => touchEditing = false}
+    oninput={(event) => { const value = event.currentTarget.value.trim(); quantity = value === '' ? NaN : Number(value); onChange?.(portionId, quantity); }} />
 </label>
