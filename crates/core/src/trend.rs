@@ -7,6 +7,43 @@ pub struct WeighIn {
     pub kg: f64,
 }
 
+/// Preserve the floating-point accumulation order of existing consumers.
+#[derive(Clone, Copy)]
+pub enum MeanRounding {
+    Incremental,
+    SumThenDivide,
+}
+
+/// Stable day grouping; measurements within a day retain their input order.
+/// Validation remains the caller's responsibility, as for model evidence.
+pub fn daily_mean_weights(weigh_ins: &[WeighIn], rounding: MeanRounding) -> Vec<WeighIn> {
+    let mut sorted = weigh_ins.to_vec();
+    sorted.sort_by_key(|w| w.day);
+    let mut daily: Vec<(WeighIn, usize)> = Vec::new();
+    for w in sorted {
+        if let Some((last, count)) = daily.last_mut() {
+            if last.day == w.day {
+                *count += 1;
+                last.kg = match rounding {
+                    MeanRounding::Incremental => last.kg + (w.kg - last.kg) / *count as f64,
+                    MeanRounding::SumThenDivide => last.kg + w.kg,
+                };
+                continue;
+            }
+        }
+        daily.push((w, 1));
+    }
+    daily
+        .into_iter()
+        .map(|(mut weight, count)| {
+            if let MeanRounding::SumThenDivide = rounding {
+                weight.kg /= count as f64;
+            }
+            weight
+        })
+        .collect()
+}
+
 /// Causal EWMA: update only on days with a measured weight and carry the
 /// trend across gaps. Never uses a later measurement to rewrite a past day.
 /// Same-day measurements are averaged. Only days through the last
@@ -19,22 +56,10 @@ pub fn causal_trend_weights(weigh_ins: &[WeighIn], alpha: f64) -> Option<Vec<Wei
     {
         return None;
     }
-    let mut sorted = weigh_ins.to_vec();
-    sorted.sort_by_key(|w| w.day);
-    let mut daily: Vec<(i32, f64, usize)> = Vec::new();
-    for w in sorted {
-        if let Some(last) = daily.last_mut() {
-            if last.0 == w.day {
-                last.1 += (w.kg - last.1) / (last.2 + 1) as f64;
-                last.2 += 1;
-                continue;
-            }
-        }
-        daily.push((w.day, w.kg, 1));
-    }
+    let daily = daily_mean_weights(weigh_ins, MeanRounding::Incremental);
     let mut output: Vec<WeighIn> = Vec::new();
     let mut trend: Option<f64> = None;
-    for (day, kg, _) in daily {
+    for WeighIn { day, kg } in daily {
         if let Some(last) = output.last() {
             for missing in last.day + 1..day {
                 output.push(WeighIn {
@@ -82,6 +107,35 @@ mod tests {
             )
             .unwrap(),
             vec![WeighIn { day: 0, kg: 81.0 }]
+        );
+    }
+
+    #[test]
+    fn daily_means_sort_days_and_preserve_numeric_policies() {
+        let weights = [
+            WeighIn { day: 2, kg: 80.0 },
+            WeighIn { day: 1, kg: 70.0 },
+            WeighIn { day: 2, kg: 82.0 },
+        ];
+        for rounding in [MeanRounding::Incremental, MeanRounding::SumThenDivide] {
+            assert_eq!(
+                daily_mean_weights(&weights, rounding),
+                vec![WeighIn { day: 1, kg: 70.0 }, WeighIn { day: 2, kg: 81.0 }]
+            );
+            assert!(daily_mean_weights(&[], rounding).is_empty());
+        }
+        // These are intentionally not interchangeable floating-point algorithms.
+        let huge = [WeighIn {
+            day: 1,
+            kg: f64::MAX,
+        }; 2];
+        assert_eq!(
+            daily_mean_weights(&huge, MeanRounding::Incremental)[0].kg,
+            f64::MAX
+        );
+        assert_eq!(
+            daily_mean_weights(&huge, MeanRounding::SumThenDivide)[0].kg,
+            f64::INFINITY
         );
     }
 

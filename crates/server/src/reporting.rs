@@ -136,16 +136,23 @@ pub(crate) fn expenditure_history_at(
             .collect();
     let programs = tracker_db::programs::timeline(conn, user_id, &end.to_string())?;
     let weights = tracker_db::weigh_ins::list(conn, user_id)?;
-    let mut measured = BTreeMap::<i32, (f64, usize)>::new();
-    for weight in weights {
-        if let Ok(day) = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d") {
-            if day <= end {
-                let entry = measured.entry(day.num_days_from_ce()).or_insert((0.0, 0));
-                entry.0 += weight.kg;
-                entry.1 += 1;
-            }
-        }
-    }
+    let observations: Vec<_> = weights
+        .into_iter()
+        .filter_map(|weight| {
+            let day = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d").ok()?;
+            (day <= end).then_some(tracker_core::trend::WeighIn {
+                day: day.num_days_from_ce(),
+                kg: weight.kg,
+            })
+        })
+        .collect();
+    let measured: BTreeMap<_, _> = tracker_core::trend::daily_mean_weights(
+        &observations,
+        tracker_core::trend::MeanRounding::SumThenDivide,
+    )
+    .into_iter()
+    .map(|weight| (weight.day, weight.kg))
+    .collect();
     let start = programs
         .first()
         .and_then(|p| NaiveDate::parse_from_str(&p.started_on, "%Y-%m-%d").ok());
@@ -167,9 +174,7 @@ pub(crate) fn expenditure_history_at(
             let intake = model_intake_kcal(&summary);
             days.push(tracker_core::expenditure::Day {
                 day: number,
-                weight_kg: measured
-                    .get(&number)
-                    .map(|(sum, count)| sum / *count as f64),
+                weight_kg: measured.get(&number).copied(),
                 intake_kcal: intake,
             });
         }
@@ -197,10 +202,7 @@ pub(crate) fn expenditure_history_at(
         let Some(first) = segment.first() else {
             continue;
         };
-        let initial_kg = measured
-            .range(..=first.day)
-            .next_back()
-            .map(|(_, (sum, count))| sum / *count as f64);
+        let initial_kg = measured.range(..=first.day).next_back().map(|(_, kg)| *kg);
         let seed_date = NaiveDate::from_num_days_from_ce_opt(first.day).ok_or_else(bad_estimate)?;
         let prior = if let Some(goal) = &program.goal {
             // Freeze legacy formula priors too, so later program/profile edits

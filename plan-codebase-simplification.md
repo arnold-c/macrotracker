@@ -574,7 +574,7 @@ Repeated fallback/computation rules are deliberately retained for 3B–3C.
 - [x] **Causal fallback**: one function fills missing model `trend_kg` from
       `causal_trend_weights`; replace the three copies in `today_summary`,
       `weight_trend`, and `programs::reports`.
-- [ ] **Same-day averaging**: one `tracker-core` function produces daily mean
+- [x] **Same-day averaging**: one `tracker-core` function produces daily mean
       weights; used by `causal_trend_weights` and evidence preparation.
 - [x] **EWMA constant**: one named constant replaces the repeated `0.1`.
 - [x] **Daily intake policies**: name the two existing policies in one place
@@ -588,6 +588,13 @@ Repeated fallback/computation rules are deliberately retained for 3B–3C.
       transaction boundaries and distinct from pure projections.
 - [ ] Keep numeric inference in `core`, SQL in `db`, orchestration in
       `reporting`.
+
+Execution note: core daily mean grouping is shared by causal trend and model
+evidence. Existing arithmetic order is explicit: incremental EWMA means versus
+sum-then-divide model means. These are not interchangeable in floating point
+(e.g. finite extreme weights overflow only the latter); unifying rounding would
+change inference. Stable within-day order and both numerical policies are
+retained. Backend `20261002T234141Z-84394`, exit 0.
 
 Execution note: `reporting/trend.rs` is the only server causal EWMA call,
 using the unchanged named 0.1 constant. Missing model trend filling is shared;
