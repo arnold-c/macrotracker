@@ -857,7 +857,7 @@ Documentation also changes inline with each phase.
 
 - [x] ADR 0001: current SQLite implementation is `rusqlite`, not `sqlx`;
       preserve historical rationale.
-- [ ] ADR 0006: administration and payload-log browsing/toggling require
+- [x] ADR 0006: administration and payload-log browsing/toggling require
       enabled administrator sessions.
 - [ ] Align Settings versus Administration wording across `CONTEXT.md`,
       `plan.md`, authentication, backups, and AI docs.
