@@ -81,6 +81,18 @@ pub fn add_entry(conn: &mut Connection, entry: &NewEntry<'_>) -> Result<String> 
     Ok(id)
 }
 
+/// Distinct live diary dates, optionally bounded by an inclusive range.
+pub fn dates(conn: &Connection, user_id: &str, range: Option<(&str, &str)>) -> Result<Vec<String>> {
+    let (from, to) = range.map_or((None, None), |(from, to)| (Some(from), Some(to)));
+    conn.prepare_cached(
+        "SELECT DISTINCT local_date FROM log_entries
+         WHERE user_id=?1 AND deleted_at IS NULL
+         AND (?2 IS NULL OR local_date BETWEEN ?2 AND ?3) ORDER BY local_date",
+    )?
+    .query_map(params![user_id, from, to], |row| row.get(0))?
+    .collect()
+}
+
 pub fn entries_for_day(conn: &Connection, user_id: &str, local_date: &str) -> Result<Vec<Entry>> {
     let mut entries: Vec<Entry> = conn
         .prepare_cached(
@@ -447,7 +459,11 @@ mod tests {
                 .local_date,
             "2026-01-02"
         );
+        assert_eq!(dates(&conn, "user", None).unwrap(), vec!["2026-01-01", "2026-01-02"]);
+        assert_eq!(dates(&conn, "user", Some(("2026-01-02", "2026-01-02"))).unwrap(), vec!["2026-01-02"]);
+        assert!(dates(&conn, "other", None).unwrap().is_empty());
         delete_entry(&conn, "user", "first").unwrap();
+        assert_eq!(dates(&conn, "user", None).unwrap(), vec!["2026-01-01"]);
         assert_eq!(
             last_used(&conn, "user", "food")
                 .unwrap()

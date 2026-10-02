@@ -62,6 +62,16 @@ pub fn list(conn: &Connection, user_id: &str) -> Result<Vec<WeighIn>> {
     .collect()
 }
 
+/// Repeat-import identity includes owner, timestamp and the recorded zone.
+/// Deliberately includes tombstones, as the original import check did.
+pub fn exists_at(conn: &Connection, user_id: &str, measured_at: &str, time_zone: &str) -> Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM weigh_ins WHERE user_id=?1 AND measured_at=?2 AND time_zone=?3)",
+        params![user_id, measured_at, time_zone],
+        |row| row.get(0),
+    )
+}
+
 pub fn update(conn: &Connection, id: &str, weigh_in: &NewWeighIn<'_>) -> Result<bool> {
     if !weigh_in.kg.is_finite()
         || weigh_in.kg <= 0.0
@@ -115,8 +125,12 @@ mod tests {
         let id = add(&conn, &new).unwrap();
         assert_eq!(list(&conn, "a").unwrap()[0].local_date, "2025-12-31");
         assert!(list(&conn, "b").unwrap().is_empty());
+        assert!(exists_at(&conn, "a", new.measured_at, new.time_zone).unwrap());
+        assert!(!exists_at(&conn, "b", new.measured_at, new.time_zone).unwrap());
+        assert!(!exists_at(&conn, "a", new.measured_at, "UTC").unwrap());
         assert!(!delete(&conn, "b", &id).unwrap());
         assert!(delete(&conn, "a", &id).unwrap());
+        assert!(exists_at(&conn, "a", new.measured_at, new.time_zone).unwrap());
         assert!(!delete(&conn, "a", &id).unwrap());
         assert!(list(&conn, "a").unwrap().is_empty());
         assert!(

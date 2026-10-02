@@ -3,7 +3,8 @@
 Status: revised execution plan. Phase 0's Rust formatting step is complete
 (revision `mrqoytqk`, "fmt: all rust files"; the backend watcher passed on a
 run started after it). Execution started: Phases 1A–1C are implemented except for AI entry-point
-cleanup (scheduled in Phase 5); remaining phases are pending.
+cleanup (scheduled in Phase 5). Phase 2D is implemented independently;
+Phases 2A–2C and later work remain pending.
 See the execution record below for validation and tooling constraints.
 
 Purpose: make the codebase as simple and understandable as possible by
@@ -350,11 +351,18 @@ Starting counts in `crates/server/src`: ~60 `state.user_id.clone()`, ~40
 
 ### 2D. Move inline SQL out of handlers
 
-- [ ] Move into `tracker-db`: `food_detail`'s food/barcode queries,
+- [x] Move into `tracker-db`: `food_detail`'s food/barcode queries,
       `diary_dates`, `diary_balance`'s date query, and the
       `import::save` weigh-in existence check.
 - [ ] Reporting SQL (macro first-date query, prior-freeze `UPDATE goals`) moves
       in Phase 3; library job SQL moves in Phase 4.
+
+Execution note (2D): `foods::detail_metadata` owns availability filtering;
+`foods::barcodes` retains the existing barcode query. `diary::dates` supplies
+both unbounded and inclusive-range dates with live-row/owner filtering.
+`weigh_ins::exists_at` preserves timestamp/zone identity and the original
+inclusion of tombstones. Synthetic query tests cover visibility, deleted
+rows, date bounds, owner separation and import identity. No payload changes.
 
 Acceptance: no handler clones the owner ID manually; date parsing and
 found-status mapping each have one implementation; owner identity in personal

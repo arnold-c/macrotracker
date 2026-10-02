@@ -360,12 +360,8 @@ async fn food_detail(
         .transpose()?;
     let user_id = state.user_id.clone();
     let detail = with_db(state, move |conn| {
-        let food: Option<(String, Option<String>, Option<String>)> = conn.query_row(
-            "SELECT name,brand,portion_reference FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2)",
-            tracker_db::rusqlite::params![id, user_id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-        ).optional()?;
-        let Some((name, brand, reference)) = food else { return Ok(None); };
+        let Some(foods::DetailMetadata { name, brand, portion_reference: reference }) =
+            foods::detail_metadata(conn, &user_id, &id)? else { return Ok(None); };
         let portion_reference = reference.as_deref().map(serde_json::from_str)
             .transpose().map_err(|_| tracker_db::rusqlite::Error::InvalidQuery)?;
         let mut portions: Vec<_> = foods::portions(conn, &id)?
@@ -410,8 +406,7 @@ async fn food_detail(
         let default_quantity = usage
             .filter(|usage| usage.portion_id == default_portion_id)
             .map_or(if default_portion_id == foods::GRAMS_1_ID { 100.0 } else { 1.0 }, |usage| usage.quantity);
-        let barcodes = conn.prepare("SELECT gtin FROM barcodes WHERE food_id=?1")?
-            .query_map([&id], |row| row.get(0))?.collect::<tracker_db::rusqlite::Result<Vec<String>>>()?;
+        let barcodes = foods::barcodes(conn, &id)?;
         Ok(Some(FoodDetail {
             portion_reference,
             name,
@@ -589,8 +584,7 @@ async fn food_usage(
 async fn diary_dates(State(state): State<AppState>) -> Result<Json<Vec<String>>, StatusCode> {
     let user_id = state.user_id.clone();
     Ok(Json(with_db(state, move |conn| {
-        conn.prepare("SELECT DISTINCT local_date FROM log_entries WHERE user_id=?1 AND deleted_at IS NULL ORDER BY local_date")?
-            .query_map([user_id], |row| row.get(0))?.collect()
+        tracker_db::diary::dates(conn, &user_id, None)
     }).await?))
 }
 
@@ -630,10 +624,7 @@ async fn diary_balance(
     parse(&today)?;
     let user_id = state.user_id.clone();
     Ok(Json(with_db(state, move |conn| {
-        let dates = conn
-            .prepare("SELECT DISTINCT local_date FROM log_entries WHERE user_id=?1 AND deleted_at IS NULL AND local_date BETWEEN ?2 AND ?3 ORDER BY local_date")?
-            .query_map(tracker_db::rusqlite::params![user_id, from.to_string(), to.to_string()], |row| row.get::<_, String>(0))?
-            .collect::<tracker_db::rusqlite::Result<Vec<_>>>()?;
+        let dates = tracker_db::diary::dates(conn, &user_id, Some((&from.to_string(), &to.to_string())))?;
         dates
             .into_iter()
             .map(|date| {

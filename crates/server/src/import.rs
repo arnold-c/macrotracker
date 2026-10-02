@@ -350,8 +350,8 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
     // Edited weights replace workbook rows rather than silently importing the originals.
     for row in preview.weights {
         let stamp = format!("{}T12:00:00Z", row.date);
-        let exists: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM weigh_ins WHERE user_id=?1 AND measured_at=?2 AND time_zone='UTC')",
-            params![user_id, stamp], |r| r.get(0)).map_err(|e| e.to_string())?;
+        let exists = tracker_db::weigh_ins::exists_at(conn, user_id, &stamp, "UTC")
+            .map_err(|e| e.to_string())?;
         if !exists {
             tracker_db::weigh_ins::add(
                 conn,
