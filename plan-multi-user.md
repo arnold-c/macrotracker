@@ -2,9 +2,9 @@
 
 Status: multiple password accounts, session-derived ownership, administrator
 provisioning/promotion/demotion/disable/web recovery and host-local recovery
-are implemented. Personal JSON portability is implemented separately. Passkeys,
-permanent deletion, temporary-password expiry and food/recipe sharing remain
-planned.
+are implemented. Personal JSON portability and direct food/recipe sharing are
+implemented separately. Passkeys, permanent deletion and temporary-password
+expiry remain planned.
 See `docs/authentication.md` for deployment setup and review assumptions.
 Confirmed requirements are recorded below; implementation recommendations and
 remaining choices are explicitly distinguished.
@@ -129,34 +129,32 @@ This isolates ordinary app users, not the operator of the Mac mini: the server
 administrator can still access the database and backups. End-to-end privacy
 from the host operator would be a different, much larger requirement.
 
-### Sharing by snapshot and copy
+### Sharing by snapshot and copy (implemented)
 
-Confirmed v1: manual sharing with independent copies and recursive dependency
-copying. Recommended delivery: an owner sends an immutable food/recipe snapshot
-to selected users; a recipient previews it and explicitly adds a copy to their
-Library. No public links, live collaboration, automatic updates or all-users
-catalogue publication in the first version.
+Confirmed v1: direct delivery from selected Diary or Library custom foods and
+recipes into other enabled users' Library. This supersedes the earlier
+preview/accept recommendation. The picker exposes enabled usernames, excluding
+the sender. There are no public links, inboxes, live updates or catalogue
+publication. Usage: `docs/sharing.md`; decision: ADR 0010.
 
-- A copy receives new IDs and belongs to the recipient.
-- Include nutrients, portions, barcodes, yield, ingredients, nutrition basis
-  and relevant source references, with original author/share provenance.
-- Include the full dependency graph: custom foods, imported ingredients,
-  nested recipes and hidden variants where referenced. Copy mutable personal
-  dependencies; preserve shared reference-catalogue links where available.
-- Reuse dependencies within the copied graph, not the sender's private rows.
-  Bound graph size/depth, reject cycles and commit the import atomically.
-- Do not merge foods just because names/barcodes match. Recipient-specific
-  barcode overrides and serving preferences must remain independent.
-- Preview explains included dependencies and any missing catalogue references.
-  Missing reference foods require a bundled snapshot fallback or explicit
-  resolution, not a silent substitution that changes nutrition.
-- Do not include diaries, weights, profiles, usage history, AI credentials or
-  private staging/error metadata. Sharing cookbook photos requires explicit
-  inclusion consent; omit photos by default and retain textual references.
-- Later sender edits/deletion do not change or remove accepted copies.
-  Withdrawal blocks future acceptance, not copies already imported.
-- A later update can be sent as another snapshot. V1 imports a new version;
-  replacing/merging a recipient's customized version is deferred.
+- Generate new recipient-owned IDs and copy nutrients, portions, barcodes,
+  yields, ingredients, nutrition basis and source references atomically.
+- Recursively copy personal dependencies, including imported ingredients and
+  hidden snapshots/variants; retain shared reference-catalogue IDs. Diary
+  variants become ordinary editable recipient recipes without an original link.
+- Deduplicate definitions within each graph. Skip previously shared live copies
+  with warnings, and reuse existing recipient dependency copies without
+  overwriting their edits. Never merge by names/barcodes. A deleted copy can
+  be explicitly shared again as a new row.
+- Bound graph size/depth, reject cycles, unavailable roots and foreign personal
+  dependencies; validate all recipients before writing. No partial deliveries.
+- No diary history, usage counts/last quantities, favourites, barcode overrides,
+  credentials or staging/job/error metadata. Photos are omitted unless the
+  sender explicitly includes them, including nested photos.
+- Later sender edits/deletion do not affect delivered copies. Re-sharing is
+  not an update mechanism; merging/replacing copies remains deferred.
+- Copies are self-contained in personal JSON backups. Instance-local duplicate
+  bookkeeping is retained by SQLite backups, not personal JSON exports.
 
 Example acceptance case: Alice shares a stew containing her custom stock and
 another recipe. Bob copies it and changes the stock/ingredients. Alice's
@@ -175,8 +173,10 @@ This is a logical catalogue; a separate physical database is not required.
 - Publication does NOT make every personal save automatically shared.
 - **Copy to my Library** produces an independent editable version. Shared
   catalogue definitions must not retain references to private mutable foods.
-- Recommend immutable published versions using the v1 snapshot format, so
-  publication and personal customization cannot rewrite other users' logs.
+- Recommend immutable published versions with a future serialized snapshot
+  format, so publication and customization cannot rewrite other users' logs.
+  Direct v1 sharing uses transactional database copies, not a pending-share
+  serialization format.
 - Catalogue editing/moderation, update notifications, direct logging versus
   mandatory personal import, and withdrawal rules remain future decisions.
   Reserve a publication boundary now; do not implement the whole catalogue
@@ -215,8 +215,8 @@ Resolve these one at a time; agreed requirements above are not reopened.
 | Decision | Recommended starting point |
 | --- | --- |
 | Temporary password lifecycle | Expire temporary passwords; require first-login replacement. |
-| Sharing delivery | Explicit selected recipients and a preview/accept step. |
-| Sharing lifetime | Snapshot/copy; no automatic propagation or remote revocation of accepted copies. |
+| Sharing delivery (resolved) | Direct Library copies to selected enabled usernames. |
+| Sharing lifetime (resolved) | Independent copy; repeat shares skip with warnings, no automatic updates or remote revocation. |
 | Diagnostic controls | Admin-only payload logging; short retention and disclosure that it can contain users' food text. |
 | Sessions | Bounded persistent sign-in on personal devices; visible active account and explicit logout. Choose expiry durations before implementation. |
 | Exact hostname | Private network topology is confirmed. Configure the actual browser origin for this login release; pin the same stable domain for later WebAuthn. |
@@ -279,10 +279,11 @@ native iOS passkey association are not prerequisites for this first web release.
    final domain. Test password/passkey access, multiple credentials, expired
    challenges, replay, wrong origin/RP ID and recovery. Validate on actual
    iPhone Safari/installable web app and desktop hardware/browser combinations.
-6. **Share/copy.** Add versioned snapshot serialization, recipient-bound
-   permissions, preview and atomic dependency import. Preserve existing diary
-   snapshot and recipe-edit defaults. Keep accepted copies self-contained in
-   user backups; restore must not grant rights over another user's originals.
+6. **Share/copy (implemented).** Direct recipient-owned Library delivery with
+   atomic dependency copying, ownership checks, graph bounds and duplicate
+   warnings. Photos require explicit inclusion. Diary snapshots and existing
+   edit defaults are preserved; copies remain self-contained in backups.
+   `docs/sharing.md`, ADR 0010.
 7. **Client and deployment hardening (client safeguards implemented; operator checks pending).** Namespace or clear browser queues,
    recipe/photo drafts and caches on logout/account change. Ignore stale
    responses from the previous session. Do not cache private API responses
@@ -335,7 +336,8 @@ native iOS passkey association are not prerequisites for this first web release.
   demotion, disabling and deletion cannot remove the last enabled administrator.
 - Users cannot read/edit/delete another user's records via guessed IDs,
   bulk actions, restore payloads, food references or background jobs.
-- Shared-copy dependencies survive sender edits, deletion and share withdrawal.
+- Shared-copy dependencies survive sender edits and deletion; repeated shares
+  skip with warnings and never overwrite recipient edits. Photos are opt-in.
 - Historical nutrient snapshots change only under the existing owner's explicit
   recalculation behavior, never because another user edited a source recipe.
 - Logging out and signing in as another user exposes no old queues/photos,

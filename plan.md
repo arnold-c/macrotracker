@@ -20,7 +20,7 @@ decisions in `docs/adr/`.
 - kg by default; lb as a preference.
 - Days follow the phone's local date and time zone (midnight boundary).
 - Web app first (mobile-first, installable), over Tailscale HTTPS.
-- Multiple password accounts; passkeys and independent food/recipe sharing later.
+- Multiple password accounts and independent food/recipe sharing; passkeys later.
 - Later: Tauri iOS app, iPhone widgets and offline logging.
 
 Out of scope for now: quick add, exercise tracking, social features.
@@ -62,7 +62,8 @@ data/                 raw downloads and exports (gitignored)
   Browser login uses the app's own password/session identity, not Tailscale
   headers. Single-account setup and required environment variables are in
   `docs/authentication.md`; multiple password users and administrators are
-  supported, while passkeys and food/recipe sharing remain planned.
+  supported, with direct independent Library sharing (`docs/sharing.md`);
+  passkeys remain planned.
 - **Frontend**: SvelteKit, mobile-first; barcode scanning via
   `zxing-wasm` (Safari lacks `BarcodeDetector`); Tauri's barcode
   plugin replaces it in the iOS app.
@@ -307,7 +308,11 @@ configurable):
       drafts/queues/photos; background jobs use their actual owner's context.
       Setup: `docs/authentication.md`; remaining stages: `plan-multi-user.md`.
 - [ ] Temporary-password expiry, permanent account deletion/retention policies.
-- [ ] Passkeys and independent food/recipe sharing; published catalogue later.
+- [x] Direct food/recipe sharing from Diary and Library to enabled usernames,
+      recursively copying personal dependencies with independent identity and
+      no usage history. Repeated shares skip with warnings; cookbook photos
+      require explicit inclusion. `docs/sharing.md`, ADR 0010.
+- [ ] Passkeys; published catalogue later.
 - [ ] Offline logging and sync.
 
 ## Food data spike (results)

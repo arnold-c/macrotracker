@@ -12,6 +12,7 @@ mod import;
 mod programs;
 mod label_scan;
 mod library;
+mod sharing;
 mod diary_recipes;
 #[cfg(test)]
 mod diary_recipes_tests;
@@ -444,6 +445,7 @@ struct DiaryEntry {
     food_name: String,
     is_recipe: bool,
     recipe_modified: bool,
+    can_share: bool,
     brand: Option<String>,
     portion_id: String,
     portion_name: String,
@@ -469,6 +471,7 @@ impl From<tracker_db::diary::Entry> for DiaryEntry {
             food_name: entry.food_name,
             is_recipe: entry.is_recipe,
             recipe_modified: entry.recipe_modified,
+            can_share: entry.can_share,
             brand: entry.brand,
             portion_id: entry.portion_id,
             portion_name: entry.portion_name,
@@ -1911,6 +1914,7 @@ fn app(state: AppState) -> Router {
         .merge(recipe_import::photo_route())
         .merge(restore::route())
         .merge(library::route())
+        .merge(sharing::route())
         .route("/api/v1/nutrients", get(nutrient_definitions))
         .route("/api/v1/describe", axum::routing::post(describe::describe))
         .route("/api/v1/ai/keys", get(ai_key::status).post(ai_key::add))

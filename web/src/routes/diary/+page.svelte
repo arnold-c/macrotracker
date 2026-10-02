@@ -13,6 +13,8 @@
   import PortionPicker from '$lib/PortionPicker.svelte';
   import DiaryCalendar from '$lib/DiaryCalendar.svelte';
   import DiaryQueue from '$lib/DiaryQueue.svelte';
+  import ShareItems from '$lib/ShareItems.svelte';
+  import { diaryShareItems } from '$lib/sharing';
   import DiaryRecipeEdit from '$lib/DiaryRecipeEdit.svelte';
   import { recipeDraft, type DiaryRecipe, type RecipeDetails, type RecipeMode } from '$lib/diary-recipes';
   import { diaryQueue } from '$lib/diary-queue';
@@ -62,6 +64,7 @@
   let oneTimeEdit = $state(false);
   let recipeMode = $state<RecipeMode>('whole');
   let selected = $state<string[]>([]);
+  const shareItems = $derived(diaryShareItems(entries, selected));
   let overviewFolded = $state(false);
   let overviewMarker = $state<HTMLElement>();
   let overviewManual = false;
@@ -519,6 +522,7 @@
                   <button class="unselect-items" disabled={transferring} onclick={() => toggle(entries.filter((entry) => selected.includes(entry.id)))}>Unselect items</button>
                   <button disabled={transferring || !destinationDate} onclick={() => transfer(false)}>Reassign</button>
                   <button disabled={transferring} onclick={createRecipe}>Create recipe</button>
+                  {#if shareItems.length}<ShareItems items={shareItems} disabled={transferring} />{/if}
                   <button class="selection-remove danger" type="button" aria-label="Remove selected diary entries" title="Remove selected diary entries"
                     disabled={transferring} onclick={removeSelected}><Trash2 size={18} strokeWidth={1.5} aria-hidden="true" /></button>
                 </div>

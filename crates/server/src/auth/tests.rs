@@ -4,6 +4,8 @@ use tower::ServiceExt;
 
 #[path = "accounts_tests.rs"]
 mod account_management;
+#[path = "sharing_tests.rs"]
+mod sharing;
 
 const PASSWORD: &str = "initial test password";
 const ORIGIN: &str = "https://fitness.example.test";

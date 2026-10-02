@@ -1,10 +1,14 @@
 use super::*;
 
+fn legacy_version() -> usize {
+    MIGRATIONS.iter().position(|sql| *sql == include_str!("program_history.sql")).unwrap()
+}
+
 fn legacy() -> Connection {
     let conn = Connection::open_in_memory().unwrap();
     conn.pragma_update(None, "foreign_keys", true).unwrap();
-    for sql in MIGRATIONS.iter().take(MIGRATIONS.len()-2) { conn.execute_batch(sql).unwrap(); }
-    conn.pragma_update(None, "user_version", MIGRATIONS.len()-2).unwrap();
+    for sql in MIGRATIONS.iter().take(legacy_version()) { conn.execute_batch(sql).unwrap(); }
+    conn.pragma_update(None, "user_version", legacy_version()).unwrap();
     conn.execute_batch("INSERT INTO users(id) VALUES ('owner'),('other');
         INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)
         VALUES ('first','owner','2024-08-14T12:00:00Z','2024-08-14','UTC',80),
@@ -64,7 +68,7 @@ fn ambiguous_backwards_history_fails_atomically_instead_of_guessing_dates() {
         VALUES ('bad','owner',0,1.5,0.8,'2026-09-29','2026-09-20');").unwrap();
     assert!(migrate(&mut conn).is_err());
     assert_eq!(conn.query_row("PRAGMA foreign_keys",[],|r|r.get::<_,i64>(0)).unwrap(),1);
-    assert_eq!(conn.query_row("PRAGMA user_version",[],|r| r.get::<_,usize>(0)).unwrap(),MIGRATIONS.len()-2);
+    assert_eq!(conn.query_row("PRAGMA user_version",[],|r| r.get::<_,usize>(0)).unwrap(),legacy_version());
     assert_eq!(conn.query_row("SELECT ended_on FROM goals WHERE id='bad'",[],|r| r.get::<_,String>(0)).unwrap(),"2026-09-20");
     assert_eq!(conn.query_row("SELECT count(*) FROM sqlite_master WHERE name='goals_canonical'",[],|r| r.get::<_,i64>(0)).unwrap(),0);
 }

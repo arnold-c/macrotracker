@@ -5,6 +5,8 @@
   import AppHeader from '$lib/AppHeader.svelte';
   import LibraryFoodView from '$lib/LibraryFoodView.svelte';
   import MacroSummary from '$lib/MacroSummary.svelte';
+  import ShareItems from '$lib/ShareItems.svelte';
+  import { libraryShareItems } from '$lib/sharing';
   import { api } from '$lib/api';
   import type { Food } from '$lib/food-search';
   import { categories, attentionCount, editLink, filterLibraryFoods, stagedRow, toggleLibraryView, type StagedItem, type StagedRow } from '$lib/library';
@@ -20,6 +22,8 @@
   let busy = $state(false);
   let query = $state('');
   let expandedIds = $state<string[]>([]);
+  let selected = $state<string[]>([]);
+  const shareItems = $derived(libraryShareItems(foods, selected));
   const filteredFoods = $derived(filterLibraryFoods(foods, query));
   const mine = $derived(staging.filter((item) => item.category === source));
   const attention = $derived(attentionCount(staging, source));
@@ -28,6 +32,7 @@
     try {
       const result = await api<{ foods: LibraryFood[]; staging: StagedItem[] }>('/library');
       foods = result.foods.filter((food) => food.source === source);
+      selected = selected.filter((id) => foods.some((food) => food.id === id));
       staging = result.staging; loaded = true;
       for (const item of staging) {
         if (!rows[item.id]) rows[item.id] = stagedRow(item);
@@ -111,10 +116,20 @@
         {/if}
       </p>
     {/if}
+    {#if shareItems.length}
+      <div class="share-actions">
+        <strong>{shareItems.length} selected</strong>
+        <ShareItems items={shareItems} disabled={busy} />
+        <button type="button" class="quiet" onclick={() => selected = []}>Unselect all</button>
+      </div>
+    {/if}
     <ul id="library-foods">{#each filteredFoods as food (food.id)}
       <li class="card">
         <div class="library-item-header">
           <div class="library-item-title">
+            {#if source === 'custom' || source === 'recipe'}
+              <label class="share-select"><input type="checkbox" value={food.id} bind:group={selected} aria-label={`Select ${food.name} for sharing`} /> Select</label>
+            {/if}
             <div class="library-name-and-summary">
               <button type="button" class="library-view-toggle" aria-expanded={expandedIds.includes(food.id)} aria-controls={`library-view-${food.id}`}
                 onclick={() => expandedIds = toggleLibraryView(expandedIds, food.id)}>{food.name}</button>
@@ -136,6 +151,8 @@
   </section>
 </main>
 <style>
+  .share-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: 1rem 0; }
+  .share-select { display: flex; align-items: center; gap: .5rem; font-size: .75rem; margin-bottom: .5rem; }
   .library-search { display: block; margin: 1rem 0; }
   .library-search input { display: block; width: 100%; margin-top: 0.5rem; }
   .library-item-header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .75rem; }

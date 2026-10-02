@@ -5,8 +5,9 @@ existing data owner's user ID; additional accounts receive generated UUIDv7
 IDs. Each authenticated session selects its own diary, weights, programs,
 profile, Library, imports and exports. No open registration or identity headers
 are accepted. Administrators provision accounts and manage roles/recovery in
-Settings. Passkeys, permanent account deletion and recipe sharing remain
-follow-up work in `../plan-multi-user.md`.
+Settings. Ordinary users can send independent food/recipe copies to other
+enabled accounts (`sharing.md`). Passkeys and permanent account deletion
+remain follow-up work in `../plan-multi-user.md`.
 
 ## First launch
 

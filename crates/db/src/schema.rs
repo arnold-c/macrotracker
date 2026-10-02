@@ -357,6 +357,15 @@ CREATE INDEX auth_sessions_expiry ON auth_sessions(expires_at);
 "#,
     include_str!("program_history.sql"),
     include_str!("program_coverage.sql"),
+    r#"
+-- Stable share identity, independent of food names, barcodes and later edits.
+CREATE TABLE shared_food_copies (
+  recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source_food_id TEXT NOT NULL REFERENCES foods(id) ON DELETE CASCADE,
+  copy_food_id TEXT NOT NULL REFERENCES foods(id) ON DELETE CASCADE,
+  PRIMARY KEY(recipient_id, source_food_id)
+) WITHOUT ROWID;
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

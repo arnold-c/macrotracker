@@ -5,6 +5,7 @@ export interface DiaryEntry {
   food_name: string;
   is_recipe?: boolean;
   recipe_modified?: boolean;
+  can_share?: boolean;
   brand: string | null;
   portion_id: string;
   portion_name: string;

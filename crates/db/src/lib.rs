@@ -18,6 +18,7 @@ pub mod recipes;
 pub mod reference_expenditure;
 mod schema;
 pub mod summary;
+pub mod sharing;
 pub mod weigh_ins;
 
 pub use rusqlite;

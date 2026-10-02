@@ -410,7 +410,7 @@ input[type='date'] { padding: 0.5rem; max-width: 12rem; }
 .selection-bar { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--hairline-strong); display: grid; gap: 0.25rem; }
 .selection-bar label { display: block; }
 .selection-bar input { margin: 0.25rem 0 0.5rem; max-width: 16rem; }
-.selection-bar .selected-actions { margin: 0.5rem 0; flex-wrap: nowrap; align-items: center; --selection-action-height: 2.25rem; }
+.selection-bar .selected-actions { margin: 0.5rem 0; flex-wrap: wrap; align-items: center; --selection-action-height: 2.25rem; }
 .selection-bar .selected-actions button { height: var(--selection-action-height); }
 .selection-bar .selected-actions .selection-remove { display: inline-flex; align-items: center; justify-content: center; width: var(--selection-action-height); flex: 0 0 var(--selection-action-height); padding: 0; background: #661b32; color: #fff; }
 .selection-bar .selected-actions .selection-remove:hover:not(:disabled),

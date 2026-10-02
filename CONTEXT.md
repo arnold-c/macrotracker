@@ -6,7 +6,7 @@ macro targets weekly.
 
 ## Glossary
 
-### Users and sharing (password accounts implemented; passkeys/sharing planned)
+### Users and sharing (password accounts and sharing implemented; passkeys planned)
 
 - **User account** — one person's identity, with a username and password
   and planned optional passkeys as alternative sign-in methods for that same
@@ -28,9 +28,15 @@ macro targets weekly.
   settings are unavailable to ordinary users; ordinary users can change their
   own password in their profile.
 - **Shared copy** — an explicitly shared food or recipe copied into another
-  user's personal Library. Copying recursively includes mutable personal
-  ingredients and nested recipes; the recipient can edit their copy without
-  changing the sender's or anyone else's records.
+  user's personal Library immediately, without an acceptance step. Copying
+  recursively includes mutable personal ingredients and nested recipes;
+  reference catalogue foods retain shared IDs. Re-sharing skips an existing
+  copy with a warning, including reusing previously delivered dependencies
+  without overwriting recipient edits. Copies have fresh identity and no
+  usage history or favourites; cookbook photos require explicit inclusion.
+  The recipient can edit their copy without changing the sender's or anyone
+  else's records. Usage and duplicate/deletion semantics: `docs/sharing.md`;
+  decision: ADR 0010.
 - **Shared catalogue** — a planned later food-search source (working label
   **Custom shared**) containing explicitly published custom foods and recipes.
   Saving defaults to the personal Library; publication requires a separate
