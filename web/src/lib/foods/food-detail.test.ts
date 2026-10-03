@@ -3,12 +3,47 @@ import { ApiError } from '../api';
 import {
   loadFoodDetail,
   createFoodDetailRequests,
+  createFoodDetailReader,
   selectedFoodMass,
   validQuantity,
   type FoodDetail,
 } from './food-detail';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('deduplicates only pending editor reads with the same resolved meal clock', async () => {
+  const pending: ((value: FoodDetail) => void)[] = [];
+  const read = vi.fn(() => new Promise<FoodDetail>((resolve) => {
+    pending.push(resolve);
+  }));
+  const reader = createFoodDetailReader(read);
+  const morning = reader('id', { time: '08:00' });
+  expect(reader('id', { time: '08:00' })).toBe(morning);
+  const noon = reader('id', { time: '12:00' });
+  const omitted = reader('id');
+  expect(read).toHaveBeenCalledTimes(3);
+  const detail: FoodDetail = {
+    name: 'Food', brand: null, barcodes: [], portions: [],
+    default_portion_id: '1g', default_quantity: 100,
+    nutrients: [], portion_reference: null,
+  };
+  pending.forEach((resolve) => resolve(detail));
+  await Promise.all([morning, noon, omitted]);
+  const refreshed = reader('id', { time: '08:00' });
+  expect(read).toHaveBeenCalledTimes(4);
+  pending[3](detail);
+  await refreshed;
+});
+
+it('evicts failed reads for retry and keeps owners in independent readers', async () => {
+  const read = vi.fn(async () => { throw new Error('unavailable'); });
+  const alice = createFoodDetailReader(read);
+  const bob = createFoodDetailReader(read);
+  await expect(alice('id')).rejects.toThrow('unavailable');
+  await expect(alice('id')).rejects.toThrow('unavailable');
+  await expect(bob('id')).rejects.toThrow('unavailable');
+  expect(read).toHaveBeenCalledTimes(3);
+});
 
 it('preserves explicit preview mass policies instead of resetting reviewed amounts', () => {
   const portions = [{ id: 'cup', name: '1 cup', grams: 80 }];

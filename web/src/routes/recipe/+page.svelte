@@ -32,6 +32,7 @@
   import {
     loadFoodDetail,
     createFoodDetailRequests,
+    createFoodDetailReader,
     selectedFoodMass,
   } from '$lib/foods/food-detail';
   let mealTime = $state('');
@@ -77,7 +78,8 @@
     itemLabel.trim() ? itemCount / itemsPerServing : servings,
   );
   let ingredients = $state<Ingredient[]>([]);
-  const portionRequests = createFoodDetailRequests<Ingredient>();
+  const readIngredient = createFoodDetailReader();
+  const portionRequests = createFoodDetailRequests<Ingredient>(readIngredient);
   onDestroy(() => portionRequests.invalidate());
   let exportNotes = $state('');
   let original: unknown = undefined;
@@ -162,7 +164,7 @@
       return;
     pendingNutrition.add(foodId);
     try {
-      const detail = await loadFoodDetail(foodId);
+      const detail = await readIngredient(foodId, { time: mealTime });
       nutrition = { ...nutrition, [foodId]: detail.nutrients };
       failedNutrition = { ...failedNutrition, [foodId]: false };
     } catch {

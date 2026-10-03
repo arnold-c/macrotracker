@@ -1,5 +1,5 @@
 import { api } from '../api';
-import { foodTimeQuery } from './food-time';
+import { foodClock, foodTimeQuery } from './food-time';
 import type { NutrientPer100g } from './nutrition';
 import type { Portion } from './portions';
 import type { PortionReference } from './serving-lookup';
@@ -24,6 +24,26 @@ export function loadFoodDetail(
 ): Promise<FoodDetail> {
   const query = meal ? `?${foodTimeQuery(meal.time)}` : '';
   return api<FoodDetail>(`/foods/${encodeURIComponent(id)}${query}`);
+}
+
+/** Deduplicate concurrent reads only within one mounted editor.
+ * Meal clocks are resolved before keying; settled reads and failures are evicted.
+ * Discard this reader on owner/view changes, rather than sharing it globally. */
+export function createFoodDetailReader(
+  read: typeof loadFoodDetail = loadFoodDetail,
+): typeof loadFoodDetail {
+  const pending = new Map<string, Promise<FoodDetail>>();
+  return (id, meal) => {
+    const context = meal ? { time: foodClock(meal.time) } : undefined;
+    const key = JSON.stringify([id, context?.time ?? null]);
+    const existing = pending.get(key);
+    if (existing) return existing;
+    const result = read(id, context);
+    pending.set(key, result);
+    const settled = () => { pending.delete(key); };
+    void result.then(settled, settled);
+    return result;
+  };
 }
 
 export function validQuantity(quantity: number): boolean {

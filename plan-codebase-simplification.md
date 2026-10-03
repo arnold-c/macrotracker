@@ -1298,7 +1298,7 @@ from `describe`, `recipe`, `diary`, and `LibrarySection`).
       quantity validation, selected-mass calculation, replacement behavior.
 - [x] Keep amount initialization explicit per flow (manual logging, describe,
       saved recipes, one-time edits); never overwrite reviewed amounts.
-- [ ] No unbounded global detail cache; if deduplicating in-flight reads,
+- [x] No unbounded global detail cache; if deduplicating in-flight reads,
       account for meal-time context, owner changes, and mutable definitions.
 - [x] Share nutrient display definitions where presentation is identical.
       Failed requests are not empty nutrient profiles.
@@ -1372,6 +1372,19 @@ requires four main macros to show totals. Frontend `20261003T041140Z-53046`
 passed: 368 tests, zero diagnostics, static build. Backend
 `20261003T041140Z-53047` passed, including shared examples. Rust formatted;
 frontend formatter not rerun (prior denial). Request reuse remains next.
+
+Recipe detail reuse: the mounted editor now shares only concurrent detail
+reads with identical food/resolved meal context between portion and nutrient
+consumers. No settled data or failures are cached; new reads observe edits,
+failures remain retryable, and each component/owner has its own reader.
+Nutrition does not depend on the added meal query; amount defaults still do.
+Clock resolution is shared with food-time query encoding. Tests cover same
+context reuse, differing/omitted contexts, settled refresh, failed retry and
+independent owner readers. Frontend `20261003T041402Z-54476` passed:
+370 tests, zero diagnostics, static build. Per-flow status/error wording and
+initialization remain explicit UI responsibilities; replacement URL policy
+stays in its independently consumed food-replacement owner. Do not introduce
+a generic state framework merely to erase these deliberate boundaries.
 
 ## Phase 11 — Separate Settings and Administration
 
