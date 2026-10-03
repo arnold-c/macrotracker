@@ -1,4 +1,8 @@
 <script lang="ts">
+  import {
+    writeRecipeDraft,
+    writeDescribedIngredients,
+  } from '../recipes/recipe-handoff';
   import { json } from '$lib/api';
   import EditDeleteAction from '../ui/EditDeleteAction.svelte';
   import { onMount } from 'svelte';
@@ -89,25 +93,22 @@
   }
   async function buildManually(item: StagedItem, useAi = false) {
     const row = rows[item.id];
-    sessionStorage.setItem(
-      'recipe-draft',
-      JSON.stringify({
-        name: row.name,
+    writeRecipeDraft({
+      name: row.name,
+      servings: row.servings,
+      cookedGrams: row.grams ?? 0,
+      yieldEdited: !!row.grams,
+      ingredients: [],
+      notice: `Exported ingredients to add (nutrition is not carried over):\n${row.ingredients}`,
+      stagingId: item.id,
+      original: {
+        ingredients: row.ingredients,
+        grams: row.grams,
         servings: row.servings,
-        cookedGrams: row.grams ?? 0,
-        yieldEdited: !!row.grams,
-        ingredients: [],
-        notice: `Exported ingredients to add (nutrition is not carried over):\n${row.ingredients}`,
-        stagingId: item.id,
-        original: {
-          ingredients: row.ingredients,
-          grams: row.grams,
-          servings: row.servings,
-          nutrients: row.nutrients,
-        },
-      }),
-    );
-    sessionStorage.setItem('recipe-described', '[]');
+        nutrients: row.nutrients,
+      },
+    });
+    writeDescribedIngredients([]);
     await goto(useAi ? '/describe?recipe=1&auto=1' : '/recipe');
   }
   async function remove(food: Food) {

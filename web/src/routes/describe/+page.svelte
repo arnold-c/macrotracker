@@ -1,4 +1,9 @@
 <script lang="ts">
+  import {
+    writeDescribedIngredients,
+    readRecipeDraft,
+    clearRecipeDraft,
+  } from '$lib/recipes/recipe-handoff';
   import { createFoodDetailRequests } from '$lib/foods/food-detail';
   import type { Portion } from '$lib/foods/portions';
   import { json } from '$lib/api';
@@ -96,9 +101,7 @@
     recipeMode = new URLSearchParams(location.search).has('recipe');
     if (recipeMode) {
       try {
-        const stored = JSON.parse(
-          sessionStorage.getItem('recipe-draft') || '{}',
-        );
+        const stored = readRecipeDraft();
         const original = stored.original as RecipeReference | undefined;
         if (original?.ingredients) {
           draft = {
@@ -271,9 +274,7 @@
   async function createRecipe() {
     const selected = selectedRows();
     if (!selected) return;
-    sessionStorage.setItem(
-      'recipe-described',
-      JSON.stringify(
+    writeDescribedIngredients(
         selected.map((row) =>
           describedIngredient(
             row,
@@ -285,8 +286,7 @@
             rowGrams(row),
           ),
         ),
-      ),
-    );
+      );
     await goto('/recipe');
   }
 
@@ -331,7 +331,7 @@
           })),
         }),
       });
-      sessionStorage.removeItem('recipe-draft');
+      clearRecipeDraft();
       if (draft.stagingId)
         await api<void>(
           `/library/staging/${encodeURIComponent(draft.stagingId)}`,

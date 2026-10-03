@@ -1302,7 +1302,7 @@ from `describe`, `recipe`, `diary`, and `LibrarySection`).
       account for meal-time context, owner changes, and mutable definitions.
 - [ ] Share nutrient display definitions where presentation is identical.
       Failed requests are not empty nutrient profiles.
-- [ ] One draft/handoff module owns creation, validation, reading,
+- [x] One draft/handoff module owns creation, validation, reading,
       consumption, and clearing for all three session keys, including
       malformed data; keep photos in IndexedDB with owner verification and
       account-switch cleanup.
@@ -1343,6 +1343,20 @@ rows, per-row and whole-scope invalidation alongside repeated IDs and errors.
 Frontend `20261003T040207Z-47911` passed: 356 tests, zero diagnostics,
 static build. Draft ownership and remaining lifecycle/presentation work remain
 open; no global detail cache or production/provider calls introduced.
+
+Recipe handoff ownership: `recipes/recipe-handoff.ts` now owns all three
+session keys and their read/write/consume/clear policies. Routes and Library
+have no direct recipe session-key access. Valid drafts retain UI-specific
+review fields, yield/item yield, source mass/text, exported references,
+staging and IDB photo identity; legacy diary arrays remain readable. Malformed
+metadata/dependencies are rejected and consumed handoffs clear both halves
+before validation, preventing a half-pending retry. This malformed-data
+hardening is explicit behavior, not silently characterized as a move. Photo
+storage/owner verification and existing account-switch session clearing are
+unchanged. Seven new tests cover round-trips, staged/legacy inputs, single
+consumption, malformed metadata/dependencies and source mass. Frontend
+`20261003T040733Z-50996` passed: 363 tests, zero diagnostics, static build.
+Formatter not rerun (prior denial). Remaining Phase 10 items stay open.
 
 ## Phase 11 — Separate Settings and Administration
 

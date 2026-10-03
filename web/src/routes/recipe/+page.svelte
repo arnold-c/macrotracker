@@ -1,4 +1,9 @@
 <script lang="ts">
+  import {
+    writeRecipeDraft,
+    consumeRecipeReview,
+    consumeDiaryRecipe,
+  } from '$lib/recipes/recipe-handoff';
   import { json } from '$lib/api';
   import EditDeleteAction from '$lib/ui/EditDeleteAction.svelte';
   import { onDestroy, onMount } from 'svelte';
@@ -223,14 +228,16 @@
     const now = new Date();
     mealTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     id = new URLSearchParams(window.location.search).get('edit') || '';
-    const described = sessionStorage.getItem('recipe-described');
-    if (described) {
-      sessionStorage.removeItem('recipe-described');
+    let review;
+    try {
+      review = consumeRecipeReview<Ingredient>();
+    } catch {
+      error = 'Could not read described ingredients';
+      return;
+    }
+    if (review) {
       try {
-        const draft = JSON.parse(
-          sessionStorage.getItem('recipe-draft') || '{}',
-        );
-        sessionStorage.removeItem('recipe-draft');
+        const { draft } = review;
         name = draft.name || '';
         importNotice = draft.notice || '';
         importSource = draft.importSource || null;
@@ -247,7 +254,7 @@
         itemsPerServing = draft.itemsPerServing ?? 3;
         ingredients = [
           ...(draft.ingredients || []),
-          ...JSON.parse(described),
+          ...review.ingredients,
         ].map((item: Ingredient) => ({
           ...item,
           portions: item.portions || [],
@@ -270,14 +277,10 @@
       return;
     }
     if (!id) {
-      const draft = sessionStorage.getItem('recipe-from-diary');
-      if (draft) {
-        sessionStorage.removeItem('recipe-from-diary');
-        try {
-          const parsed = JSON.parse(draft);
-          const items = (
-            Array.isArray(parsed) ? parsed : parsed.ingredients
-          ) as { food_id: string; name: string; grams: number }[];
+      try {
+        const parsed = consumeDiaryRecipe();
+        if (parsed) {
+          const items = parsed.ingredients;
           ingredients = items.map((item) => ({
             ...item,
             portionId: '1g',
@@ -289,7 +292,6 @@
             results: null,
           }));
           if (
-            !Array.isArray(parsed) &&
             Number.isFinite(parsed.cookedGrams) &&
             parsed.cookedGrams > 0
           ) {
@@ -299,9 +301,9 @@
           for (const item of ingredients) void loadPortions(item);
           importNotice =
             'Review ingredient weights and adjust the cooked yield if needed.';
-        } catch {
-          error = 'Could not read the selected diary items';
         }
+      } catch {
+        error = 'Could not read the selected diary items';
       }
       return;
     }
@@ -445,24 +447,21 @@
         importSource?.kind === 'photo'
           ? await storeRecipePhoto(importSource.image)
           : null;
-      sessionStorage.setItem(
-        'recipe-draft',
-        JSON.stringify({
-          name,
-          servings,
-          itemLabel,
-          itemCount,
-          itemsPerServing,
-          cookedGrams,
-          yieldEdited,
-          ingredients,
-          notice: importNotice,
-          importSource: importSource?.kind === 'url' ? importSource : null,
-          photoDraftKey,
-          original,
-          stagingId,
-        }),
-      );
+      writeRecipeDraft({
+        name,
+        servings,
+        itemLabel,
+        itemCount,
+        itemsPerServing,
+        cookedGrams,
+        yieldEdited,
+        ingredients,
+        notice: importNotice,
+        importSource: importSource?.kind === 'url' ? importSource : null,
+        photoDraftKey,
+        original,
+        stagingId,
+      });
       await goto('/describe?recipe=1');
     } catch (cause) {
       error =

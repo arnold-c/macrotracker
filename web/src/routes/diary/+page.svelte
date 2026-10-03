@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { writeDiaryRecipe } from '$lib/recipes/recipe-handoff';
   import { loadFoodDetail } from '$lib/foods/food-detail';
   import { reportQuery } from '$lib/api';
   import { json } from '$lib/api';
@@ -517,7 +518,7 @@
     };
     try {
       const draft = await recipeDraft(items, recipeMode, lookup);
-      sessionStorage.setItem('recipe-from-diary', JSON.stringify(draft));
+      writeDiaryRecipe(draft);
       await goto('/recipe');
     } catch (cause) {
       error =
