@@ -2,8 +2,8 @@
 //! credential/account restore. Reuse the transactional review/merge engine.
 use super::{
     ApiError, Choice, Conflict, FORMAT, Report, Resolutions, RestoreResult, SPECS, add_conflict,
-    blocking, find, preview, process, restore, row_ownership, rows, sql_value,
-    undated_configuration, validate, with_additive_defaults,
+    blocking, find, process, row_ownership, rows, sql_value, undated_configuration, validate,
+    with_additive_defaults,
 };
 use crate::AppState;
 use crate::Owner;
@@ -12,7 +12,7 @@ use axum::{Json, Router, http::StatusCode, routing::post};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use tracker_db::rusqlite::{Connection, TransactionBehavior, params_from_iter};
 
 const PORTABLE_FORMAT: &str = "fitness-tracker-personal-data-v1";

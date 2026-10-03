@@ -1,5 +1,6 @@
 use super::*;
-use crate::restore::MAX_BACKUP;
+use crate::restore::{MAX_BACKUP, preview, restore};
+use std::collections::HashMap;
 
 #[path = "program_history_tests.rs"]
 mod program_history_tests;

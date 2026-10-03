@@ -1732,6 +1732,23 @@ pointer/keyboard/responsive and phone/mouse/keyboard diary checks. Phase 13's
 phone prerequisite is unmet. No required source file moves/deletions remain.
 No installs or cleanup of existing user platform config/artifacts was done.
 
+## User acceptance follow-ups
+
+User reports overall behavior retained, with describe-to-recipe more
+consistent. New reports/requests are tracked separately from simplification:
+- [x] Scope portable recovery-only imports to tests (production unused-import
+      warnings): native watcher `20261003T160548Z-62947` passes including
+      204 server tests; changed files predate its start; cargo fmt passes.
+- [ ] Empty-hour drag/drop targets on desktop/mobile; compact mobile hour
+      separators without zero macros, retaining usable add/drop hit areas.
+- [ ] Separate personal JSON import and own-account backup recovery in Import.
+- [ ] Administrator recovery into another original-owner account, retaining
+      recovery identities rather than silently remapping to another owner.
+- [ ] Embedded-web rerun after relink. User ran Corepack install; isolated
+      feature retry still failed before tests with missing Linux ARM Rollup.
+      Lockfile has os=linux/cpu=arm64/libc=glibc dependency but installation
+      metadata contains only the Darwin ARM Rollup variant.
+
 ## Measurable completion criteria
 
 The work is complete when every finding above has an implemented resolution
