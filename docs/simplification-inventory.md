@@ -13,18 +13,18 @@ and handlers currently live in `main.rs`.
 
 | Method / path | Browser consumer | Server owner |
 | --- | --- | --- |
-| GET /nutrients | routes/custom-food, lib/LibraryFoodView | main |
+| GET /nutrients | routes/custom-food, lib/LibraryFoodView | food_api |
 | POST /describe | routes/describe | describe |
 | GET, POST /ai/keys; DELETE /ai/keys/{id}; PUT /ai/selection | routes/settings; lib/FoodSearch reads key/routing metadata | ai_key |
 | PUT /ai/routing | lib/AiRouting | ai_key |
 | GET, PUT /ai/logging | lib/AiLogging | ai_debug |
 | GET /ai/logs (listing, viewing, download query variants) | lib/AiLogs | ai_debug |
-| GET /foods/search; POST /foods/classify | lib/FoodSearch | main, food_classifier |
+| GET /foods/search; POST /foods/classify | lib/FoodSearch | food_api, food_classifier |
 | POST /foods/serving-lookup | lib/IngredientCopy | serving_lookup |
-| GET /foods/barcode/{code} | routes/foods | main, off |
-| GET /foods/{id} | routes/foods, describe, recipe, custom-food, diary; lib/FoodSearch, IngredientCopy, LibraryFoodView, DiaryRecipeEdit | main |
-| GET /foods/usage | lib/food-usage | main |
-| GET /favorites; PUT, DELETE /favorites/{id} | lib/FoodSearch | main |
+| GET /foods/barcode/{code} | routes/foods | food_api, off |
+| GET /foods/{id} | routes/foods, describe, recipe, custom-food, diary; lib/FoodSearch, IngredientCopy, LibraryFoodView, DiaryRecipeEdit | food_api |
+| GET /foods/usage | lib/food-usage | food_api |
+| GET /favorites; PUT, DELETE /favorites/{id} | lib/FoodSearch | food_api |
 | GET, POST /diary | routes/diary, foods, describe; lib/DiaryQueue | main |
 | PATCH, DELETE /diary/{id} | routes/diary, foods (replacement) | main |
 | POST /diary/transfer | routes/diary | main |

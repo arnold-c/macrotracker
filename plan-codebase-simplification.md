@@ -790,6 +790,14 @@ Addresses R1 and the rest of N8. Structural.
       fixtures are needed across crates, use a `test-support` feature on
       `tracker-db` rather than duplicating them.
 
+Execution: foods transport and route registration now live in `food_api.rs`;
+name-formatting, remote barcode/cache and nutrient-definition unit tests move
+with them. Library/describe/classifier/recipe-import use the food wire type
+explicitly from its owner. Application endpoint tests remain at the root
+until the integration-fixture move. Backend `20261003T003446Z-20666`, exit 0.
+An initial extraction boundary was wrong (duplicate definitions); it was
+corrected before this completed gate and is not counted as validation.
+
 Acceptance: `main.rs` contains only module declarations, startup, and route
 composition (target: under ~150 lines outside tests). No feature module uses
 `use super::*`. No `conn.execute`/`query_row`/`prepare` in server feature

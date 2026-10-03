@@ -1,11 +1,12 @@
 //! Text description is parsed by a cloud model; food matches are resolved
 //! locally. Model output is never trusted as a food ID or written to storage.
+use crate::food_api::Food;
 use axum::{Json, http::StatusCode};
 use serde::{Deserialize, Serialize};
 use tracker_db::foods;
 
 use crate::{
-    Food, Owner, ai,
+    Owner, ai,
     food_classifier::{Recommendation, Status as ClassifierStatus},
 };
 

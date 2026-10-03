@@ -1,7 +1,8 @@
 //! Import proposals only: catalogue matching is read-only and the user enters
 //! cooked yield and reviews every ingredient before creating a recipe.
 use crate::AppState;
-use crate::{Food, Owner, ai};
+use crate::food_api::Food;
+use crate::{Owner, ai};
 use axum::{Json, Router, extract::DefaultBodyLimit, http::StatusCode, routing::post};
 use regex::Regex;
 use serde::{Deserialize, Serialize};

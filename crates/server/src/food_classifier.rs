@@ -1,5 +1,6 @@
 //! Advisory catalogue selection: only supplied, user-visible IDs are eligible.
-use crate::{Food, Owner, ai, ai_key};
+use crate::food_api::Food;
+use crate::{Owner, ai, ai_key};
 use axum::{Json, http::StatusCode};
 use serde::{Deserialize, Serialize};
 
