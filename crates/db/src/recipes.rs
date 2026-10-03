@@ -633,6 +633,83 @@ mod tests {
     }
 
     #[test]
+    fn default_update_keeps_saved_yield_and_source_but_explicit_none_clears_them() {
+        let mut conn = crate::test_support::memory(&["user"]);
+        let food = crate::test_support::catalogue_food(&conn, "Filling", &[("energy", 200.0)]);
+        let ingredients = [RecipeIngredient {
+            food_id: &food,
+            portion_id: foods::GRAMS_1_ID,
+            quantity: 100.0,
+            source: None,
+        }];
+        let items = ItemYield {
+            label: "taco".into(),
+            count: 12.0,
+        };
+        let source = RecipeSource::Url {
+            url: "https://example.com/source".into(),
+        };
+        let id = create_with_items(
+            &mut conn,
+            "user",
+            "Recipe",
+            100.0,
+            4.0,
+            &ingredients,
+            Some(&items),
+            Some(&source),
+        )
+        .unwrap();
+        set_reference_url(&conn, "user", &id, Some("https://example.com/reference")).unwrap();
+        update_with_basis(
+            &mut conn,
+            "user",
+            &id,
+            "Revised",
+            120.0,
+            4.0,
+            &ingredients,
+            false,
+            true,
+        )
+        .unwrap();
+        let detail = get(&conn, "user", &id).unwrap().unwrap();
+        assert_eq!(
+            serde_json::to_value(detail.item_yield).unwrap(),
+            serde_json::to_value(&items).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(detail.import_source).unwrap(),
+            serde_json::to_value(&source).unwrap()
+        );
+        assert_eq!(
+            detail.reference_url.as_deref(),
+            Some("https://example.com/reference")
+        );
+        update_with_items(
+            &mut conn,
+            "user",
+            &id,
+            "Revised",
+            120.0,
+            4.0,
+            &ingredients,
+            false,
+            true,
+            None,
+            None,
+        )
+        .unwrap();
+        let detail = get(&conn, "user", &id).unwrap().unwrap();
+        assert!(detail.item_yield.is_none());
+        assert!(detail.import_source.is_none());
+        assert_eq!(
+            detail.reference_url.as_deref(),
+            Some("https://example.com/reference")
+        );
+    }
+
+    #[test]
     fn countable_yield_persists_and_logs_items_servings_and_grams() {
         let mut conn = open_in_memory().unwrap();
         conn.execute("INSERT INTO users(id) VALUES ('user')", [])
