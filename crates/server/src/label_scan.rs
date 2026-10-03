@@ -66,13 +66,13 @@ pub async fn scan(_state: Owner, Json(request): Json<Request>) -> Result<Json<Dr
             text: &format!("Allowed nutrient keys and units: {keys}"),
             image: Some(&request.image),
         },
-        (|value| {
+        |value| {
             if (|draft| validate(draft).is_ok())(value) {
                 Ok(())
             } else {
                 Err("invalid_proposal")
             }
-        }),
+        },
     )
     .await
     .result?;
@@ -114,7 +114,7 @@ async fn describe_label(
             ),
             image: None,
         },
-        (|value| {
+        |value| {
             if (|draft: &NutrientDraft| {
                 valid_nutrients(&draft.nutrients) && !draft.nutrients.is_empty()
             })(value)
@@ -123,7 +123,7 @@ async fn describe_label(
             } else {
                 Err("invalid_proposal")
             }
-        }),
+        },
     )
     .await
     .result?;

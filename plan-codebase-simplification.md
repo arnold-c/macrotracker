@@ -997,6 +997,16 @@ Starting behavior:
 
 Work, structural first:
 
+Execution foundation: the unchanged review wire record, preview CSV parsing
+and edited-row preflight now live in `tracker-import`. Original source labels
+(including numeric unknown columns) and known zeroes remain in the preview;
+canonical nutrient resolution remains separate. Tests pin editable invalid
+dates, impossible/ambiguous local times and the old scalar-versus-product
+overflow distinction. Backend `20261003T020929Z-75923`, exit 0. CSV CLI
+row identity/streaming and direct reviewed-record save are still next.
+Also removed redundant validator-argument parentheses left by Phase 5;
+provider metadata/redaction expressions are unchanged and tests pass.
+
 - [ ] Move food-log record parsing/validation into `tracker-import`; preview
       and confirm use the same parsed-record type and validation. The server
       still revalidates client-edited preview values. Separate canonical

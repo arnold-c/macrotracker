@@ -11,7 +11,6 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
     io::{Cursor, Write},
     path::Path,
 };
@@ -24,16 +23,9 @@ mod tests;
 const MAX_UPLOAD: usize = 32 * 1024 * 1024;
 const MAX_ROWS: usize = 20_000;
 
-#[derive(Serialize, Deserialize, Clone)]
-struct PreviewRow {
-    date: String,
-    time: String,
-    name: String,
-    serving: String,
-    quantity: f64,
-    grams_per_serving: f64,
-    nutrients: BTreeMap<String, f64>,
-}
+use tracker_import::macrofactor_food_log::{
+    ReviewedRow as PreviewRow, parse_preview_rows as parse_csv,
+};
 
 #[derive(Serialize, Deserialize, Clone)]
 struct WeightRow {
@@ -70,70 +62,6 @@ struct ImportResult {
 fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut file = std::fs::File::create(path).map_err(|e| e.to_string())?;
     file.write_all(bytes).map_err(|e| e.to_string())
-}
-
-fn parse_csv(bytes: &[u8]) -> Result<(Vec<PreviewRow>, usize), String> {
-    let mut csv = csv::Reader::from_reader(bytes);
-    let headers = csv.headers().map_err(|e| e.to_string())?.clone();
-    let index = |name: &str| {
-        headers
-            .iter()
-            .position(|h| h.trim_start_matches('\u{feff}') == name)
-            .ok_or_else(|| format!("Missing food-log column: {name}"))
-    };
-    let (date, time, name, serving, qty, grams) = (
-        index("Date")?,
-        index("Time")?,
-        index("Food Name")?,
-        index("Serving Size")?,
-        index("Serving Qty")?,
-        index("Serving Weight (g)")?,
-    );
-    let mut rows = Vec::new();
-    let mut skipped = 0;
-    for record in csv.records() {
-        let record = record.map_err(|e| e.to_string())?;
-        let field = |i| record.get(i).unwrap_or("").trim();
-        let (Ok(quantity), Ok(grams_per_serving)) =
-            (field(qty).parse::<f64>(), field(grams).parse::<f64>())
-        else {
-            skipped += 1;
-            continue;
-        };
-        if quantity <= 0.0
-            || grams_per_serving <= 0.0
-            || !quantity.is_finite()
-            || !grams_per_serving.is_finite()
-        {
-            skipped += 1;
-            continue;
-        }
-        let nutrients = headers
-            .iter()
-            .enumerate()
-            .filter(|(_, h)| h.contains('('))
-            .filter_map(|(i, h)| {
-                field(i)
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|n| n.is_finite() && *n >= 0.0)
-                    .map(|n| (h.to_owned(), n))
-            })
-            .collect();
-        rows.push(PreviewRow {
-            date: field(date).into(),
-            time: field(time).into(),
-            name: field(name).into(),
-            serving: field(serving).into(),
-            quantity,
-            grams_per_serving,
-            nutrients,
-        });
-        if rows.len() > MAX_ROWS {
-            return Err("Too many food rows".into());
-        }
-    }
-    Ok((rows, skipped))
 }
 
 fn parse_weights(bytes: &[u8]) -> Result<Vec<WeightRow>, String> {
@@ -309,25 +237,7 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
     }
     // Validate every editable value before any write.
     for row in &preview.rows {
-        let time = format!("{} {}", row.date, row.time);
-        let format = if row.time.len() == 5 {
-            "%Y-%m-%d %H:%M"
-        } else {
-            "%Y-%m-%d %H:%M:%S"
-        };
-        let local =
-            chrono::NaiveDateTime::parse_from_str(&time, format).map_err(|e| e.to_string())?;
-        use chrono::TimeZone;
-        if zone.from_local_datetime(&local).earliest().is_none()
-            || row.name.trim().is_empty()
-            || row.quantity <= 0.0
-            || row.grams_per_serving <= 0.0
-            || !row.quantity.is_finite()
-            || !row.grams_per_serving.is_finite()
-            || row.nutrients.values().any(|v| !v.is_finite() || *v < 0.0)
-        {
-            return Err("Invalid food row: check name, date, time, portion and nutrients".into());
-        }
+        row.validate_reviewed(zone)?;
     }
     for weight in &preview.weights {
         chrono::NaiveDate::parse_from_str(&weight.date, "%Y-%m-%d").map_err(|e| e.to_string())?;

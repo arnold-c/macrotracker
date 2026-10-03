@@ -1,6 +1,8 @@
 //! Import the MacroFactor food-log CSV, preserving per-entry nutrients.
 
 use chrono::{NaiveDateTime, TimeZone};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::{error::Error, path::Path};
 use tracker_core::food::FoodSource;
 use tracker_db::{
@@ -75,6 +77,151 @@ pub struct FoodLogStats {
     pub entries: usize,
     pub foods: usize,
     pub skipped: usize,
+}
+
+/// Review wire shape deliberately retains original nutrient header labels.
+/// Stable registry keys are resolved separately when snapshots are saved.
+#[derive(Serialize, Deserialize, Clone)]
+pub struct ReviewedRow {
+    pub date: String,
+    pub time: String,
+    pub name: String,
+    pub serving: String,
+    pub quantity: f64,
+    pub grams_per_serving: f64,
+    pub nutrients: BTreeMap<String, f64>,
+}
+
+const MAX_PREVIEW_ROWS: usize = 20_000;
+
+impl ReviewedRow {
+    /// Confirm revalidates edited data before any workbook-category writes.
+    /// Keep raw date/time spelling and earlier-offset ambiguity policy.
+    pub fn validate_reviewed(&self, zone: chrono_tz::Tz) -> Result<(), String> {
+        let time = format!("{} {}", self.date, self.time);
+        let format = if self.time.len() == 5 {
+            "%Y-%m-%d %H:%M"
+        } else {
+            "%Y-%m-%d %H:%M:%S"
+        };
+        let local =
+            NaiveDateTime::parse_from_str(&time, format).map_err(|error| error.to_string())?;
+        if zone.from_local_datetime(&local).earliest().is_none()
+            || self.name.trim().is_empty()
+            || self.quantity <= 0.0
+            || self.grams_per_serving <= 0.0
+            || !self.quantity.is_finite()
+            || !self.grams_per_serving.is_finite()
+            || self
+                .nutrients
+                .values()
+                .any(|value| !value.is_finite() || *value < 0.0)
+        {
+            return Err("Invalid food row: check name, date, time, portion and nutrients".into());
+        }
+        Ok(())
+    }
+}
+
+pub fn parse_preview_rows(bytes: &[u8]) -> Result<(Vec<ReviewedRow>, usize), String> {
+    let mut csv = csv::Reader::from_reader(bytes);
+    let headers = csv.headers().map_err(|e| e.to_string())?.clone();
+    let index = |name: &str| {
+        headers
+            .iter()
+            .position(|h| h.trim_start_matches('\u{feff}') == name)
+            .ok_or_else(|| format!("Missing food-log column: {name}"))
+    };
+    let (date, time, name, serving, qty, grams) = (
+        index("Date")?,
+        index("Time")?,
+        index("Food Name")?,
+        index("Serving Size")?,
+        index("Serving Qty")?,
+        index("Serving Weight (g)")?,
+    );
+    let mut rows = Vec::new();
+    let mut skipped = 0;
+    for record in csv.records() {
+        let record = record.map_err(|e| e.to_string())?;
+        let field = |i| record.get(i).unwrap_or("").trim();
+        let (Ok(quantity), Ok(grams_per_serving)) =
+            (field(qty).parse::<f64>(), field(grams).parse::<f64>())
+        else {
+            skipped += 1;
+            continue;
+        };
+        if quantity <= 0.0
+            || grams_per_serving <= 0.0
+            || !quantity.is_finite()
+            || !grams_per_serving.is_finite()
+        {
+            skipped += 1;
+            continue;
+        }
+        let nutrients = headers
+            .iter()
+            .enumerate()
+            .filter(|(_, h)| h.contains('('))
+            .filter_map(|(i, h)| {
+                field(i)
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|n| n.is_finite() && *n >= 0.0)
+                    .map(|n| (h.to_owned(), n))
+            })
+            .collect();
+        rows.push(ReviewedRow {
+            date: field(date).into(),
+            time: field(time).into(),
+            name: field(name).into(),
+            serving: field(serving).into(),
+            quantity,
+            grams_per_serving,
+            nutrients,
+        });
+        if rows.len() > MAX_PREVIEW_ROWS {
+            return Err("Too many food rows".into());
+        }
+    }
+    Ok((rows, skipped))
+}
+
+#[cfg(test)]
+mod review_tests {
+    use super::{ReviewedRow, parse_preview_rows};
+    use std::collections::BTreeMap;
+    #[test]
+    fn preview_keeps_labels_zeroes_and_editable_date_errors() {
+        let csv = "\u{feff}Date,Time,Food Name,Serving Size,Serving Qty,Serving Weight (g),Calories (kcal),Mystery (mg)\n2026-11-01,01:30, Food ,serving,1,100,0,2\n2026-03-08,02:30,Food,serving,1,100,,\ninvalid,12:00,Food,serving,1,100,,\n2026-01-01,12:00,Food,serving,-1,100,,\n";
+        let (rows, skipped) = parse_preview_rows(csv.as_bytes()).unwrap();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(skipped, 1);
+        assert_eq!(rows[0].name, "Food");
+        assert_eq!(rows[0].nutrients["Calories (kcal)"], 0.0);
+        assert_eq!(rows[0].nutrients["Mystery (mg)"], 2.0);
+        assert_eq!(rows[0].nutrients["Serving Weight (g)"], 100.0);
+        let zone = "America/Toronto".parse().unwrap();
+        assert!(rows[0].validate_reviewed(zone).is_ok());
+        assert!(rows[1].validate_reviewed(zone).is_err());
+        assert!(rows[2].validate_reviewed(zone).is_err());
+    }
+
+    #[test]
+    fn review_preserves_individual_scalar_validation_before_import_product_check() {
+        let mut row = ReviewedRow {
+            date: "2026-01-01".into(),
+            time: "12:00".into(),
+            name: "Food".into(),
+            serving: "serving".into(),
+            quantity: 1e308,
+            grams_per_serving: 1e308,
+            nutrients: BTreeMap::new(),
+        };
+        assert!(row.validate_reviewed("UTC".parse().unwrap()).is_ok());
+        row.nutrients.insert("Unknown (g)".into(), -1.0);
+        assert!(row.validate_reviewed("UTC".parse().unwrap()).is_err());
+    }
 }
 
 /// The CSV has local times without a zone; the caller supplies the zone

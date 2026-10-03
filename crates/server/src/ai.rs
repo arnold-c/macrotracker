@@ -800,13 +800,13 @@ mod tests {
                     text: "text",
                     image: None,
                 },
-                (|value| {
+                |value| {
                     if (|value: &serde_json::Value| value["ok"] == true)(value) {
                         Ok(())
                     } else {
                         Err("invalid_proposal")
                     }
-                }),
+                },
                 |_| url.clone(),
             )
             .await
@@ -898,13 +898,13 @@ mod tests {
                 text: "text",
                 image: Some("invalid"),
             },
-            (|value| {
+            |value| {
                 if (|_| true)(value) {
                     Ok(())
                 } else {
                     Err("invalid_proposal")
                 }
-            }),
+            },
             |_| url.clone(),
         )
         .await
@@ -919,13 +919,13 @@ mod tests {
                 text: "text",
                 image: None,
             },
-            (|value| {
+            |value| {
                 if (|_| true)(value) {
                     Ok(())
                 } else {
                     Err("invalid_proposal")
                 }
-            }),
+            },
             |_| url.clone(),
         )
         .await
@@ -940,13 +940,13 @@ mod tests {
                 text: "text",
                 image: None,
             },
-            (|value| {
+            |value| {
                 if (|_| true)(value) {
                     Ok(())
                 } else {
                     Err("invalid_proposal")
                 }
-            }),
+            },
             |_| url.clone(),
         )
         .await

@@ -299,13 +299,13 @@ pub async fn from_url(
             text: &plain.chars().take(30000).collect::<String>(),
             image: None,
         },
-        (|value| {
+        |value| {
             if (|recipe| validate(recipe).is_ok())(value) {
                 Ok(())
             } else {
                 Err("invalid_proposal")
             }
-        }),
+        },
     )
     .await
     .result?;
@@ -333,13 +333,13 @@ pub async fn from_photo(
             text: "Read this single cookbook recipe page.",
             image: Some(&request.image),
         },
-        (|value| {
+        |value| {
             if (|recipe| validate(recipe).is_ok())(value) {
                 Ok(())
             } else {
                 Err("invalid_proposal")
             }
-        }),
+        },
     )
     .await
     .result?;
