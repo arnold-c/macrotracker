@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import EditDeleteAction from './EditDeleteAction.svelte';
   import { api } from './api';
   let {
@@ -33,8 +34,7 @@
     try {
       await api<void>(`/programs/${encodeURIComponent(id)}/target-weight`, {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ target_weight_kg: kg }),
+        ...json({ target_weight_kg: kg }),
       });
       onSaved(kg);
       editing = false;

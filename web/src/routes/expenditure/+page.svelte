@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reportQuery } from '$lib/api';
   import { onMount } from 'svelte';
   import AppHeader from '$lib/AppHeader.svelte';
   import ProgressTabs from '$lib/ProgressTabs.svelte';
@@ -31,7 +32,7 @@
   onMount(() => {
     const today = localDay(new Date());
     Promise.all([
-      api<Point[]>(`/expenditure?date=${today}&today=${today}`),
+      api<Point[]>(`/expenditure${reportQuery({ date: today }, today)}`),
       currentProgramReport(today),
       api<{ week_start: WeekStart }>('/preferences'),
     ])

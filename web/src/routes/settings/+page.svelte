@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import AppHeader from '$lib/AppHeader.svelte';
   import SettingsTabs from '$lib/SettingsTabs.svelte';
@@ -148,8 +149,7 @@
     try {
       await api<AiStatus>('/ai/keys', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        ...json({
           provider: aiProvider,
           key: aiKey,
           expires_on: aiExpiry || null,
@@ -196,8 +196,7 @@
     try {
       await api<AiStatus>('/ai/selection', {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: selectedKey, model: selectedModel }),
+        ...json({ id: selectedKey, model: selectedModel }),
       });
       await loadAiStatus();
       aiMessage = 'Active provider, token and model updated.';
@@ -263,8 +262,7 @@
     try {
       const response = await fetch('/api/v1/import/macrofactor/confirm', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(preview),
+        ...json(preview),
       });
       if (!response.ok)
         throw new Error(
@@ -299,8 +297,7 @@
       backupData = JSON.parse(await backupFile.text());
       const response = await fetch('/api/v1/data/restore/preview', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ backup: backupData }),
+        ...json({ backup: backupData }),
       });
       if (!response.ok)
         throw new Error(
@@ -338,8 +335,7 @@
     try {
       const response = await fetch('/api/v1/data/restore', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        ...json({
           backup: backupData,
           confirmation: 'RESTORE',
           resolutions: { default: defaultChoice || undefined, choices },
@@ -376,8 +372,7 @@
     try {
       const response = await fetch('/api/v1/data/reset', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ confirmation: 'RESET' }),
+        ...json({ confirmation: 'RESET' }),
       });
       if (!response.ok)
         throw new Error(

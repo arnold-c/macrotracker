@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import AppHeader from '$lib/AppHeader.svelte';
   import DiaryDateTime from '$lib/DiaryDateTime.svelte';
   import { diaryTime } from '$lib/diary-queue';
@@ -217,8 +218,7 @@
     try {
       const proposals = await api<Proposal[]>('/describe', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text }),
+        ...json({ text }),
       });
       parsing = proposals[0]?.parsing || null;
       rows = proposals.map((p) => ({
@@ -320,8 +320,7 @@
     try {
       await api('/recipes', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        ...json({
           name: draft.name.trim(),
           cooked_grams: yieldGrams,
           servings: draft.servings,
@@ -366,8 +365,7 @@
       try {
         await api('/diary', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
+          ...json({
             food_id: row.foodId,
             portion_id: row.portionId,
             quantity: row.quantity,

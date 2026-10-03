@@ -192,3 +192,31 @@ it('preserves optional 404, no-content and ordinary successful responses', async
   expect(await api('/deleted')).toBeUndefined();
   expect(await api('/found')).toEqual({ ok: true });
 });
+
+it('JSON init preserves zero, null and omission without transport policy', async () => {
+  const { json } = await import('./api');
+  expect(json({ value: 0, absent: undefined, clear: null })).toEqual({
+    headers: { 'content-type': 'application/json' },
+    body: '{"value":0,"clear":null}',
+  });
+  expect(json(undefined)).toEqual({
+    headers: { 'content-type': 'application/json' },
+    body: undefined,
+  });
+});
+
+it('report queries encode values and retain explicit historical calculation dates', async () => {
+  const { reportQuery } = await import('./api');
+  expect(reportQuery({ date: '2026-01-01', note: 'a & b' }, '2026-01-02')).toBe(
+    '?date=2026-01-01&note=a+%26+b&today=2026-01-02',
+  );
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date(2026, 0, 2, 23, 59));
+    expect(reportQuery()).toBe('?today=2026-01-02');
+    vi.setSystemTime(new Date(2026, 0, 3, 0, 1));
+    expect(reportQuery()).toBe('?today=2026-01-03');
+  } finally {
+    vi.useRealTimers();
+  }
+});

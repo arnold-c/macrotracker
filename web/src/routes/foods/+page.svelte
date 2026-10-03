@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import AppHeader from '$lib/AppHeader.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -171,8 +172,7 @@
           replaceId ? `/diary/${encodeURIComponent(replaceId)}` : '/diary',
           {
             method: replaceId ? 'PATCH' : 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(draft),
+            ...json(draft),
           },
         );
         await goto(`/diary?date=${date}`);

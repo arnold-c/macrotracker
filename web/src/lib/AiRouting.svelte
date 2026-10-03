@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import { api } from './api';
   import {
     aiTasks,
@@ -52,8 +53,7 @@
     try {
       await api('/ai/routing', {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(normalizedRouting(draft)),
+        ...json(normalizedRouting(draft)),
       });
       await onSaved();
       message = 'Task models and fallback saved independently of credentials.';

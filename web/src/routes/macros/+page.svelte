@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reportQuery } from '$lib/api';
   import { onMount } from 'svelte';
   import AppHeader from '$lib/AppHeader.svelte';
   import ProgressTabs from '$lib/ProgressTabs.svelte';
@@ -16,7 +17,7 @@
   let window = $state<{ start: number; end: number } | null>(null);
   onMount(() => {
     const today = localDay(new Date());
-    void api<MacroDay[]>(`/diary/macros?date=${today}&today=${today}`)
+    void api<MacroDay[]>(`/diary/macros${reportQuery({ date: today }, today)}`)
       .then((result) => (days = result))
       .catch(
         (cause) =>

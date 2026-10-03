@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import RestoreReview from './RestoreReview.svelte';
   import { api } from './api';
   import {
@@ -33,8 +34,7 @@
       method: 'POST',
       credentials: 'same-origin',
       cache: 'no-store',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ backup, categories, ...extra }),
+      ...json({ backup, categories, ...extra }),
     });
   }
   async function inspect() {

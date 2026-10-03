@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import AppHeader from '$lib/AppHeader.svelte';
@@ -35,8 +36,7 @@
     try {
       await api('/weigh-ins', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        ...json({
           measured_at: measured.toISOString(),
           local_date: day,
           time_zone: deviceTimeZone(),

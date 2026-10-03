@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import { onMount } from 'svelte';
   import AccountSettings from './AccountSettings.svelte';
   import { api, apiOptional } from './api';
@@ -53,8 +54,7 @@
     try {
       await api('/profile', {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(profile),
+        ...json(profile),
       });
       message = 'Profile saved. Existing program priors are unchanged.';
     } catch {
@@ -72,8 +72,7 @@
       const preferences = await api<{ weight_unit: string }>('/preferences');
       await api('/preferences', {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        ...json({
           weight_unit: preferences.weight_unit,
           diary_show_all_hours: showAllHours,
           diary_start_hour: startHour,
@@ -96,8 +95,7 @@
       const preferences = await api<{ weight_unit: string }>('/preferences');
       await api('/preferences', {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        ...json({
           weight_unit: preferences.weight_unit,
           week_start: weekStart,
         }),

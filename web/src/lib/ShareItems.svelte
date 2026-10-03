@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import { Share2 } from '@lucide/svelte';
   import { api } from './api';
   import type { ShareItem, Recipient, Delivery } from './sharing';
@@ -54,8 +55,7 @@
     try {
       deliveries = await api<Delivery[]>('/sharing', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        ...json({
           food_ids: sharingItems.map((item) => item.id),
           recipient_ids: chosen,
           include_photos: includePhotos,

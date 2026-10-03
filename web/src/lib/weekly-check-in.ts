@@ -1,3 +1,4 @@
+import { reportQuery } from './api';
 import { api, localDay, moveDay } from './api';
 import { weekOf, type WeekStart } from './diary-calendar';
 import type { ProgramReport } from './progress-summary';
@@ -26,7 +27,7 @@ export function confirmWeeklyTargets(
   asOf = localDay(new Date()),
 ): Promise<CheckInTarget> {
   return api<CheckInTarget>(
-    `/check-ins/${encodeURIComponent(week)}?as_of=${encodeURIComponent(asOf)}&today=${encodeURIComponent(localDay(new Date()))}`,
+    `/check-ins/${encodeURIComponent(week)}${reportQuery({ as_of: asOf }, localDay(new Date()))}`,
     { method: 'POST' },
   );
 }

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { reportQuery } from '$lib/api';
+  import { json } from '$lib/api';
   import { onMount, tick } from 'svelte';
   import { goto } from '$app/navigation';
   import {
@@ -75,7 +77,7 @@
   async function loadBalances(from: string, to: string) {
     try {
       const days = await api<DayBalance[]>(
-        `/diary/balance?from=${from}&to=${to}&today=${localDay(new Date())}`,
+        `/diary/balance${reportQuery({ from: from, to: to }, localDay(new Date()))}`,
       );
       const kept = Object.fromEntries(
         Object.entries(tones).filter(([day]) => day < from || day > to),
@@ -253,8 +255,7 @@
     try {
       await api<void>('/diary/transfer', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        ...json({
           ids,
           eaten_at: when.toISOString(),
           local_date: date,
@@ -446,8 +447,7 @@
       const times = destinationTimes(items, destinationDate, destinationTime);
       await api<void>('/diary/transfer', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        ...json({
           ids: items.map((item) => item.id),
           ...times[0],
           eaten_ats: times.map((when) => when.eaten_at),
@@ -546,7 +546,7 @@
       const [diary, today, dates] = await Promise.all([
         api<DiaryEntry[]>(`/diary?date=${day}`),
         api<TodaySummary>(
-          `/summary/today?date=${day}&today=${localDay(new Date())}`,
+          `/summary/today${reportQuery({ date: day }, localDay(new Date()))}`,
         ),
         api<string[]>('/diary/dates'),
       ]);
@@ -647,8 +647,7 @@
     try {
       await api<void>(`/diary/${entry.id}`, {
         method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        ...json({
           portion_id: editPortion,
           quantity: editQuantity,
         }),
@@ -699,8 +698,7 @@
         incomplete
           ? {
               method: 'PUT',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ complete: false }),
+              ...json({ complete: false }),
             }
           : { method: 'DELETE' },
       );

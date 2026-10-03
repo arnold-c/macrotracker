@@ -1,3 +1,4 @@
+import { json } from './api';
 import { writable } from 'svelte/store';
 import { ApiError } from './api';
 import { preparePrivateOwner } from './private-owner';
@@ -32,8 +33,7 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
     ...(body === undefined
       ? {}
       : {
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
+          ...json(body),
         }),
   });
   if (!response.ok) {

@@ -88,6 +88,15 @@ async function failure(response: Response): Promise<ApiError> {
   return error;
 }
 
+/** JSON request fields only; callers retain method, credentials and errors.
+ * FormData must be passed directly, never through this helper. */
+export function json(body: unknown): Pick<RequestInit, 'headers' | 'body'> {
+  return {
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  };
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/v1${path}`, {
     ...init,
@@ -123,6 +132,14 @@ export function deviceTimeZone(): string {
 export function localDay(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Keep historical calculation dates explicit; default reads the phone at use time. */
+export function reportQuery(
+  values: Record<string, string> = {},
+  today = localDay(new Date()),
+): string {
+  return '?' + new URLSearchParams({ ...values, today }).toString();
 }
 
 export function moveDay(day: string, days: number): string {

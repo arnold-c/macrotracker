@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import { onMount } from 'svelte';
   import { api } from './api';
   import { authentication, refreshSession } from './auth';
@@ -39,8 +40,7 @@
     try {
       await api(path, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ current_password: currentPassword, ...body }),
+        ...json({ current_password: currentPassword, ...body }),
       });
       currentPassword = '';
       temporaryPassword = '';
@@ -120,8 +120,7 @@
         `/admin/accounts/${encodeURIComponent(account.user_id)}/export`,
         {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ current_password: currentPassword }),
+          ...json({ current_password: currentPassword }),
         },
       );
       currentPassword = '';

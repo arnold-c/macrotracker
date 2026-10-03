@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reportQuery } from '$lib/api';
   import { onMount } from 'svelte';
   import {
     Scale,
@@ -48,11 +49,11 @@
     const day = localDay(new Date());
     Promise.all([
       api<TodaySummary>(
-        `/summary/today?date=${day}&today=${localDay(new Date())}`,
+        `/summary/today${reportQuery({ date: day }, localDay(new Date()))}`,
       ),
-      api<TrendPoint[]>(`/weight-trend?date=${day}&today=${day}`),
+      api<TrendPoint[]>(`/weight-trend${reportQuery({ date: day }, day)}`),
       api<ExpenditureDay[]>(
-        `/expenditure?date=${day}&today=${localDay(new Date())}`,
+        `/expenditure${reportQuery({ date: day }, localDay(new Date()))}`,
       ),
       api<ProgramSpan[]>(`/programs?date=${day}`),
     ])

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import { onMount } from 'svelte';
   import AiLogs from './AiLogs.svelte';
   import { api } from './api';
@@ -35,8 +36,7 @@
     try {
       status = await api<AiLoggingStatus>('/ai/logging', {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ enabled }),
+        ...json({ enabled }),
       });
     } catch (cause) {
       error =

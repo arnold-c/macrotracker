@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import { onMount } from 'svelte';
   import { api } from './api';
   import { diaryQueue } from './diary-queue';
@@ -49,8 +50,7 @@
       await diaryQueue.commit(date, (draft) =>
         api('/diary', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(draft),
+          ...json(draft),
         }),
       );
     } catch (cause) {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import AppHeader from '$lib/AppHeader.svelte';
   import { onMount } from 'svelte';
@@ -193,8 +194,7 @@
         nutrients: Record<string, number>;
       }>('/label-scan', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ image }),
+        ...json({ image }),
       });
       name = draft.name || name;
       brand = draft.brand || brand;
@@ -231,8 +231,7 @@
         '/label-describe',
         {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ text: labelText.trim() }),
+          ...json({ text: labelText.trim() }),
         },
       );
       if (!mounted) return;
@@ -415,15 +414,13 @@
       if (editId) {
         await api<void>(`/custom-foods/${encodeURIComponent(editId)}`, {
           method: 'PUT',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ...food, revise_history: reviseHistory }),
+          ...json({ ...food, revise_history: reviseHistory }),
         });
         await goto('/library/custom');
       } else {
         const created = await api<{ id: string }>('/custom-foods', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ...food, staging_id: stagingId || undefined }),
+          ...json({ ...food, staging_id: stagingId || undefined }),
         });
         if (stagingId) {
           await goto('/library/custom');

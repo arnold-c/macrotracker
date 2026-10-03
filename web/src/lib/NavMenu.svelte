@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reportQuery } from '$lib/api';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import {
@@ -45,7 +46,9 @@
         const today = localDay(new Date());
         const [preferences, target, goal] = await Promise.all([
           api<{ week_start: WeekStart }>('/preferences'),
-          apiOptional<CheckInTarget>(`/targets/${today}?today=${today}`),
+          apiOptional<CheckInTarget>(
+            `/targets/${today}${reportQuery({}, today)}`,
+          ),
           apiOptional<unknown>('/goal'),
         ]);
         if (active)

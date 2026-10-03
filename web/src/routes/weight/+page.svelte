@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { reportQuery } from '$lib/api';
+  import { json } from '$lib/api';
   import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import { onMount } from 'svelte';
   import AppHeader from '$lib/AppHeader.svelte';
@@ -44,7 +46,7 @@
     const today = localDay(new Date());
     const [measurements, points, program] = await Promise.all([
       api<WeighIn[]>('/weigh-ins'),
-      api<Trend[]>(`/weight-trend?date=${today}&today=${today}`),
+      api<Trend[]>(`/weight-trend${reportQuery({ date: today }, today)}`),
       currentProgramReport(today),
     ]);
     weighIns = measurements;
@@ -71,8 +73,7 @@
     try {
       await api<void>('/preferences', {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ weight_unit: newUnit }),
+        ...json({ weight_unit: newUnit }),
       });
       if (editing && value !== undefined)
         value = inUnit(
@@ -110,8 +111,7 @@
     try {
       await api(`/weigh-ins/${id}`, {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        ...json({
           measured_at: measured.toISOString(),
           local_date: day,
           time_zone: deviceTimeZone(),

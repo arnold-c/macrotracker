@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import EditDeleteAction from './EditDeleteAction.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -74,8 +75,7 @@
         method,
         ...(body
           ? {
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify(body),
+              ...json(body),
             }
           : {}),
       });

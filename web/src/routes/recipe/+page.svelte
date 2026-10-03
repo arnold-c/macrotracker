@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -382,8 +383,7 @@
       const sourceUrl = url;
       const proposal = await api<Proposal>('/recipes/import-url', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ url: sourceUrl }),
+        ...json({ url: sourceUrl }),
       });
       applyProposal(proposal, { kind: 'url', url: sourceUrl });
     } catch (cause) {
@@ -405,8 +405,7 @@
       const image = await readPhoto(file);
       const proposal = await api<Proposal>('/recipes/import-photo', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ image }),
+        ...json({ image }),
       });
       applyProposal(proposal, { kind: 'photo', image });
     } catch (cause) {
@@ -501,8 +500,7 @@
       const value = referenceUrl.trim();
       await api<void>(`/recipes/${encodeURIComponent(id)}/reference-url`, {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ url: value }),
+        ...json({ url: value }),
       });
       referenceUrl = savedReferenceUrl = value;
       referenceNotice = value ? 'Recipe URL saved.' : 'Recipe URL removed.';
@@ -537,8 +535,7 @@
       if (id) {
         await api<void>(`/recipes/${encodeURIComponent(id)}`, {
           method: 'PUT',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
+          ...json({
             ...recipe,
             revise_history: reviseHistory,
             use_ingredient_nutrition: useIngredientNutrition,
@@ -547,8 +544,7 @@
       } else {
         await api<{ id: string }>('/recipes', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(recipe),
+          ...json(recipe),
         });
         if (stagingId)
           await api<void>(`/library/staging/${encodeURIComponent(stagingId)}`, {

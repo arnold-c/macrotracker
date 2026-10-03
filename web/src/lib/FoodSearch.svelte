@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import { onDestroy, onMount } from 'svelte';
   import {
     sources,
@@ -140,8 +141,7 @@
     try {
       const decision = await api<ClassifierReport>('/foods/classify', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ query: query.trim(), ids }),
+        ...json({ query: query.trim(), ids }),
       });
       if (current === request) {
         recommendation = decision.food_id;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import EditDeleteAction from './EditDeleteAction.svelte';
   import { api, ApiError } from './api';
   import { buildPortions, type MeasureInput } from './custom-portions';
@@ -94,8 +95,7 @@
       if (existingReference) {
         await api<void>(`/custom-foods/${encodeURIComponent(foodId)}`, {
           method: 'PUT',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
+          ...json({
             ...payload,
             barcodes: source.barcodes,
             revise_history: false,
@@ -105,8 +105,7 @@
       } else {
         const created = await api<{ id: string }>('/custom-foods', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ...payload, barcodes: [] }),
+          ...json({ ...payload, barcodes: [] }),
         });
         createdId = created.id;
       }
@@ -158,8 +157,7 @@
         trace: RequestTrace;
       }>('/foods/serving-lookup', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        ...json({
           food_id: foodId,
           quantity: Number(quantity),
           label,

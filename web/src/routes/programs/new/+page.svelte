@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import AppHeader from '$lib/AppHeader.svelte';
@@ -88,8 +89,7 @@
     try {
       await api('/goal', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        ...json({
           rate_kg_week: rateKind === 'kg' ? rate : null,
           rate_percent_week: rateKind === 'percent' ? rate : null,
           protein_g_kg: protein,

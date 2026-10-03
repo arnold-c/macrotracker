@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reportQuery } from '$lib/api';
   import { onMount } from 'svelte';
   import AppHeader from '$lib/AppHeader.svelte';
   import ProgressTabs from '$lib/ProgressTabs.svelte';
@@ -12,7 +13,7 @@
   let loading = $state(true);
   onMount(() => {
     api<ExpenditureDay[]>(
-      `/expenditure?date=${localDay(new Date())}&today=${localDay(new Date())}`,
+      `/expenditure${reportQuery({ date: localDay(new Date()) }, localDay(new Date()))}`,
     )
       .then((result) => {
         days = result;

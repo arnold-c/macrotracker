@@ -1130,17 +1130,30 @@ Addresses R7, R10 (just in time), and N13.
 
 ### 9A. Shared request and date helpers
 
-- [ ] Add `postJson`/`putJson` (or a `json(body)` init helper) to `api.ts`;
+- [x] Add `postJson`/`putJson` (or a `json(body)` init helper) to `api.ts`;
       replace the ~45 hand-written `content-type`/`JSON.stringify` blocks.
       Never set JSON content type for `FormData`.
 - [x] One `deviceTimeZone()` helper replaces the five
       `Intl.DateTimeFormat().resolvedOptions().timeZone` lookups.
-- [ ] One helper builds report query strings with the phone's `today`.
+- [x] One helper builds report query strings with the phone's `today`.
 
 Execution note: `api.ts` owns the device-zone lookup beside `localDay`.
 All five callers use it; Settings retains its prior explicit UTC fallback.
 The helper is not cached, so a runtime device-zone change is respected.
 Frontend run `20261002T214256Z-55980` passed after formatting and final edits.
+
+Phase 9A follow-up: `json(body)` replaces every production handwritten JSON
+header/serialization pair across 22 callers without changing methods,
+credentials, cache or error policy. FormData remains untouched. `reportQuery`
+replaces report/check-in query construction and retains explicit historical
+calculation dates; its default reads the phone at use time. Tests cover
+zero/null/omission, encoding and midnight changes. Frontend
+`20261003T024439Z-94348` passed: 351 tests, zero diagnostics, static build;
+formatting succeeded. Direct fetch callers remain for Phase 11.
+
+Phase 9B execution requires actual file moves/deletions. Restricted-exec
+currently permits neither `mv` nor `rm`, and exposed file tools have no delete
+operation. Do not leave empty legacy files or re-export bridges as a workaround.
 
 ### 9B. Feature directories
 

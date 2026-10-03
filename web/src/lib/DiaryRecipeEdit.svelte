@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { json } from '$lib/api';
   import { onMount } from 'svelte';
   import { api } from './api';
   import type { DiaryRecipe, RecipeIngredient } from './diary-recipes';
@@ -93,8 +94,7 @@
     try {
       await api<void>(`/diary/${encodeURIComponent(entryId)}/recipe`, {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
+        ...json({
           ingredients: items.map((item) => ({
             index: item.index,
             grams: grams(item),

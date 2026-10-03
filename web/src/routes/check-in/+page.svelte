@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reportQuery } from '$lib/api';
   import { onMount } from 'svelte';
   import AppHeader from '$lib/AppHeader.svelte';
   import { api, apiOptional, localDay, moveDay } from '$lib/api';
@@ -33,9 +34,11 @@
         week = weekOf(today, preference.week_start)[0];
         [report, target, previousTarget] = await Promise.all([
           currentProgramReport(today),
-          apiOptional<CheckInTarget>(`/targets/${today}?today=${today}`),
           apiOptional<CheckInTarget>(
-            `/targets/${moveDay(week, -1)}?today=${today}`,
+            `/targets/${today}${reportQuery({}, today)}`,
+          ),
+          apiOptional<CheckInTarget>(
+            `/targets/${moveDay(week, -1)}${reportQuery({}, today)}`,
           ),
         ]);
         saved = target?.source === 'weekly' && target.week_start === week;
