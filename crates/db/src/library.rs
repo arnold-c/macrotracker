@@ -115,6 +115,42 @@ pub fn claim_any(conn: &mut Connection) -> Result<Option<(String, ImportItem)>> 
     Ok(item)
 }
 
+/// Restart recovery retains the existing global running-to-pending transition.
+pub fn resume_interrupted(conn: &Connection) -> Result<()> {
+    conn.execute(
+        "UPDATE library_imports SET state='pending' WHERE state='running'",
+        [],
+    )?;
+    Ok(())
+}
+
+pub fn enqueue_retry(conn: &Connection, user: &str, id: &str) -> Result<()> {
+    conn.execute("UPDATE library_imports SET state='pending',error='',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2",params![id,user])?;
+    Ok(())
+}
+
+/// Rename supersession keeps the historical no-timestamp-update policy.
+pub fn dismiss_superseded(conn: &Connection, user: &str, id: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE library_imports SET state='dismissed' WHERE id=?1 AND user_id=?2",
+        params![id, user],
+    )?;
+    Ok(())
+}
+
+pub fn dismiss_staged(conn: &Connection, user: &str, id: &str) -> Result<bool> {
+    Ok(conn.execute("UPDATE library_imports SET state='dismissed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2 AND food_id IS NULL",params![id,user])? > 0)
+}
+
+pub fn custom_reference(conn: &Connection, user: &str, food: &str) -> Result<Option<String>> {
+    conn.query_row(
+        "SELECT payload FROM library_imports WHERE food_id=?1 AND user_id=?2 AND category='custom'",
+        params![food, user],
+        |row| row.get(0),
+    )
+    .optional()
+}
+
 pub fn fail(conn: &Connection, user: &str, id: &str, error: &str) -> Result<()> {
     conn.execute("UPDATE library_imports SET state='needs_review',error=?3,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2 AND state='running'", params![id,user,error])?;
     Ok(())
@@ -140,7 +176,59 @@ pub fn delete(conn: &mut Connection, user: &str, id: &str) -> Result<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        claim_any, custom_reference, dismiss_staged, dismiss_superseded, enqueue_retry, foods,
+        resume_interrupted, serving_summary,
+    };
+
+    #[test]
+    fn retry_dismiss_reference_and_restart_preserve_queue_scope() {
+        let conn = crate::open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('owner'),('other');
+            INSERT INTO foods(id,user_id,source,name) VALUES ('food','owner','custom','Food');
+            INSERT INTO library_imports(id,user_id,food_id,category,name,payload,state,error,updated_at) VALUES
+            ('staged','owner',NULL,'recipe','Staged','{}','needs_review','review','2026-01-01'),
+            ('saved','owner','food','custom','Saved','{\"original\":true}','needs_review','review','2026-01-01'),
+            ('running','owner',NULL,'recipe','Running','{}','running','','2026-01-01'),
+            ('foreign','other',NULL,'recipe','Foreign','{}','running','','2026-01-01');").unwrap();
+        let state = |id| {
+            conn.query_row(
+                "SELECT state FROM library_imports WHERE id=?1",
+                [id],
+                |row| row.get::<_, String>(0),
+            )
+            .unwrap()
+        };
+        enqueue_retry(&conn, "other", "staged").unwrap();
+        assert_eq!(state("staged"), "needs_review");
+        assert!(!dismiss_staged(&conn, "other", "staged").unwrap());
+        assert!(!dismiss_staged(&conn, "owner", "saved").unwrap());
+        assert_eq!(custom_reference(&conn, "other", "food").unwrap(), None);
+        assert_eq!(
+            custom_reference(&conn, "owner", "food").unwrap(),
+            Some("{\"original\":true}".into())
+        );
+        enqueue_retry(&conn, "owner", "staged").unwrap();
+        assert_eq!(state("staged"), "pending");
+        assert!(dismiss_staged(&conn, "owner", "staged").unwrap());
+        assert!(dismiss_staged(&conn, "owner", "staged").unwrap());
+        dismiss_superseded(&conn, "other", "saved").unwrap();
+        assert_eq!(state("saved"), "needs_review");
+        dismiss_superseded(&conn, "owner", "saved").unwrap();
+        assert_eq!(state("saved"), "dismissed");
+        let timestamp: String = conn
+            .query_row(
+                "SELECT updated_at FROM library_imports WHERE id='saved'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(timestamp, "2026-01-01");
+        resume_interrupted(&conn).unwrap();
+        assert_eq!(state("running"), "pending");
+        assert_eq!(state("foreign"), "pending");
+        assert_eq!(state("saved"), "dismissed");
+    }
 
     #[test]
     fn global_queue_claims_retain_owners_and_skip_disabled_accounts() {

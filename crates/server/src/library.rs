@@ -66,23 +66,55 @@ async fn retry(
     Path(id): Path<String>,
     Json(request): Json<Retry>,
 ) -> Result<StatusCode, StatusCode> {
-    let found = state.db(move |conn, user| {
-        let item = library::imports(conn,user)?.into_iter().find(|item| item.id == id && item.state == "needs_review");
-        let Some(item) = item else { return Ok(false); };
-        if item.food_id.is_some() || (item.category == "recipe" && request.grams.is_none() && request.name.is_none() && request.servings.is_none()) {
-            conn.execute("UPDATE library_imports SET state='pending',error='',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2",params![id,user])?;
-        } else {
-            let mut row: LibraryRow = serde_json::from_str(&item.payload).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
-            if row.recipe != (item.category == "recipe") { return Err(tracker_db::rusqlite::Error::InvalidParameterName("Cannot change staged category".into())); }
-            let renamed = row.name != item.name;
-            if let Some(name) = request.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) { row.name = name.to_owned(); }
-            if request.grams.is_some() { row.grams = request.grams; }
-            if let Some(servings) = request.servings { row.servings = servings; }
-            tracker_import::macrofactor_library::save(conn,user,&[row]).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
-            if renamed { conn.execute("UPDATE library_imports SET state='dismissed' WHERE id=?1 AND user_id=?2",params![id,user])?; }
-        }
-        Ok(true)
-    }).await?;
+    let found = state
+        .db(move |conn, user| {
+            let item = library::imports(conn, user)?
+                .into_iter()
+                .find(|item| item.id == id && item.state == "needs_review");
+            let Some(item) = item else {
+                return Ok(false);
+            };
+            if item.food_id.is_some()
+                || (item.category == "recipe"
+                    && request.grams.is_none()
+                    && request.name.is_none()
+                    && request.servings.is_none())
+            {
+                library::enqueue_retry(conn, user, &id)?;
+            } else {
+                let mut row: LibraryRow = serde_json::from_str(&item.payload).map_err(|e| {
+                    tracker_db::rusqlite::Error::InvalidParameterName(e.to_string())
+                })?;
+                if row.recipe != (item.category == "recipe") {
+                    return Err(tracker_db::rusqlite::Error::InvalidParameterName(
+                        "Cannot change staged category".into(),
+                    ));
+                }
+                let renamed = row.name != item.name;
+                if let Some(name) = request
+                    .name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                {
+                    row.name = name.to_owned();
+                }
+                if request.grams.is_some() {
+                    row.grams = request.grams;
+                }
+                if let Some(servings) = request.servings {
+                    row.servings = servings;
+                }
+                tracker_import::macrofactor_library::save(conn, user, &[row]).map_err(|e| {
+                    tracker_db::rusqlite::Error::InvalidParameterName(e.to_string())
+                })?;
+                if renamed {
+                    library::dismiss_superseded(conn, user, &id)?;
+                }
+            }
+            Ok(true)
+        })
+        .await?;
     if found {
         Ok(StatusCode::ACCEPTED)
     } else {
@@ -90,7 +122,9 @@ async fn retry(
     }
 }
 async fn dismiss(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
-    let found = state.db(move |conn, user| Ok(conn.execute("UPDATE library_imports SET state='dismissed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2 AND food_id IS NULL",params![id,user])? > 0)).await?;
+    let found = state
+        .db(move |conn, user| library::dismiss_staged(conn, user, &id))
+        .await?;
     no_content_or_not_found(found)
 }
 async fn staged(
@@ -111,11 +145,7 @@ async fn import_reference(
     Path(id): Path<String>,
 ) -> Result<Json<Option<LibraryRow>>, StatusCode> {
     let payload = state
-        .db(move |conn, user| {
-            conn.query_row(
-        "SELECT payload FROM library_imports WHERE food_id=?1 AND user_id=?2 AND category='custom'",
-        params![id,user], |r| r.get::<_,String>(0)).optional()
-        })
+        .db(move |conn, user| library::custom_reference(conn, user, &id))
         .await?;
     let row = payload
         .map(|payload| serde_json::from_str(&payload))
@@ -136,14 +166,7 @@ pub fn route() -> Router<AppState> {
 /// Start once after migrations and AI initialization. Interrupted rows resume;
 /// failures stop in staging rather than endlessly spending tokens on retries.
 pub async fn start(state: AppState) -> Result<(), StatusCode> {
-    with_db(state.clone(), move |conn| {
-        conn.execute(
-            "UPDATE library_imports SET state='pending' WHERE state='running'",
-            [],
-        )?;
-        Ok(())
-    })
-    .await?;
+    with_db(state.clone(), |conn| library::resume_interrupted(conn)).await?;
     tokio::spawn(async move {
         loop {
             match with_db(state.clone(), library::claim_any).await {
@@ -287,12 +310,17 @@ fn resolve(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{apply, resolve};
+    use crate::Owner;
+    use crate::food_api::Food;
+    use axum::http::StatusCode;
     use axum::{
         body::{Body, to_bytes},
         http::Request,
     };
     use tower::ServiceExt;
+    use tracker_db::{foods, library};
+    use tracker_import::macrofactor_library::LibraryRow;
     fn row() -> LibraryRow {
         LibraryRow {
             name: "Soup".into(),
