@@ -10,11 +10,17 @@ export interface ProgramReport {
   trend: WeightPoint[];
   weigh_ins: WeightPoint[];
 }
+/** One timeline read belongs to the page, shared by its charts and summary. */
+export function loadProgramTimeline(date: string): Promise<ProgramSummary[]> {
+  return api<ProgramSummary[]>(`/programs?date=${date}`);
+}
+
 /** Resolve the program containing the report date, never a later program. */
 export async function currentProgramReport(
   date: string,
+  timeline?: ProgramSummary[],
 ): Promise<ProgramReport | null> {
-  const programs = await api<ProgramSummary[]>(`/programs?date=${date}`);
+  const programs = timeline ?? await loadProgramTimeline(date);
   const current = programs.findLast(
     (program) =>
       program.started_on <= date &&

@@ -12,10 +12,13 @@
   import WeightGoalSummary from '$lib/progress/WeightGoalSummary.svelte';
   import {
     currentProgramReport,
+    loadProgramTimeline,
     type ProgramReport,
   } from '$lib/progress/progress-summary';
   import type { WeekStart } from '$lib/diary/diary-calendar';
   let report = $state<ProgramReport | null>(null);
+  let programs = $state<ProgramReport['summary'][]>([]);
+  let programError = $state('');
   let weekStart = $state<WeekStart>('monday');
 
   import type {
@@ -38,10 +41,13 @@
 
   async function load() {
     const today = localDay(new Date());
+    const timeline = loadProgramTimeline(today);
+    void timeline.then((value) => { programs = value; })
+      .catch(() => { programError = 'Program spans unavailable'; });
     const [measurements, points, program] = await Promise.all([
       api<WeighIn[]>('/weigh-ins'),
       api<Trend[]>(`/weight-trend${reportQuery({ date: today }, today)}`),
-      currentProgramReport(today),
+      timeline.then((value) => currentProgramReport(today, value)),
     ]);
     weighIns = measurements;
     trend = points;
@@ -174,7 +180,7 @@
   <section aria-label="Weight trend">
     <h2>Weight over time</h2>
     {#if trend.length}
-      <TimeChart series={chartSeries} {unit} />
+      <TimeChart series={chartSeries} {unit} {programs} {programError} />
     {:else}<p>Log a weigh-in to see your trend.</p>{/if}
     <details class="chart-notes">
       <summary>About this chart</summary>

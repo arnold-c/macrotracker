@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { loadProgramTimeline } from '$lib/progress/progress-summary';
+  import type { ProgramSummary } from '$lib/progress/programs';
   import { reportQuery } from '$lib/api';
   import { onMount } from 'svelte';
   import AppHeader from '$lib/ui/AppHeader.svelte';
@@ -10,8 +12,13 @@
 
   let days = $state<ExpenditureDay[]>([]);
   let error = $state('');
+  let programs = $state<ProgramSummary[]>([]);
+  let programError = $state('');
   let loading = $state(true);
   onMount(() => {
+    const today = localDay(new Date());
+    void loadProgramTimeline(today).then((value) => { programs = value; })
+      .catch(() => { programError = 'Program spans unavailable'; });
     api<ExpenditureDay[]>(
       `/expenditure${reportQuery({ date: localDay(new Date()) }, localDay(new Date()))}`,
     )
@@ -40,7 +47,7 @@
       Start a program and log food to see your calorie balance.
     </p>{:else}
     <section aria-label="Estimated calorie balance chart">
-      <TimeChart series={chartSeries} unit="kcal" />
+      <TimeChart series={chartSeries} unit="kcal" {programs} {programError} />
     </section>
   {/if}
   <details class="chart-notes">

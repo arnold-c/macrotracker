@@ -9,10 +9,13 @@
   import ExpenditureSummary from '$lib/progress/ExpenditureSummary.svelte';
   import {
     currentProgramReport,
+    loadProgramTimeline,
     type ProgramReport,
   } from '$lib/progress/progress-summary';
   import type { WeekStart } from '$lib/diary/diary-calendar';
   let report = $state<ProgramReport | null>(null);
+  let programs = $state<ProgramReport['summary'][]>([]);
+  let programError = $state('');
   let weekStart = $state<WeekStart>('monday');
 
   interface Point {
@@ -31,9 +34,12 @@
   let loading = $state(true);
   onMount(() => {
     const today = localDay(new Date());
+    const timeline = loadProgramTimeline(today);
+    void timeline.then((value) => { programs = value; })
+      .catch(() => { programError = 'Program spans unavailable'; });
     Promise.all([
       api<Point[]>(`/expenditure${reportQuery({ date: today }, today)}`),
-      currentProgramReport(today),
+      timeline.then((value) => currentProgramReport(today, value)),
       api<{ week_start: WeekStart }>('/preferences'),
     ])
       .then(([result, program, preference]) => {
@@ -67,7 +73,7 @@
           Add a profile and weigh-in, or confirm a program prior, to seed
           expenditure.
         </p>{/if}
-      <TimeChart series={chartSeries} unit="kcal" />
+      <TimeChart series={chartSeries} unit="kcal" {programs} {programError} />
       {#if report}
         <ExpenditureSummary
           points={report.expenditure}

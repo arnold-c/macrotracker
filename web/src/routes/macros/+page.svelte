@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { loadProgramTimeline } from '$lib/progress/progress-summary';
+  import type { ProgramSummary } from '$lib/progress/programs';
   import { reportQuery } from '$lib/api';
   import { onMount } from 'svelte';
   import AppHeader from '$lib/ui/AppHeader.svelte';
@@ -14,9 +16,13 @@
   let balance = $state(false);
   let loading = $state(true);
   let error = $state('');
+  let programs = $state<ProgramSummary[]>([]);
+  let programError = $state('');
   let window = $state<{ start: number; end: number } | null>(null);
   onMount(() => {
     const today = localDay(new Date());
+    void loadProgramTimeline(today).then((value) => { programs = value; })
+      .catch(() => { programError = 'Program spans unavailable'; });
     void api<MacroDay[]>(`/diary/macros${reportQuery({ date: today }, today)}`)
       .then((result) => (days = result))
       .catch(
@@ -58,6 +64,8 @@
         <TimeChart
           series={macroSeries(days, macro.key, balance, macro.color)}
           unit="g"
+          {programs}
+          {programError}
           bind:sharedWindow={window}
         />
       </section>

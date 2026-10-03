@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   completedWeeks,
   currentProgramReport,
+  loadProgramTimeline,
   expenditureProgress,
   weightProgress,
   type ProgramReport,
@@ -60,6 +61,24 @@ const report = (): ProgramReport => ({
 afterEach(() => vi.unstubAllGlobals());
 
 describe('current program reports', () => {
+  it('shares one page timeline with chart spans and current-summary selection', async () => {
+    const active = report();
+    const fetcher = vi.fn(async (url: string) =>
+      Response.json(url === '/api/v1/programs?date=2026-01-25'
+        ? [active.summary]
+        : active),
+    );
+    vi.stubGlobal('fetch', fetcher);
+    const spans = await loadProgramTimeline('2026-01-25');
+    expect(await currentProgramReport('2026-01-25', spans)).toEqual(active);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/programs?date=2026-01-25',
+      '/api/v1/programs/program?date=2026-01-25',
+    ]);
+    expect(await currentProgramReport('2026-01-25', [])).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it('loads the active program detail without choosing an ended program', async () => {
     const active = report();
     const fetcher = vi

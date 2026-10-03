@@ -8,10 +8,8 @@
   } from '$lib/progress/progress-chart-view';
   import { arrowDirection } from '$lib/ui/arrow-keys';
   import { axisTicks } from '$lib/progress/charts/chart-axis';
-  import { api, localDay } from '$lib/api';
+  import { localDay } from '$lib/api';
   import { visiblePrograms, type ProgramSpan } from '$lib/progress/programs';
-  let loadedPrograms = $state<ProgramSpan[]>([]);
-  let programError = $state('');
   import {
     resizeWindow,
     shiftWindow,
@@ -42,7 +40,8 @@
   let {
     series,
     unit = '',
-    programs,
+    programs = [],
+    programError = '',
     startDate,
     endDate,
     sharedWindow = $bindable(),
@@ -50,6 +49,7 @@
     series: Series[];
     unit?: string;
     programs?: ProgramSpan[];
+    programError?: string;
     startDate?: string;
     endDate?: string;
     sharedWindow?: DateWindow;
@@ -140,10 +140,6 @@
     };
     resize();
     window.addEventListener('resize', resize);
-    if (!programs)
-      void api<ProgramSpan[]>(`/programs?date=${today}`)
-        .then((result) => (loadedPrograms = result))
-        .catch(() => (programError = 'Program spans unavailable'));
     // Program charts open across their full history; reports share this visit's view.
     if (endDate && endDate < today) selectedEnd = endDate;
     return () => {
@@ -254,7 +250,7 @@
   let end = $derived(format(windowEnd));
   let start = $derived(format(windowStart));
   const spans = $derived(
-    visiblePrograms(programs ?? loadedPrograms, start, end),
+    visiblePrograms(programs, start, end),
   );
   let bottom = $derived(spans.length ? (compact ? 82 : 92) : compact ? 54 : 60);
   let canGoBack = $derived(

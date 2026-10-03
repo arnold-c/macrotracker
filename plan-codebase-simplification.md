@@ -1464,7 +1464,7 @@ not implied by SSR and transport tests. Formatter not rerun (prior denial).
 
 Addresses the chart half of R8 and the frontend half of N1.
 
-- [ ] Load program spans once per report page and pass them to charts;
+- [x] Load program spans once per report page and pass them to charts;
       `TimeChart` no longer fetches `/programs` itself (today each chart without
       a `programs` prop issues its own request).
 - [ ] Move report visit/default policy out of generic chart rendering.
@@ -1482,6 +1482,17 @@ Addresses the chart half of R8 and the frontend half of N1.
 
 Acceptance: one `/programs` request per report page load; rendering does not
 know how the report was loaded.
+
+Phase 12 program ownership: TimeChart accepts program spans/errors and has
+no data requests. Weight/Expenditure reuse one loaded timeline for current
+program selection and chart spans; balance/macros load one timeline per page,
+including all linked macro charts. Progress already owns one list; program
+dashboards already supply their single summary. Standalone check-in/program
+summary callers keep date-only loading intentionally. Tests cover one shared
+list/current-detail sequence, explicit empty timeline and a static renderer
+restriction against requests. Frontend `20261003T042734Z-61531` passed:
+396 tests, zero diagnostics, static build. This is request ownership only;
+report defaults/visit and gesture extraction remain next. No global cache.
 
 ## Phase 13 — Diary selection and gesture lifecycle (optional, last)
 
