@@ -1218,7 +1218,11 @@ UserSettings now lives in `web/src/lib/accounts/`, with direct Settings,
 API and diary-preference imports. Post-edit frontend
 `20261003T032306Z-29598` passed: 351 tests, zero diagnostics, static build.
 Only import paths changed; formatter not rerun (prior invocation denied).
-The root weigh-in reminder helper remains for consolidation.
+Weigh-in reminder consolidation accepted: unchanged `needsWeighIn` now lives
+in `ui/navigation.ts`, its sole production consumer imports it there, and
+behavior tests live in `ui/`. User deleted the old implementation and moved
+the existing test. Post-deletion frontend `20261003T032448Z-30939` passed:
+351 tests, zero diagnostics, static build. No date/reminder policy change.
 
 ### 9B. Feature directories
 

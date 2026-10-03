@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { needsWeighIn } from './weigh-in-reminder';
+import { needsWeighIn } from '$lib/ui/navigation';
 
 describe('daily weigh-in reminder', () => {
   const now = new Date(2026, 5, 10, 0, 15);
