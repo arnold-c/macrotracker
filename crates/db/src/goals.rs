@@ -158,26 +158,43 @@ pub struct WeeklyTarget {
 
 /// Compute and persist a historical week-boundary check-in. Repeating it
 /// updates only this program's target, preserving other programs/weeks.
-pub fn check_in(
-    conn: &Connection,
-    user_id: &str,
-    monday: &str,
-    expenditure_kcal: f64,
-    trend_kg: f64,
-) -> Result<WeeklyTarget> {
-    check_in_at(conn, user_id, monday, monday, expenditure_kcal, trend_kg)
+#[derive(Clone, Copy)]
+pub struct CheckInInput<'a> {
+    pub user_id: &'a str,
+    pub week_start: &'a str,
+    pub as_of: &'a str,
+    pub expenditure_kcal: f64,
+    pub trend_kg: f64,
 }
 
-/// A current-week check-in uses the program active on the calculation date,
-/// even when it began after the calendar week boundary.
-pub fn check_in_at(
-    conn: &Connection,
-    user_id: &str,
-    week_start: &str,
-    as_of: &str,
-    expenditure_kcal: f64,
-    trend_kg: f64,
-) -> Result<WeeklyTarget> {
+impl<'a> CheckInInput<'a> {
+    /// Historical confirmation uses the week boundary; current-week callers
+    /// name their calculation date explicitly without borrowing later evidence.
+    pub fn boundary(
+        user_id: &'a str,
+        week_start: &'a str,
+        expenditure_kcal: f64,
+        trend_kg: f64,
+    ) -> Self {
+        Self {
+            user_id,
+            week_start,
+            as_of: week_start,
+            expenditure_kcal,
+            trend_kg,
+        }
+    }
+}
+
+/// Select the program on the calculation date, even after the week boundary.
+pub fn check_in(conn: &Connection, input: &CheckInInput<'_>) -> Result<WeeklyTarget> {
+    let CheckInInput {
+        user_id,
+        week_start,
+        as_of,
+        expenditure_kcal,
+        trend_kg,
+    } = *input;
     let goal = crate::programs::for_date(conn, user_id, as_of)?
         .and_then(|p| p.goal)
         .ok_or(Error::QueryReturnedNoRows)?;
@@ -342,7 +359,11 @@ mod tests {
             &ProgramInput::configuration("user", Some(-0.5), None, 1.5, 0.8),
         )
         .unwrap();
-        let first = check_in(&conn, "user", "2026-01-05", 2500.0, 80.0).unwrap();
+        let first = check_in(
+            &conn,
+            &CheckInInput::boundary("user", "2026-01-05", 2500.0, 80.0),
+        )
+        .unwrap();
         assert_eq!(first.calories, 1950.0);
         start_program(
             &mut conn,
@@ -352,9 +373,12 @@ mod tests {
         assert_ne!(current(&conn, "user").unwrap().unwrap().id, first_id);
         assert_eq!(for_week(&conn, "user", "2026-01-05").unwrap(), Some(first));
         assert_eq!(
-            check_in(&conn, "user", "2026-01-12", 2500.0, 80.0)
-                .unwrap()
-                .calories,
+            check_in(
+                &conn,
+                &CheckInInput::boundary("user", "2026-01-12", 2500.0, 80.0)
+            )
+            .unwrap()
+            .calories,
             2500.0
         );
         start_program(
@@ -362,7 +386,11 @@ mod tests {
             &ProgramInput::configuration("user", None, Some(-0.5), 1.5, 0.8),
         )
         .unwrap();
-        let percentage = check_in(&conn, "user", "2026-01-19", 2500.0, 80.0).unwrap();
+        let percentage = check_in(
+            &conn,
+            &CheckInInput::boundary("user", "2026-01-19", 2500.0, 80.0),
+        )
+        .unwrap();
         assert_eq!(percentage.calories, 2060.0);
         assert_eq!(
             current(&conn, "user").unwrap().unwrap().rate_percent_week,

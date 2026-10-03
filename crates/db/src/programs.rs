@@ -190,7 +190,11 @@ mod tests {
             },
         )
         .unwrap();
-        let target = crate::goals::check_in(&conn, "owner", "2026-01-05", 2400.0, 80.0).unwrap();
+        let target = crate::goals::check_in(
+            &conn,
+            &crate::goals::CheckInInput::boundary("owner", "2026-01-05", 2400.0, 80.0),
+        )
+        .unwrap();
         crate::goals::start_program(
             &mut conn,
             &crate::goals::ProgramInput {
@@ -330,7 +334,11 @@ mod tests {
                     )
                     .unwrap(),
                 );
-                crate::goals::check_in(&conn, "user", start, 2400.0, 80.0).unwrap();
+                crate::goals::check_in(
+                    &conn,
+                    &crate::goals::CheckInInput::boundary("user", start, 2400.0, 80.0),
+                )
+                .unwrap();
             }
             if deleted_index == 0 {
                 conn.execute_batch(

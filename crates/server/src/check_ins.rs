@@ -119,13 +119,17 @@ fn calculate(
             ),
         )));
     };
-    let target = tracker_db::goals::check_in_at(
+    let target = tracker_db::goals::check_in(
         conn,
-        user,
-        &week.to_string(),
-        &date,
-        estimate,
-        trend_kg.unwrap_or(last_kg),
+        &tracker_db::goals::CheckInInput {
+            as_of: &date,
+            ..tracker_db::goals::CheckInInput::boundary(
+                user,
+                &week.to_string(),
+                estimate,
+                trend_kg.unwrap_or(last_kg),
+            )
+        },
     );
     match target {
         Ok(target) => Ok(Ok(target)),
@@ -399,7 +403,11 @@ mod tests {
         weight(&conn, "2026-08-24");
         weight(&conn, "2026-09-30");
         weight(&conn, "2026-10-01");
-        let old = tracker_db::goals::check_in(&conn, "user", "2026-09-28", 3000.0, 80.0).unwrap();
+        let old = tracker_db::goals::check_in(
+            &conn,
+            &tracker_db::goals::CheckInInput::boundary("user", "2026-09-28", 3000.0, 80.0),
+        )
+        .unwrap();
         assert_eq!(problem(&conn, "2026-09-28").code, "stale_prior_weigh_in");
         let week = NaiveDate::from_ymd_opt(2026, 9, 28).unwrap();
         let as_of = NaiveDate::from_ymd_opt(2026, 10, 2).unwrap();

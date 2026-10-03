@@ -524,7 +524,14 @@ mod tests {
                 "2026-01-06T12:00:00Z".into()
             )
         );
-        crate::goals::check_in_at(&conn, "user", "2026-01-05", "2026-01-07", 2500.0, 80.0).unwrap();
+        crate::goals::check_in(
+            &conn,
+            &crate::goals::CheckInInput {
+                as_of: "2026-01-07",
+                ..crate::goals::CheckInInput::boundary("user", "2026-01-05", 2500.0, 80.0)
+            },
+        )
+        .unwrap();
         assert_eq!(
             conn.query_row("SELECT count(*) FROM targets", [], |r| r.get::<_, i64>(0))
                 .unwrap(),

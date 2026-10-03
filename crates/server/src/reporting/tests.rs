@@ -150,7 +150,11 @@ fn one_history_targets_match_independent_day_inference() {
         },
     )
     .unwrap();
-    tracker_db::goals::check_in(&conn, "owner", "2026-01-19", 3000.0, 80.0).unwrap();
+    tracker_db::goals::check_in(
+        &conn,
+        &tracker_db::goals::CheckInInput::boundary("owner", "2026-01-19", 3000.0, 80.0),
+    )
+    .unwrap();
     let end = NaiveDate::from_ymd_opt(2026, 2, 9).unwrap();
     let history = expenditure_history_at(&conn, "owner", end, "2026-02-09").unwrap();
     let programs = tracker_db::programs::timeline(&conn, "owner", &end.to_string()).unwrap();

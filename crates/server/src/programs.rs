@@ -623,7 +623,11 @@ mod tests {
                 .all(|p| p.date.as_str() >= "2026-01-16" && p.date.as_str() <= "2026-01-20")
         );
         assert!(reports(&conn, "other", end).unwrap().is_empty());
-        let saved = tracker_db::goals::check_in(&conn, "user", "2026-01-19", 3000.0, 80.0).unwrap();
+        let saved = tracker_db::goals::check_in(
+            &conn,
+            &tracker_db::goals::CheckInInput::boundary("user", "2026-01-19", 3000.0, 80.0),
+        )
+        .unwrap();
         let closed_target = crate::reporting::target_for_day_at(
             &conn,
             "user",

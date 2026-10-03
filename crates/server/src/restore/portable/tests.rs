@@ -288,13 +288,21 @@ fn legacy_source() -> (Connection, String, String) {
         &tracker_db::goals::ProgramInput::configuration("alice", Some(-0.1), None, 1.5, 0.8),
     )
     .unwrap();
-    tracker_db::goals::check_in(&conn, "alice", "2026-01-05", 2400.0, 70.0).unwrap();
+    tracker_db::goals::check_in(
+        &conn,
+        &tracker_db::goals::CheckInInput::boundary("alice", "2026-01-05", 2400.0, 70.0),
+    )
+    .unwrap();
     let active = tracker_db::goals::start_program(
         &mut conn,
         &tracker_db::goals::ProgramInput::configuration("alice", None, Some(-0.25), 1.4, 0.8),
     )
     .unwrap();
-    tracker_db::goals::check_in(&conn, "alice", "2026-01-12", 2400.0, 70.0).unwrap();
+    tracker_db::goals::check_in(
+        &conn,
+        &tracker_db::goals::CheckInInput::boundary("alice", "2026-01-12", 2400.0, 70.0),
+    )
+    .unwrap();
     (conn, archived, active)
 }
 
@@ -380,7 +388,11 @@ fn legacy_goals_with_formula_priors_cached_by_reports_remain_portable() {
     .unwrap();
     let end = chrono::NaiveDate::from_ymd_opt(2026, 1, 12).unwrap();
     crate::reporting::expenditure_history_at(&source, "alice", end, "2026-01-13").unwrap();
-    tracker_db::goals::check_in(&source, "alice", "2026-01-05", 2400.0, 70.0).unwrap();
+    tracker_db::goals::check_in(
+        &source,
+        &tracker_db::goals::CheckInInput::boundary("alice", "2026-01-05", 2400.0, 70.0),
+    )
+    .unwrap();
     let active = tracker_db::goals::start_program(
         &mut source,
         &tracker_db::goals::ProgramInput::configuration("alice", None, Some(-0.25), 1.4, 0.8),
