@@ -504,6 +504,13 @@ pub struct DetailMetadata {
     pub portion_reference: Option<String>,
 }
 
+/// A reconstruction ingredient must be visible in Library (not a hidden
+/// export snapshot), live, and shared catalogue or owned by the requester.
+pub fn library_ingredient_available(conn: &Connection, user_id: &str, id: &str) -> Result<bool> {
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM foods WHERE id=?1 AND (user_id IS NULL OR user_id=?2) AND deleted_at IS NULL AND library_hidden=0)",
+        params![id,user_id], |row|row.get(0))
+}
+
 pub fn detail_metadata(
     conn: &Connection,
     user_id: &str,

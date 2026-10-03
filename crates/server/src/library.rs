@@ -11,10 +11,7 @@ use axum::{
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
-use tracker_db::{
-    foods, library,
-    rusqlite::{OptionalExtension, params},
-};
+use tracker_db::{foods, library};
 use tracker_import::macrofactor_library::LibraryRow;
 
 #[derive(Serialize)]
@@ -222,60 +219,69 @@ async fn apply(
     proposals: Vec<crate::describe::Proposal>,
 ) -> Result<(), String> {
     let item = item.clone();
-    state.db(move |conn, user| {
-        let tx = conn.transaction()?;
-        // Staged recipes can be rebuilt directly from their ingredient list.
-        if item.food_id.is_none() {
-            let active: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM library_imports WHERE id=?1 AND user_id=?2 AND state='running')", params![item.id,user], |r| r.get(0))?;
-            if !active { return Ok(Ok(())); }
-            let mut row: LibraryRow = serde_json::from_str(&item.payload).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
-            let ingredients = match resolve(&tx, user, "", &proposals) {
-                Ok(ingredients) if !ingredients.is_empty() => ingredients,
-                Ok(_) => return Ok(Err("No ingredients reconstructed".into())),
-                Err(error) => return Ok(Err(error)),
-            };
-            row.grams = Some(ingredients.iter().map(|(_, grams)| grams).sum());
-            if !row.servings.is_finite() || row.servings <= 0.0 { row.servings = 1.0; }
-            if row.nutrients.is_empty() {
-                for (id, grams) in &ingredients {
-                    for (key, amount) in foods::nutrients(&tx, id)? {
-                        *row.nutrients.entry(key).or_default() += amount * grams / 100.0;
+    state
+        .db(move |conn, user| {
+            let tx = conn.transaction()?;
+            // Staged recipes can be rebuilt directly from their ingredient list.
+            if item.food_id.is_none() {
+                let active = library::is_running(&tx, user, &item.id)?;
+                if !active {
+                    return Ok(Ok(()));
+                }
+                let mut row: LibraryRow = serde_json::from_str(&item.payload).map_err(|e| {
+                    tracker_db::rusqlite::Error::InvalidParameterName(e.to_string())
+                })?;
+                let ingredients = match resolve(&tx, user, "", &proposals) {
+                    Ok(ingredients) if !ingredients.is_empty() => ingredients,
+                    Ok(_) => return Ok(Err("No ingredients reconstructed".into())),
+                    Err(error) => return Ok(Err(error)),
+                };
+                row.grams = Some(ingredients.iter().map(|(_, grams)| grams).sum());
+                if !row.servings.is_finite() || row.servings <= 0.0 {
+                    row.servings = 1.0;
+                }
+                if row.nutrients.is_empty() {
+                    for (id, grams) in &ingredients {
+                        for (key, amount) in foods::nutrients(&tx, id)? {
+                            *row.nutrients.entry(key).or_default() += amount * grams / 100.0;
+                        }
                     }
                 }
+                // save() refuses queued rows; release this row within the same
+                // transaction so its normal identity/collision checks still apply.
+                library::release_for_save(&tx, user, &item.id)?;
+                tx.commit()?;
+                tracker_import::macrofactor_library::save(conn, user, &[row]).map_err(|e| {
+                    tracker_db::rusqlite::Error::InvalidParameterName(e.to_string())
+                })?;
+                let food = library::staged_food(conn, user, &item.id)?;
+                let Some(food) = food else {
+                    return Ok(Err(
+                        "Import could not be saved. Check the staging error.".into()
+                    ));
+                };
+                let tx = conn.transaction()?;
+                library::finish_staged_reconstruction(&tx, user, &item.id, &food, &ingredients)?;
+                tx.commit()?;
+                return Ok(Ok(()));
             }
-            // save() refuses queued rows; release this row within the same
-            // transaction so its normal identity/collision checks still apply.
-            tx.execute("UPDATE library_imports SET state='needs_review' WHERE id=?1", [&item.id])?;
+            // Editing, deleting or resetting during an AI call wins over its result.
+            let food = library::running_food(&tx, user, &item.id)?;
+            let Some(food) = food else {
+                return Ok(Ok(()));
+            };
+            let ingredients = match resolve(&tx, user, &food, &proposals) {
+                Ok(ingredients) => ingredients,
+                Err(error) => return Ok(Err(error)),
+            };
+            library::finish_existing_reconstruction(&tx, user, &item.id, &food, &ingredients)?;
             tx.commit()?;
-            tracker_import::macrofactor_library::save(conn, user, &[row]).map_err(|e| tracker_db::rusqlite::Error::InvalidParameterName(e.to_string()))?;
-            let food: Option<String> = conn.query_row("SELECT food_id FROM library_imports WHERE id=?1", [&item.id], |r| r.get(0))?;
-            let Some(food) = food else { return Ok(Err("Import could not be saved. Check the staging error.".into())); };
-            let tx = conn.transaction()?;
-            tx.execute("DELETE FROM recipe_ingredients WHERE recipe_id=?1", [&food])?;
-            for (position, (id, grams)) in ingredients.iter().enumerate() {
-                tx.execute("INSERT INTO recipe_ingredients(id,recipe_id,food_id,grams,position) VALUES (?1,?2,?3,?4,?5)", params![uuid::Uuid::now_v7().to_string(),food,id,grams,position])?;
-            }
-            tx.execute("UPDATE library_imports SET state='needs_review',error='Ingredients imported with AI. Yield uses the total ingredient mass; review matches and amounts.' WHERE id=?1", [&item.id])?;
-            tx.commit()?;
-            return Ok(Ok(()));
-        }
-        // Editing, deleting or resetting during an AI call wins over its result.
-        let food: Option<String> = tx.query_row("SELECT i.food_id FROM library_imports i JOIN foods f ON f.id=i.food_id WHERE i.id=?1 AND i.user_id=?2 AND i.state='running' AND f.deleted_at IS NULL",params![item.id,user],|r| r.get(0)).optional()?;
-        let Some(food) = food else { return Ok(Ok(())); };
-        let ingredients = match resolve(&tx,user,&food,&proposals) {
-            Ok(ingredients) => ingredients,
-            Err(error) => return Ok(Err(error)),
-        };
-        let recipe: String = tx.query_row("SELECT id FROM recipes WHERE food_id=?1 AND user_id=?2 AND deleted_at IS NULL",params![food,user],|r| r.get(0))?;
-        tx.execute("UPDATE recipe_ingredients SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE recipe_id=?1 AND deleted_at IS NULL",[&recipe])?;
-        for (position,(id,grams)) in ingredients.iter().enumerate() {
-            tx.execute("INSERT INTO recipe_ingredients(id,recipe_id,food_id,grams,position) VALUES (?1,?2,?3,?4,?5)",params![uuid::Uuid::now_v7().to_string(),recipe,id,grams,position])?;
-        }
-        // No nutrient or diary writes. Even successful AI results remain reviewable.
-        tx.execute("UPDATE library_imports SET state='needs_review',error='Ingredients reconstructed automatically. Review matches and amounts, including ordinary catalogue ranking where no classifier choice was available. Exported nutrition remains authoritative.',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1",[item.id])?;
-        tx.commit()?;
-        Ok(Ok(()))
-    }).await.map_err(|_| "Could not save reconstructed ingredients. Retry from Library staging.".to_owned())?
+            Ok(Ok(()))
+        })
+        .await
+        .map_err(|_| {
+            "Could not save reconstructed ingredients. Retry from Library staging.".to_owned()
+        })?
 }
 
 fn resolve(
@@ -284,28 +290,50 @@ fn resolve(
     recipe: &str,
     proposals: &[crate::describe::Proposal],
 ) -> Result<Vec<(String, f64)>, String> {
-    proposals.iter().map(|p| {
-        let id = p.classifier.food_id.as_ref().or_else(|| p.matches.first().map(|food| &food.id))
-            .ok_or_else(|| format!("{}: no catalogue match; edit manually",p.search))?;
-        if id == recipe { return Err("Recipe cannot contain itself".into()); }
-        let allowed: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM foods WHERE id=?1 AND (user_id IS NULL OR user_id=?2) AND deleted_at IS NULL AND library_hidden=0)",params![id,user],|r| r.get(0)).map_err(|e| e.to_string())?;
-        if !allowed { return Err("Unavailable ingredient".into()); }
-        let unit = p.unit.trim().to_lowercase();
-        let mass = match unit.as_str() {
-            "g" | "gram" | "grams" => 1.0,
-            "oz" | "ounce" | "ounces" => 28.349523125,
-            "kg" | "kilogram" | "kilograms" => 1000.0,
-            _ => {
-                let portions = foods::portions(conn,id).map_err(|e| e.to_string())?;
-                let matching: Vec<_> = portions.iter().filter(|portion| portion.name.to_lowercase() == format!("1 {unit}") || portion.name.to_lowercase() == unit).collect();
-                if matching.len()!=1 { return Err(format!("{}: no unambiguous {} portion",p.search,unit)); }
-                matching[0].grams
+    proposals
+        .iter()
+        .map(|p| {
+            let id = p
+                .classifier
+                .food_id
+                .as_ref()
+                .or_else(|| p.matches.first().map(|food| &food.id))
+                .ok_or_else(|| format!("{}: no catalogue match; edit manually", p.search))?;
+            if id == recipe {
+                return Err("Recipe cannot contain itself".into());
             }
-        };
-        let grams = mass*p.amount;
-        if !grams.is_finite() || grams<=0.0 { return Err("Invalid ingredient mass".into()); }
-        Ok((id.clone(),grams))
-    }).collect()
+            let allowed =
+                foods::library_ingredient_available(conn, user, id).map_err(|e| e.to_string())?;
+            if !allowed {
+                return Err("Unavailable ingredient".into());
+            }
+            let unit = p.unit.trim().to_lowercase();
+            let mass = match unit.as_str() {
+                "g" | "gram" | "grams" => 1.0,
+                "oz" | "ounce" | "ounces" => 28.349523125,
+                "kg" | "kilogram" | "kilograms" => 1000.0,
+                _ => {
+                    let portions = foods::portions(conn, id).map_err(|e| e.to_string())?;
+                    let matching: Vec<_> = portions
+                        .iter()
+                        .filter(|portion| {
+                            portion.name.to_lowercase() == format!("1 {unit}")
+                                || portion.name.to_lowercase() == unit
+                        })
+                        .collect();
+                    if matching.len() != 1 {
+                        return Err(format!("{}: no unambiguous {} portion", p.search, unit));
+                    }
+                    matching[0].grams
+                }
+            };
+            let grams = mass * p.amount;
+            if !grams.is_finite() || grams <= 0.0 {
+                return Err("Invalid ingredient mass".into());
+            }
+            Ok((id.clone(), grams))
+        })
+        .collect()
 }
 
 #[cfg(test)]

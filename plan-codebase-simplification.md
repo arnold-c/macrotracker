@@ -778,7 +778,7 @@ Addresses R1 and the rest of N8. Structural.
 - [x] Leave startup, maintenance dispatch, the `--with-pass-cli` launcher,
       embedded web asset hosting, and route composition in clearly named entry
       modules (`main.rs` plus e.g. `web_assets.rs`).
-- [ ] Move the library-import job state machine SQL from
+- [x] Move the library-import job state machine SQL from
       `crates/server/src/library.rs` into `tracker-db::library`, which already
       owns `claim`, `fail`, `delete`, and `reviewed` for the same table. The
       server keeps scheduling and AI calls only.
@@ -813,8 +813,19 @@ split backend gate `20261003T004735Z-27670`, exit 0, with no source warnings.
 The uncovered embedded-web test was attempted again in the sandbox and
 timed out after 600 seconds in cold Linux dependency compilation, before
 any test ran. It is still NOT a pass. No runtime suite or real-device gate
-is inferred from this structural move. Library SQL and shared fixtures
-remain the next Phase 4 work.
+is inferred from this structural move.
+
+Library SQL extraction subsequently passed in two steps: handler/startup
+transitions `20261003T011316Z-46900`; reconstruction persistence and ingredient
+visibility `20261003T011634Z-49306`, both exit 0. The server retains provider
+input resolution and scheduling but no production SQL. Db APIs are owned,
+caller transactions still commit at the same boundaries, staged physical
+child replacement versus existing-child tombstones remain distinct, and
+exported nutrition stays untouched. Tests cover queue scope, repeated
+dismissals, restart semantics, rollback and foreign/hidden/deleted inputs.
+The staged release/import/finalize sequence is not made batch-atomic; no
+new late-result state policy is silently introduced. Shared fixtures remain
+next.
 
 Acceptance: `main.rs` contains only module declarations, startup, and route
 composition (target: under ~150 lines outside tests). No feature module uses

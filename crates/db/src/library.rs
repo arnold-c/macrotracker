@@ -151,6 +151,90 @@ pub fn custom_reference(conn: &Connection, user: &str, food: &str) -> Result<Opt
     .optional()
 }
 
+/// Job identity is checked after AI returns, inside the caller's transaction.
+pub fn is_running(conn: &Connection, user: &str, id: &str) -> Result<bool> {
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM library_imports WHERE id=?1 AND user_id=?2 AND state='running')",
+        params![id,user], |row|row.get(0))
+}
+
+pub fn running_food(conn: &Connection, user: &str, id: &str) -> Result<Option<String>> {
+    conn.query_row("SELECT i.food_id FROM library_imports i JOIN foods f ON f.id=i.food_id WHERE i.id=?1 AND i.user_id=?2 AND i.state='running' AND f.deleted_at IS NULL",
+        params![id,user], |row|row.get(0)).optional()
+}
+
+/// Release a claimed staged row for the importer's normal collision checks.
+/// The caller commits this release before invoking the importer, as before.
+pub fn release_for_save(conn: &Connection, user: &str, id: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE library_imports SET state='needs_review' WHERE id=?1 AND user_id=?2",
+        params![id, user],
+    )?;
+    Ok(())
+}
+
+pub fn staged_food(conn: &Connection, user: &str, id: &str) -> Result<Option<String>> {
+    conn.query_row(
+        "SELECT food_id FROM library_imports WHERE id=?1 AND user_id=?2",
+        params![id, user],
+        |row| row.get(0),
+    )
+}
+
+fn insert_reconstructed_ingredients(
+    conn: &Connection,
+    recipe: &str,
+    ingredients: &[(String, f64)],
+) -> Result<()> {
+    for (position, (id, grams)) in ingredients.iter().enumerate() {
+        conn.execute("INSERT INTO recipe_ingredients(id,recipe_id,food_id,grams,position) VALUES (?1,?2,?3,?4,?5)",
+            params![uuid::Uuid::now_v7().to_string(),recipe,id,grams,position])?;
+    }
+    Ok(())
+}
+
+/// Newly saved workbook recipes use food identity as recipe identity. Replace
+/// their temporary snapshot children physically, retaining the existing policy.
+/// These functions use, but never commit, the caller's transaction.
+pub fn finish_staged_reconstruction(
+    conn: &Connection,
+    user: &str,
+    id: &str,
+    food: &str,
+    ingredients: &[(String, f64)],
+) -> Result<()> {
+    // Scope the new DB API without changing the staged branch's existing
+    // late-result state/deletion policy or transaction boundaries.
+    conn.query_row(
+        "SELECT id FROM recipes WHERE food_id=?1 AND user_id=?2",
+        params![food, user],
+        |row| row.get::<_, String>(0),
+    )?;
+    conn.execute("DELETE FROM recipe_ingredients WHERE recipe_id=?1", [food])?;
+    insert_reconstructed_ingredients(conn, food, ingredients)?;
+    conn.execute("UPDATE library_imports SET state='needs_review',error='Ingredients imported with AI. Yield uses the total ingredient mass; review matches and amounts.' WHERE id=?1 AND user_id=?2",params![id,user])?;
+    Ok(())
+}
+
+/// Existing recipe children are tombstoned. Nutrition and diary snapshots are
+/// intentionally not touched; successful reconstruction still needs review.
+pub fn finish_existing_reconstruction(
+    conn: &Connection,
+    user: &str,
+    id: &str,
+    food: &str,
+    ingredients: &[(String, f64)],
+) -> Result<()> {
+    let recipe: String = conn.query_row(
+        "SELECT id FROM recipes WHERE food_id=?1 AND user_id=?2 AND deleted_at IS NULL",
+        params![food, user],
+        |row| row.get(0),
+    )?;
+    conn.execute("UPDATE recipe_ingredients SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE recipe_id=?1 AND deleted_at IS NULL",[&recipe])?;
+    insert_reconstructed_ingredients(conn, &recipe, ingredients)?;
+    conn.execute("UPDATE library_imports SET state='needs_review',error='Ingredients reconstructed automatically. Review matches and amounts, including ordinary catalogue ranking where no classifier choice was available. Exported nutrition remains authoritative.',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2",params![id,user])?;
+    Ok(())
+}
+
 pub fn fail(conn: &Connection, user: &str, id: &str, error: &str) -> Result<()> {
     conn.execute("UPDATE library_imports SET state='needs_review',error=?3,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2 AND state='running'", params![id,user,error])?;
     Ok(())
@@ -180,6 +264,82 @@ mod tests {
         claim_any, custom_reference, dismiss_staged, dismiss_superseded, enqueue_retry, foods,
         resume_interrupted, serving_summary,
     };
+
+    #[test]
+    fn reconstruction_queries_are_owned_and_do_not_commit_callers_transaction() {
+        use super::{
+            finish_existing_reconstruction, finish_staged_reconstruction, is_running,
+            release_for_save, running_food, staged_food,
+        };
+        let mut conn = crate::open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('owner'),('other');
+            INSERT INTO foods(id,user_id,source,name,library_hidden) VALUES
+                ('recipe','owner','recipe','Soup',0),('hidden','owner','import','Snapshot',1);
+            INSERT INTO foods(id,source,name) VALUES ('ingredient','cnf','Beans');
+            INSERT INTO recipes(id,user_id,food_id,cooked_grams,servings,nutrition_basis)
+            VALUES ('recipe','owner','recipe',200,2,'exported');
+            INSERT INTO food_nutrients(food_id,nutrient_key,amount_per_100g) VALUES ('recipe','energy',400);
+            INSERT INTO recipe_ingredients(id,recipe_id,food_id,grams,position) VALUES ('old','recipe','ingredient',10,0);
+            INSERT INTO library_imports(id,user_id,food_id,category,name,payload,state,updated_at)
+            VALUES ('job','owner','recipe','recipe','Soup','{}','running','2026-01-01');").unwrap();
+        assert!(is_running(&conn, "owner", "job").unwrap());
+        assert!(!is_running(&conn, "other", "job").unwrap());
+        assert_eq!(
+            running_food(&conn, "owner", "job").unwrap(),
+            Some("recipe".into())
+        );
+        assert_eq!(running_food(&conn, "other", "job").unwrap(), None);
+        assert!(staged_food(&conn, "other", "job").is_err());
+        let ingredients = vec![("ingredient".to_string(), 200.0)];
+        assert!(
+            finish_existing_reconstruction(&conn, "other", "job", "recipe", &ingredients).is_err()
+        );
+        assert!(
+            finish_staged_reconstruction(&conn, "other", "job", "recipe", &ingredients).is_err()
+        );
+        {
+            let tx = conn.transaction().unwrap();
+            release_for_save(&tx, "owner", "job").unwrap();
+            assert!(!is_running(&tx, "owner", "job").unwrap());
+            assert_eq!(
+                staged_food(&tx, "owner", "job").unwrap(),
+                Some("recipe".into())
+            );
+            finish_staged_reconstruction(&tx, "owner", "job", "recipe", &ingredients).unwrap();
+        }
+        assert!(is_running(&conn, "owner", "job").unwrap());
+        let old_live = |conn: &rusqlite::Connection| {
+            conn.query_row(
+                "SELECT deleted_at IS NULL FROM recipe_ingredients WHERE id='old'",
+                [],
+                |row| row.get::<_, bool>(0),
+            )
+            .unwrap()
+        };
+        assert!(old_live(&conn));
+        {
+            let tx = conn.transaction().unwrap();
+            finish_existing_reconstruction(&tx, "owner", "job", "recipe", &ingredients).unwrap();
+            assert!(!old_live(&tx));
+        }
+        assert!(old_live(&conn));
+        finish_existing_reconstruction(&conn, "owner", "job", "recipe", &ingredients).unwrap();
+        assert!(!is_running(&conn, "owner", "job").unwrap());
+        assert!(!old_live(&conn));
+        assert_eq!(
+            crate::foods::nutrients(&conn, "recipe").unwrap(),
+            vec![("energy".into(), 400.0)]
+        );
+        assert!(crate::foods::library_ingredient_available(&conn, "owner", "ingredient").unwrap());
+        assert!(!crate::foods::library_ingredient_available(&conn, "other", "recipe").unwrap());
+        assert!(!crate::foods::library_ingredient_available(&conn, "owner", "hidden").unwrap());
+        conn.execute(
+            "UPDATE foods SET deleted_at='gone' WHERE id='ingredient'",
+            [],
+        )
+        .unwrap();
+        assert!(!crate::foods::library_ingredient_available(&conn, "owner", "ingredient").unwrap());
+    }
 
     #[test]
     fn retry_dismiss_reference_and_restart_preserve_queue_scope() {
