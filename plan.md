@@ -702,3 +702,27 @@ week**; support that as well as kg/week.
         - The current program's dashboard should have an estimate of the date when you will reach the target based on a projection of the current weight trend's trajectory.
     - The second view should have a list of all programs that open up into their own dashboards
     - Within this main progress page there should be a + icon on right of the page that brings you to the page where you can create a new program
+- [ ] Implement keyboard shortcuts
+    - In diary view:
+        - A adds with search
+        - D adds with ai describe
+        - T jumps to today
+        - W adds weigh-in
+    - General:
+        - cmd + k = command palette
+            - Allows navigation to all panes and conduct every action
+    - Progress plots
+        - W brings to weight
+        - E brings to expenditure
+        - C brings to calorie surplus
+        - M brings to macros
+        - T jumps to today
+        - 1 selects 1-week
+        - 2 selects 2-week
+        - 3 selects 1-month
+        - 4 selects 3-month
+        - 5 selects 6-month
+        - 6 selects 1-year
+        - 7 selects all-time
+- [ ] Show empty hours should be mobile/desktop specific
+- [ ] The calorie balance plots should show the target deficit/surplus based on the program's goal
