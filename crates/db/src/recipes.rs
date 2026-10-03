@@ -182,39 +182,48 @@ pub struct RecipeIngredient<'a> {
 
 /// Cooked mass and serving count are required for a per-100g profile and
 /// named "1 serving" portion. A transaction prevents partial recipes.
-pub fn create(
-    conn: &mut Connection,
-    user_id: &str,
-    name: &str,
-    cooked_grams: f64,
-    servings: f64,
-    ingredients: &[RecipeIngredient<'_>],
-) -> Result<String> {
-    create_with_items(
-        conn,
-        user_id,
-        name,
-        cooked_grams,
-        servings,
-        ingredients,
-        None,
-        None,
-    )
+#[derive(Clone, Copy)]
+pub struct RecipeInput<'a> {
+    pub user_id: &'a str,
+    pub name: &'a str,
+    pub cooked_grams: f64,
+    pub servings: f64,
+    pub ingredients: &'a [RecipeIngredient<'a>],
+    pub items: Option<&'a ItemYield>,
+    pub source: Option<&'a RecipeSource>,
 }
 
-pub fn create_with_items(
-    conn: &mut Connection,
-    user_id: &str,
-    name: &str,
-    cooked_grams: f64,
-    servings: f64,
-    ingredients: &[RecipeIngredient<'_>],
-    items: Option<&ItemYield>,
-    source: Option<&RecipeSource>,
-) -> Result<String> {
+impl<'a> RecipeInput<'a> {
+    pub fn new(
+        user_id: &'a str,
+        name: &'a str,
+        cooked_grams: f64,
+        servings: f64,
+        ingredients: &'a [RecipeIngredient<'a>],
+    ) -> Self {
+        Self {
+            user_id,
+            name,
+            cooked_grams,
+            servings,
+            ingredients,
+            items: None,
+            source: None,
+        }
+    }
+}
+
+pub fn create(conn: &mut Connection, input: &RecipeInput<'_>) -> Result<String> {
     let tx = conn.transaction()?;
-    let food_id = create_in(
-        &tx,
+    let food = create_in(&tx, input)?;
+    tx.commit()?;
+    Ok(food)
+}
+
+/// Transaction composition for atomic entry-only snapshots, not another public
+/// creation policy. The caller retains ownership of its transaction.
+pub(crate) fn create_in(tx: &Connection, input: &RecipeInput<'_>) -> Result<String> {
+    let RecipeInput {
         user_id,
         name,
         cooked_grams,
@@ -222,22 +231,7 @@ pub fn create_with_items(
         ingredients,
         items,
         source,
-    )?;
-    tx.commit()?;
-    Ok(food_id)
-}
-
-/// Shared by Library creation and atomic, entry-only recipe snapshots.
-pub(crate) fn create_in(
-    tx: &Connection,
-    user_id: &str,
-    name: &str,
-    cooked_grams: f64,
-    servings: f64,
-    ingredients: &[RecipeIngredient<'_>],
-    items: Option<&ItemYield>,
-    source: Option<&RecipeSource>,
-) -> Result<String> {
+    } = *input;
     let bad = || Error::InvalidParameterName("recipe yield or ingredient".into());
     let portions = recipe_portions(cooked_grams, servings, items)?;
     if ingredients.is_empty() || name.trim().is_empty() {
@@ -281,74 +275,63 @@ pub(crate) fn create_in(
     Ok(food_id)
 }
 
-pub fn update(
-    conn: &mut Connection,
-    user_id: &str,
-    food_id: &str,
-    name: &str,
-    cooked_grams: f64,
-    servings: f64,
-    ingredients: &[RecipeIngredient<'_>],
-    revise_history: bool,
-) -> Result<bool> {
-    update_with_basis(
-        conn,
+#[derive(Clone, Copy)]
+pub enum MetadataUpdate {
+    KeepExisting,
+    /// Replace item yield and import source, including clearing with None.
+    Replace,
+}
+
+pub struct RecipeUpdate<'a> {
+    pub recipe: RecipeInput<'a>,
+    pub food_id: &'a str,
+    pub revise_history: bool,
+    pub use_ingredient_nutrition: bool,
+    pub metadata: MetadataUpdate,
+}
+
+impl<'a> RecipeUpdate<'a> {
+    pub fn new(food_id: &'a str, recipe: RecipeInput<'a>) -> Self {
+        Self {
+            recipe,
+            food_id,
+            revise_history: false,
+            use_ingredient_nutrition: false,
+            metadata: MetadataUpdate::KeepExisting,
+        }
+    }
+}
+
+/// Workbook nutrition remains authoritative until explicitly switched. Saved
+/// metadata reads stay outside the write transaction, matching the old wrapper.
+pub fn update(conn: &mut Connection, input: &RecipeUpdate<'_>) -> Result<bool> {
+    let RecipeInput {
         user_id,
-        food_id,
         name,
         cooked_grams,
         servings,
         ingredients,
-        revise_history,
-        false,
-    )
-}
-
-/// Workbook exports keep their known nutrition until the user opts into derivation.
-pub fn update_with_basis(
-    conn: &mut Connection,
-    user_id: &str,
-    food_id: &str,
-    name: &str,
-    cooked_grams: f64,
-    servings: f64,
-    ingredients: &[RecipeIngredient<'_>],
-    revise_history: bool,
-    use_ingredient_nutrition: bool,
-) -> Result<bool> {
-    let detail = get(conn, user_id, food_id)?;
-    update_with_items(
-        conn,
-        user_id,
-        food_id,
-        name,
-        cooked_grams,
-        servings,
-        ingredients,
-        revise_history,
-        use_ingredient_nutrition,
-        detail
-            .as_ref()
-            .and_then(|recipe| recipe.item_yield.as_ref()),
-        detail
-            .as_ref()
-            .and_then(|recipe| recipe.import_source.as_ref()),
-    )
-}
-
-pub fn update_with_items(
-    conn: &mut Connection,
-    user_id: &str,
-    food_id: &str,
-    name: &str,
-    cooked_grams: f64,
-    servings: f64,
-    ingredients: &[RecipeIngredient<'_>],
-    revise_history: bool,
-    use_ingredient_nutrition: bool,
-    items: Option<&ItemYield>,
-    source: Option<&RecipeSource>,
-) -> Result<bool> {
+        items,
+        source,
+    } = input.recipe;
+    let food_id = input.food_id;
+    let revise_history = input.revise_history;
+    let use_ingredient_nutrition = input.use_ingredient_nutrition;
+    let detail = match input.metadata {
+        MetadataUpdate::KeepExisting => get(conn, user_id, food_id)?,
+        MetadataUpdate::Replace => None,
+    };
+    let (items, source) = match input.metadata {
+        MetadataUpdate::KeepExisting => (
+            detail
+                .as_ref()
+                .and_then(|recipe| recipe.item_yield.as_ref()),
+            detail
+                .as_ref()
+                .and_then(|recipe| recipe.import_source.as_ref()),
+        ),
+        MetadataUpdate::Replace => (items, source),
+    };
     let bad = || Error::InvalidParameterName("recipe yield or ingredient".into());
     let portions = recipe_portions(cooked_grams, servings, items)?;
     if name.trim().is_empty() || ingredients.is_empty() {
@@ -552,15 +535,13 @@ mod tests {
                     source: Some(&unweighed),
                 },
             ];
-            let id = create_with_items(
+            let id = create(
                 &mut conn,
-                "user",
-                "Recipe",
-                265.0,
-                2.0,
-                &ingredients,
-                None,
-                Some(&source),
+                &RecipeInput {
+                    items: None,
+                    source: Some(&source),
+                    ..RecipeInput::new("user", "Recipe", 265.0, 2.0, &ingredients)
+                },
             )
             .unwrap();
             let detail = get(&conn, "user", &id).unwrap().unwrap();
@@ -591,18 +572,21 @@ mod tests {
                 quantity: 300.0,
                 source: Some(&amount),
             }];
-            update_with_items(
+            update(
                 &mut conn,
-                "user",
-                &id,
-                "Recipe",
-                300.0,
-                2.0,
-                &changed,
-                false,
-                false,
-                None,
-                Some(&source),
+                &RecipeUpdate {
+                    revise_history: false,
+                    use_ingredient_nutrition: false,
+                    metadata: MetadataUpdate::Replace,
+                    ..RecipeUpdate::new(
+                        &id,
+                        RecipeInput {
+                            items: None,
+                            source: Some(&source),
+                            ..RecipeInput::new("user", "Recipe", 300.0, 2.0, &changed)
+                        },
+                    )
+                },
             )
             .unwrap();
             let detail = get(&conn, "user", &id).unwrap().unwrap();
@@ -649,28 +633,26 @@ mod tests {
         let source = RecipeSource::Url {
             url: "https://example.com/source".into(),
         };
-        let id = create_with_items(
+        let id = create(
             &mut conn,
-            "user",
-            "Recipe",
-            100.0,
-            4.0,
-            &ingredients,
-            Some(&items),
-            Some(&source),
+            &RecipeInput {
+                items: Some(&items),
+                source: Some(&source),
+                ..RecipeInput::new("user", "Recipe", 100.0, 4.0, &ingredients)
+            },
         )
         .unwrap();
         set_reference_url(&conn, "user", &id, Some("https://example.com/reference")).unwrap();
-        update_with_basis(
+        update(
             &mut conn,
-            "user",
-            &id,
-            "Revised",
-            120.0,
-            4.0,
-            &ingredients,
-            false,
-            true,
+            &RecipeUpdate {
+                revise_history: false,
+                use_ingredient_nutrition: true,
+                ..RecipeUpdate::new(
+                    &id,
+                    RecipeInput::new("user", "Revised", 120.0, 4.0, &ingredients),
+                )
+            },
         )
         .unwrap();
         let detail = get(&conn, "user", &id).unwrap().unwrap();
@@ -686,18 +668,21 @@ mod tests {
             detail.reference_url.as_deref(),
             Some("https://example.com/reference")
         );
-        update_with_items(
+        update(
             &mut conn,
-            "user",
-            &id,
-            "Revised",
-            120.0,
-            4.0,
-            &ingredients,
-            false,
-            true,
-            None,
-            None,
+            &RecipeUpdate {
+                revise_history: false,
+                use_ingredient_nutrition: true,
+                metadata: MetadataUpdate::Replace,
+                ..RecipeUpdate::new(
+                    &id,
+                    RecipeInput {
+                        items: None,
+                        source: None,
+                        ..RecipeInput::new("user", "Revised", 120.0, 4.0, &ingredients)
+                    },
+                )
+            },
         )
         .unwrap();
         let detail = get(&conn, "user", &id).unwrap().unwrap();
@@ -739,15 +724,13 @@ mod tests {
             label: "taco".into(),
             count: 12.0,
         };
-        let recipe = create_with_items(
+        let recipe = create(
             &mut conn,
-            "user",
-            "Tacos",
-            1200.0,
-            4.0,
-            &ingredients,
-            Some(&items),
-            None,
+            &RecipeInput {
+                items: Some(&items),
+                source: None,
+                ..RecipeInput::new("user", "Tacos", 1200.0, 4.0, &ingredients)
+            },
         )
         .unwrap();
         let detail = get(&conn, "user", &recipe).unwrap().unwrap();
@@ -792,53 +775,57 @@ mod tests {
             assert_eq!(energy(&conn, entry), 600.0);
         }
         // Editing preserves historical snapshots unless explicitly requested.
-        update_with_items(
+        update(
             &mut conn,
-            "user",
-            &recipe,
-            "Tacos",
-            600.0,
-            4.0,
-            &ingredients,
-            false,
-            false,
-            Some(&items),
-            None,
+            &RecipeUpdate {
+                revise_history: false,
+                use_ingredient_nutrition: false,
+                metadata: MetadataUpdate::Replace,
+                ..RecipeUpdate::new(
+                    &recipe,
+                    RecipeInput {
+                        items: Some(&items),
+                        source: None,
+                        ..RecipeInput::new("user", "Tacos", 600.0, 4.0, &ingredients)
+                    },
+                )
+            },
         )
         .unwrap();
         for entry in &entries {
             assert_eq!(energy(&conn, entry), 600.0);
         }
-        update_with_items(
+        update(
             &mut conn,
-            "user",
-            &recipe,
-            "Tacos",
-            600.0,
-            4.0,
-            &ingredients,
-            true,
-            false,
-            Some(&items),
-            None,
+            &RecipeUpdate {
+                revise_history: true,
+                use_ingredient_nutrition: false,
+                metadata: MetadataUpdate::Replace,
+                ..RecipeUpdate::new(
+                    &recipe,
+                    RecipeInput {
+                        items: Some(&items),
+                        source: None,
+                        ..RecipeInput::new("user", "Tacos", 600.0, 4.0, &ingredients)
+                    },
+                )
+            },
         )
         .unwrap();
         assert_eq!(energy(&conn, &entries[0]), 600.0);
         assert_eq!(energy(&conn, &entries[1]), 600.0);
         assert_eq!(energy(&conn, &entries[2]), 1200.0);
         assert!(
-            create_with_items(
+            create(
                 &mut conn,
-                "user",
-                "Bad",
-                1200.0,
-                4.0,
-                &ingredients,
-                Some(&ItemYield {
-                    label: "taco".into(),
-                    count: 0.0
-                }),
-                None
+                &RecipeInput {
+                    items: Some(&ItemYield {
+                        label: "taco".into(),
+                        count: 0.0
+                    }),
+                    source: None,
+                    ..RecipeInput::new("user", "Bad", 1200.0, 4.0, &ingredients)
+                }
             )
             .is_err()
         );
@@ -853,18 +840,21 @@ mod tests {
             )
             .is_err()
         );
-        update_with_items(
+        update(
             &mut conn,
-            "user",
-            &recipe,
-            "Tacos",
-            600.0,
-            4.0,
-            &ingredients,
-            false,
-            false,
-            None,
-            None,
+            &RecipeUpdate {
+                revise_history: false,
+                use_ingredient_nutrition: false,
+                metadata: MetadataUpdate::Replace,
+                ..RecipeUpdate::new(
+                    &recipe,
+                    RecipeInput {
+                        items: None,
+                        source: None,
+                        ..RecipeInput::new("user", "Tacos", 600.0, 4.0, &ingredients)
+                    },
+                )
+            },
         )
         .unwrap();
         assert!(
@@ -903,7 +893,11 @@ mod tests {
             quantity: 100.0,
             source: None,
         }];
-        let recipe = create(&mut conn, "user", "Porridge", 100.0, 1.0, &items).unwrap();
+        let recipe = create(
+            &mut conn,
+            &RecipeInput::new("user", "Porridge", 100.0, 1.0, &items),
+        )
+        .unwrap();
         let serving = foods::portions(&conn, &recipe).unwrap()[0].id.clone();
         let entry = crate::diary::add_entry(
             &mut conn,
@@ -934,17 +928,38 @@ mod tests {
         }];
         assert!(
             !update(
-                &mut conn, "other", &recipe, "New", 100.0, 1.0, &doubled, true
+                &mut conn,
+                &RecipeUpdate {
+                    revise_history: true,
+                    ..RecipeUpdate::new(
+                        &recipe,
+                        RecipeInput::new("other", "New", 100.0, 1.0, &doubled)
+                    )
+                }
             )
             .unwrap()
         );
         update(
-            &mut conn, "user", &recipe, "Porridge", 100.0, 1.0, &doubled, false,
+            &mut conn,
+            &RecipeUpdate {
+                revise_history: false,
+                ..RecipeUpdate::new(
+                    &recipe,
+                    RecipeInput::new("user", "Porridge", 100.0, 1.0, &doubled),
+                )
+            },
         )
         .unwrap();
         assert_eq!(energy(&conn), 100.0);
         update(
-            &mut conn, "user", &recipe, "Porridge", 100.0, 1.0, &doubled, true,
+            &mut conn,
+            &RecipeUpdate {
+                revise_history: true,
+                ..RecipeUpdate::new(
+                    &recipe,
+                    RecipeInput::new("user", "Porridge", 100.0, 1.0, &doubled),
+                )
+            },
         )
         .unwrap();
         assert_eq!(energy(&conn), 200.0);
@@ -987,24 +1002,26 @@ mod tests {
         let pb = foods::portions(&conn, &b).unwrap().remove(0).id;
         let recipe = create(
             &mut conn,
-            "user",
-            "Soup",
-            250.0,
-            2.0,
-            &[
-                RecipeIngredient {
-                    food_id: &a,
-                    portion_id: &pa,
-                    quantity: 2.0,
-                    source: None,
-                },
-                RecipeIngredient {
-                    food_id: &b,
-                    portion_id: &pb,
-                    quantity: 1.0,
-                    source: None,
-                },
-            ],
+            &RecipeInput::new(
+                "user",
+                "Soup",
+                250.0,
+                2.0,
+                &[
+                    RecipeIngredient {
+                        food_id: &a,
+                        portion_id: &pa,
+                        quantity: 2.0,
+                        source: None,
+                    },
+                    RecipeIngredient {
+                        food_id: &b,
+                        portion_id: &pb,
+                        quantity: 1.0,
+                        source: None,
+                    },
+                ],
+            ),
         )
         .unwrap();
         assert_eq!(foods::portions(&conn, &recipe).unwrap()[0].grams, 125.0);
@@ -1024,16 +1041,18 @@ mod tests {
         assert_eq!(count, 2);
         let grams_recipe = create(
             &mut conn,
-            "user",
-            "Plain",
-            100.0,
-            1.0,
-            &[RecipeIngredient {
-                food_id: &a,
-                portion_id: foods::GRAMS_100_ID,
-                quantity: 1.0,
-                source: None,
-            }],
+            &RecipeInput::new(
+                "user",
+                "Plain",
+                100.0,
+                1.0,
+                &[RecipeIngredient {
+                    food_id: &a,
+                    portion_id: foods::GRAMS_100_ID,
+                    quantity: 1.0,
+                    source: None,
+                }],
+            ),
         )
         .unwrap();
         assert_eq!(
@@ -1043,16 +1062,18 @@ mod tests {
         assert!(
             create(
                 &mut conn,
-                "user",
-                "Bad",
-                250.0,
-                2.0,
-                &[RecipeIngredient {
-                    food_id: &a,
-                    portion_id: &pb,
-                    quantity: 1.0,
-                    source: None,
-                }]
+                &RecipeInput::new(
+                    "user",
+                    "Bad",
+                    250.0,
+                    2.0,
+                    &[RecipeIngredient {
+                        food_id: &a,
+                        portion_id: &pb,
+                        quantity: 1.0,
+                        source: None,
+                    }]
+                )
             )
             .is_err()
         );

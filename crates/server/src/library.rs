@@ -440,29 +440,41 @@ mod tests {
         assert!(
             tracker_db::recipes::update(
                 &mut conn,
-                "user",
-                &food,
-                "Soup",
-                200.0,
-                2.0,
-                &ingredient,
-                false
+                &tracker_db::recipes::RecipeUpdate {
+                    revise_history: false,
+                    ..tracker_db::recipes::RecipeUpdate::new(
+                        &food,
+                        tracker_db::recipes::RecipeInput::new(
+                            "user",
+                            "Soup",
+                            200.0,
+                            2.0,
+                            &ingredient
+                        )
+                    )
+                }
             )
             .unwrap()
         );
         assert_eq!(foods::nutrients(&conn, &food).unwrap()[0].1, 400.0);
         assert!(library::imports(&conn, "user").unwrap().is_empty());
         assert!(
-            tracker_db::recipes::update_with_basis(
+            tracker_db::recipes::update(
                 &mut conn,
-                "user",
-                &food,
-                "Soup",
-                200.0,
-                2.0,
-                &ingredient,
-                false,
-                true
+                &tracker_db::recipes::RecipeUpdate {
+                    revise_history: false,
+                    use_ingredient_nutrition: true,
+                    ..tracker_db::recipes::RecipeUpdate::new(
+                        &food,
+                        tracker_db::recipes::RecipeInput::new(
+                            "user",
+                            "Soup",
+                            200.0,
+                            2.0,
+                            &ingredient
+                        )
+                    )
+                }
             )
             .unwrap()
         );

@@ -46,7 +46,11 @@ fn fixture() -> (rusqlite::Connection, String, String, String) {
         })
         .collect();
     // Cooking halves the raw mass; keep that ratio in one-time edits.
-    let recipe = recipes::create(&mut conn, "a", "Cooked recipe", 100.0, 2.0, &items).unwrap();
+    let recipe = recipes::create(
+        &mut conn,
+        &recipes::RecipeInput::new("a", "Cooked recipe", 100.0, 2.0, &items),
+    )
+    .unwrap();
     let mut log = || {
         diary::add_entry(
             &mut conn,
@@ -157,16 +161,18 @@ fn later_one_time_edits_do_not_mutate_copies_or_nested_recipes() {
         .remove(0);
     let nested = recipes::create(
         &mut conn,
-        "a",
-        "Nested",
-        25.0,
-        1.0,
-        &[recipes::RecipeIngredient {
-            food_id: &copied.food_id,
-            portion_id: "1g",
-            quantity: 25.0,
-            source: None,
-        }],
+        &recipes::RecipeInput::new(
+            "a",
+            "Nested",
+            25.0,
+            1.0,
+            &[recipes::RecipeIngredient {
+                food_id: &copied.food_id,
+                portion_id: "1g",
+                quantity: 25.0,
+                source: None,
+            }],
+        ),
     )
     .unwrap();
     diary_recipes::save(
@@ -200,18 +206,24 @@ fn later_one_time_edits_do_not_mutate_copies_or_nested_recipes() {
     assert!(
         !recipes::update(
             &mut conn,
-            "a",
-            &copied.food_id,
-            "Mutate snapshot",
-            100.0,
-            1.0,
-            &[recipes::RecipeIngredient {
-                food_id: &nested,
-                portion_id: "1g",
-                quantity: 25.0,
-                source: None,
-            }],
-            true
+            &recipes::RecipeUpdate {
+                revise_history: true,
+                ..recipes::RecipeUpdate::new(
+                    &copied.food_id,
+                    recipes::RecipeInput::new(
+                        "a",
+                        "Mutate snapshot",
+                        100.0,
+                        1.0,
+                        &[recipes::RecipeIngredient {
+                            food_id: &nested,
+                            portion_id: "1g",
+                            quantity: 25.0,
+                            source: None,
+                        }]
+                    )
+                )
+            }
         )
         .unwrap()
     );

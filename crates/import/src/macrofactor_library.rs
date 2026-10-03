@@ -436,13 +436,19 @@ mod tests {
         assert!(
             tracker_db::recipes::update(
                 &mut conn,
-                "user",
-                &recipe.id,
-                "Edited soup",
-                detail.cooked_grams,
-                detail.servings,
-                &ingredients,
-                false
+                &tracker_db::recipes::RecipeUpdate {
+                    revise_history: false,
+                    ..tracker_db::recipes::RecipeUpdate::new(
+                        &recipe.id,
+                        tracker_db::recipes::RecipeInput::new(
+                            "user",
+                            "Edited soup",
+                            detail.cooked_grams,
+                            detail.servings,
+                            &ingredients
+                        )
+                    )
+                }
             )
             .unwrap()
         );

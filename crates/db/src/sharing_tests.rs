@@ -45,19 +45,21 @@ fn food(conn: &Connection, owner: Option<&str>, name: &str) -> String {
 fn recipe(conn: &mut Connection, name: &str, ingredients: &[&str]) -> String {
     recipes::create(
         conn,
-        "alice",
-        name,
-        200.0,
-        2.0,
-        &ingredients
-            .iter()
-            .map(|id| recipes::RecipeIngredient {
-                food_id: id,
-                portion_id: foods::GRAMS_1_ID,
-                quantity: 100.0,
-                source: None,
-            })
-            .collect::<Vec<_>>(),
+        &recipes::RecipeInput::new(
+            "alice",
+            name,
+            200.0,
+            2.0,
+            &ingredients
+                .iter()
+                .map(|id| recipes::RecipeIngredient {
+                    food_id: id,
+                    portion_id: foods::GRAMS_1_ID,
+                    quantity: 100.0,
+                    source: None,
+                })
+                .collect::<Vec<_>>(),
+        ),
     )
     .unwrap()
 }
@@ -396,18 +398,24 @@ fn entry_only_variant_becomes_an_editable_independent_library_recipe() {
     assert!(
         recipes::update(
             &mut conn,
-            "bob",
-            &copy,
-            "My soup",
-            detail.cooked_grams,
-            1.0,
-            &[recipes::RecipeIngredient {
-                food_id: &detail.ingredients[0].food_id,
-                portion_id: foods::GRAMS_1_ID,
-                quantity: 25.0,
-                source: None,
-            }],
-            false
+            &recipes::RecipeUpdate {
+                revise_history: false,
+                ..recipes::RecipeUpdate::new(
+                    &copy,
+                    recipes::RecipeInput::new(
+                        "bob",
+                        "My soup",
+                        detail.cooked_grams,
+                        1.0,
+                        &[recipes::RecipeIngredient {
+                            food_id: &detail.ingredients[0].food_id,
+                            portion_id: foods::GRAMS_1_ID,
+                            quantity: 25.0,
+                            source: None,
+                        }]
+                    )
+                )
+            }
         )
         .unwrap()
     );

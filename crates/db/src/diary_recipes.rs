@@ -104,13 +104,11 @@ pub fn save(
     }
     let food = recipes::create_in(
         &tx,
-        user,
-        &detail.recipe.name,
-        cooked,
-        1.0,
-        &ingredients,
-        None,
-        None,
+        &recipes::RecipeInput {
+            items: None,
+            source: None,
+            ..recipes::RecipeInput::new(user, &detail.recipe.name, cooked, 1.0, &ingredients)
+        },
     )?;
     tx.execute("UPDATE foods SET library_hidden=1 WHERE id=?1", [&food])?;
     tx.execute(

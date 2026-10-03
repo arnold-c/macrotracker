@@ -129,18 +129,27 @@ async fn edit_recipe(
                     source: item.source.as_ref(),
                 })
                 .collect();
-            tracker_db::recipes::update_with_items(
+            tracker_db::recipes::update(
                 conn,
-                user_id,
-                &id,
-                &payload.recipe.name,
-                payload.recipe.cooked_grams,
-                payload.recipe.servings,
-                &items,
-                payload.revise_history,
-                payload.use_ingredient_nutrition,
-                payload.recipe.item_yield.as_ref(),
-                payload.recipe.import_source.as_ref(),
+                &tracker_db::recipes::RecipeUpdate {
+                    revise_history: payload.revise_history,
+                    use_ingredient_nutrition: payload.use_ingredient_nutrition,
+                    metadata: tracker_db::recipes::MetadataUpdate::Replace,
+                    ..tracker_db::recipes::RecipeUpdate::new(
+                        &id,
+                        tracker_db::recipes::RecipeInput {
+                            items: payload.recipe.item_yield.as_ref(),
+                            source: payload.recipe.import_source.as_ref(),
+                            ..tracker_db::recipes::RecipeInput::new(
+                                user_id,
+                                &payload.recipe.name,
+                                payload.recipe.cooked_grams,
+                                payload.recipe.servings,
+                                &items,
+                            )
+                        },
+                    )
+                },
             )
         })
         .await?;
@@ -171,15 +180,19 @@ async fn create_recipe(
                     source: item.source.as_ref(),
                 })
                 .collect();
-            tracker_db::recipes::create_with_items(
+            tracker_db::recipes::create(
                 conn,
-                user_id,
-                &recipe.name,
-                recipe.cooked_grams,
-                recipe.servings,
-                &ingredients,
-                recipe.item_yield.as_ref(),
-                recipe.import_source.as_ref(),
+                &tracker_db::recipes::RecipeInput {
+                    items: recipe.item_yield.as_ref(),
+                    source: recipe.import_source.as_ref(),
+                    ..tracker_db::recipes::RecipeInput::new(
+                        user_id,
+                        &recipe.name,
+                        recipe.cooked_grams,
+                        recipe.servings,
+                        &ingredients,
+                    )
+                },
             )
         })
         .await?;

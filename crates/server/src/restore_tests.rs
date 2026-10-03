@@ -100,16 +100,18 @@ fn one_time_recipe_variants_round_trip_without_becoming_library_recipes() {
     seeded(&source);
     let recipe = tracker_db::recipes::create(
         &mut source,
-        "test",
-        "Recipe",
-        100.0,
-        1.0,
-        &[tracker_db::recipes::RecipeIngredient {
-            food_id: "mine",
-            portion_id: "1g",
-            quantity: 100.0,
-            source: None,
-        }],
+        &tracker_db::recipes::RecipeInput::new(
+            "test",
+            "Recipe",
+            100.0,
+            1.0,
+            &[tracker_db::recipes::RecipeIngredient {
+                food_id: "mine",
+                portion_id: "1g",
+                quantity: 100.0,
+                source: None,
+            }],
+        ),
     )
     .unwrap();
     tracker_db::diary::replace_food(&mut source, "test", "entry", &recipe, "1g", 50.0).unwrap();

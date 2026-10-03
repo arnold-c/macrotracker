@@ -870,7 +870,7 @@ Chains found:
 - [ ] For each chain, introduce one input struct (e.g. `SearchQuery`,
       `RecipeInput`, `ProgramStart`) with named fields and defaults, and one
       function. Replace positional booleans with named fields or enums.
-- [ ] Preserve meaningful policy that a wrapper encoded. In particular,
+- [x] Preserve meaningful policy that a wrapper encoded. In particular,
       `recipes::update_with_basis` keeps the saved item yield and import source;
       express that as an explicit field (e.g. `keep existing` versus `replace`)
       rather than deleting the behavior.
@@ -885,7 +885,15 @@ operation, replacing all four wrappers. Repair/describe defaults still allow
 incomplete foods; clock-time, source and core-macro restrictions remain
 explicit fields, with the same filtering/ranking/limits SQL. All callers
 and policy tests use the input. Backend `20261003T013208Z-58964`, exit 0.
-Recipe/custom/program/diary/check-in/AI chains remain outstanding.
+Recipe metadata preservation versus explicit clearing was characterized
+first (`20261003T013539Z-60874`). Recipe creation/update now use named
+`RecipeInput`/`RecipeUpdate` records; `MetadataUpdate` states keep versus
+replace (including clear). The two update booleans are named fields.
+`create_in` remains crate-private transaction composition for entry-only
+snapshots, not another public creation policy. Validation/error ordering,
+metadata-read/write transaction boundaries and imported-nutrition policy
+are unchanged. Backend `20261003T013841Z-63041`, exit 0.
+Custom/program/diary/check-in/AI chains remain outstanding.
 
 Acceptance: each listed area has one public entry point per operation; no db
 function takes more than one positional boolean; preserved defaults are tested.
