@@ -1237,6 +1237,19 @@ Chart value projections and workbook date/kg inputs remain distinct shapes.
 Post-edit frontend `20261003T034244Z-37761` passed: 351 tests, zero diagnostics,
 static build. No payload, conversion constant or calculation changes.
 Remaining food-detail duplication is reserved for Phase 10.
+Food helper consolidation accepted: barcode preference now belongs to
+food-search beside its matching records; diary-time handoff now belongs to
+food-replacement, its sole production consumer. User deleted obsolete modules
+and moved the handoff test into foods. Post-deletion frontend
+`20261003T034514Z-39095` passed: 351 tests, zero diagnostics, static build.
+Conditional helper audit: food-time, nutrition, report-colors and replacement
+have independent consumers across search, recipe/diary and report views;
+retain these coherent boundaries. Food-search owns transport records and
+barcode preference, not an unused forwarding wrapper. Selection-scroll and
+weigh-in-reminder were folded into their sole owners. Tests remain behavior
+tests of owning modules. View-selecting route wrappers remain unchanged.
+Phase 9 acceptance still depends on Phase 10 food-detail and Phase 11 direct
+fetch cleanup; this checkpoint does not claim those are complete.
 
 ### 9B. Feature directories
 
@@ -1257,15 +1270,15 @@ web/src/lib/
 
 - [x] Move one feature group per revision, colocating tests; update imports
       directly with no permanent re-export bridges.
-- [ ] Merge single-function modules into their feature module when they have
+- [x] Merge single-function modules into their feature module when they have
       no independent consumer (candidates: `barcode.ts`, `food-search.ts`,
       `diary-selection-scroll.ts`, `food-time.ts`, `nutrition.ts`,
       `report-colors.ts`, `weigh-in-reminder.ts`, `diary-add-link.ts`,
       `food-replacement.ts`). Keep their tests as behavior tests of the
       merged module.
-- [ ] Put wire types beside the owning feature (one `Portion`, one
+- [x] Put wire types beside the owning feature (one `Portion`, one
       `TrendPoint`, one weight `Unit`, etc.) instead of per-route copies.
-- [ ] Keep route wrappers that genuinely select a view.
+- [x] Keep route wrappers that genuinely select a view.
 
 Acceptance: no `fetch(` outside `api.ts` and `auth.ts`; no duplicated wire
 type definitions across routes; each feature's implementation and tests live

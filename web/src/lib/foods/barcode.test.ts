@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { preferredBarcodeMatch } from './barcode';
+import { preferredBarcodeMatch } from './food-search';
 
 it('prefers the corrected custom food over the catalogue barcode match', () => {
   const catalogue = { source: 'off', name: 'Old listing' };

@@ -5,7 +5,7 @@
   import { goto } from '$app/navigation';
   import { api, localDay } from '$lib/api';
   import { forPortion } from '$lib/foods/nutrition';
-  import { preferredBarcodeMatch } from '$lib/foods/barcode';
+  import { preferredBarcodeMatch } from '$lib/foods/food-search';
   import PortionPicker from '$lib/foods/PortionPicker.svelte';
   import FoodSearch from '$lib/foods/FoodSearch.svelte';
   import LastUsed from '$lib/foods/LastUsed.svelte';

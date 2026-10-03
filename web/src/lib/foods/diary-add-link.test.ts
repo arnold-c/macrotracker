@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
-import { withDiaryTime } from './diary-add-link';
-import { withReplacement } from '../foods/food-replacement';
+import { withDiaryTime, withReplacement } from '$lib/foods/food-replacement';
 
 it('preserves date, barcode and selection through scanner/custom-food handoffs', () => {
   const link = withReplacement(
