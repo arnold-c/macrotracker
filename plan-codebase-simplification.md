@@ -1468,12 +1468,12 @@ Addresses the chart half of R8 and the frontend half of N1.
       `TimeChart` no longer fetches `/programs` itself (today each chart without
       a `programs` prop issues its own request).
 - [x] Move report visit/default policy out of generic chart rendering.
-- [ ] Concentrate range/end selection, linked windows, navigation, pan/zoom,
+- [x] Concentrate range/end selection, linked windows, navigation, pan/zoom,
       and gesture lifecycle in one chart interaction module (`.svelte.ts`),
       tested without the full route.
-- [ ] Keep axis/line/tooltip/window math modules that have leverage; keep SVG
+- [x] Keep axis/line/tooltip/window math modules that have leverage; keep SVG
       rendering in the component, without many shallow markup modules.
-- [ ] Preserve program bounds, report visit retention, All time versus 3M
+- [x] Preserve program bounds, report visit retention, All time versus 3M
       defaults, gaps, carried dotted lines, bands, isolated markers, zero line,
       and tooltips.
 - [ ] Tests: pointer cancel/release, pinch, wheel anchoring, keyboard
@@ -1503,6 +1503,21 @@ are replaced by default/retention tests, keeping static no-storage/no-routing
 restrictions. Program end-date clamping and linked-window handoff are unchanged.
 Frontend `20261003T043121Z-63142` passed: 398 tests, zero diagnostics,
 static build. Interaction orchestration remains next; no formatter rerun.
+
+Chart interaction extraction: chart-interaction.svelte.ts owns reactive
+range/end/window/offset, hover/fixed-axis state, linked-window synchronization,
+navigation, pointer/pinch lifecycle and anchored zoom. Bounds/viewport width
+are live explicit inputs; rendering retains SVG geometry, capture, resize
+observer and keyboard event adapters. Teardown cancels local gestures before
+observer/listener cleanup. Existing day-number math, pointer rebasing, tiny
+pinch threshold, All time/3M policy and end-date clamping are retained.
+Fourteen new command-sequence tests cover bounds/dates, centered range resize,
+linked windows, navigation, pan/release/cancel, pinch/rebase, wheel anchoring,
+no-op hover, fixed axes, end-date preservation and resized geometry.
+Frontend `20261003T044006Z-75895` passed: 412 tests, zero diagnostics,
+static build. SVG gaps/bands/markers/zero/tooltips retain their existing tests.
+Real-browser pointer capture, keyboard and responsive checks remain open;
+command tests are not claimed as real-device acceptance. No formatter rerun.
 
 ## Phase 13 — Diary selection and gesture lifecycle (optional, last)
 

@@ -2,18 +2,14 @@
   import { onMount, untrack } from 'svelte';
   import {
     initialChartView,
+    createChartInteraction,
     type ChartSession,
   } from './chart-interaction.svelte';
   import { arrowDirection } from '$lib/ui/arrow-keys';
   import { axisTicks } from '$lib/progress/charts/chart-axis';
   import { localDay } from '$lib/api';
   import { visiblePrograms, type ProgramSpan } from '$lib/progress/programs';
-  import {
-    resizeWindow,
-    shiftWindow,
-    wheelZoomScale,
-    zoomWindow,
-  } from '$lib/progress/charts/chart-window';
+  import { wheelZoomScale } from '$lib/progress/charts/chart-window';
   import { pointRuns, withNeighbours } from '$lib/progress/charts/chart-lines';
   import {
     formatValue,
@@ -63,30 +59,33 @@
   const savedView = session?.view;
   const today = localDay(new Date());
   const initialView = untrack(() => initialChartView(today, defaultRange, savedView));
+  const available = $derived(
+    series.flatMap((s) => s.points.map((p) => p.date)).sort(),
+  );
+  const interaction = createChartInteraction({
+    today, initial: initialView, dates: () => available,
+    startDate: () => startDate, endDate: () => endDate,
+    linked: () => sharedWindow !== undefined,
+  });
   if (sharedWindow !== undefined && savedView)
     sharedWindow = savedView.customWindow;
-  let range = $state<Range | 'Custom'>(initialView.range);
-  let customWindow = $state<DateWindow>(initialView.customWindow);
   const sameWindow = (a: DateWindow | undefined, b: DateWindow) =>
     a?.start === b?.start && a?.end === b?.end;
   $effect(() => {
     const shared = sharedWindow;
-    if (shared === undefined) return;
-    untrack(() => {
-      if (sameWindow(shared, customWindow)) return;
-      customWindow = shared;
-      if (shared) range = 'Custom';
-      else if (range === 'Custom') range = 'All time';
-      hovered = null;
-    });
+    if (shared !== undefined) untrack(() => interaction.syncWindow(shared));
   });
   $effect(() => {
-    const local = customWindow;
+    const local = interaction.customWindow;
     untrack(() => {
       if (sharedWindow !== undefined && !sameWindow(sharedWindow, local))
         sharedWindow = local;
     });
   });
+  $effect(() => {
+    if (session) session.view = interaction.view;
+  });
+  const range = $derived(interaction.range);
   let chartElement: HTMLDivElement;
   let width = $state(720);
   let viewportHeight = $state(800);
@@ -116,12 +115,7 @@
   let right = $derived(compact ? 10 : 24);
   let top = $derived(compact ? 20 : 25);
   let fontSize = $derived(compact ? 11 : 14);
-  let selectedEnd = $state(initialView.selectedEnd);
-  const validEnd = (date: string) =>
-    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
-    !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) &&
-    new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date &&
-    date <= today;
+  const selectedEnd = $derived(interaction.selectedEnd);
   onMount(() => {
     const observer = new ResizeObserver(() => {
       width = chartElement.clientWidth;
@@ -135,148 +129,33 @@
     resize();
     window.addEventListener('resize', resize);
     // Program charts open across their full history; reports share this visit's view.
-    if (endDate && endDate < today) selectedEnd = endDate;
+    interaction.mount();
     return () => {
+      interaction.cancel();
       observer.disconnect();
       window.removeEventListener('resize', resize);
     };
   });
-  function setEnd(date: string, preserveWindow = false) {
-    const previousWindow = { start: windowStart, end: windowEnd };
-    selectedEnd = validEnd(date)
-      ? endDate && date > endDate
-        ? endDate
-        : date
-      : (endDate ?? today);
-    offset = 0;
-    if (preserveWindow) {
-      customWindow = shiftWindow(
-        previousWindow.start,
-        previousWindow.end,
-        timestamp(selectedEnd) - previousWindow.end,
-        timestamp(earliest),
-        timestamp(selectedEnd),
-      );
-    } else if (customWindow)
-      customWindow = {
-        start: Math.max(
-          timestamp(earliest),
-          Math.min(customWindow.start, timestamp(selectedEnd) - dayMs),
-        ),
-        end: timestamp(selectedEnd),
-      };
-    hovered = null;
-  }
-  function setRange(option: Range) {
-    const resized =
-      option === 'All time'
-        ? null
-        : resizeWindow(
-            windowStart / dayMs,
-            windowEnd / dayMs,
-            days[option],
-            timestamp(earliest) / dayMs,
-            timestamp(endpoint) / dayMs,
-          );
-    range = option;
-    customWindow = resized
-      ? { start: resized.start * dayMs, end: resized.end * dayMs }
-      : null;
-    offset = 0;
-    hovered = null;
-  }
-  let hovered = $state<number | null>(null);
-  let hoverY = $state(0);
+  const setEnd = interaction.setEnd;
+  const setStart = interaction.setStart;
+  const setRange = interaction.setRange;
+  const navigate = interaction.navigate;
+  const hovered = $derived(interaction.hovered);
+  const hoverY = $derived(interaction.hoverY);
+  const dragging = $derived(interaction.dragging);
   const dayMs = 86400000;
-  const days: Record<string, number> = {
-    '1W': 7,
-    '2W': 14,
-    '1M': 30,
-    '3M': 90,
-    '6M': 180,
-    '1Y': 365,
-  };
-  let offset = $state(initialView.offset);
-  $effect(() => {
-    if (session)
-      session.view = {
-        range,
-        selectedEnd,
-        customWindow,
-        offset,
-      };
-  });
-  let available = $derived(
-    series.flatMap((s) => s.points.map((p) => p.date)).sort(),
-  );
-  let earliest = $derived(startDate ?? available[0] ?? today);
-  let endpoint = $derived(selectedEnd < earliest ? earliest : selectedEnd);
   const timestamp = (date: string) => Date.parse(`${date}T00:00:00Z`);
   const format = (time: number) => new Date(time).toISOString().slice(0, 10);
-  let duration = $derived(
-    range === 'Custom' && customWindow
-      ? (customWindow.end - customWindow.start) / dayMs + 1
-      : range === 'All time'
-        ? Math.max(1, (timestamp(endpoint) - timestamp(earliest)) / dayMs + 1)
-        : (days[range as Exclude<Range, 'All time'>] ?? 90),
-  );
-  let maxOffset = $derived(
-    Math.max(
-      0,
-      (timestamp(endpoint) - timestamp(earliest)) / dayMs - duration + 1,
-    ),
-  );
-  let windowEnd = $derived(
-    customWindow
-      ? customWindow.end
-      : timestamp(endpoint) - Math.min(offset, maxOffset) * dayMs,
-  );
-  let windowStart = $derived(
-    Math.max(
-      startDate ? timestamp(startDate) : -Infinity,
-      customWindow
-        ? customWindow.start
-        : range === 'All time'
-          ? timestamp(earliest)
-          : windowEnd - (duration - 1) * dayMs,
-    ),
-  );
-  let end = $derived(format(windowEnd));
-  let start = $derived(format(windowStart));
-  const spans = $derived(
-    visiblePrograms(programs, start, end),
-  );
-  let bottom = $derived(spans.length ? (compact ? 82 : 92) : compact ? 54 : 60);
-  let canGoBack = $derived(
-    range !== 'All time' && windowStart > timestamp(earliest),
-  );
-  let canGoForward = $derived(
-    range !== 'All time' && windowEnd < timestamp(endpoint),
-  );
-  function navigate(direction: -1 | 1) {
-    if (sharedWindow !== undefined && !customWindow) {
-      customWindow = { start: windowStart, end: windowEnd };
-      range = 'Custom';
-    }
-    if (customWindow) {
-      const next = shiftWindow(
-        customWindow.start / dayMs,
-        customWindow.end / dayMs,
-        -direction * Math.max(1, Math.floor(duration / 2)),
-        timestamp(earliest) / dayMs,
-        timestamp(endpoint) / dayMs,
-      );
-      customWindow = { start: next.start * dayMs, end: next.end * dayMs };
-    } else
-      offset = Math.max(
-        0,
-        Math.min(
-          maxOffset,
-          offset + direction * Math.max(1, Math.floor(duration / 2)),
-        ),
-      );
-    hovered = null;
-  }
+  const duration = $derived(interaction.duration);
+  const earliest = $derived(interaction.earliest);
+  const windowStart = $derived(interaction.windowStart);
+  const windowEnd = $derived(interaction.windowEnd);
+  const end = $derived(format(windowEnd));
+  const start = $derived(format(windowStart));
+  const spans = $derived(visiblePrograms(programs, start, end));
+  const bottom = $derived(spans.length ? (compact ? 82 : 92) : compact ? 54 : 60);
+  const canGoBack = $derived(interaction.canGoBack);
+  const canGoForward = $derived(interaction.canGoForward);
   function arrowKey(event: KeyboardEvent) {
     const direction = arrowDirection(event);
     if (!direction || !dates.length) return;
@@ -285,108 +164,32 @@
     event.preventDefault();
     navigate(direction < 0 ? 1 : -1);
   }
-  function setStart(date: string) {
-    if (!validEnd(date) || date < earliest || date >= end) return;
-    customWindow = { start: timestamp(date), end: windowEnd };
-    range = 'Custom';
-    hovered = null;
-  }
-  const pointers = new Map<number, number>();
-  let gesture: {
-    positions: Map<number, number>;
-    start: number;
-    end: number;
-  } | null = null;
-  let dragging = $state(false);
-  function beginGesture() {
-    gesture = {
-      positions: new Map(pointers),
-      start: windowStart,
-      end: windowEnd,
-    };
-  }
   function pointerDown(event: PointerEvent) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     if (!(event.currentTarget instanceof SVGElement)) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    pointers.set(event.pointerId, event.clientX);
-    beginGesture();
-    dragging = true;
-    hovered = null;
+    interaction.pointerDown(event.pointerId, event.clientX);
   }
   function pointerMove(event: PointerEvent) {
-    if (!pointers.has(event.pointerId) || !gesture) return;
-    pointers.set(event.pointerId, event.clientX);
-    const before = [...gesture.positions.values()];
-    const now = [...pointers.values()];
-    if (now.length >= 2 && before.length >= 2) {
-      const originalDistance = Math.abs(before[0] - before[1]);
-      if (originalDistance < 5) return;
-      const zoomed = zoomWindow(
-        gesture.start / dayMs,
-        gesture.end / dayMs,
-        Math.abs(now[0] - now[1]) / originalDistance,
-        timestamp(earliest) / dayMs,
-        timestamp(endpoint) / dayMs,
-      );
-      customWindow = { start: zoomed.start * dayMs, end: zoomed.end * dayMs };
-      range = 'Custom';
-    } else if (now.length === 1) {
-      const shift = Math.round(
-        ((before[0] - now[0]) /
-          (event.currentTarget as SVGElement).getBoundingClientRect().width) *
-          duration,
-      );
-      if (
-        gesture.end - gesture.start <=
-        timestamp(endpoint) - timestamp(earliest)
-      ) {
-        const moved = shiftWindow(
-          gesture.start / dayMs,
-          gesture.end / dayMs,
-          shift,
-          timestamp(earliest) / dayMs,
-          timestamp(endpoint) / dayMs,
-        );
-        customWindow = { start: moved.start * dayMs, end: moved.end * dayMs };
-      }
-    }
-    hovered = null;
+    if (!interaction.hasPointer(event.pointerId) ||
+        !(event.currentTarget instanceof SVGElement)) return;
+    interaction.pointerMove(
+      event.pointerId, event.clientX,
+      event.currentTarget.getBoundingClientRect().width,
+    );
   }
   function pointerUp(event: PointerEvent) {
-    pointers.delete(event.pointerId);
-    if (pointers.size) beginGesture();
-    else {
-      gesture = null;
-      dragging = false;
-    }
+    interaction.pointerUp(event.pointerId);
   }
   function wheel(event: WheelEvent) {
     if (dragging || !event.deltaY) return;
-    const rect =
-      event.currentTarget instanceof SVGElement
-        ? event.currentTarget.getBoundingClientRect()
-        : null;
+    const rect = event.currentTarget instanceof SVGElement
+      ? event.currentTarget.getBoundingClientRect() : null;
     if (!rect?.width) return;
     event.preventDefault();
     const plotX = ((event.clientX - rect.left) / rect.width) * width;
     const anchor = (plotX - left) / (width - left - right);
-    const zoomed = zoomWindow(
-      windowStart / dayMs,
-      windowEnd / dayMs,
-      wheelZoomScale(event.deltaY, event.deltaMode),
-      timestamp(earliest) / dayMs,
-      timestamp(endpoint) / dayMs,
-      anchor,
-    );
-    if (
-      zoomed.start === windowStart / dayMs &&
-      zoomed.end === windowEnd / dayMs
-    )
-      return;
-    customWindow = { start: zoomed.start * dayMs, end: zoomed.end * dayMs };
-    range = 'Custom';
-    hovered = null;
+    interaction.zoom(wheelZoomScale(event.deltaY, event.deltaMode), anchor);
   }
   let dates = $derived(
     [...new Set(series.flatMap((s) => s.points.map((p) => p.date)))]
@@ -432,7 +235,7 @@
       ),
     ]),
   );
-  let fixedAxis = $state(false);
+  const fixedAxis = $derived(interaction.fixedAxis);
   let axisValues = $derived(fixedAxis ? allValues : values);
   let low = $derived(axisValues.length ? Math.min(...axisValues) : 0);
   let high = $derived(axisValues.length ? Math.max(...axisValues) : 1);
@@ -521,20 +324,21 @@
     if (!rect || !dates.length) return;
     if (dragging) return;
     const position = ((event.clientX - rect.left) / rect.width) * width;
-    hoverY = Math.max(
+    const nextHoverY = Math.max(
       top,
       Math.min(
         height - bottom,
         ((event.clientY - rect.top) / rect.height) * height,
       ),
     );
-    hovered = dates.reduce(
+    const nextHovered = dates.reduce(
       (best, date, index) =>
         Math.abs(x(date) - position) < Math.abs(x(dates[best]) - position)
           ? index
           : best,
       0,
     );
+    interaction.hover(nextHovered, nextHoverY);
   }
   let ticks = $derived(
     Array.from({ length: windowStart === windowEnd ? 1 : 4 }, (_, i) =>
@@ -657,7 +461,7 @@
         onpointerup={pointerUp}
         onpointercancel={pointerUp}
         onmousemove={move}
-        onmouseleave={() => (hovered = null)}
+        onmouseleave={() => interaction.clearHover()}
       >
         {#each months as month}
           {#if month.alternate}<rect
@@ -777,11 +581,11 @@
             : 'Use full-series vertical axis bounds'}
           aria-pressed={fixedAxis}
           onpointerdown={(event) => event.stopPropagation()}
-          onclick={() => (fixedAxis = !fixedAxis)}
+          onclick={() => interaction.toggleAxis()}
           onkeydown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault();
-              fixedAxis = !fixedAxis;
+              interaction.toggleAxis();
             }
           }}
         >
