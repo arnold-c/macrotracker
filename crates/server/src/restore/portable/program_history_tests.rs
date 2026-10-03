@@ -252,7 +252,11 @@ fn copying_a_pending_configuration_onto_existing_data_has_stable_import_identity
         DELETE FROM log_nutrients; DELETE FROM log_entries; DELETE FROM weigh_ins;",
         )
         .unwrap();
-    tracker_db::goals::set_goal(&mut source, "alice", 0.0, 1.5, 0.8).unwrap();
+    tracker_db::goals::start_program(
+        &mut source,
+        &tracker_db::goals::ProgramInput::configuration("alice", Some(0.0), None, 1.5, 0.8),
+    )
+    .unwrap();
     let backup = crate::import::backup(&source, "alice").unwrap();
     let mut conn = destination();
     conn.execute(

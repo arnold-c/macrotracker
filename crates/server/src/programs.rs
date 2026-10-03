@@ -257,24 +257,32 @@ mod tests {
         let prior = tracker_core::expenditure::Prior::new(2400.0, 480.0).unwrap();
         let id = tracker_db::goals::start_program(
             &mut conn,
-            "owner",
-            Some(-0.5),
-            None,
-            1.5,
-            0.8,
-            "2026-01-01",
-            prior,
+            &tracker_db::goals::ProgramInput {
+                start: tracker_db::goals::ProgramStart::Confirmed {
+                    started_on: "2026-01-01",
+                    prior: prior,
+                    target_weight_kg: None,
+                },
+                ..tracker_db::goals::ProgramInput::configuration(
+                    "owner",
+                    Some(-0.5),
+                    None,
+                    1.5,
+                    0.8,
+                )
+            },
         )
         .unwrap();
         tracker_db::goals::start_program(
             &mut conn,
-            "owner",
-            Some(0.0),
-            None,
-            1.5,
-            0.8,
-            "2026-02-01",
-            prior,
+            &tracker_db::goals::ProgramInput {
+                start: tracker_db::goals::ProgramStart::Confirmed {
+                    started_on: "2026-02-01",
+                    prior: prior,
+                    target_weight_kg: None,
+                },
+                ..tracker_db::goals::ProgramInput::configuration("owner", Some(0.0), None, 1.5, 0.8)
+            },
         )
         .unwrap();
         let owner = crate::request_context::fixture_app(crate::Owner {
@@ -369,13 +377,14 @@ mod tests {
             .unwrap();
         let id = tracker_db::goals::start_program(
             &mut conn,
-            "owner",
-            Some(0.0),
-            None,
-            1.5,
-            0.8,
-            "2026-01-01",
-            tracker_core::expenditure::Prior::new(2400.0, 480.0).unwrap(),
+            &tracker_db::goals::ProgramInput {
+                start: tracker_db::goals::ProgramStart::Confirmed {
+                    started_on: "2026-01-01",
+                    prior: tracker_core::expenditure::Prior::new(2400.0, 480.0).unwrap(),
+                    target_weight_kg: None,
+                },
+                ..tracker_db::goals::ProgramInput::configuration("owner", Some(0.0), None, 1.5, 0.8)
+            },
         )
         .unwrap();
         let owner = crate::request_context::fixture_app(crate::Owner {
@@ -533,13 +542,20 @@ mod tests {
         assert!((target.calories - before.last().unwrap().kcal.unwrap()).abs() < 1e-8);
         let first = tracker_db::goals::start_program(
             &mut conn,
-            "user",
-            Some(-0.25),
-            None,
-            1.5,
-            0.8,
-            "2026-01-16",
-            tracker_core::expenditure::Prior::new(3000.0, 600.0).unwrap(),
+            &tracker_db::goals::ProgramInput {
+                start: tracker_db::goals::ProgramStart::Confirmed {
+                    started_on: "2026-01-16",
+                    prior: tracker_core::expenditure::Prior::new(3000.0, 600.0).unwrap(),
+                    target_weight_kg: None,
+                },
+                ..tracker_db::goals::ProgramInput::configuration(
+                    "user",
+                    Some(-0.25),
+                    None,
+                    1.5,
+                    0.8,
+                )
+            },
         )
         .unwrap();
         let after = expenditure_history_at(&conn, "user", end, "2026-01-26").unwrap();
@@ -560,13 +576,14 @@ mod tests {
             .collect();
         tracker_db::goals::start_program(
             &mut conn,
-            "user",
-            Some(0.0),
-            None,
-            1.5,
-            0.8,
-            "2026-01-21",
-            tracker_core::expenditure::Prior::new(2200.0, 440.0).unwrap(),
+            &tracker_db::goals::ProgramInput {
+                start: tracker_db::goals::ProgramStart::Confirmed {
+                    started_on: "2026-01-21",
+                    prior: tracker_core::expenditure::Prior::new(2200.0, 440.0).unwrap(),
+                    target_weight_kg: None,
+                },
+                ..tracker_db::goals::ProgramInput::configuration("user", Some(0.0), None, 1.5, 0.8)
+            },
         )
         .unwrap();
         let final_history = expenditure_history_at(&conn, "user", end, "2026-01-26").unwrap();

@@ -197,13 +197,14 @@ async fn weight_chart_summary_and_expenditure_share_latent_weight() {
         .unwrap();
     tracker_db::goals::start_program(
         &mut conn,
-        "test-user",
-        Some(0.0),
-        None,
-        1.5,
-        0.8,
-        "2026-01-01",
-        tracker_core::expenditure::Prior::new(2000.0, 400.0).unwrap(),
+        &tracker_db::goals::ProgramInput {
+            start: tracker_db::goals::ProgramStart::Confirmed {
+                started_on: "2026-01-01",
+                prior: tracker_core::expenditure::Prior::new(2000.0, 400.0).unwrap(),
+                target_weight_kg: None,
+            },
+            ..tracker_db::goals::ProgramInput::configuration("test-user", Some(0.0), None, 1.5, 0.8)
+        },
     )
     .unwrap();
     for (date, kg) in [("2026-01-01", 80.0), ("2026-01-03", 81.0)] {

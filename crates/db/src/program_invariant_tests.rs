@@ -62,25 +62,27 @@ fn same_day_creation_fails_without_changing_the_current_program() {
     let prior = tracker_core::expenditure::Prior::new(2200.0, 100.0).unwrap();
     let id = crate::goals::start_program(
         &mut conn,
-        "owner",
-        Some(-0.5),
-        None,
-        1.5,
-        0.8,
-        "2026-09-29",
-        prior,
+        &crate::goals::ProgramInput {
+            start: crate::goals::ProgramStart::Confirmed {
+                started_on: "2026-09-29",
+                prior: prior,
+                target_weight_kg: None,
+            },
+            ..crate::goals::ProgramInput::configuration("owner", Some(-0.5), None, 1.5, 0.8)
+        },
     )
     .unwrap();
     assert!(
         crate::goals::start_program(
             &mut conn,
-            "owner",
-            Some(-0.5),
-            None,
-            1.5,
-            0.8,
-            "2026-09-29",
-            prior
+            &crate::goals::ProgramInput {
+                start: crate::goals::ProgramStart::Confirmed {
+                    started_on: "2026-09-29",
+                    prior: prior,
+                    target_weight_kg: None
+                },
+                ..crate::goals::ProgramInput::configuration("owner", Some(-0.5), None, 1.5, 0.8)
+            }
         )
         .is_err()
     );
@@ -98,7 +100,11 @@ fn pending_configuration_is_bound_by_diary_or_completeness_as_well_as_weights() 
         let mut conn = crate::open_in_memory().unwrap();
         conn.execute("INSERT INTO users(id) VALUES ('owner')", [])
             .unwrap();
-        crate::goals::set_goal(&mut conn, "owner", 0.0, 1.5, 0.8).unwrap();
+        crate::goals::start_program(
+            &mut conn,
+            &crate::goals::ProgramInput::configuration("owner", Some(0.0), None, 1.5, 0.8),
+        )
+        .unwrap();
         assert!(
             crate::goals::current(&conn, "owner")
                 .unwrap()

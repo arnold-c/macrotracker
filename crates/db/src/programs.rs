@@ -180,25 +180,27 @@ mod tests {
         let prior = tracker_core::expenditure::Prior::new(2400.0, 480.0).unwrap();
         let id = crate::goals::start_program(
             &mut conn,
-            "owner",
-            Some(-0.5),
-            None,
-            1.5,
-            0.8,
-            "2026-01-01",
-            prior,
+            &crate::goals::ProgramInput {
+                start: crate::goals::ProgramStart::Confirmed {
+                    started_on: "2026-01-01",
+                    prior: prior,
+                    target_weight_kg: None,
+                },
+                ..crate::goals::ProgramInput::configuration("owner", Some(-0.5), None, 1.5, 0.8)
+            },
         )
         .unwrap();
         let target = crate::goals::check_in(&conn, "owner", "2026-01-05", 2400.0, 80.0).unwrap();
         crate::goals::start_program(
             &mut conn,
-            "owner",
-            Some(0.0),
-            None,
-            1.5,
-            0.8,
-            "2026-02-01",
-            prior,
+            &crate::goals::ProgramInput {
+                start: crate::goals::ProgramStart::Confirmed {
+                    started_on: "2026-02-01",
+                    prior: prior,
+                    target_weight_kg: None,
+                },
+                ..crate::goals::ProgramInput::configuration("owner", Some(0.0), None, 1.5, 0.8)
+            },
         )
         .unwrap();
         let before = timeline(&conn, "owner", "2026-02-02").unwrap();
@@ -239,24 +241,26 @@ mod tests {
         let prior = tracker_core::expenditure::Prior::new(2400.0, 480.0).unwrap();
         let first = crate::goals::start_program(
             &mut conn,
-            "user",
-            Some(0.0),
-            None,
-            1.5,
-            0.8,
-            "2026-01-10",
-            prior,
+            &crate::goals::ProgramInput {
+                start: crate::goals::ProgramStart::Confirmed {
+                    started_on: "2026-01-10",
+                    prior: prior,
+                    target_weight_kg: None,
+                },
+                ..crate::goals::ProgramInput::configuration("user", Some(0.0), None, 1.5, 0.8)
+            },
         )
         .unwrap();
         let second = crate::goals::start_program(
             &mut conn,
-            "user",
-            Some(-0.25),
-            None,
-            1.5,
-            0.8,
-            "2026-01-20",
-            prior,
+            &crate::goals::ProgramInput {
+                start: crate::goals::ProgramStart::Confirmed {
+                    started_on: "2026-01-20",
+                    prior: prior,
+                    target_weight_kg: None,
+                },
+                ..crate::goals::ProgramInput::configuration("user", Some(-0.25), None, 1.5, 0.8)
+            },
         )
         .unwrap();
         let history = timeline(&conn, "user", "2026-02-01").unwrap();
@@ -277,13 +281,14 @@ mod tests {
         assert!(
             crate::goals::start_program(
                 &mut conn,
-                "user",
-                Some(0.0),
-                None,
-                1.5,
-                0.8,
-                "2026-01-19",
-                prior
+                &crate::goals::ProgramInput {
+                    start: crate::goals::ProgramStart::Confirmed {
+                        started_on: "2026-01-19",
+                        prior: prior,
+                        target_weight_kg: None
+                    },
+                    ..crate::goals::ProgramInput::configuration("user", Some(0.0), None, 1.5, 0.8)
+                }
             )
             .is_err()
         );
@@ -308,13 +313,20 @@ mod tests {
                 ids.push(
                     crate::goals::start_program(
                         &mut conn,
-                        "user",
-                        Some(0.0),
-                        None,
-                        1.5,
-                        0.8,
-                        start,
-                        prior,
+                        &crate::goals::ProgramInput {
+                            start: crate::goals::ProgramStart::Confirmed {
+                                started_on: start,
+                                prior: prior,
+                                target_weight_kg: None,
+                            },
+                            ..crate::goals::ProgramInput::configuration(
+                                "user",
+                                Some(0.0),
+                                None,
+                                1.5,
+                                0.8,
+                            )
+                        },
                     )
                     .unwrap(),
                 );

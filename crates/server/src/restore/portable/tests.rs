@@ -283,9 +283,17 @@ fn legacy_source() -> (Connection, String, String) {
     let mut conn = source();
     conn.execute_batch("DELETE FROM targets; DELETE FROM goals;")
         .unwrap();
-    let archived = tracker_db::goals::set_goal(&mut conn, "alice", -0.1, 1.5, 0.8).unwrap();
+    let archived = tracker_db::goals::start_program(
+        &mut conn,
+        &tracker_db::goals::ProgramInput::configuration("alice", Some(-0.1), None, 1.5, 0.8),
+    )
+    .unwrap();
     tracker_db::goals::check_in(&conn, "alice", "2026-01-05", 2400.0, 70.0).unwrap();
-    let active = tracker_db::goals::set_percent_goal(&mut conn, "alice", -0.25, 1.4, 0.8).unwrap();
+    let active = tracker_db::goals::start_program(
+        &mut conn,
+        &tracker_db::goals::ProgramInput::configuration("alice", None, Some(-0.25), 1.4, 0.8),
+    )
+    .unwrap();
     tracker_db::goals::check_in(&conn, "alice", "2026-01-12", 2400.0, 70.0).unwrap();
     (conn, archived, active)
 }
@@ -365,12 +373,19 @@ fn legacy_goals_with_formula_priors_cached_by_reports_remain_portable() {
     source
         .execute_batch("DELETE FROM targets; DELETE FROM goals;")
         .unwrap();
-    let archived = tracker_db::goals::set_goal(&mut source, "alice", -0.1, 1.5, 0.8).unwrap();
+    let archived = tracker_db::goals::start_program(
+        &mut source,
+        &tracker_db::goals::ProgramInput::configuration("alice", Some(-0.1), None, 1.5, 0.8),
+    )
+    .unwrap();
     let end = chrono::NaiveDate::from_ymd_opt(2026, 1, 12).unwrap();
     crate::reporting::expenditure_history_at(&source, "alice", end, "2026-01-13").unwrap();
     tracker_db::goals::check_in(&source, "alice", "2026-01-05", 2400.0, 70.0).unwrap();
-    let active =
-        tracker_db::goals::set_percent_goal(&mut source, "alice", -0.25, 1.4, 0.8).unwrap();
+    let active = tracker_db::goals::start_program(
+        &mut source,
+        &tracker_db::goals::ProgramInput::configuration("alice", None, Some(-0.25), 1.4, 0.8),
+    )
+    .unwrap();
     crate::reporting::expenditure_history_at(&source, "alice", end, "2026-01-13").unwrap();
     assert_eq!(
         source
@@ -465,7 +480,11 @@ fn replacing_the_live_legacy_configuration_requires_review_and_keeps_archives_se
         [],
     )
     .unwrap();
-    let existing = tracker_db::goals::set_goal(&mut conn, "bob", 0.0, 1.8, 0.9).unwrap();
+    let existing = tracker_db::goals::start_program(
+        &mut conn,
+        &tracker_db::goals::ProgramInput::configuration("bob", Some(0.0), None, 1.8, 0.9),
+    )
+    .unwrap();
     let prepared = prepare(&conn, "bob", &backup, &categories(&["programs"])).unwrap();
     let report = transfer(&mut conn, "bob", &prepared, &Resolutions::default(), false).unwrap();
     assert_eq!(report.conflict_total, 1);

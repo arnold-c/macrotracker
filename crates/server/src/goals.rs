@@ -86,16 +86,22 @@ async fn set_goal(
     }
     let id = state
         .db(move |conn, user_id| {
-            tracker_db::goals::start_program_with_target(
+            tracker_db::goals::start_program(
                 conn,
-                user_id,
-                goal.rate_kg_week,
-                goal.rate_percent_week,
-                goal.protein_g_kg,
-                goal.fat_g_kg,
-                &goal.started_on,
-                prior,
-                goal.target_weight_kg,
+                &tracker_db::goals::ProgramInput {
+                    start: tracker_db::goals::ProgramStart::Confirmed {
+                        started_on: &goal.started_on,
+                        prior: prior,
+                        target_weight_kg: goal.target_weight_kg,
+                    },
+                    ..tracker_db::goals::ProgramInput::configuration(
+                        user_id,
+                        goal.rate_kg_week,
+                        goal.rate_percent_week,
+                        goal.protein_g_kg,
+                        goal.fat_g_kg,
+                    )
+                },
             )
         })
         .await?;
@@ -308,7 +314,17 @@ mod tests {
             },
         )
         .unwrap();
-        tracker_db::goals::set_goal(&mut conn, "test-user", -0.5, 1.5, 0.8).unwrap();
+        tracker_db::goals::start_program(
+            &mut conn,
+            &tracker_db::goals::ProgramInput::configuration(
+                "test-user",
+                Some(-0.5),
+                None,
+                1.5,
+                0.8,
+            ),
+        )
+        .unwrap();
         tracker_db::weigh_ins::add(
             &conn,
             &tracker_db::weigh_ins::NewWeighIn {
@@ -380,7 +396,11 @@ mod tests {
             },
         )
         .unwrap();
-        tracker_db::goals::set_goal(&mut conn, "test-user", 0.0, 1.5, 0.8).unwrap();
+        tracker_db::goals::start_program(
+            &mut conn,
+            &tracker_db::goals::ProgramInput::configuration("test-user", Some(0.0), None, 1.5, 0.8),
+        )
+        .unwrap();
         let food_id = foods::insert_food(
             &conn,
             &foods::NewFood {

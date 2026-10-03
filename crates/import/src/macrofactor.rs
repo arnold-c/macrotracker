@@ -121,7 +121,10 @@ pub fn import_goal(
         Some("Weight Maintenance") => 0.0,
         _ => return Err("unrecognised weight goal".into()),
     };
-    goals::set_percent_goal(conn, user_id, signed, 1.5, 0.8)?;
+    goals::start_program(
+        conn,
+        &goals::ProgramInput::configuration(user_id, None, Some(signed), 1.5, 0.8),
+    )?;
     Ok(true)
 }
 

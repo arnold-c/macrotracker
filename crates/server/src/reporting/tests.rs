@@ -35,13 +35,14 @@ fn fixture() -> Connection {
     .unwrap();
     tracker_db::goals::start_program(
         &mut conn,
-        "owner",
-        Some(0.0),
-        None,
-        1.5,
-        0.8,
-        "2026-01-01",
-        tracker_core::expenditure::Prior::new(2500.0, 300.0).unwrap(),
+        &tracker_db::goals::ProgramInput {
+            start: tracker_db::goals::ProgramStart::Confirmed {
+                started_on: "2026-01-01",
+                prior: tracker_core::expenditure::Prior::new(2500.0, 300.0).unwrap(),
+                target_weight_kg: None,
+            },
+            ..tracker_db::goals::ProgramInput::configuration("owner", Some(0.0), None, 1.5, 0.8)
+        },
     )
     .unwrap();
     for number in 1..=40 {
@@ -139,13 +140,14 @@ fn one_history_targets_match_independent_day_inference() {
     let mut conn = fixture();
     tracker_db::goals::start_program(
         &mut conn,
-        "owner",
-        Some(-0.5),
-        None,
-        1.5,
-        0.8,
-        "2026-01-16",
-        tracker_core::expenditure::Prior::new(3000.0, 600.0).unwrap(),
+        &tracker_db::goals::ProgramInput {
+            start: tracker_db::goals::ProgramStart::Confirmed {
+                started_on: "2026-01-16",
+                prior: tracker_core::expenditure::Prior::new(3000.0, 600.0).unwrap(),
+                target_weight_kg: None,
+            },
+            ..tracker_db::goals::ProgramInput::configuration("owner", Some(-0.5), None, 1.5, 0.8)
+        },
     )
     .unwrap();
     tracker_db::goals::check_in(&conn, "owner", "2026-01-19", 3000.0, 80.0).unwrap();
@@ -223,13 +225,14 @@ async fn expenditure_requires_ten_paired_days_and_keeps_reference_separate() {
         .unwrap();
     tracker_db::goals::start_program(
         &mut conn,
-        "test",
-        Some(0.0),
-        None,
-        1.5,
-        0.8,
-        "2026-01-01",
-        tracker_core::expenditure::Prior::new(2000.0, 400.0).unwrap(),
+        &tracker_db::goals::ProgramInput {
+            start: tracker_db::goals::ProgramStart::Confirmed {
+                started_on: "2026-01-01",
+                prior: tracker_core::expenditure::Prior::new(2000.0, 400.0).unwrap(),
+                target_weight_kg: None,
+            },
+            ..tracker_db::goals::ProgramInput::configuration("test", Some(0.0), None, 1.5, 0.8)
+        },
     )
     .unwrap();
     tracker_db::reference_expenditure::save(&conn, "test", "2026-01-15", 9999.0).unwrap();

@@ -897,7 +897,13 @@ Custom-food creation now has one `CreateCustomFood` input/operation;
 staging resolution and portion reference are explicit optional fields.
 Owner/category/review guards, original staged payload and immutable
 reference policy remain unchanged. Backend `20261003T014153Z-64610`, exit 0.
-Program/diary/check-in/AI chains remain outstanding.
+Program changes now use one `ProgramInput`/operation. `ProgramStart`
+distinguishes undated recorded-coverage configuration from a confirmed
+chronological boundary with prior/optional target; exactly one signed rate
+mode is still required. Configuration supersession, coverage binding,
+confirmed-boundary validation and interval/target preservation remain
+unchanged across CLI/server/recovery fixtures. Backend
+`20261003T014609Z-66423`, exit 0. Diary/check-in/AI chains remain outstanding.
 
 Acceptance: each listed area has one public entry point per operation; no db
 function takes more than one positional boolean; preserved defaults are tested.

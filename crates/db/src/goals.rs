@@ -25,116 +25,79 @@ pub fn current(conn: &Connection, user_id: &str) -> Result<Option<Goal>> {
             started_on: row.get(5)?, prior_mean: row.get(6)?, prior_sd: row.get(7)?, target_weight_kg: row.get(8)? })).optional()
 }
 
-/// Start a new goal without erasing old targets' references to prior goals.
-pub fn set_goal(
-    conn: &mut Connection,
-    user_id: &str,
-    rate_kg_week: f64,
-    protein_g_kg: f64,
-    fat_g_kg: f64,
-) -> Result<String> {
-    set_goal_with_rate(
-        conn,
-        user_id,
-        rate_kg_week,
-        None,
-        protein_g_kg,
-        fat_g_kg,
-        None,
-        None,
-        None,
-    )
+#[derive(Clone, Copy)]
+pub enum ProgramStart<'a> {
+    /// Undated configuration binds to earliest recorded coverage, if present.
+    RecordedCoverage,
+    /// A confirmed chronological boundary freezes a fresh prior and closes
+    /// the preceding program. Neither clock nor coverage chooses this date.
+    Confirmed {
+        started_on: &'a str,
+        prior: tracker_core::expenditure::Prior,
+        target_weight_kg: Option<f64>,
+    },
 }
 
-/// A signed percentage of trend body weight each week (loss is negative).
-pub fn set_percent_goal(
-    conn: &mut Connection,
-    user_id: &str,
-    rate_percent_week: f64,
-    protein_g_kg: f64,
-    fat_g_kg: f64,
-) -> Result<String> {
-    set_goal_with_rate(
-        conn,
-        user_id,
-        0.0,
-        Some(rate_percent_week),
-        protein_g_kg,
-        fat_g_kg,
-        None,
-        None,
-        None,
-    )
+#[derive(Clone, Copy)]
+pub struct ProgramInput<'a> {
+    pub user_id: &'a str,
+    pub rate_kg_week: Option<f64>,
+    pub rate_percent_week: Option<f64>,
+    pub protein_g_kg: f64,
+    pub fat_g_kg: f64,
+    pub start: ProgramStart<'a>,
 }
 
-/// A new user-confirmed program replaces the active goal, with a fresh
-/// normal prior and an explicit local start date. Earlier evidence is ignored.
-pub fn start_program(
-    conn: &mut Connection,
-    user_id: &str,
-    rate_kg_week: Option<f64>,
-    rate_percent_week: Option<f64>,
-    protein_g_kg: f64,
-    fat_g_kg: f64,
-    started_on: &str,
-    prior: tracker_core::expenditure::Prior,
-) -> Result<String> {
-    start_program_with_target(
-        conn,
+impl<'a> ProgramInput<'a> {
+    pub fn configuration(
+        user_id: &'a str,
+        rate_kg_week: Option<f64>,
+        rate_percent_week: Option<f64>,
+        protein_g_kg: f64,
+        fat_g_kg: f64,
+    ) -> Self {
+        Self {
+            user_id,
+            rate_kg_week,
+            rate_percent_week,
+            protein_g_kg,
+            fat_g_kg,
+            start: ProgramStart::RecordedCoverage,
+        }
+    }
+}
+
+/// One operation with explicit configuration-versus-boundary policy. Preserve
+/// canonical stored intervals, historical priors, identity and saved targets.
+pub fn start_program(conn: &mut Connection, input: &ProgramInput<'_>) -> Result<String> {
+    let ProgramInput {
         user_id,
         rate_kg_week,
         rate_percent_week,
         protein_g_kg,
         fat_g_kg,
-        started_on,
-        prior,
-        None,
-    )
-}
-
-/// Start a program with an optional absolute target, in canonical kilograms.
-pub fn start_program_with_target(
-    conn: &mut Connection,
-    user_id: &str,
-    rate_kg_week: Option<f64>,
-    rate_percent_week: Option<f64>,
-    protein_g_kg: f64,
-    fat_g_kg: f64,
-    started_on: &str,
-    prior: tracker_core::expenditure::Prior,
-    target_weight_kg: Option<f64>,
-) -> Result<String> {
-    if rate_kg_week.is_some() == rate_percent_week.is_some()
-        || chrono::NaiveDate::parse_from_str(started_on, "%Y-%m-%d").is_err()
-        || started_on <= "0001-01-01"
-        || tracker_core::expenditure::Prior::new(prior.mean, prior.sd).is_none()
-    {
+        start,
+    } = *input;
+    if rate_kg_week.is_some() == rate_percent_week.is_some() {
         return Err(Error::InvalidParameterName("program".into()));
     }
-    set_goal_with_rate(
-        conn,
-        user_id,
-        rate_kg_week.unwrap_or(0.0),
-        rate_percent_week,
-        protein_g_kg,
-        fat_g_kg,
-        Some(started_on),
-        Some(prior),
-        target_weight_kg,
-    )
-}
-
-fn set_goal_with_rate(
-    conn: &mut Connection,
-    user_id: &str,
-    rate_kg_week: f64,
-    rate_percent_week: Option<f64>,
-    protein_g_kg: f64,
-    fat_g_kg: f64,
-    started_on: Option<&str>,
-    prior: Option<tracker_core::expenditure::Prior>,
-    target_weight_kg: Option<f64>,
-) -> Result<String> {
+    let (started_on, prior, target_weight_kg) = match start {
+        ProgramStart::RecordedCoverage => (None, None, None),
+        ProgramStart::Confirmed {
+            started_on,
+            prior,
+            target_weight_kg,
+        } => {
+            if chrono::NaiveDate::parse_from_str(started_on, "%Y-%m-%d").is_err()
+                || started_on <= "0001-01-01"
+                || tracker_core::expenditure::Prior::new(prior.mean, prior.sd).is_none()
+            {
+                return Err(Error::InvalidParameterName("program".into()));
+            }
+            (Some(started_on), Some(prior), target_weight_kg)
+        }
+    };
+    let rate_kg_week = rate_kg_week.unwrap_or(0.0);
     if [rate_kg_week, protein_g_kg, fat_g_kg]
         .iter()
         .any(|v| !v.is_finite())
@@ -309,47 +272,47 @@ mod tests {
         let prior = tracker_core::expenditure::Prior::new(2400.0, 480.0).unwrap();
         for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY] {
             assert!(
-                start_program_with_target(
+                start_program(
                     &mut conn,
-                    "user",
-                    Some(-0.5),
-                    None,
-                    1.5,
-                    0.8,
-                    "2026-01-01",
-                    prior,
-                    Some(invalid)
+                    &ProgramInput {
+                        start: ProgramStart::Confirmed {
+                            started_on: "2026-01-01",
+                            prior: prior,
+                            target_weight_kg: Some(invalid)
+                        },
+                        ..ProgramInput::configuration("user", Some(-0.5), None, 1.5, 0.8)
+                    }
                 )
                 .is_err()
             );
             assert!(current(&conn, "user").unwrap().is_none());
         }
-        start_program_with_target(
+        start_program(
             &mut conn,
-            "user",
-            Some(-0.5),
-            None,
-            1.5,
-            0.8,
-            "2026-01-01",
-            prior,
-            Some(70.0),
+            &ProgramInput {
+                start: ProgramStart::Confirmed {
+                    started_on: "2026-01-01",
+                    prior: prior,
+                    target_weight_kg: Some(70.0),
+                },
+                ..ProgramInput::configuration("user", Some(-0.5), None, 1.5, 0.8)
+            },
         )
         .unwrap();
         assert_eq!(
             current(&conn, "user").unwrap().unwrap().target_weight_kg,
             Some(70.0)
         );
-        start_program_with_target(
+        start_program(
             &mut conn,
-            "user",
-            Some(0.0),
-            None,
-            1.5,
-            0.8,
-            "2026-02-01",
-            prior,
-            Some(72.0),
+            &ProgramInput {
+                start: ProgramStart::Confirmed {
+                    started_on: "2026-02-01",
+                    prior: prior,
+                    target_weight_kg: Some(72.0),
+                },
+                ..ProgramInput::configuration("user", Some(0.0), None, 1.5, 0.8)
+            },
         )
         .unwrap();
         let history = crate::programs::timeline(&conn, "user", "2026-02-02").unwrap();
@@ -374,10 +337,18 @@ mod tests {
             [],
         )
         .unwrap();
-        let first_id = set_goal(&mut conn, "user", -0.5, 1.5, 0.8).unwrap();
+        let first_id = start_program(
+            &mut conn,
+            &ProgramInput::configuration("user", Some(-0.5), None, 1.5, 0.8),
+        )
+        .unwrap();
         let first = check_in(&conn, "user", "2026-01-05", 2500.0, 80.0).unwrap();
         assert_eq!(first.calories, 1950.0);
-        set_goal(&mut conn, "user", 0.0, 1.5, 0.8).unwrap();
+        start_program(
+            &mut conn,
+            &ProgramInput::configuration("user", Some(0.0), None, 1.5, 0.8),
+        )
+        .unwrap();
         assert_ne!(current(&conn, "user").unwrap().unwrap().id, first_id);
         assert_eq!(for_week(&conn, "user", "2026-01-05").unwrap(), Some(first));
         assert_eq!(
@@ -386,7 +357,11 @@ mod tests {
                 .calories,
             2500.0
         );
-        set_percent_goal(&mut conn, "user", -0.5, 1.5, 0.8).unwrap();
+        start_program(
+            &mut conn,
+            &ProgramInput::configuration("user", None, Some(-0.5), 1.5, 0.8),
+        )
+        .unwrap();
         let percentage = check_in(&conn, "user", "2026-01-19", 2500.0, 80.0).unwrap();
         assert_eq!(percentage.calories, 2060.0);
         assert_eq!(
