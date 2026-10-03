@@ -26,28 +26,48 @@ export function loadFoodDetail(
   return api<FoodDetail>(`/foods/${encodeURIComponent(id)}${query}`);
 }
 
-/** Request-local selection ownership, including repeated selection of the same ID.
- * Stale success/failure is ignored; invalidation never caches or publishes data. */
-export function createFoodDetailRequest(
+/** Independent row selections within one component; never a data cache.
+ * A weak key owns its latest request, even when the food ID has not changed. */
+export function createFoodDetailRequests<Key extends object>(
   read: typeof loadFoodDetail = loadFoodDetail,
 ) {
   let generation = 0;
+  const latest = new WeakMap<Key, object>();
   return {
-    invalidate() {
-      generation += 1;
+    invalidate(key?: Key) {
+      if (key) latest.delete(key);
+      else generation += 1;
     },
     async load(
+      key: Key,
       id: string,
       meal?: { time?: string },
     ): Promise<FoodDetail | undefined> {
-      const current = ++generation;
+      const scope = generation;
+      const request = {};
+      latest.set(key, request);
+      const current = () =>
+        scope === generation && latest.get(key) === request;
       try {
         const detail = await read(id, meal);
-        return current === generation ? detail : undefined;
+        return current() ? detail : undefined;
       } catch (error) {
-        if (current === generation) throw error;
+        if (current()) throw error;
         return undefined;
       }
     },
+  };
+}
+
+/** Single-selection facade over the same row lifecycle. */
+export function createFoodDetailRequest(
+  read: typeof loadFoodDetail = loadFoodDetail,
+) {
+  const requests = createFoodDetailRequests(read);
+  const key = {};
+  return {
+    invalidate: () => requests.invalidate(),
+    load: (id: string, meal?: { time?: string }) =>
+      requests.load(key, id, meal),
   };
 }

@@ -1,8 +1,42 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../api';
-import { loadFoodDetail, type FoodDetail } from './food-detail';
+import {
+  loadFoodDetail,
+  createFoodDetailRequests,
+  type FoodDetail,
+} from './food-detail';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('keeps ingredient rows independent and invalidates only the chosen row', async () => {
+  const pending: ((detail: FoodDetail) => void)[] = [];
+  const read = vi.fn(() => new Promise<FoodDetail>((resolve) => {
+    pending.push(resolve);
+  }));
+  const requests = createFoodDetailRequests(read);
+  const firstRow = {};
+  const secondRow = {};
+  const first = requests.load(firstRow, 'same', { time: '08:00' });
+  const second = requests.load(secondRow, 'same', { time: '12:00' });
+  requests.invalidate(firstRow);
+  const detail: FoodDetail = {
+    name: 'Food', brand: null, barcodes: [], portions: [],
+    default_portion_id: '1g', default_quantity: 100,
+    nutrients: [], portion_reference: null,
+  };
+  pending[0](detail);
+  pending[1](detail);
+  expect(await first).toBeUndefined();
+  expect(await second).toBe(detail);
+  expect(read.mock.calls).toEqual([
+    ['same', { time: '08:00' }],
+    ['same', { time: '12:00' }],
+  ]);
+  const abandoned = requests.load(secondRow, 'same');
+  requests.invalidate();
+  pending[2](detail);
+  expect(await abandoned).toBeUndefined();
+});
 
 it('keeps omitted meal context distinct from an explicit meal clock', async () => {
   const fetch = vi.fn((_path: RequestInfo | URL, _init?: RequestInit) =>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { json } from '$lib/api';
   import EditDeleteAction from '$lib/ui/EditDeleteAction.svelte';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import AppHeader from '$lib/ui/AppHeader.svelte';
   import FoodSearch from '$lib/foods/FoodSearch.svelte';
@@ -23,7 +23,10 @@
     type PortionReference as Reference,
   } from '$lib/foods/serving-lookup';
   import { initialPortion, type Portion } from '$lib/foods/portions';
-  import { loadFoodDetail } from '$lib/foods/food-detail';
+  import {
+    loadFoodDetail,
+    createFoodDetailRequests,
+  } from '$lib/foods/food-detail';
   let mealTime = $state('');
 
   type RecipeSource =
@@ -67,6 +70,8 @@
     itemLabel.trim() ? itemCount / itemsPerServing : servings,
   );
   let ingredients = $state<Ingredient[]>([]);
+  const portionRequests = createFoodDetailRequests<Ingredient>();
+  onDestroy(() => portionRequests.invalidate());
   let exportNotes = $state('');
   let original: unknown = undefined;
   let stagingId = '';
@@ -188,8 +193,11 @@
     if (!item.food_id) return;
     const foodId = item.food_id;
     try {
-      const detail = await loadFoodDetail(foodId, { time: mealTime });
-      if (item.food_id !== foodId) return;
+      const detail = await portionRequests.load(item, foodId, {
+        time: mealTime,
+      });
+      if (!detail || item.food_id !== foodId || !ingredients.includes(item))
+        return;
       item.brand = detail.brand;
       item.portionReference = detail.portion_reference;
       item.portions = detail.portions;
@@ -206,7 +214,8 @@
         item.quantity = item.grams;
       }
     } catch {
-      error = `Could not load portions for ${item.name}`;
+      if (ingredients.includes(item))
+        error = `Could not load portions for ${item.name}`;
     }
   }
 
@@ -339,6 +348,7 @@
   });
 
   function applyProposal(proposal: Proposal, source: RecipeSource) {
+    portionRequests.invalidate();
     importSource = source;
     name = proposal.name;
     servings = proposal.servings || 1;
@@ -410,6 +420,7 @@
   }
 
   function selectIngredient(index: number, food: Food) {
+    portionRequests.invalidate(ingredients[index]);
     ingredients = ingredients.map((item, i) =>
       i === index
         ? {

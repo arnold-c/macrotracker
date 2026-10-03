@@ -1333,8 +1333,16 @@ selection of the same ID cannot publish an older response; clearing search
 or destroying the component invalidates pending work, including stale errors.
 Current failures still surface. This is a separately tested behavioral fix,
 not a cache or default-amount change. Frontend `20261003T035202Z-42941`
-passed: 355 tests, zero diagnostics, static build. Other selection flows
-remain next.
+passed: 355 tests, zero diagnostics, static build.
+AI describe and saved-recipe ingredient selection now share weak-keyed,
+component-local request ownership. Independent rows do not cancel each other;
+new proposals, replacement and teardown invalidate obsolete work. Late
+custom-copy selection cannot overwrite a newer reviewed measure. Saved recipe
+masses and explicit meal defaults remain distinct. Tests cover independent
+rows, per-row and whole-scope invalidation alongside repeated IDs and errors.
+Frontend `20261003T040207Z-47911` passed: 356 tests, zero diagnostics,
+static build. Draft ownership and remaining lifecycle/presentation work remain
+open; no global detail cache or production/provider calls introduced.
 
 ## Phase 11 — Separate Settings and Administration
 

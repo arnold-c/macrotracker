@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { loadFoodDetail } from '$lib/foods/food-detail';
+  import { createFoodDetailRequests } from '$lib/foods/food-detail';
   import type { Portion } from '$lib/foods/portions';
   import { json } from '$lib/api';
   import AppHeader from '$lib/ui/AppHeader.svelte';
   import DiaryDateTime from '$lib/diary/DiaryDateTime.svelte';
   import { diaryTime } from '$lib/diary/diary-queue';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, ApiError, localDay } from '$lib/api';
   import PortionPicker from '$lib/foods/PortionPicker.svelte';
@@ -67,6 +67,8 @@
   let time = $state('12:00');
   let text = $state('');
   let rows = $state<Row[]>([]);
+  const details = createFoodDetailRequests<Row>();
+  onDestroy(() => details.invalidate());
   let busy = $state(false);
   let proposing = $state(false);
   let error = $state('');
@@ -167,8 +169,8 @@
     row.portionReference = null;
     row.searching = false;
     try {
-      const detail = await loadFoodDetail(food.id);
-      if (row.foodId !== food.id) return;
+      const detail = await details.load(row, food.id);
+      if (!detail || row.foodId !== food.id) return false;
       row.portions = detail.portions;
       row.nutrients = detail.nutrients;
       row.portionReference = detail.portion_reference;
@@ -178,8 +180,10 @@
       });
       row.portionId = suggested?.portionId || detail.default_portion_id;
       row.quantity = suggested?.quantity ?? row.amount;
+      return true;
     } catch {
       error = `Could not load portions for ${food.name}. Try replacing it.`;
+      return false;
     }
   }
 
@@ -190,7 +194,10 @@
   ) {
     if (!row.selectedFood) return;
     const grams = rowGrams(row);
-    await select(row, { ...row.selectedFood, ...food, source: 'custom' });
+    const selected = await select(row, {
+      ...row.selectedFood, ...food, source: 'custom',
+    });
+    if (!selected) return;
     if (row.foodId !== food.id) return;
     const portion = row.portions.find((item) => item.id === row.portionId);
     if (selection) {
@@ -204,6 +211,7 @@
     busy = true;
     proposing = true;
     error = '';
+    details.invalidate();
     rows = [];
     parsing = null;
     try {
