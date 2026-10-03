@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { json, deviceTimeZone } from '../api';
+  import { api, json, deviceTimeZone } from '../api';
   import EditDeleteAction from '../ui/EditDeleteAction.svelte';
   interface FoodRow {
     date: string;
@@ -72,15 +72,10 @@
       form.append('zone', zone);
     }
     try {
-      const response = await fetch('/api/v1/import/macrofactor/preview', {
+      preview = await api<Preview>('/import/macrofactor/preview', {
         method: 'POST',
         body: form,
       });
-      if (!response.ok)
-        throw new Error(
-          (await response.text()) || `Preview failed (${response.status})`,
-        );
-      preview = (await response.json()) as Preview;
       page = 0;
     } catch (cause) {
       error = cause instanceof Error ? cause.message : 'Preview failed';
@@ -94,15 +89,10 @@
     busy = true;
     error = '';
     try {
-      const response = await fetch('/api/v1/import/macrofactor/confirm', {
+      result = await api<ImportResult>('/import/macrofactor/confirm', {
         method: 'POST',
         ...json(preview),
       });
-      if (!response.ok)
-        throw new Error(
-          (await response.text()) || `Import failed (${response.status})`,
-        );
-      result = (await response.json()) as ImportResult;
       preview = null;
     } catch (cause) {
       error = cause instanceof Error ? cause.message : 'Import failed';

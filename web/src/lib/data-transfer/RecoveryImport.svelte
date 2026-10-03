@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { json } from '../api';
+  import { api, json } from '../api';
   import RestoreReview from './RestoreReview.svelte';
   import type { Choice, RestoreReport } from './data-transfer';
   let backupFile = $state<File | null>(null);
@@ -30,15 +30,10 @@
     defaultChoice = '';
     try {
       backupData = JSON.parse(await backupFile.text());
-      const response = await fetch('/api/v1/data/restore/preview', {
+      restorePreview = await api<RestoreReport>('/data/restore/preview', {
         method: 'POST',
         ...json({ backup: backupData }),
       });
-      if (!response.ok)
-        throw new Error(
-          (await response.text()) || `Check failed (${response.status})`,
-        );
-      restorePreview = (await response.json()) as RestoreReport;
     } catch (cause) {
       error = cause instanceof Error ? cause.message : 'Could not read backup';
     } finally {
@@ -68,22 +63,16 @@
     error = '';
     message = '';
     try {
-      const response = await fetch('/api/v1/data/restore', {
-        method: 'POST',
-        ...json({
-          backup: backupData,
-          confirmation: 'RESTORE',
-          resolutions: { default: defaultChoice || undefined, choices },
-        }),
-      });
-      if (!response.ok)
-        throw new Error(
-          (await response.text()) || `Restore failed (${response.status})`,
-        );
-      const restored = (await response.json()) as {
-        rows: number;
-        report: RestoreReport;
-      };
+      const restored = await api<{ rows: number; report: RestoreReport }>(
+        '/data/restore', {
+          method: 'POST',
+          ...json({
+            backup: backupData,
+            confirmation: 'RESTORE',
+            resolutions: { default: defaultChoice || undefined, choices },
+          }),
+        },
+      );
       message = `Restored ${restored.rows} records; skipped ${Object.values(restored.report.tables).reduce((n, t) => n + t.identical, 0)} identical rows. Reference foods were not changed.`;
       restorePreview = null;
       backupData = null;

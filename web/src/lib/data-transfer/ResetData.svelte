@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { json } from '../api';
+  import { api, json } from '../api';
   let busy = $state(false);
   let error = $state('');
   let message = $state('');
@@ -15,14 +15,10 @@
     error = '';
     message = '';
     try {
-      const response = await fetch('/api/v1/data/reset', {
+      await api<void>('/data/reset', {
         method: 'POST',
         ...json({ confirmation: 'RESET' }),
       });
-      if (!response.ok)
-        throw new Error(
-          (await response.text()) || `Reset failed (${response.status})`,
-        );
       message = 'Your user data has been reset. Reference foods were kept.';
     } catch (cause) {
       error = cause instanceof Error ? cause.message : 'Reset failed';

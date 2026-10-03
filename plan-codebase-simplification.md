@@ -1398,7 +1398,7 @@ handling).
 - [x] Extract User, AI credentials, MacroFactor import, export, recovery, and
       reset views into their feature modules; routes select views.
 - [x] Ordinary settings must not fetch administrator AI metadata.
-- [ ] Route all requests through `api()` (with `FormData` support). Preserve
+- [x] Route all requests through `api()` (with `FormData` support). Preserve
       plain-text validation messages, structured details, no-store, cookies,
       and destructive-operation confirmations. Keep auth transport distinct
       where needed to avoid refresh loops.
@@ -1447,6 +1447,18 @@ legacy Settings admin paths, denied views, personal import and distinct
 formats. These tests do not substitute for browser interactions. Frontend
 `20261003T042129Z-58859` passed: 382 tests, zero diagnostics, static build.
 No files needed moving/deleting; formatter not rerun (prior denial).
+
+Phase 11 transport correction: all five preview/confirm/recovery/reset calls
+now use `api()`, with same-origin cookies, no-store, structured and plain-text
+failures, auth-expiry/password-change notifications and 204 reset handling.
+Multipart preview passes FormData directly, without a JSON header. Existing
+RESTORE/RESET prompt gates are unchanged; auth keeps its distinct transport
+to avoid refresh loops. Twelve new transport regressions cover all five
+paths, multipart identity/headers, plain-text recovery validation and reset
+success. Frontend `20261003T042330Z-59833` passed: 394 tests, zero diagnostics,
+static build. Audit: `fetch(` occurs only in api.ts and accounts/auth.ts.
+Browser confirmation/conflict/session-interaction acceptance remains Phase 15,
+not implied by SSR and transport tests. Formatter not rerun (prior denial).
 
 ## Phase 12 — Chart interaction and report policy
 
