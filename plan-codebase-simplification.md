@@ -729,7 +729,21 @@ The original midnight mismatch between Weight and Expenditure and the
 check-in evidence cutoff was corrected in the approved behavioral revision.
 Remaining legacy UTC policies are documented, not silently changed.
 
-- [ ] Characterize each case with a test using fixed dates.
+- [x] Characterize each case with fixed-date fixtures: report/target/check-in
+      boundaries, program end-date semantics and legacy completeness matrices;
+      retained UTC goal validation is pinned by the final fixture below.
+
+Final date characterization: confirmed-start metadata validation has a private
+clock seam, preserving prior/date/reference error order and the exact deferred
+UTC clock call. Fixed past/current/future inputs demonstrate that a phone day
+ahead of UTC does not authorize a future goal; the legacy extra today body
+field remains ignored. Invalid prior/date/reference metadata never reads the
+clock. Configuration validation remains db-owned and HTTP/schema/model
+behavior is unchanged. Backend `20261003T065634Z-81697` passed: 35 core,
+82 db, 25 import (15 ignored), 3 CLI, 204 server and doc suites. Goal source
+mtime predates started_at (fd check); Rust formatting passed. Existing upstream
+proc-macro-error2 future-compatibility warning remains. This closes the missing
+legacy date fixture without adopting a new phone-date goal policy.
 - [x] Behavioral revision (approved): accept an optional `today` on
       `/weight-trend`, `/targets/{date}`, and check-ins (additive), send it from
       the frontend, and use the calculation date as the evidence boundary for

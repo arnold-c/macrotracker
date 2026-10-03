@@ -68,10 +68,12 @@ async fn get_goal(state: Owner) -> Result<Json<GoalPayload>, StatusCode> {
     }))
 }
 
-async fn set_goal(
-    state: Owner,
-    Json(goal): Json<NewGoal>,
-) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
+/// Validate confirmed-start metadata; configuration validation stays in db.
+/// Defer the clock exactly as before, after prior/date/reference validation.
+fn confirmed_program_prior(
+    goal: &NewGoal,
+    today: impl FnOnce() -> chrono::NaiveDate,
+) -> Result<tracker_core::expenditure::Prior, StatusCode> {
     let prior = tracker_core::expenditure::Prior::new(goal.prior_mean, goal.prior_sd)
         .ok_or(StatusCode::BAD_REQUEST)?;
     let start = LocalDate::try_from(goal.started_on.clone())
@@ -80,10 +82,18 @@ async fn set_goal(
     if goal
         .target_weight_kg
         .is_some_and(|kg| !kg.is_finite() || kg <= 0.0)
-        || start > utc_today()
+        || start > today()
     {
         return Err(StatusCode::BAD_REQUEST);
     }
+    Ok(prior)
+}
+
+async fn set_goal(
+    state: Owner,
+    Json(goal): Json<NewGoal>,
+) -> Result<(StatusCode, Json<CreatedEntry>), StatusCode> {
+    let prior = confirmed_program_prior(&goal, utc_today)?;
     let id = state
         .db(move |conn, user_id| {
             tracker_db::goals::start_program(
@@ -168,6 +178,66 @@ mod tests {
     use tower::ServiceExt;
     use tracker_core::food::FoodSource;
     use tracker_db::foods;
+
+    fn goal_input(started_on: &str) -> super::NewGoal {
+        super::NewGoal {
+            rate_kg_week: Some(-0.5),
+            rate_percent_week: None,
+            protein_g_kg: 1.5,
+            fat_g_kg: 0.8,
+            started_on: started_on.into(),
+            prior_mean: 2400.0,
+            prior_sd: 400.0,
+            target_weight_kg: None,
+        }
+    }
+
+    #[test]
+    fn confirmed_start_keeps_utc_boundary_when_phone_day_is_later() {
+        let utc_day = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        for (start, accepted) in [
+            ("2025-12-31", true),
+            ("2026-01-01", true),
+            ("2026-01-02", false),
+        ] {
+            assert_eq!(
+                super::confirmed_program_prior(&goal_input(start), || utc_day).is_ok(),
+                accepted,
+                "{start}",
+            );
+        }
+        // Extra phone-day input remains ignored by this legacy HTTP body.
+        let goal: super::NewGoal = serde_json::from_value(serde_json::json!({
+            "rate_kg_week": -0.5, "protein_g_kg": 1.5, "fat_g_kg": 0.8,
+            "started_on": "2026-01-02", "prior_mean": 2400.0, "prior_sd": 400.0,
+            "today": "2026-01-02",
+        }))
+        .unwrap();
+        assert!(matches!(
+            super::confirmed_program_prior(&goal, || utc_day),
+            Err(StatusCode::BAD_REQUEST)
+        ));
+    }
+
+    #[test]
+    fn invalid_confirmation_does_not_consult_the_clock() {
+        let bad_prior = super::NewGoal {
+            prior_sd: -1.0,
+            ..goal_input("2026-01-01")
+        };
+        let bad_date = goal_input("not a date");
+        let bad_target = super::NewGoal {
+            target_weight_kg: Some(0.0),
+            ..goal_input("2026-01-01")
+        };
+        for goal in [bad_prior, bad_date, bad_target] {
+            assert!(matches!(
+                super::confirmed_program_prior(&goal, || panic!("clock called too early")),
+                Err(StatusCode::BAD_REQUEST)
+            ));
+        }
+    }
+
     #[tokio::test]
     async fn goal_endpoint_and_missing_targets() {
         let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);
