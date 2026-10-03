@@ -1,4 +1,4 @@
-import { moveDay } from './api';
+import { moveDay } from '../api';
 import type { ProgramReport } from './progress-summary';
 
 const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86400000;

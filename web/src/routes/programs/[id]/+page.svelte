@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import AppHeader from '$lib/AppHeader.svelte';
-  import ProgramDashboard from '$lib/ProgramDashboard.svelte';
+  import ProgramDashboard from '$lib/progress/ProgramDashboard.svelte';
 </script>
 
 <svelte:head><title>Program dashboard · Fitness Tracker</title></svelte:head>

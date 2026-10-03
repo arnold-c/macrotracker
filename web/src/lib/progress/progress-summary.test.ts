@@ -6,7 +6,7 @@ import {
   weightProgress,
   type ProgramReport,
 } from './progress-summary';
-import { moveDay } from './api';
+import { moveDay } from '../api';
 import type { ExpenditurePoint } from './report-series';
 
 const expenditure = (start: string, weeks: number[]): ExpenditurePoint[] =>

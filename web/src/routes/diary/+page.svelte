@@ -21,7 +21,7 @@
     type HourGroup,
     type DiaryHourPreferences,
   } from '$lib/diary-hours';
-  import MacroSummary from '$lib/MacroSummary.svelte';
+  import MacroSummary from '$lib/progress/MacroSummary.svelte';
   import {
     calorieColor,
     diaryNutrients as keys,

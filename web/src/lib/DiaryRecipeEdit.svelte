@@ -6,7 +6,7 @@
   import { modifiedCookedGrams } from './diary-recipes';
   import PortionPicker from './PortionPicker.svelte';
   import EditDeleteAction from './EditDeleteAction.svelte';
-  import MacroSummary from './MacroSummary.svelte';
+  import MacroSummary from './progress/MacroSummary.svelte';
   import type { Portion } from './portions';
 
   let {

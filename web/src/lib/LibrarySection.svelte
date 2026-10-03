@@ -5,7 +5,7 @@
   import { goto } from '$app/navigation';
   import AppHeader from '$lib/AppHeader.svelte';
   import LibraryFoodView from '$lib/LibraryFoodView.svelte';
-  import MacroSummary from '$lib/MacroSummary.svelte';
+  import MacroSummary from '$lib/progress/MacroSummary.svelte';
   import ShareItems from '$lib/ShareItems.svelte';
   import { libraryShareItems } from '$lib/sharing';
   import { api } from '$lib/api';

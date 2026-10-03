@@ -1177,7 +1177,14 @@ files; chart consumers and helper imports now reference the new paths.
 Post-edit frontend `20261003T030519Z-17796` passed: 351 tests, zero
 diagnostics, static build. Only import paths changed; formatter not rerun
 (prior invocation denied). Chart request/interaction policies are unchanged
-and remain Phase 12 work. Next group: progress/report UI, models and tests.
+and remain Phase 12 work.
+Progress/report group completed under `web/src/lib/progress/`: dashboards,
+program UI/models, summaries, projections, check-ins, report series/colors
+and their tests. User moved files; consumers, chart references and raw-route
+navigation tests reference the new locations directly. Post-edit frontend
+`20261003T030831Z-19966` passed: 351 tests, zero diagnostics, static build.
+Only import paths changed; formatter not rerun (prior invocation denied).
+Next group: shared navigation/presentation UI and keyboard helper/tests.
 
 ### 9B. Feature directories
 

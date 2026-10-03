@@ -1,7 +1,7 @@
 <script lang="ts">
   import { expenditureProgress } from './progress-summary';
   import type { ExpenditurePoint } from './report-series';
-  import type { WeekStart } from './diary-calendar';
+  import type { WeekStart } from '../diary-calendar';
   let {
     points,
     start,

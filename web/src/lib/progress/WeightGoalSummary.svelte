@@ -1,7 +1,7 @@
 <script lang="ts">
   import { weightProgress, type ProgramReport } from './progress-summary';
   import { programLabel } from './programs';
-  import type { WeekStart } from './diary-calendar';
+  import type { WeekStart } from '../diary-calendar';
   let {
     report,
     unit = 'kg',

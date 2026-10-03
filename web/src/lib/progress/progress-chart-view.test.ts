@@ -4,7 +4,7 @@ import {
   isProgressReport,
   type ProgressChartSession,
 } from './progress-chart-view';
-import layout from '../routes/+layout.svelte?raw';
+import layout from '../../routes/+layout.svelte?raw';
 
 const visit = (): ProgressChartSession => ({
   view: {

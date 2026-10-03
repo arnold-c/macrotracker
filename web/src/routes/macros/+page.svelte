@@ -2,14 +2,14 @@
   import { reportQuery } from '$lib/api';
   import { onMount } from 'svelte';
   import AppHeader from '$lib/AppHeader.svelte';
-  import ProgressTabs from '$lib/ProgressTabs.svelte';
+  import ProgressTabs from '$lib/progress/ProgressTabs.svelte';
   import TimeChart from '$lib/progress/charts/TimeChart.svelte';
   import { api, localDay } from '$lib/api';
   import {
     macroReports,
     macroSeries,
     type MacroDay,
-  } from '$lib/macro-progress';
+  } from '$lib/progress/macro-progress';
   let days = $state<MacroDay[]>([]);
   let balance = $state(false);
   let loading = $state(true);

@@ -4,16 +4,16 @@
   import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import { onMount } from 'svelte';
   import AppHeader from '$lib/AppHeader.svelte';
-  import ProgressTabs from '$lib/ProgressTabs.svelte';
+  import ProgressTabs from '$lib/progress/ProgressTabs.svelte';
   import TimeChart from '$lib/progress/charts/TimeChart.svelte';
   import { api, localDay, deviceTimeZone } from '$lib/api';
-  import { weightTrendLines } from '$lib/weight-trend-lines';
-  import { reportColors } from '$lib/report-colors';
-  import WeightGoalSummary from '$lib/WeightGoalSummary.svelte';
+  import { weightTrendLines } from '$lib/progress/weight-trend-lines';
+  import { reportColors } from '$lib/progress/report-colors';
+  import WeightGoalSummary from '$lib/progress/WeightGoalSummary.svelte';
   import {
     currentProgramReport,
     type ProgramReport,
-  } from '$lib/progress-summary';
+  } from '$lib/progress/progress-summary';
   import type { WeekStart } from '$lib/diary-calendar';
   let report = $state<ProgramReport | null>(null);
   let weekStart = $state<WeekStart>('monday');

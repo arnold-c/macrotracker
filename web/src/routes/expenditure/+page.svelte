@@ -2,15 +2,15 @@
   import { reportQuery } from '$lib/api';
   import { onMount } from 'svelte';
   import AppHeader from '$lib/AppHeader.svelte';
-  import ProgressTabs from '$lib/ProgressTabs.svelte';
+  import ProgressTabs from '$lib/progress/ProgressTabs.svelte';
   import TimeChart from '$lib/progress/charts/TimeChart.svelte';
   import { api, localDay } from '$lib/api';
-  import { expenditureSeries } from '$lib/report-series';
-  import ExpenditureSummary from '$lib/ExpenditureSummary.svelte';
+  import { expenditureSeries } from '$lib/progress/report-series';
+  import ExpenditureSummary from '$lib/progress/ExpenditureSummary.svelte';
   import {
     currentProgramReport,
     type ProgramReport,
-  } from '$lib/progress-summary';
+  } from '$lib/progress/progress-summary';
   import type { WeekStart } from '$lib/diary-calendar';
   let report = $state<ProgramReport | null>(null);
   let weekStart = $state<WeekStart>('monday');

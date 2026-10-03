@@ -2,8 +2,8 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import DeleteProgram from './DeleteProgram.svelte';
-  import TimeChart from './progress/charts/TimeChart.svelte';
-  import { api, localDay } from './api';
+  import TimeChart from './charts/TimeChart.svelte';
+  import { api, localDay } from '../api';
   import { programLabel } from './programs';
   import { expenditureSeries, balanceSeries } from './report-series';
   import { weightTrendLines } from './weight-trend-lines';
@@ -16,7 +16,7 @@
     type ProgramReport as Report,
   } from './progress-summary';
   import { targetProjection } from './target-projection';
-  import type { WeekStart } from './diary-calendar';
+  import type { WeekStart } from '../diary-calendar';
   let { id }: { id?: string } = $props();
   let weekStart = $state<WeekStart>('monday');
   let report = $state<Report | null>(null);

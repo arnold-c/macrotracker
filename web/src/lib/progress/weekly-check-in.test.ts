@@ -5,7 +5,7 @@ import {
   weeklyReview,
 } from './weekly-check-in';
 import programDashboard from './ProgramDashboard.svelte?raw';
-import checkInPage from '../routes/check-in/+page.svelte?raw';
+import checkInPage from '../../routes/check-in/+page.svelte?raw';
 
 afterEach(() => {
   vi.unstubAllGlobals();

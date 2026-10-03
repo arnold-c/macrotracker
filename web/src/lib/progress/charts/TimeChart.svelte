@@ -5,11 +5,11 @@
     isProgressReport,
     progressChartViewKey,
     type ProgressChartSession,
-  } from '$lib/progress-chart-view';
+  } from '$lib/progress/progress-chart-view';
   import { arrowDirection } from '$lib/arrow-keys';
   import { axisTicks } from '$lib/progress/charts/chart-axis';
   import { api, localDay } from '$lib/api';
-  import { visiblePrograms, type ProgramSpan } from '$lib/programs';
+  import { visiblePrograms, type ProgramSpan } from '$lib/progress/programs';
   let loadedPrograms = $state<ProgramSpan[]>([]);
   let programError = $state('');
   import {

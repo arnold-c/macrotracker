@@ -1,8 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state';
   import AppHeader from '$lib/AppHeader.svelte';
-  import ProgramDashboard from '$lib/ProgramDashboard.svelte';
-  import ProgramList from '$lib/ProgramList.svelte';
+  import ProgramDashboard from '$lib/progress/ProgramDashboard.svelte';
+  import ProgramList from '$lib/progress/ProgramList.svelte';
   let history = $derived(
     page.url.searchParams.get('view') === 'programs' ||
       page.url.hash === '#programs',

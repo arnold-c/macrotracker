@@ -16,7 +16,7 @@
   import AddMenu from './AddMenu.svelte';
   import { activeSection } from './navigation';
   import { api, apiOptional, localDay } from './api';
-  import { checkInDue, type CheckInTarget } from './weekly-check-in';
+  import { checkInDue, type CheckInTarget } from './progress/weekly-check-in';
   import type { WeekStart } from './diary-calendar';
 
   let weeklyReminder = $state(false);

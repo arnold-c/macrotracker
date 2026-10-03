@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import goals from '../routes/goals/+page.svelte?raw';
-import create from '../routes/programs/new/+page.svelte?raw';
-import archived from '../routes/programs/[id]/+page.svelte?raw';
+import goals from '../../routes/goals/+page.svelte?raw';
+import create from '../../routes/programs/new/+page.svelte?raw';
+import archived from '../../routes/programs/[id]/+page.svelte?raw';
 import dashboard from './ProgramDashboard.svelte?raw';
 
 describe('program navigation', () => {

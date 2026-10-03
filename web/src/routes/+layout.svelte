@@ -9,7 +9,7 @@
     enterProgressReports,
     progressChartViewKey,
     type ProgressChartSession,
-  } from '$lib/progress-chart-view';
+  } from '$lib/progress/progress-chart-view';
 
   const chartSession: ProgressChartSession = { view: null };
   setContext(progressChartViewKey, chartSession);

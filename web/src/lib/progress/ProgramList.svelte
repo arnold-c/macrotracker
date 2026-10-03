@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, localDay } from './api';
+  import { api, localDay } from '../api';
   import { programLabel, type ProgramSummary } from './programs';
   import DeleteProgram from './DeleteProgram.svelte';
   let {

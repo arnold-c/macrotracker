@@ -7,12 +7,12 @@
   import {
     currentProgramReport,
     type ProgramReport,
-  } from '$lib/progress-summary';
+  } from '$lib/progress/progress-summary';
   import {
     confirmWeeklyTargets,
     weeklyReview,
     type CheckInTarget,
-  } from '$lib/weekly-check-in';
+  } from '$lib/progress/weekly-check-in';
 
   let week = $state('');
   let calculatedOn = $state('');

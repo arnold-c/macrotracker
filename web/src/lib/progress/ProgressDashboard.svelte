@@ -9,13 +9,13 @@
     ArrowUpRight,
   } from '@lucide/svelte';
   import AppHeader from '$lib/AppHeader.svelte';
-  import ProgressTabs from '$lib/ProgressTabs.svelte';
+  import ProgressTabs from '$lib/progress/ProgressTabs.svelte';
   import { api, amount, localDay, type TodaySummary } from '$lib/api';
-  import { sparklineSegments } from '$lib/sparkline';
-  import { deficitPoints, type ExpenditureDay } from '$lib/deficit';
-  import { reportColors } from '$lib/report-colors';
-  import ProgramStrip from '$lib/ProgramStrip.svelte';
-  import type { ProgramSpan } from '$lib/programs';
+  import { sparklineSegments } from '$lib/progress/sparkline';
+  import { deficitPoints, type ExpenditureDay } from '$lib/progress/deficit';
+  import { reportColors } from '$lib/progress/report-colors';
+  import ProgramStrip from '$lib/progress/ProgramStrip.svelte';
+  import type { ProgramSpan } from '$lib/progress/programs';
   let programs = $state<ProgramSpan[]>([]);
 
   interface TrendPoint {

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import EditDeleteAction from './EditDeleteAction.svelte';
-  import { api } from './api';
+  import EditDeleteAction from '../EditDeleteAction.svelte';
+  import { api } from '../api';
   let {
     id,
     label,

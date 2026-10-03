@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moveDay } from './api';
+import { moveDay } from '../api';
 import type { ProgramReport } from './progress-summary';
 import { targetProjection } from './target-projection';
 
