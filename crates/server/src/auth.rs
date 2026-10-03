@@ -1,8 +1,9 @@
 //! Password authentication with session-scoped personal data ownership.
 //! Security state is deliberately excluded from ordinary user backup/restore.
+use crate::request_context::with_db;
 mod accounts;
 
-use crate::{AppState, Owner, with_db};
+use crate::{AppState, Owner};
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
 use axum::{
     Extension, Json, Router,

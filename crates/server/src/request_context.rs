@@ -5,6 +5,7 @@ use axum::{
     extract::FromRequestParts,
     http::{StatusCode, request::Parts},
 };
+use tracker_db::rusqlite::Connection;
 
 /// Standard empty response for owner-scoped mutations.
 pub(crate) fn no_content_or_not_found(found: bool) -> Result<StatusCode, StatusCode> {
@@ -79,7 +80,7 @@ impl Owner {
         + 'static,
     ) -> Result<T, StatusCode> {
         let Self { database, user_id } = self;
-        crate::with_db(AppState { database }, move |conn| query(conn, &user_id)).await
+        with_db(AppState { database }, move |conn| query(conn, &user_id)).await
     }
 }
 
@@ -124,10 +125,62 @@ fn with_fixture_owner(router: axum::Router, owner: Owner) -> axum::Router {
     ))
 }
 
+// Open one connection per blocking request; SQLite WAL allows concurrent
+// readers while imports write. No connection crosses an async suspension.
+pub(crate) async fn with_db<T: Send + 'static>(
+    state: impl Into<AppState> + Send + 'static,
+    query: impl FnOnce(&mut Connection) -> tracker_db::rusqlite::Result<T> + Send + 'static,
+) -> Result<T, StatusCode> {
+    let state = state.into();
+    tokio::task::spawn_blocking(move || {
+        let mut conn = tracker_db::open_existing(&state.database)?;
+        query(&mut conn)
+    })
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .map_err(|err| match err {
+        tracker_db::rusqlite::Error::QueryReturnedNoRows
+        | tracker_db::rusqlite::Error::InvalidParameterName(_) => StatusCode::BAD_REQUEST,
+        tracker_db::rusqlite::Error::SqliteFailure(ref failure, _)
+            if failure.code == tracker_db::rusqlite::ErrorCode::ConstraintViolation =>
+        {
+            StatusCode::BAD_REQUEST
+        }
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    })
+}
+
+pub(crate) fn valid_local_day(timestamp: &str, local_date: &str, zone: &str) -> bool {
+    let Ok(instant) = chrono::DateTime::parse_from_rfc3339(timestamp) else {
+        return false;
+    };
+    let Ok(day) = LocalDate::try_from(local_date.to_owned()) else {
+        return false;
+    };
+    let Ok(zone) = zone.parse::<chrono_tz::Tz>() else {
+        return false;
+    };
+    instant.with_timezone(&zone).date_naive() == day.day()
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct CreatedEntry {
+    pub(crate) id: String,
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use axum::{Router, body::Body, http::Request, routing::get};
+    use super::{
+        LocalDate, Owner, fixture_app, fixture_router, no_content_or_not_found, reporting_today,
+        utc_today, valid_local_day,
+    };
+    use crate::AppState;
+    use axum::{
+        Router,
+        body::Body,
+        http::{Request, StatusCode},
+        routing::get,
+    };
     use tower::ServiceExt;
 
     #[test]
@@ -289,5 +342,28 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(authorized.status(), StatusCode::NO_CONTENT);
+    }
+    #[test]
+    fn local_day_handles_midnight_and_daylight_saving() {
+        assert!(valid_local_day(
+            "2026-01-01T04:30:00Z",
+            "2025-12-31",
+            "America/Toronto"
+        ));
+        assert!(valid_local_day(
+            "2026-07-01T03:30:00Z",
+            "2026-06-30",
+            "America/Toronto"
+        ));
+        assert!(!valid_local_day(
+            "2026-07-01T03:30:00Z",
+            "2026-07-01",
+            "America/Toronto"
+        ));
+        assert!(!valid_local_day(
+            "2026-01-01T04:30:00Z",
+            "2025-12-31",
+            "bogus"
+        ));
     }
 }

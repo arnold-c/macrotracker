@@ -32,7 +32,9 @@ use reporting::{
     BalanceParams, DailySummary, DailyTotal, DayBalance, ExpenditurePoint, ReportParams,
     TargetPayload, TodaySummary, TrendPoint, expenditure_history_at, formula_prior_for,
 };
-use request_context::{LocalDate, Owner, reporting_today, utc_today};
+use request_context::{
+    CreatedEntry, LocalDate, Owner, reporting_today, utc_today, valid_local_day,
+};
 
 use std::{
     net::SocketAddr,
@@ -47,11 +49,10 @@ use axum::{
     http::StatusCode,
     routing::get,
 };
-use chrono::DateTime;
 #[cfg(test)]
 use chrono::{Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
-use tracker_db::{foods, rusqlite::Connection};
+use tracker_db::foods;
 
 #[derive(Clone)]
 struct AppState {
@@ -66,44 +67,6 @@ impl From<Owner> for AppState {
     }
 }
 
-// Open one connection per blocking request; SQLite WAL allows concurrent
-// readers while imports write. No connection crosses an async suspension.
-async fn with_db<T: Send + 'static>(
-    state: impl Into<AppState> + Send + 'static,
-    query: impl FnOnce(&mut Connection) -> tracker_db::rusqlite::Result<T> + Send + 'static,
-) -> Result<T, StatusCode> {
-    let state = state.into();
-    tokio::task::spawn_blocking(move || {
-        let mut conn = tracker_db::open_existing(&state.database)?;
-        query(&mut conn)
-    })
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .map_err(|err| match err {
-        tracker_db::rusqlite::Error::QueryReturnedNoRows
-        | tracker_db::rusqlite::Error::InvalidParameterName(_) => StatusCode::BAD_REQUEST,
-        tracker_db::rusqlite::Error::SqliteFailure(ref failure, _)
-            if failure.code == tracker_db::rusqlite::ErrorCode::ConstraintViolation =>
-        {
-            StatusCode::BAD_REQUEST
-        }
-        _ => StatusCode::INTERNAL_SERVER_ERROR,
-    })
-}
-
-fn valid_local_day(timestamp: &str, local_date: &str, zone: &str) -> bool {
-    let Ok(instant) = DateTime::parse_from_rfc3339(timestamp) else {
-        return false;
-    };
-    let Ok(day) = LocalDate::try_from(local_date.to_owned()) else {
-        return false;
-    };
-    let Ok(zone) = zone.parse::<chrono_tz::Tz>() else {
-        return false;
-    };
-    instant.with_timezone(&zone).date_naive() == day.day()
-}
-
 #[derive(Deserialize)]
 struct NewDiaryEntry {
     food_id: String,
@@ -112,11 +75,6 @@ struct NewDiaryEntry {
     eaten_at: String,
     local_date: String,
     time_zone: String,
-}
-
-#[derive(Serialize)]
-struct CreatedEntry {
-    id: String,
 }
 
 #[derive(Deserialize)]
@@ -2003,30 +1961,6 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
-    }
-
-    #[test]
-    fn local_day_handles_midnight_and_daylight_saving() {
-        assert!(valid_local_day(
-            "2026-01-01T04:30:00Z",
-            "2025-12-31",
-            "America/Toronto"
-        ));
-        assert!(valid_local_day(
-            "2026-07-01T03:30:00Z",
-            "2026-06-30",
-            "America/Toronto"
-        ));
-        assert!(!valid_local_day(
-            "2026-07-01T03:30:00Z",
-            "2026-07-01",
-            "America/Toronto"
-        ));
-        assert!(!valid_local_day(
-            "2026-01-01T04:30:00Z",
-            "2025-12-31",
-            "bogus"
-        ));
     }
 
     #[tokio::test]
