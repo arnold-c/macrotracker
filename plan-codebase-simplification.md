@@ -1015,6 +1015,15 @@ A frozen test-only serializer remains solely as an independent equivalence
 reference; it is not called on the import path. Workbook temp files remain
 next.
 
+Workbook preview and confirmation now each open one borrowed-memory XLSX
+reader, reused across categories; the CLI opens one file reader. Import
+helpers accept that explicit reader. Production workbook temporary files
+are removed. Synthetic OOXML tests compare file/memory results, repeated
+weight identity, UTC storage, missing optional library sheets and later
+category failure without undoing earlier committed categories. Formatting
+succeeded; backend `20261003T022830Z-84168` passed, exit 0. The owner-scoped
+staging contract is still outstanding; workbook bytes still travel in JSON.
+
 Also removed redundant validator-argument parentheses left by Phase 5;
 provider metadata/redaction expressions are unchanged and tests pass.
 
@@ -1026,7 +1035,7 @@ provider metadata/redaction expressions are unchanged and tests pass.
 - [x] Save reviewed records directly; delete `csv_from_preview` and food-log
       temporary-file plumbing. The CSV CLI becomes an adapter over parse+save,
       preserving filename/row-index identity; add reimport tests first.
-- [ ] Open the workbook once from memory (calamine supports readers over a
+- [x] Open the workbook once from memory (calamine supports readers over a
       `Cursor`) and pass the opened workbook to each import function instead of
       a `&Path`. Remove the remaining temporary files.
 - [ ] One workbook import function owns ordering for both CLI and web: dated

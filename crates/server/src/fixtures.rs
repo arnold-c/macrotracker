@@ -1,4 +1,6 @@
 //! Test-only file-backed database setup; the caller retains the temporary dir.
+pub(crate) mod workbook;
+
 use std::path::PathBuf;
 use tracker_db::rusqlite::Connection;
 

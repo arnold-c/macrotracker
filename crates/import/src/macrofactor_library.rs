@@ -1,7 +1,7 @@
 //! Workbook library export: review missing masses instead of guessing them.
-use calamine::{Data, DataType, Reader, open_workbook_auto};
+use calamine::{Data, DataType, Reader};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, path::Path};
+use std::collections::BTreeMap;
 use tracker_core::food::FoodSource;
 use tracker_db::{
     foods::{self, NewFood, NewPortion},
@@ -21,8 +21,9 @@ pub struct LibraryRow {
     pub nutrients: BTreeMap<String, f64>,
 }
 
-pub fn parse(path: &Path) -> Result<Vec<LibraryRow>, crate::Error> {
-    let mut workbook = open_workbook_auto(path)?;
+pub fn parse<RS: std::io::Read + std::io::Seek>(
+    workbook: &mut calamine::Sheets<RS>,
+) -> Result<Vec<LibraryRow>, crate::Error> {
     let mut result = Vec::new();
     for (sheet, recipe) in [("Custom Foods", false), ("Recipes", true)] {
         if !workbook.sheet_names().iter().any(|name| name == sheet) {
@@ -321,6 +322,7 @@ fn save_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
     #[test]
     fn parses_export_columns_without_guessing_missing_mass() {
         let headers = [
@@ -598,8 +600,11 @@ mod tests {
     #[ignore = "needs local workbook"]
     fn parses_local_workbook_library() {
         let rows = parse(
-            &Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../data/MacroFactor-20260928113347.xlsx"),
+            &mut calamine::open_workbook_auto(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../data/MacroFactor-20260928113347.xlsx"),
+            )
+            .unwrap(),
         )
         .unwrap();
         assert_eq!(rows.iter().filter(|row| row.recipe).count(), 44);

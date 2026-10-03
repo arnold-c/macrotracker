@@ -10,10 +10,7 @@ use axum::{
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    io::{Cursor, Write},
-    path::Path,
-};
+use std::io::{Cursor, Write};
 use tracker_db::rusqlite::Connection;
 
 #[cfg(test)]
@@ -22,6 +19,9 @@ mod record_tests;
 #[cfg(test)]
 #[path = "import_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "import_workbook_tests.rs"]
+mod workbook_tests;
 
 const MAX_UPLOAD: usize = 32 * 1024 * 1024;
 const MAX_ROWS: usize = 20_000;
@@ -62,17 +62,10 @@ struct ImportResult {
     library_foods: usize,
 }
 
-fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let mut file = std::fs::File::create(path).map_err(|e| e.to_string())?;
-    file.write_all(bytes).map_err(|e| e.to_string())
-}
-
-fn parse_weights(bytes: &[u8]) -> Result<Vec<WeightRow>, String> {
+fn parse_weights<RS: std::io::Read + std::io::Seek>(
+    workbook: &mut calamine::Sheets<RS>,
+) -> Result<Vec<WeightRow>, String> {
     use calamine::{DataType, Reader};
-    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let path = dir.path().join("preview.xlsx");
-    write_file(&path, bytes)?;
-    let mut workbook = calamine::open_workbook_auto(&path).map_err(|e| e.to_string())?;
     let range = workbook
         .worksheet_range("Scale Weight")
         .map_err(|e| e.to_string())?;
@@ -144,19 +137,23 @@ async fn preview(mut form: Multipart) -> Result<Json<Preview>, (StatusCode, Stri
             .map(parse_csv)
             .transpose()?
             .unwrap_or_default();
-        let weights = workbook
+        let mut opened = workbook
             .as_deref()
+            .map(tracker_import::macrofactor::open_xlsx)
+            .transpose()
+            .map_err(|error| error.to_string())?;
+        let weights = opened
+            .as_mut()
             .map(parse_weights)
             .transpose()?
             .unwrap_or_default();
-        let library = if let Some(bytes) = workbook.as_deref() {
-            let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
-            let path = dir.path().join("library.xlsx");
-            write_file(&path, bytes)?;
-            tracker_import::macrofactor_library::parse(&path).map_err(|e| e.to_string())?
-        } else {
-            Vec::new()
-        };
+        let library = opened
+            .as_mut()
+            .map(tracker_import::macrofactor_library::parse)
+            .transpose()
+            .map_err(|error| error.to_string())?
+            .unwrap_or_default();
+        drop(opened);
         Ok(Json(Preview {
             library,
             zone,
@@ -183,7 +180,6 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
     {
         return Err("Workbook exceeds the size limit".into());
     }
-    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let mut result = ImportResult {
         skipped: preview.skipped,
         ..Default::default()
@@ -201,17 +197,21 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
             return Err("Invalid weight".into());
         }
     }
-    if let Some(bytes) = preview.workbook {
-        let path = dir.path().join("export.xlsx");
-        write_file(&path, &bytes)?;
-        result.profile = tracker_import::macrofactor::import_profile(conn, &path, user_id)
+    let mut workbook = preview
+        .workbook
+        .as_deref()
+        .map(tracker_import::macrofactor::open_xlsx)
+        .transpose()
+        .map_err(|error| error.to_string())?;
+    if let Some(opened) = workbook.as_mut() {
+        result.profile = tracker_import::macrofactor::import_profile(conn, opened, user_id)
             .map_err(|e| e.to_string())?;
         result.incomplete_days =
-            tracker_import::macrofactor::import_partial_logging(conn, &path, user_id)
+            tracker_import::macrofactor::import_partial_logging(conn, opened, user_id)
                 .map_err(|e| e.to_string())?;
-        result.targets = tracker_import::macrofactor::import_program_targets(conn, &path, user_id)
+        result.targets = tracker_import::macrofactor::import_program_targets(conn, opened, user_id)
             .map_err(|e| e.to_string())?;
-        tracker_import::macrofactor::import_reference_expenditure(conn, &path, user_id)
+        tracker_import::macrofactor::import_reference_expenditure(conn, opened, user_id)
             .map_err(|e| e.to_string())?;
     }
     // Edited weights replace workbook rows rather than silently importing the originals.
@@ -249,10 +249,9 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
     }
     // Import the undated configuration only after all dated evidence, so its
     // canonical start is the earliest recorded day, regardless of row order.
-    let workbook = dir.path().join("export.xlsx");
-    if workbook.exists() {
-        result.goal = tracker_import::macrofactor::import_goal(conn, &workbook, user_id)
-            .map_err(|e| e.to_string())?;
+    if let Some(opened) = workbook.as_mut() {
+        result.goal = tracker_import::macrofactor::import_goal(conn, opened, user_id)
+            .map_err(|error| error.to_string())?;
     }
     result.library_foods =
         tracker_import::macrofactor_library::save(conn, user_id, &preview.library)
