@@ -32,8 +32,9 @@ mod serving_lookup;
 mod sharing;
 mod user_settings;
 mod weigh_ins;
-use reporting::{ExpenditurePoint, ReportParams, TrendPoint, expenditure_history_at};
-use request_context::{LocalDate, Owner, reporting_today};
+#[cfg(test)]
+use reporting::expenditure_history_at;
+use request_context::Owner;
 
 use std::{
     net::SocketAddr,
@@ -42,10 +43,9 @@ use std::{
     sync::Arc,
 };
 
-use axum::{Json, Router, extract::Query, http::StatusCode, routing::get};
+use axum::{Router, http::StatusCode, routing::get};
 #[cfg(test)]
 use chrono::{Duration, NaiveDate};
-use serde::Deserialize;
 use tracker_db::foods;
 
 #[derive(Clone)]
@@ -59,37 +59,6 @@ impl From<Owner> for AppState {
             database: owner.database,
         }
     }
-}
-
-async fn expenditure_series(
-    state: Owner,
-    Query(params): Query<ReportParams>,
-) -> Result<Json<Vec<ExpenditurePoint>>, StatusCode> {
-    let day = params.date.day();
-    let today = reporting_today(params.today);
-    Ok(Json(
-        state
-            .db(move |conn, user_id| expenditure_history_at(conn, user_id, day, &today))
-            .await?,
-    ))
-}
-
-#[derive(Deserialize)]
-struct OptionalDate {
-    date: Option<LocalDate>,
-    today: Option<LocalDate>,
-}
-
-async fn weight_trend(
-    state: Owner,
-    Query(params): Query<OptionalDate>,
-) -> Result<Json<Vec<TrendPoint>>, StatusCode> {
-    reporting::weight_trend(
-        state,
-        params.date.map(|date| date.day()),
-        reporting_today(params.today),
-    )
-    .await
 }
 
 #[cfg(feature = "web")]
@@ -149,6 +118,7 @@ async fn frontend(uri: axum::http::Uri) -> axum::response::Response {
 
 fn app(state: AppState) -> Router {
     let router = Router::new()
+        .merge(reporting::route())
         .merge(goals::route())
         .merge(diary::route())
         .merge(custom_foods::route())
@@ -183,9 +153,7 @@ fn app(state: AppState) -> Router {
         .route(
             "/api/v1/foods/serving-lookup",
             axum::routing::post(serving_lookup::lookup),
-        )
-        .route("/api/v1/weight-trend", get(weight_trend))
-        .route("/api/v1/expenditure", get(expenditure_series));
+        );
     let router = router.with_state(state);
     #[cfg(feature = "web")]
     {

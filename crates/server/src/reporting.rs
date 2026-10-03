@@ -10,7 +10,7 @@ pub(crate) use trend::{FallbackDate, fill_causal_trend};
 
 use crate::Owner;
 use crate::request_context::{LocalDate, reporting_today};
-use axum::{Json, http::StatusCode};
+use axum::{Json, extract::Query, http::StatusCode};
 use chrono::{Datelike, Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
 use tracker_db::rusqlite::Connection;
@@ -664,4 +664,44 @@ pub(crate) async fn weight_trend(
             .map(|(date, kg)| TrendPoint { date, kg })
             .collect(),
     ))
+}
+
+async fn expenditure_series(
+    state: Owner,
+    axum::extract::Query(params): axum::extract::Query<ReportParams>,
+) -> Result<Json<Vec<ExpenditurePoint>>, StatusCode> {
+    let day = params.date.day();
+    let today = reporting_today(params.today);
+    Ok(Json(
+        state
+            .db(move |conn, user_id| expenditure_history_at(conn, user_id, day, &today))
+            .await?,
+    ))
+}
+
+#[derive(Deserialize)]
+struct OptionalDate {
+    date: Option<LocalDate>,
+    today: Option<LocalDate>,
+}
+
+async fn trend_endpoint(
+    state: Owner,
+    Query(params): Query<OptionalDate>,
+) -> Result<Json<Vec<TrendPoint>>, StatusCode> {
+    weight_trend(
+        state,
+        params.date.map(|date| date.day()),
+        reporting_today(params.today),
+    )
+    .await
+}
+
+pub(crate) fn route() -> axum::Router<crate::AppState> {
+    axum::Router::new()
+        .route("/api/v1/weight-trend", axum::routing::get(trend_endpoint))
+        .route(
+            "/api/v1/expenditure",
+            axum::routing::get(expenditure_series),
+        )
 }
