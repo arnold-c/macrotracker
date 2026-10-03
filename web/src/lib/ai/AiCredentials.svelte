@@ -309,8 +309,4 @@
     border-bottom: 1px solid #aaa5;
     text-align: left;
   }
-  td input {
-    min-width: 5rem;
-    max-width: 11rem;
-  }
 </style>

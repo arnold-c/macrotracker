@@ -1418,10 +1418,23 @@ longer eagerly request AI metadata even for administrators. Credentials,
 confirmation wording, model checks and mutation reloads are unchanged.
 SSR test covers credential presentation and absence of render-time requests;
 existing administrator navigation and AI routing/logging tests remain green.
-Frontend `20261003T041629Z-55752` passed: 371 tests, zero diagnostics,
-static build. Structural ownership plus planned narrowing of metadata loading;
+Frontend `20261003T041629Z-55752` passed: 371 tests, zero errors,
+one unused `td input` CSS warning, static build. The unused selector is
+removed in the following structural cleanup; this gate was not warning-free. Structural ownership plus planned narrowing of metadata loading;
 other Settings extracts and direct-fetch correction remain next. No formatter
 rerun (prior denial), dependency install or provider calls.
+
+MacroFactor view extraction: `data-transfer/MacroFactorImport.svelte` owns
+file selection, device-zone fallback, preview pagination/editing, confirmation
+and result state. Personal JSON import remains an independent sibling view.
+Raw workbook bytes were already removed in Phase 7; only the staged ID is
+reactive. Reset/import state is no longer shared across views. Existing
+review labels, limits, row edits and confirmation payload remain intact.
+The unused AI table selector noted above is removed. Frontend
+`20261003T041849Z-57531` passed: 372 tests, zero diagnostics, static build.
+SSR import test makes no request or import on rendering. Recovery/export/
+reset ownership and auth-aware transport remain next; formatter not rerun
+(prior denial).
 
 ## Phase 12 — Chart interaction and report policy
 
