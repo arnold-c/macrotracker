@@ -1,10 +1,10 @@
 <script lang="ts">
   import { json } from '$lib/api';
   import { onMount } from 'svelte';
-  import AccountSettings from './accounts/AccountSettings.svelte';
-  import { api, apiOptional } from './api';
-  import type { WeekStart } from './diary/diary-calendar';
-  import { diaryHourLabel, type DiaryHourPreferences } from './diary/diary-hours';
+  import AccountSettings from './AccountSettings.svelte';
+  import { api, apiOptional } from '../api';
+  import type { WeekStart } from '../diary/diary-calendar';
+  import { diaryHourLabel, type DiaryHourPreferences } from '../diary/diary-hours';
   const hours = Array.from({ length: 24 }, (_, hour) => hour);
   interface Profile {
     formula_sex: 'male' | 'female';

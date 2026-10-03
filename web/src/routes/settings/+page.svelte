@@ -8,7 +8,7 @@
   import { onMount } from 'svelte';
   import { api, deviceTimeZone } from '$lib/api';
   import { authentication } from '$lib/accounts/auth';
-  import UserSettings from '$lib/UserSettings.svelte';
+  import UserSettings from '$lib/accounts/UserSettings.svelte';
   import RestoreReview from '$lib/data-transfer/RestoreReview.svelte';
   import PersonalDataImport from '$lib/data-transfer/PersonalDataImport.svelte';
   import AdminAccounts from '$lib/accounts/AdminAccounts.svelte';
