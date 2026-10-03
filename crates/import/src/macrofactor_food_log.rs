@@ -299,37 +299,21 @@ pub fn import(
             stats.skipped += 1;
             continue;
         };
-        let time_text = get(time);
-        let timestamp = format!("{} {}", get(date), time_text);
-        let local = NaiveDateTime::parse_from_str(
-            &timestamp,
-            if time_text.len() == 5 {
-                "%Y-%m-%d %H:%M"
-            } else {
-                "%Y-%m-%d %H:%M:%S"
-            },
-        );
-        let Ok(local) = local else {
+        let reviewed = ReviewedRow {
+            date: get(date).into(),
+            time: get(time).into(),
+            name: get(name).into(),
+            serving: get(serving).into(),
+            quantity,
+            grams_per_serving: grams_per_portion,
+            nutrients: BTreeMap::new(),
+        };
+        let Some(instant) = reviewed.instant(zone) else {
             stats.skipped += 1;
             continue;
         };
-        let Some(instant) = zone.from_local_datetime(&local).earliest() else {
+        if reviewed.name.trim().is_empty() {
             stats.skipped += 1;
-            continue;
-        };
-        if get(name).is_empty() {
-            stats.skipped += 1;
-            continue;
-        }
-        let import_key = format!("mf:{filename}:{}", index + 1);
-        let already: Option<String> = tx
-            .query_row(
-                "SELECT id FROM log_entries WHERE user_id=?1 AND import_key=?2",
-                params![user_id, import_key],
-                |r| r.get(0),
-            )
-            .optional()?;
-        if already.is_some() {
             continue;
         }
         let amounts: Vec<_> = nutrients
@@ -339,90 +323,176 @@ pub fn import(
                 (value.is_finite() && value >= 0.0).then_some((*key, value))
             })
             .collect();
-        let source_id = format!("{user_id}:{}", get(name));
-        let existing: Option<String> = tx
-            .query_row(
-                "SELECT id FROM foods WHERE user_id=?2 AND library_hidden=0 AND (source_id=?1 OR (name=?3 AND source_id LIKE 'mf-library:%')) ORDER BY CASE WHEN source_id=?1 THEN 0 ELSE 1 END LIMIT 1",
-                params![source_id,user_id,get(name)],
-                |r| r.get(0),
-            )
-            .optional()?;
-        let portion_name = format!("1 {} ({} g)", get(serving), grams_per_portion);
-        let food_id = if let Some(id) = existing {
-            id
-        } else {
-            let per_100g = amounts
-                .iter()
-                .map(|(key, value)| (*key, value * 100.0 / grams))
-                .collect();
-            let id = foods::insert_food(
-                &tx,
-                &NewFood {
-                    source: FoodSource::Import,
-                    source_id: Some(source_id),
-                    name: get(name).into(),
-                    brand: None,
-                    aliases: None,
-                    nutrients: per_100g,
-                    portions: vec![NewPortion {
-                        name: portion_name.clone(),
-                        grams: grams_per_portion,
-                        is_label_serving: false,
-                    }],
-                    barcodes: vec![],
-                },
-            )?
-            .ok_or("new import food already exists")?;
-            tx.execute(
-                "UPDATE foods SET user_id=?1 WHERE id=?2",
-                params![user_id, id],
-            )?;
-            stats.foods += 1;
-            id
-        };
-        // The food profile is approximate when different rows with the
-        // same name disagree; fill only fields unknown on earlier rows.
-        for (key, value) in &amounts {
-            foods::set_nutrient_if_missing(&tx, &food_id, key, value * 100.0 / grams)?;
-        }
-        let portion = foods::portions(&tx, &food_id)?
-            .into_iter()
-            .find(|p| p.name == portion_name && p.grams == grams_per_portion);
-        let portion_id = if let Some(portion) = portion {
-            portion.id
-        } else {
-            foods::add_portions(
-                &tx,
-                &food_id,
-                &[NewPortion {
-                    name: portion_name,
-                    grams: grams_per_portion,
-                    is_label_serving: false,
-                }],
-            )?;
-            foods::portions(&tx, &food_id)?
-                .last()
-                .ok_or("missing inserted portion")?
-                .id
-                .clone()
-        };
-        let eaten_at = instant.to_rfc3339();
-        let entry_id = uuid::Uuid::now_v7().to_string();
-        tx.execute("INSERT INTO log_entries(id,user_id,food_id,portion_id,quantity,grams,eaten_at,local_date,time_zone,import_key)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)", params![entry_id,user_id,food_id,portion_id,
-                quantity,grams,eaten_at,get(date),zone.name(),import_key])?;
-        // Store this row's totals, not the food's approximate profile.
 
-        for (key, value) in amounts {
-            tx.execute(
-                "INSERT INTO log_nutrients(entry_id,nutrient_key,amount) VALUES (?1,?2,?3)",
-                params![entry_id, key, value],
-            )?;
-        }
-        stats.entries += 1;
+        save_record(
+            &tx, user_id, &filename, index, &reviewed, instant, grams, amounts, &mut stats,
+        )?;
     }
     tx.commit()?;
     Ok(stats)
+}
+
+impl ReviewedRow {
+    /// Persistence retains the old CSV adapter's whitespace normalization.
+    fn instant(&self, zone: chrono_tz::Tz) -> Option<chrono::DateTime<chrono_tz::Tz>> {
+        let time = self.time.trim();
+        let local = NaiveDateTime::parse_from_str(
+            &format!("{} {}", self.date.trim(), time),
+            if time.len() == 5 {
+                "%Y-%m-%d %H:%M"
+            } else {
+                "%Y-%m-%d %H:%M:%S"
+            },
+        )
+        .ok()?;
+        zone.from_local_datetime(&local).earliest()
+    }
+}
+
+/// Save client-reviewed rows directly, using their compressed reviewed index
+/// and the same virtual filename the former server CSV adapter used.
+pub fn save_reviewed(
+    conn: &mut Connection,
+    user_id: &str,
+    filename: &str,
+    zone: &str,
+    rows: &[ReviewedRow],
+) -> Result<FoodLogStats, Box<dyn Error>> {
+    let zone: chrono_tz::Tz = zone.parse()?;
+    for row in rows {
+        row.validate_reviewed(zone)?;
+    }
+    let tx = conn.transaction()?;
+    let mut stats = FoodLogStats::default();
+    for (index, row) in rows.iter().enumerate() {
+        let Some(grams) =
+            tracker_core::portions::portion_grams(row.grams_per_serving, row.quantity)
+                .filter(|grams| *grams > 0.0)
+        else {
+            stats.skipped += 1;
+            continue;
+        };
+        let instant = row.instant(zone).ok_or("Invalid food row time")?;
+        let amounts = row
+            .nutrients
+            .iter()
+            .filter_map(|(header, value)| nutrient_key(header).map(|key| (key, *value)))
+            .collect();
+        save_record(
+            &tx, user_id, filename, index, row, instant, grams, amounts, &mut stats,
+        )?;
+    }
+    tx.commit()?;
+    Ok(stats)
+}
+
+fn save_record(
+    tx: &Connection,
+    user_id: &str,
+    filename: &str,
+    index: usize,
+    row: &ReviewedRow,
+    instant: chrono::DateTime<chrono_tz::Tz>,
+    grams: f64,
+    amounts: Vec<(&'static str, f64)>,
+    stats: &mut FoodLogStats,
+) -> Result<(), Box<dyn Error>> {
+    let quantity = row.quantity;
+    let grams_per_portion = row.grams_per_serving;
+    let zone = instant.timezone();
+    let import_key = format!("mf:{filename}:{}", index + 1);
+    let already: Option<String> = tx
+        .query_row(
+            "SELECT id FROM log_entries WHERE user_id=?1 AND import_key=?2",
+            params![user_id, import_key],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if already.is_some() {
+        return Ok(());
+    }
+    let source_id = format!("{user_id}:{}", row.name.trim());
+    let existing: Option<String> = tx
+            .query_row(
+                "SELECT id FROM foods WHERE user_id=?2 AND library_hidden=0 AND (source_id=?1 OR (name=?3 AND source_id LIKE 'mf-library:%')) ORDER BY CASE WHEN source_id=?1 THEN 0 ELSE 1 END LIMIT 1",
+                params![source_id,user_id,row.name.trim()],
+                |r| r.get(0),
+            )
+            .optional()?;
+    let portion_name = format!("1 {} ({} g)", row.serving.trim(), grams_per_portion);
+    let food_id = if let Some(id) = existing {
+        id
+    } else {
+        let per_100g = amounts
+            .iter()
+            .map(|(key, value)| (*key, value * 100.0 / grams))
+            .collect();
+        let id = foods::insert_food(
+            tx,
+            &NewFood {
+                source: FoodSource::Import,
+                source_id: Some(source_id),
+                name: row.name.trim().into(),
+                brand: None,
+                aliases: None,
+                nutrients: per_100g,
+                portions: vec![NewPortion {
+                    name: portion_name.clone(),
+                    grams: grams_per_portion,
+                    is_label_serving: false,
+                }],
+                barcodes: vec![],
+            },
+        )?
+        .ok_or("new import food already exists")?;
+        tx.execute(
+            "UPDATE foods SET user_id=?1 WHERE id=?2",
+            params![user_id, id],
+        )?;
+        stats.foods += 1;
+        id
+    };
+    // The food profile is approximate when different rows with the
+    // same name disagree; fill only fields unknown on earlier rows.
+    for (key, value) in &amounts {
+        foods::set_nutrient_if_missing(tx, &food_id, key, value * 100.0 / grams)?;
+    }
+    let portion = foods::portions(tx, &food_id)?
+        .into_iter()
+        .find(|p| p.name == portion_name && p.grams == grams_per_portion);
+    let portion_id = if let Some(portion) = portion {
+        portion.id
+    } else {
+        foods::add_portions(
+            tx,
+            &food_id,
+            &[NewPortion {
+                name: portion_name,
+                grams: grams_per_portion,
+                is_label_serving: false,
+            }],
+        )?;
+        foods::portions(tx, &food_id)?
+            .last()
+            .ok_or("missing inserted portion")?
+            .id
+            .clone()
+    };
+    let eaten_at = instant.to_rfc3339();
+    let entry_id = uuid::Uuid::now_v7().to_string();
+    tx.execute("INSERT INTO log_entries(id,user_id,food_id,portion_id,quantity,grams,eaten_at,local_date,time_zone,import_key)
+            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)", params![entry_id,user_id,food_id,portion_id,
+                quantity,grams,eaten_at,row.date.trim(),zone.name(),import_key])?;
+    // Store this row's totals, not the food's approximate profile.
+
+    for (key, value) in amounts {
+        tx.execute(
+            "INSERT INTO log_nutrients(entry_id,nutrient_key,amount) VALUES (?1,?2,?3)",
+            params![entry_id, key, value],
+        )?;
+    }
+    stats.entries += 1;
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

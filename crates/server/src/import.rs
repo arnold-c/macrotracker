@@ -17,6 +17,9 @@ use std::{
 use tracker_db::rusqlite::Connection;
 
 #[cfg(test)]
+#[path = "import_record_tests.rs"]
+mod record_tests;
+#[cfg(test)]
 #[path = "import_tests.rs"]
 mod tests;
 
