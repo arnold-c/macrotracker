@@ -184,6 +184,35 @@ mod tests {
     }
 
     #[test]
+    fn evidence_boundary_tracks_explicit_today_not_server_midnight() {
+        let conn = tracker_db::open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('owner');
+            INSERT INTO foods(id,source,name) VALUES ('food','custom','Food');
+            INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
+            VALUES ('entry','owner','food',1,100,'2026-01-02T12:00:00Z','2026-01-02','Pacific/Auckland');
+            INSERT INTO log_nutrients(entry_id,nutrient_key,amount) VALUES ('entry','energy',2000);").unwrap();
+        // Ahead of UTC: yesterday on the phone is still today on the server.
+        let utc =
+            tracker_db::summary::for_day_at(&conn, "owner", "2026-01-02", "2026-01-02").unwrap();
+        let phone =
+            tracker_db::summary::for_day_at(&conn, "owner", "2026-01-02", "2026-01-03").unwrap();
+        assert!(!utc.logged);
+        assert!(phone.logged);
+        assert_eq!(utc.nutrients, phone.nutrients);
+        // Behind UTC: today's phone intake must not become model evidence.
+        assert!(
+            !tracker_db::summary::for_day_at(&conn, "owner", "2026-01-02", "2026-01-02")
+                .unwrap()
+                .logged
+        );
+        assert!(
+            tracker_db::summary::for_day_at(&conn, "owner", "2026-01-02", "2026-01-03")
+                .unwrap()
+                .logged
+        );
+    }
+
+    #[test]
     fn local_dates_preserve_validation_and_client_spelling() {
         for value in ["2026-01-02", "2026-1-2", "2026-02-30", "", "invalid"] {
             let expected = chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d");
