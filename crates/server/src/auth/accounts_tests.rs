@@ -209,7 +209,7 @@ async fn multiple_admins_can_assign_roles_and_permissions_change_in_existing_ses
         fixture
             .request(
                 "POST",
-                "/api/v1/data/restore",
+                "/api/v1/admin/accounts/legacy/restore",
                 Some(&admin),
                 Some(ORIGIN),
                 serde_json::Value::Null
@@ -561,7 +561,7 @@ async fn concurrent_sessions_isolate_reads_writes_foreign_ids_and_portable_impor
             )
             .await
             .status(),
-        StatusCode::FORBIDDEN
+        StatusCode::BAD_REQUEST
     );
     let personal = serde_json::json!({"backup":backup,"categories":["diary","library","weights"],"confirmation":"IMPORT"});
     assert_eq!(

@@ -9,6 +9,8 @@ use tower::ServiceExt;
 mod account_export;
 #[path = "accounts_tests.rs"]
 mod account_management;
+#[path = "account_restore_tests.rs"]
+mod account_restore;
 #[path = "sharing_tests.rs"]
 mod sharing;
 

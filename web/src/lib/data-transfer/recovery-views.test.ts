@@ -11,6 +11,7 @@ it('keeps recovery distinct from portable import and requires a file before chec
   const { body } = render(RecoveryImport);
   expect(body.replace(/\s+/g, ' ')).toContain('requires the original owner ID');
   expect(body).toContain('Check backup');
+  expect(body).toContain('aria-label="JSON backup recovery"');
   expect(body).toContain('disabled');
   expect(body).not.toContain('Confirm restore');
   expect(fetch).not.toHaveBeenCalled();

@@ -19,7 +19,7 @@ function view(path: string, is_admin: boolean) {
   return render(Settings).body;
 }
 
-it.each(['/admin/ai', '/settings/ai', '/admin/restore', '/settings/restore', '/admin/accounts'])(
+it.each(['/admin/ai', '/settings/ai', '/admin/restore', '/admin/accounts'])(
   'does not mount administrative views for an ordinary account: %s', (path) => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
@@ -39,9 +39,18 @@ it('renders only the selected administrative view', () => {
   expect(body).toContain('Check backup');
   expect(body).not.toContain('aria-label="AI credentials"');
 });
+it('allows the legacy own-account restore URL without administrative access', () => {
+  const body = view('/settings/restore', false);
+  expect(body).toContain('Restore JSON backup');
+  expect(body).not.toContain('Administrator access is required.');
+});
 it('keeps personal import available without administrative UI', () => {
   const body = view('/settings/import', false);
   expect(body).toContain('Import MacroFactor history');
+  expect(body).toContain('Import personal JSON data');
+  expect(body).toContain('Restore JSON backup');
+  expect(body).toContain('Personal JSON export');
+  expect(body).not.toContain('Personal export or JSON recovery backup');
   expect(body).not.toContain('Administrator access is required.');
   expect(body).not.toContain('aria-label="AI credentials"');
 });

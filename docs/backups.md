@@ -132,7 +132,8 @@ runs. An installed cron line alone is not proof that backups are running.
 
 ## Recover when the original instance is broken
 
-If the current app still works, use **Administration → Restore** to preview a JSON
+If the current app still works, use **Settings → Import → Restore JSON backup**
+(available to every user) to preview a JSON
 backup and choose how to resolve conflicts. Browser restore preserves your
 current credentials and merges data; it is not a password-reset operation.
 

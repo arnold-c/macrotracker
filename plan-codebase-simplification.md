@@ -1747,7 +1747,14 @@ consistent. New reports/requests are tracked separately from simplification:
       zero diagnostics/static build; changed sources predate start.
 - [ ] Repeat empty-hour drops and edge scrolling on desktop/mobile. Node policy
       and source/layout guards are not real-browser interaction acceptance.
-- [ ] Separate personal JSON import and own-account backup recovery in Import.
+- [x] Separate personal JSON import and own-account backup recovery in Import;
+      ordinary verified owners can preview/restore their own backups, never
+      another owner. Keep portable importer compatibility while relabeling its
+      file control. Real-auth fixture covers foreign-owner/origin denial,
+      preview/no-write, unresolved rollback, reviewed replace and access
+      preservation. Frontend `20261003T163406Z-75361` passes 433 tests;
+      backend `20261003T163406Z-75354` passes 205 server tests/default suites.
+      These later runs also gate diary tests after their last same-second edit.
 - [ ] Administrator recovery into another original-owner account, retaining
       recovery identities rather than silently remapping to another owner.
 - [ ] Embedded-web rerun after relink. User ran Corepack install; isolated

@@ -408,9 +408,7 @@ async fn guard(State(state): State<AuthState>, mut request: Request, next: Next)
             }
             if path != "/api/v1/auth/login" {
                 let session = session(&state, request.headers()).await?;
-                if (path.starts_with("/api/v1/ai/")
-                    || path.starts_with("/api/v1/admin/")
-                    || path.starts_with("/api/v1/data/restore"))
+                if (path.starts_with("/api/v1/ai/") || path.starts_with("/api/v1/admin/"))
                     && !session.is_admin
                 {
                     return Err(AuthError(

@@ -99,7 +99,7 @@
     Preferences if you need the original week-start setting for saved check-ins.
   </p>
   <label
-    >Personal export or JSON recovery backup <input
+    >Personal JSON export <input
       type="file"
       accept=".json,application/json"
       disabled={busy}

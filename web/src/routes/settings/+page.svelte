@@ -15,7 +15,7 @@
 
   let administrative = $derived(
     route.url.pathname.startsWith('/admin') ||
-      ['ai', 'accounts', 'restore'].includes(route.url.pathname.split('/')[2]),
+      ['ai', 'accounts'].includes(route.url.pathname.split('/')[2]),
   );
   let section = $derived(
     route.url.pathname.split('/')[2] || (administrative ? 'overview' : 'user'),
@@ -39,7 +39,7 @@
             <a href="/admin/ai">AI credentials, routing and diagnostics</a>
           </li>
           <li><a href="/admin/accounts">User accounts and access</a></li>
-          <li><a href="/admin/restore">Restore instance data</a></li>
+          <li><a href="/admin/restore">Restore account backup</a></li>
         </ul>
       </section>
     {/if}
@@ -53,11 +53,12 @@
   {#if section === 'export'}
     <ExportData />
   {/if}
-  {#if section === 'restore' && $authentication.account?.is_admin}
+  {#if section === 'restore' && (!administrative || $authentication.account?.is_admin)}
     <RecoveryImport />
   {/if}
   {#if section === 'import'}
     <PersonalDataImport />
+    <RecoveryImport />
     <MacroFactorImport />
   {/if}
   {#if section === 'reset'}

@@ -87,13 +87,14 @@
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if message}<p role="status">{message}</p>{/if}
-    <section class="card">
+    <section class="card" aria-label="JSON backup recovery">
       <h2>Restore JSON backup</h2>
       <p>
         Restore merges a backup into your existing data. Identical rows are
         skipped, new rows are added, and rows that differ are shown below so you
         can choose which version to keep before anything is written. This
-        recovery operation requires the original owner ID. To copy selected
+        recovery operation requires the original owner ID to match the account you
+        are signed in to. To copy selected
         records into a different account, use Settings → Import → Personal JSON.
         Older backups may require reference catalogues; new backups include
         referenced foods.
