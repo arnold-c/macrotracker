@@ -1,4 +1,5 @@
 use super::*;
+use crate::restore::MAX_BACKUP;
 
 #[path = "program_history_tests.rs"]
 mod program_history_tests;

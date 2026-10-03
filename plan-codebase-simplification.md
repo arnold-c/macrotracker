@@ -834,9 +834,14 @@ explicit users, catalogue foods, noon-UTC weights and stable-ID maintenance
 programs. Unknown versus known-zero nutrients and owner scope are tested.
 Fixes to the helper static nutrient-key lifetime and a retained directory
 reference were validated, not counted as earlier passes. Backend
-`20261003T012340Z-52884`, exit 0. The final Phase 4 audit still needs two
-small food reads in classifier/serving lookup and explicit imports in the
-legacy nested auth/recovery modules; those are not silently marked complete.
+`20261003T012340Z-52884`, exit 0. Final production-code audit completed:
+classifier/serving projections moved to db with distinct 400/404 missing
+outcomes (`20261003T012611Z-54350`), and nested account/recovery modules
+now name their dependencies (`20261003T012928Z-55960`). Both exit 0.
+No production wildcard-parent imports or SQL remain outside the listed
+auth/recovery/maintenance/export exceptions. Existing test-module wildcards
+are not broadened or claimed removed; new/moved feature tests use explicit
+imports. Embedded-web and real-device acceptance remain unconfirmed.
 
 Acceptance: `main.rs` contains only module declarations, startup, and route
 composition (target: under ~150 lines outside tests). No feature module uses

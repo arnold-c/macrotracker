@@ -1,9 +1,21 @@
 //! Administrator-controlled provisioning and credential/role lifecycle.
 //! Every mutation rechecks the actor's password, live session and role under
 //! the same SQLite write transaction. No registration or client-chosen IDs.
-use super::*;
-use axum::extract::Path;
-use tracker_db::rusqlite::{Connection, Transaction, TransactionBehavior};
+use super::{
+    AuthError, AuthState, MAX_PASSWORD_BYTES, Session, USERNAME_REQUIREMENTS, hash_password,
+    invalid_credentials, server_error, valid_password, valid_username, verified_account_password,
+};
+use crate::request_context::with_db;
+use axum::{
+    Extension, Json, Router,
+    extract::{Path, State},
+    http::{StatusCode, header},
+    response::IntoResponse,
+    routing::{get, post},
+};
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+use tracker_db::rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
 impl From<tracker_db::rusqlite::Error> for AuthError {
     fn from(error: tracker_db::rusqlite::Error) -> Self {

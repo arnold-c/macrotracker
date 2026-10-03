@@ -1,6 +1,7 @@
 //! Recovery-only compatibility for older original-owner backups.
 //! Personal import does not call this module; it accepts canonical history.
-use super::*;
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 
 pub(super) fn repair_recovery_history(tables: &mut Map<String, Value>) {
     if !tables

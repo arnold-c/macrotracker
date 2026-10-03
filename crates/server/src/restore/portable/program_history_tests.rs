@@ -1,4 +1,5 @@
 use super::*;
+use crate::restore::restore_fresh;
 
 fn reported_backup() -> Value {
     let source = source();
