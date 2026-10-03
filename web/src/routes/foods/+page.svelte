@@ -1,7 +1,7 @@
 <script lang="ts">
   import { json } from '$lib/api';
   import AppHeader from '$lib/ui/AppHeader.svelte';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, localDay } from '$lib/api';
   import { forPortion } from '$lib/foods/nutrition';
@@ -11,11 +11,16 @@
   import LastUsed from '$lib/foods/LastUsed.svelte';
   import type { Food, Results } from '$lib/foods/food-search';
   import { initialPortion } from '$lib/foods/portions';
-  import { loadFoodDetail, type FoodDetail } from '$lib/foods/food-detail';
+  import {
+    createFoodDetailRequest,
+    type FoodDetail,
+  } from '$lib/foods/food-detail';
   import { withReplacement } from '$lib/foods/food-replacement';
   import DiaryQueue from '$lib/diary/DiaryQueue.svelte';
   import DiaryDateTime from '$lib/diary/DiaryDateTime.svelte';
   import { diaryQueue, diaryTime } from '$lib/diary/diary-queue';
+  const detailRequest = createFoodDetailRequest();
+  onDestroy(() => detailRequest.invalidate());
   let replaceId = $state('');
 
 
@@ -75,6 +80,7 @@
   }
 
   function searchInput() {
+    detailRequest.invalidate();
     scannedBarcode = '';
     selected = null;
     detail = null;
@@ -85,8 +91,8 @@
     detail = null;
     error = '';
     try {
-      const found = await loadFoodDetail(food.id, { time });
-      if (selected?.id === food.id) {
+      const found = await detailRequest.load(food.id, { time });
+      if (found && selected?.id === food.id) {
         detail = found;
         const initial = initialPortion(
           found.portions,

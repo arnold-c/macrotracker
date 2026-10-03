@@ -1328,6 +1328,13 @@ remaining errors rather than empty profiles. Frontend
 Structural checkpoint only: shared request lifecycle, repeated recipe detail
 reads, selected-mass policy and draft ownership remain open. Formatter not
 rerun (prior denial).
+Manual detail selection now uses a request-local generation guard: repeated
+selection of the same ID cannot publish an older response; clearing search
+or destroying the component invalidates pending work, including stale errors.
+Current failures still surface. This is a separately tested behavioral fix,
+not a cache or default-amount change. Frontend `20261003T035202Z-42941`
+passed: 355 tests, zero diagnostics, static build. Other selection flows
+remain next.
 
 ## Phase 11 — Separate Settings and Administration
 

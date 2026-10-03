@@ -25,3 +25,29 @@ export function loadFoodDetail(
   const query = meal ? `?${foodTimeQuery(meal.time)}` : '';
   return api<FoodDetail>(`/foods/${encodeURIComponent(id)}${query}`);
 }
+
+/** Request-local selection ownership, including repeated selection of the same ID.
+ * Stale success/failure is ignored; invalidation never caches or publishes data. */
+export function createFoodDetailRequest(
+  read: typeof loadFoodDetail = loadFoodDetail,
+) {
+  let generation = 0;
+  return {
+    invalidate() {
+      generation += 1;
+    },
+    async load(
+      id: string,
+      meal?: { time?: string },
+    ): Promise<FoodDetail | undefined> {
+      const current = ++generation;
+      try {
+        const detail = await read(id, meal);
+        return current === generation ? detail : undefined;
+      } catch (error) {
+        if (current === generation) throw error;
+        return undefined;
+      }
+    },
+  };
+}

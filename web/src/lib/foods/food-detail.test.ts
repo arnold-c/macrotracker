@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../api';
-import { loadFoodDetail } from './food-detail';
+import { loadFoodDetail, type FoodDetail } from './food-detail';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -36,4 +36,41 @@ it('keeps detail failures as errors, never empty nutrient profiles', async () =>
     status: 404, headers: { 'content-type': 'text/plain' },
   }))));
   await expect(loadFoodDetail('missing')).rejects.toBeInstanceOf(ApiError);
+});
+
+it('ignores late same-ID selection responses and invalidated failures', async () => {
+  const { createFoodDetailRequest } = await import('./food-detail');
+  const pending: {
+    resolve: (value: FoodDetail) => void;
+    reject: (error: unknown) => void;
+  }[] = [];
+  const read = vi.fn(
+    () => new Promise<FoodDetail>((resolve, reject) => {
+      pending.push({ resolve, reject });
+    }),
+  );
+  const request = createFoodDetailRequest(read);
+  const first = request.load('same');
+  const second = request.load('same');
+  const latest: FoodDetail = {
+    name: 'reviewed',
+    brand: null,
+    barcodes: [],
+    portions: [],
+    default_portion_id: '1g',
+    default_quantity: 100,
+    nutrients: [],
+    portion_reference: null,
+  };
+  pending[1].resolve(latest);
+  expect(await second).toBe(latest);
+  pending[0].resolve({ ...latest, name: 'outdated' });
+  expect(await first).toBeUndefined();
+  const abandoned = request.load('abandoned');
+  request.invalidate();
+  pending[2].reject(new Error('old failure'));
+  expect(await abandoned).toBeUndefined();
+  const failed = request.load('current');
+  pending[3].reject(new Error('current failure'));
+  await expect(failed).rejects.toThrow('current failure');
 });
