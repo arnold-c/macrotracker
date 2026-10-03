@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { forPortion } from './nutrition';
+import { forPortion, mainMacroDisplay, recipeMacroDisplay } from './nutrition';
+
+it('shares the exact display keys, labels and units used for recipe review', () => {
+  expect(recipeMacroDisplay).toEqual([
+    { key: 'energy', label: 'Calories', unit: 'kcal' },
+    { key: 'protein', label: 'Protein', unit: 'g' },
+    { key: 'carbohydrate', label: 'Carbs', unit: 'g' },
+    { key: 'fat', label: 'Fat', unit: 'g' },
+    { key: 'fibre', label: 'Fibre', unit: 'g' },
+    { key: 'sugars', label: 'Sugars', unit: 'g' },
+  ]);
+  expect(recipeMacroDisplay.slice(0, 4)).toEqual(mainMacroDisplay);
+});
 
 describe('portion nutrition preview', () => {
   const nutrients = [

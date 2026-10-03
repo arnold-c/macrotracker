@@ -6,15 +6,6 @@ export interface RecipeReference {
   nutrients: Record<string, number>;
 }
 
-export const referenceMacros = [
-  { key: 'energy', label: 'Calories', unit: 'kcal' },
-  { key: 'protein', label: 'Protein', unit: 'g' },
-  { key: 'carbohydrate', label: 'Carbs', unit: 'g' },
-  { key: 'fat', label: 'Fat', unit: 'g' },
-  { key: 'fibre', label: 'Fibre', unit: 'g' },
-  { key: 'sugars', label: 'Sugars', unit: 'g' },
-];
-
 export function referenceLines(text: string): string[] {
   return text
     .split(/\r?\n/)

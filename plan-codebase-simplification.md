@@ -1389,6 +1389,13 @@ initialization remain explicit UI responsibilities; replacement URL policy
 stays in its independently consumed food-replacement owner. Do not introduce
 a generic state framework merely to erase these deliberate boundaries.
 
+Final display audit removed the remaining identical six-macro list from
+recipe-reference; Describe's comparison now consumes foods/nutrition's
+canonical recipe display directly. No alias/re-export or labels/units change.
+A literal definition fixture pins all six keys/labels/units and the four-macro
+prefix. Frontend `20261003T061340Z-67475` passed: 413 tests, zero diagnostics,
+static build. Formatter not rerun (earlier denial).
+
 ## Phase 11 — Separate Settings and Administration
 
 Addresses R5 and part of N9.

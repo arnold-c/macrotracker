@@ -41,11 +41,14 @@
     describedIngredient,
     type DescribedSource,
   } from '$lib/recipes/described-ingredient';
-  import { forPortion, type NutrientPer100g } from '$lib/foods/nutrition';
+  import {
+    forPortion,
+    recipeMacroDisplay,
+    type NutrientPer100g,
+  } from '$lib/foods/nutrition';
   import {
     matchingLine,
     referenceLines,
-    referenceMacros,
     type RecipeReference,
   } from '$lib/recipes/recipe-reference';
 
@@ -609,7 +612,7 @@
                 ><th>Updated</th></tr
               ></thead
             ><tbody>
-              {#each referenceMacros as macro}
+              {#each recipeMacroDisplay as macro}
                 {@const original = reference.nutrients[macro.key]}
                 {@const updated = updatedTotal(macro.key)}
                 <tr
