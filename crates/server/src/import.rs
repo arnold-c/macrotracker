@@ -37,14 +37,17 @@ struct WeightRow {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Preview {
     zone: String,
     rows: Vec<PreviewRow>,
     weights: Vec<WeightRow>,
     skipped: usize,
-    // The workbook is included so its profile, goal, targets and partial-day
-    // flags are imported only after confirmation, never during preview.
-    workbook: Option<Vec<u8>>,
+    // Bytes never cross the preview/confirmation JSON contract.
+    #[serde(skip)]
+    workbook: Option<std::sync::Arc<Vec<u8>>>,
+    #[serde(default)]
+    workbook_id: Option<String>,
     #[serde(default)]
     library: Vec<tracker_import::macrofactor_library::LibraryRow>,
 }
@@ -89,7 +92,7 @@ fn parse_weights<RS: std::io::Read + std::io::Seek>(
         .collect())
 }
 
-async fn preview(mut form: Multipart) -> Result<Json<Preview>, (StatusCode, String)> {
+async fn preview(owner: Owner, mut form: Multipart) -> Result<Json<Preview>, (StatusCode, String)> {
     let bad = |error: String| (StatusCode::BAD_REQUEST, error);
     let mut csv = None;
     let mut workbook = None;
@@ -154,13 +157,23 @@ async fn preview(mut form: Multipart) -> Result<Json<Preview>, (StatusCode, Stri
             .map_err(|error| error.to_string())?
             .unwrap_or_default();
         drop(opened);
+        let workbook_id = workbook
+            .map(|bytes| {
+                crate::import_staging::retain(
+                    owner.database.as_ref().clone(),
+                    owner.user_id.to_string(),
+                    bytes,
+                )
+            })
+            .transpose()?;
         Ok(Json(Preview {
             library,
             zone,
             rows,
             weights,
             skipped,
-            workbook,
+            workbook: None,
+            workbook_id,
         }))
     })
     .await
@@ -200,7 +213,7 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
     let mut workbook = preview
         .workbook
         .as_deref()
-        .map(tracker_import::macrofactor::open_xlsx)
+        .map(|bytes| tracker_import::macrofactor::open_xlsx(bytes.as_slice()))
         .transpose()
         .map_err(|error| error.to_string())?;
     let stats = tracker_import::macrofactor::import_workbook(
@@ -258,11 +271,19 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
 
 async fn confirm(
     state: Owner,
-    Json(preview): Json<Preview>,
+    Json(mut preview): Json<Preview>,
 ) -> Result<Json<ImportResult>, (StatusCode, String)> {
     let Owner { user_id, database } = state;
     tokio::task::spawn_blocking(move || {
         let mut conn = tracker_db::open_existing(&database).map_err(|e| e.to_string())?;
+        let lease = preview
+            .workbook_id
+            .as_deref()
+            .map(|id| {
+                crate::import_staging::acquire(database.as_ref().clone(), user_id.to_string(), id)
+            })
+            .transpose()?;
+        preview.workbook = lease.as_ref().map(|lease| lease.bytes.clone());
         save(&mut conn, &user_id, preview)
     })
     .await

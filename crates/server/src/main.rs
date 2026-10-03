@@ -19,6 +19,7 @@ mod food_api;
 mod food_classifier;
 mod goals;
 mod import;
+mod import_staging;
 mod label_scan;
 mod library;
 mod macro_reports;

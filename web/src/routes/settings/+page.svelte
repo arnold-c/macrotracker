@@ -43,7 +43,7 @@
     rows: FoodRow[];
     weights: WeightRow[];
     skipped: number;
-    workbook: number[] | null;
+    workbook_id: string | null;
     library: LibraryRow[];
   }
   interface ImportResult {

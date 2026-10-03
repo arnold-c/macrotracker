@@ -117,3 +117,73 @@ fn workbook_orchestrator_commits_categories_before_failed_review_hook() {
     assert_eq!(markers, 1);
     assert!(tracker_db::goals::current(&conn, "user").unwrap().is_none());
 }
+
+#[tokio::test]
+async fn preview_returns_owner_scoped_id_without_workbook_json() {
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Request, StatusCode},
+    };
+    use tower::ServiceExt;
+    let (_dir, database, conn) = crate::fixtures::database(&["owner", "foreign"]);
+    drop(conn);
+    let router = |user: &str| {
+        crate::request_context::fixture_app(crate::Owner {
+            database: database.clone().into(),
+            user_id: user.into(),
+        })
+    };
+    let bytes = crate::fixtures::workbook::xlsx(&[("Scale Weight", WEIGHTS)]);
+    let mut body=b"--upload\r\nContent-Disposition: form-data; name=\"workbook\"; filename=\"export.xlsx\"\r\nContent-Type: application/octet-stream\r\n\r\n".to_vec();
+    body.extend(bytes);
+    body.extend(b"\r\n--upload--\r\n");
+    let response = router("owner")
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/import/macrofactor/preview")
+                .header("content-type", "multipart/form-data; boundary=upload")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let preview: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 1_000_000).await.unwrap()).unwrap();
+    assert!(preview.get("workbook").is_none());
+    assert!(preview["workbook_id"].as_str().is_some());
+    assert_eq!(preview["weights"][0]["kg"], 80.0);
+    let conn = tracker_db::open_existing(&database).unwrap();
+    assert!(
+        tracker_db::weigh_ins::list(&conn, "owner")
+            .unwrap()
+            .is_empty()
+    );
+    let response = router("foreign")
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/import/macrofactor/confirm")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::to_vec(&preview).unwrap()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(
+        tracker_db::weigh_ins::list(&conn, "foreign")
+            .unwrap()
+            .is_empty()
+    );
+    // A failed foreign acquisition did not consume the owner's upload.
+    let id = preview["workbook_id"].as_str().unwrap();
+    let lease = crate::import_staging::acquire(database.clone(), "owner".into(), id).unwrap();
+    assert!(crate::import_staging::acquire(database.clone(), "owner".into(), id).is_err());
+    drop(lease);
+    assert!(crate::import_staging::acquire(database, "owner".into(), id).is_ok());
+    let mut invalid = preview;
+    invalid["workbook"] = serde_json::json!([1, 2, 3]);
+    assert!(serde_json::from_value::<super::Preview>(invalid).is_err());
+}

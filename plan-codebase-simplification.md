@@ -1042,14 +1042,14 @@ provider metadata/redaction expressions are unchanged and tests pass.
       diary/weight evidence before binding the undated goal configuration,
       with an option for the web flow's edited weights to replace workbook
       weights.
-- [ ] Behavioral/contract revision (needs approval): stop round-tripping the
+- [x] Behavioral/contract revision (approved): stop round-tripping the
       workbook through the browser. Options: a short-lived, owner-scoped server
       staging ID, or the browser re-uploading the original file with the
       confirmed rows. Document the request change. Until then, at minimum
       keep it out of deep Svelte reactivity (Phase 11).
 - [x] Characterize partial failure across workbook categories; do not claim
       whole-import atomicity unless deliberately implemented separately.
-- [ ] Tests: snapshots, unknown nutrients, edited and skipped rows, invalid
+- [x] Tests: snapshots, unknown nutrients, edited and skipped rows, invalid
       and ambiguous local times, limits, repeated imports, owner separation.
 
 Acceptance: no temporary files or CSV re-serialization in the import path;
@@ -1062,6 +1062,18 @@ retains reviewed weights/diary after metadata. Both bind undated goals last.
 Category transactions are unchanged. A failing reviewed-evidence hook leaves
 earlier completeness commits intact and does not bind a goal. Backend
 `20261003T023534Z-88825` passed, exit 0; formatting succeeded.
+
+Approved upload contract implemented: `workbook_id` replaces bytes in JSON;
+retention is owner/database-scoped, 30 minutes, two per owner, 64 uploads and
+128 MiB globally. Confirmation leases serialize each upload and release on
+all outcomes; retry retains original expiry and existing repeat/tombstone
+semantics. Memory readers borrow retained bytes without copying. Restart
+requires re-upload; raw workbook JSON is rejected. This is separate from
+durable Library repair staging. Contract: `docs/macrofactor-import.md`.
+HTTP tests cover byte exclusion and foreign-owner rejection; isolated store
+tests cover expiry, database scope, concurrency and limits. Backend
+`20261003T023945Z-91245` and frontend `20261003T023736Z-89879` passed, exit 0;
+Rust/frontend formatting succeeded. Device acceptance remains unconfirmed.
 
 ## Phase 8 — Give personal-data formats one home
 
