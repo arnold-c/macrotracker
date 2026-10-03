@@ -1395,14 +1395,14 @@ AI, import, restore, and account state together, and issues five direct
 `fetch` calls that bypass `api()` (and therefore its 401/password-change
 handling).
 
-- [ ] Extract User, AI credentials, MacroFactor import, export, recovery, and
+- [x] Extract User, AI credentials, MacroFactor import, export, recovery, and
       reset views into their feature modules; routes select views.
-- [ ] Ordinary settings must not fetch administrator AI metadata.
+- [x] Ordinary settings must not fetch administrator AI metadata.
 - [ ] Route all requests through `api()` (with `FormData` support). Preserve
       plain-text validation messages, structured details, no-store, cookies,
       and destructive-operation confirmations. Keep auth transport distinct
       where needed to avoid refresh loops.
-- [ ] Keep the MacroFactor preview's workbook bytes out of deep reactive state
+- [x] Keep the MacroFactor preview's workbook bytes out of deep reactive state
       (`$state.raw` or a non-reactive variable) until Phase 7 removes the
       round-trip.
 - [ ] Tests: ordinary/admin navigation, unauthorized responses, session expiry
@@ -1435,6 +1435,18 @@ The unused AI table selector noted above is removed. Frontend
 SSR import test makes no request or import on rendering. Recovery/export/
 reset ownership and auth-aware transport remain next; formatter not rerun
 (prior denial).
+
+Recovery/export/reset extraction: data-transfer now owns each view and its
+state; `settings/+page.svelte` selects views/navigation only (about 70 lines).
+Recovery retains `$state.raw` backup data, conflict choices and RESTORE
+confirmation; reset retains RESET confirmation and catalogue-preservation
+wording. Export retains distinct portable/recovery/CSV identities and direct
+download links. No transport changes in this structural checkpoint.
+SSR behavior tests exercise real route selection under ordinary/admin accounts,
+legacy Settings admin paths, denied views, personal import and distinct
+formats. These tests do not substitute for browser interactions. Frontend
+`20261003T042129Z-58859` passed: 382 tests, zero diagnostics, static build.
+No files needed moving/deleting; formatter not rerun (prior denial).
 
 ## Phase 12 — Chart interaction and report policy
 

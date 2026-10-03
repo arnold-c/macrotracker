@@ -1,0 +1,47 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { render } from 'svelte/server';
+import { authentication } from './auth';
+import Settings from '../../routes/settings/+page.svelte';
+
+const state = vi.hoisted(() => ({
+  page: { url: new URL('https://tracker.test/settings/user') },
+}));
+vi.mock('$app/state', () => state);
+afterEach(() => {
+  vi.unstubAllGlobals();
+  authentication.set({ ready: false, account: null, error: '' });
+});
+function view(path: string, is_admin: boolean) {
+  state.page.url = new URL(path, 'https://tracker.test');
+  authentication.set({ ready: true, error: '', account: {
+    user_id: 'test-owner', username: 'user', is_admin, must_change_password: false,
+  } });
+  return render(Settings).body;
+}
+
+it.each(['/admin/ai', '/settings/ai', '/admin/restore', '/settings/restore', '/admin/accounts'])(
+  'does not mount administrative views for an ordinary account: %s', (path) => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const body = view(path, false);
+    expect(body).toContain('Administrator access is required.');
+    expect(body).not.toContain('aria-label="AI credentials"');
+    expect(body).not.toContain('Check backup');
+    expect(body).not.toContain('Create account');
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
+it('renders only the selected administrative view', () => {
+  let body = view('/admin/ai', true);
+  expect(body).toContain('aria-label="AI credentials"');
+  expect(body).not.toContain('Check backup');
+  body = view('/admin/restore', true);
+  expect(body).toContain('Check backup');
+  expect(body).not.toContain('aria-label="AI credentials"');
+});
+it('keeps personal import available without administrative UI', () => {
+  const body = view('/settings/import', false);
+  expect(body).toContain('Import MacroFactor history');
+  expect(body).not.toContain('Administrator access is required.');
+  expect(body).not.toContain('aria-label="AI credentials"');
+});
