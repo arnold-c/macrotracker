@@ -212,25 +212,18 @@ mod tests {
     use tracker_db::rusqlite::params;
 
     fn fixture() -> Connection {
-        let conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
-        conn.execute("INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on,prior_mean,prior_sd)
-            VALUES ('goal','user',0,1.5,0.8,'2026-01-01',2500,300)", []).unwrap();
+        let conn = tracker_db::test_support::memory(&["user"]);
+        tracker_db::test_support::maintenance_program(
+            &conn,
+            "user",
+            "goal",
+            "2026-01-01",
+            tracker_core::expenditure::Prior::new(2500.0, 300.0).unwrap(),
+        );
         conn
     }
     fn weight(conn: &Connection, day: &str) {
-        tracker_db::weigh_ins::add(
-            conn,
-            &tracker_db::weigh_ins::NewWeighIn {
-                user_id: "user",
-                measured_at: &format!("{day}T12:00:00Z"),
-                local_date: day,
-                time_zone: "UTC",
-                kg: 80.0,
-            },
-        )
-        .unwrap();
+        tracker_db::test_support::weigh_in(conn, "user", day, 80.0);
     }
     fn problem(conn: &Connection, day: &str) -> Problem {
         let day = NaiveDate::parse_from_str(day, "%Y-%m-%d").unwrap();
@@ -283,8 +276,13 @@ mod tests {
         let conn = tracker_db::open(&database).unwrap();
         conn.execute("INSERT INTO users(id) VALUES ('user')", [])
             .unwrap();
-        conn.execute("INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on,prior_mean,prior_sd)
-            VALUES ('goal','user',0,1.5,0.8,'2026-01-01',2500,300)", []).unwrap();
+        tracker_db::test_support::maintenance_program(
+            &conn,
+            "user",
+            "goal",
+            "2026-01-01",
+            tracker_core::expenditure::Prior::new(2500.0, 300.0).unwrap(),
+        );
         weight(&conn, "2026-01-08");
         drop(conn);
         let router = crate::request_context::fixture_app(crate::Owner {

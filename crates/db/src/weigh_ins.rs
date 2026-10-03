@@ -113,13 +113,10 @@ pub fn delete(conn: &Connection, user_id: &str, id: &str) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::open_in_memory;
 
     #[test]
     fn saves_local_day_and_only_deletes_own_measurement() {
-        let conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('a'), ('b')", [])
-            .unwrap();
+        let conn = crate::test_support::memory(&["a", "b"]);
         let new = NewWeighIn {
             user_id: "a",
             measured_at: "2026-01-01T04:30:00Z",

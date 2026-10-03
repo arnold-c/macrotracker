@@ -418,9 +418,7 @@ mod tests {
             .map(|entry| entry.path())
             .find(|path| path.extension().is_some_and(|e| e == "xlsx"))
             .unwrap();
-        let mut conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
+        let mut conn = tracker_db::test_support::memory(&["user"]);
         assert_eq!(import_scale_weights(&mut conn, &path, "user").unwrap(), 412);
         assert_eq!(import_scale_weights(&mut conn, &path, "user").unwrap(), 0);
         assert_eq!(weigh_ins::list(&conn, "user").unwrap().len(), 412);
@@ -436,9 +434,7 @@ mod tests {
             .map(|entry| entry.path())
             .find(|path| path.extension().is_some_and(|e| e == "xlsx"))
             .unwrap();
-        let mut conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
+        let mut conn = tracker_db::test_support::memory(&["user"]);
         assert_eq!(import_partial_logging(&mut conn, &path, "user").unwrap(), 7);
         assert!(
             !summary::for_day_at(&conn, "user", "2024-12-18", "2024-12-21")
@@ -462,9 +458,7 @@ mod tests {
             .map(|entry| entry.path())
             .find(|path| path.extension().is_some_and(|e| e == "xlsx"))
             .unwrap();
-        let mut conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
+        let mut conn = tracker_db::test_support::memory(&["user"]);
         let imported = import_reference_expenditure(&mut conn, &path, "user").unwrap();
         assert!(imported > 100);
         assert_eq!(
@@ -509,9 +503,7 @@ mod tests {
             .map(|entry| entry.path())
             .find(|path| path.extension().is_some_and(|e| e == "xlsx"))
             .unwrap();
-        let conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
+        let conn = tracker_db::test_support::memory(&["user"]);
         assert!(import_profile(&conn, &path, "user").unwrap());
         assert!(!import_profile(&conn, &path, "user").unwrap());
     }
@@ -526,9 +518,7 @@ mod tests {
             .map(|entry| entry.path())
             .find(|path| path.extension().is_some_and(|e| e == "xlsx"))
             .unwrap();
-        let mut conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
+        let mut conn = tracker_db::test_support::memory(&["user"]);
         assert!(import_goal(&mut conn, &path, "user").unwrap());
         assert_eq!(
             goals::current(&conn, "user")
@@ -550,9 +540,7 @@ mod tests {
             .map(|entry| entry.path())
             .find(|path| path.extension().is_some_and(|e| e == "xlsx"))
             .unwrap();
-        let mut conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
+        let mut conn = tracker_db::test_support::memory(&["user"]);
         assert_eq!(
             import_program_targets(&mut conn, &path, "user").unwrap(),
             525

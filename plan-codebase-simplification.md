@@ -784,7 +784,7 @@ Addresses R1 and the rest of N8. Structural.
       server keeps scheduling and AI calls only.
 - [x] Move `main.rs` tests with their handlers; keep authenticated application
       tests.
-- [ ] Introduce a small Rust test fixture module per crate for repeated setup
+- [x] Introduce a small Rust test fixture module per crate for repeated setup
       (users, foods with nutrients, weigh-ins, programs); there are ~20 copies of
       `INSERT INTO users(id) VALUES ('test-user')` in `main.rs` tests alone. If
       fixtures are needed across crates, use a `test-support` feature on
@@ -824,8 +824,19 @@ child replacement versus existing-child tombstones remain distinct, and
 exported nutrition stays untouched. Tests cover queue scope, repeated
 dismissals, restart semantics, rollback and foreign/hidden/deleted inputs.
 The staged release/import/finalize sequence is not made batch-atomic; no
-new late-result state policy is silently introduced. Shared fixtures remain
-next.
+new late-result state policy is silently introduced.
+
+Shared fixtures now live behind the db `test-support` feature and server
+`cfg(test)` file setup. Server/import dev dependencies opt in; production
+builds do not. Fifteen repeated file setups are replaced without changing
+temporary-directory lifetime, and db/import/check-in/library fixtures reuse
+explicit users, catalogue foods, noon-UTC weights and stable-ID maintenance
+programs. Unknown versus known-zero nutrients and owner scope are tested.
+Fixes to the helper static nutrient-key lifetime and a retained directory
+reference were validated, not counted as earlier passes. Backend
+`20261003T012340Z-52884`, exit 0. The final Phase 4 audit still needs two
+small food reads in classifier/serving lookup and explicit imports in the
+legacy nested auth/recovery modules; those are not silently marked complete.
 
 Acceptance: `main.rs` contains only module declarations, startup, and route
 composition (target: under ~150 lines outside tests). No feature module uses

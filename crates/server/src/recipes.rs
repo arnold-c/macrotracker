@@ -247,11 +247,7 @@ mod tests {
     }
     #[tokio::test]
     async fn recipe_can_be_created_and_searched_as_a_food() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
-            .unwrap();
+        let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);
         let ingredient = foods::insert_food(
             &conn,
             &foods::NewFood {

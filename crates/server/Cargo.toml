@@ -35,5 +35,6 @@ calamine = { version = "0.30", features = ["dates"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+tracker-db = { workspace = true, features = ["test-support"] }
 rusqlite = { workspace = true, features = ["trace"] }
 tower = { version = "0.5", features = ["util"] }

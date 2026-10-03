@@ -19,6 +19,8 @@ pub mod reference_expenditure;
 mod schema;
 pub mod sharing;
 pub mod summary;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 pub mod weigh_ins;
 
 pub use rusqlite;

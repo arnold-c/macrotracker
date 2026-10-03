@@ -269,11 +269,7 @@ mod tests {
     use tracker_db::foods;
     #[tokio::test]
     async fn legacy_read_date_lookups_accept_unknown_date_strings_without_writing() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
-            .unwrap();
+        let (dir, database, conn) = crate::fixtures::database(&["test-user"]);
         drop(conn);
         let router = crate::request_context::fixture_app(crate::Owner {
             database: database.into(),
@@ -300,11 +296,7 @@ mod tests {
     }
     #[tokio::test]
     async fn diary_balance_reports_daily_intake_and_rejects_bad_ranges() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
-            .unwrap();
+        let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);
         let id = foods::insert_food(
             &conn,
             &foods::NewFood {
@@ -372,11 +364,7 @@ mod tests {
     }
     #[tokio::test]
     async fn widget_summary_uses_phone_date() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
-            .unwrap();
+        let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);
         tracker_db::weigh_ins::add(
             &conn,
             &tracker_db::weigh_ins::NewWeighIn {
@@ -412,11 +400,7 @@ mod tests {
     }
     #[tokio::test]
     async fn daily_summary_respects_incomplete_markers() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
-            .unwrap();
+        let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);
         drop(conn);
         let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),

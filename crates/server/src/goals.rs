@@ -164,11 +164,7 @@ mod tests {
     use tracker_db::foods;
     #[tokio::test]
     async fn goal_endpoint_and_missing_targets() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
-            .unwrap();
+        let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);
         drop(conn);
         let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
@@ -247,11 +243,7 @@ mod tests {
     }
     #[tokio::test]
     async fn historical_targets_keep_weekday_variation() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
-            .unwrap();
+        let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);
         for (weekday, calories) in [(0, 2000.0), (1, 2200.0)] {
             tracker_db::historical_targets::save(
                 &conn,
@@ -304,11 +296,7 @@ mod tests {
     }
     #[tokio::test]
     async fn monday_check_in_seeds_targets_from_profile() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let mut conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
-            .unwrap();
+        let (_dir, database, mut conn) = crate::fixtures::database(&["test-user"]);
         tracker_db::profile::save(
             &conn,
             "test-user",
@@ -380,11 +368,7 @@ mod tests {
     }
     #[tokio::test]
     async fn check_in_uses_logged_intake_after_fourteen_complete_days() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let mut conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
-            .unwrap();
+        let (_dir, database, mut conn) = crate::fixtures::database(&["test-user"]);
         tracker_db::profile::save(
             &conn,
             "test-user",

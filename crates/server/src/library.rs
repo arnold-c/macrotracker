@@ -382,26 +382,8 @@ mod tests {
     }
     #[tokio::test]
     async fn background_reconstruction_preserves_exported_nutrition_until_explicit_switch() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let mut conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
-        let bean = foods::insert_food(
-            &conn,
-            &foods::NewFood {
-                source: tracker_core::food::FoodSource::Cnf,
-                source_id: None,
-                name: "Beans".into(),
-                brand: None,
-                aliases: None,
-                nutrients: vec![("energy", 100.0)],
-                portions: vec![],
-                barcodes: vec![],
-            },
-        )
-        .unwrap()
-        .unwrap();
+        let (_dir, database, mut conn) = crate::fixtures::database(&["user"]);
+        let bean = tracker_db::test_support::catalogue_food(&conn, "Beans", &[("energy", 100.0)]);
         tracker_import::macrofactor_library::save(&mut conn, "user", &[row()]).unwrap();
         let item = library::claim(&mut conn, "user").unwrap().unwrap();
         let food = item.food_id.clone().unwrap();

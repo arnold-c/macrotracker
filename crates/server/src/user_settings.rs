@@ -126,11 +126,7 @@ mod tests {
     use tower::ServiceExt;
     #[tokio::test]
     async fn weight_unit_preference_round_trip() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
-            .unwrap();
+        let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);
         drop(conn);
         let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
@@ -189,11 +185,7 @@ mod tests {
     }
     #[tokio::test]
     async fn diary_hour_range_validates_and_updates_individual_endpoints() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
-            .unwrap();
+        let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);
         drop(conn);
         let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),
@@ -248,11 +240,7 @@ mod tests {
     }
     #[tokio::test]
     async fn profile_can_be_revised() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
-            .unwrap();
+        let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);
         drop(conn);
         let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),

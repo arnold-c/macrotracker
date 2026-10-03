@@ -13,6 +13,8 @@ mod diary;
 mod diary_recipes;
 #[cfg(test)]
 mod diary_recipes_tests;
+#[cfg(test)]
+mod fixtures;
 mod food_api;
 mod food_classifier;
 mod goals;

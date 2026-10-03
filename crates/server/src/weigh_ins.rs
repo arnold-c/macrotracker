@@ -132,11 +132,7 @@ mod tests {
     }
     #[tokio::test]
     async fn weigh_in_round_trip() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
-            .unwrap();
+        let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);
         drop(conn);
         let router = crate::request_context::fixture_app(crate::Owner {
             database: Arc::new(database),

@@ -141,11 +141,7 @@ mod tests {
     use tracker_db::foods;
     #[tokio::test]
     async fn custom_food_can_be_found_by_barcode() {
-        let dir = tempfile::tempdir().unwrap();
-        let database = dir.path().join("tracker.sqlite");
-        let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('test-user')", [])
-            .unwrap();
+        let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);
         foods::insert_food(
             &conn,
             &foods::NewFood {

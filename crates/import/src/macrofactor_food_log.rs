@@ -302,9 +302,7 @@ mod tests {
     fn fixture_preserves_each_entry_and_unknown_nutrients() {
         let path =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/macrofactor/food_log.csv");
-        let mut conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
+        let mut conn = tracker_db::test_support::memory(&["user"]);
         assert_eq!(
             import(&mut conn, &path, "user", "America/Toronto").unwrap(),
             FoodLogStats {
@@ -370,9 +368,7 @@ mod tests {
             unmapped.is_empty(),
             "unmapped MacroFactor columns: {unmapped:?}"
         );
-        let mut conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
+        let mut conn = tracker_db::test_support::memory(&["user"]);
         let stats = import(&mut conn, &path, "user", "America/Toronto").unwrap();
         println!("{stats:?}");
         assert!(stats.entries > 5000);
