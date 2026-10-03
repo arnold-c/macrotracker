@@ -9,7 +9,7 @@ use intake::model_intake_kcal;
 pub(crate) use trend::{FallbackDate, fill_causal_trend};
 
 use crate::Owner;
-use crate::request_context::{LocalDate, reporting_today, utc_today};
+use crate::request_context::{LocalDate, reporting_today};
 use axum::{Json, http::StatusCode};
 use chrono::{Datelike, Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
@@ -115,14 +115,6 @@ pub(crate) fn program_prior(
         // behavior, but never use a MacroFactor expenditure as a prior.
         _ => formula_prior_for(conn, user_id, end),
     }
-}
-
-pub(crate) fn expenditure_history(
-    conn: &Connection,
-    user_id: &str,
-    end: NaiveDate,
-) -> tracker_db::rusqlite::Result<Vec<ExpenditurePoint>> {
-    expenditure_history_at(conn, user_id, end, &utc_today().to_string())
 }
 
 pub(crate) struct PreparedHistory {
@@ -324,14 +316,6 @@ pub(crate) struct TargetPayload {
     pub(crate) fibre_g: Option<f64>,
     pub(crate) expenditure_kcal: Option<f64>,
     pub(crate) source: &'static str,
-}
-
-pub(crate) fn target_for_day(
-    conn: &Connection,
-    user_id: &str,
-    day: NaiveDate,
-) -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
-    target_for_day_at(conn, user_id, day, &utc_today().to_string())
 }
 
 pub(crate) fn target_for_day_at(

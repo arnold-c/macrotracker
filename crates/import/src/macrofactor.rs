@@ -441,12 +441,12 @@ mod tests {
             .unwrap();
         assert_eq!(import_partial_logging(&mut conn, &path, "user").unwrap(), 7);
         assert!(
-            !summary::for_day(&conn, "user", "2024-12-18")
+            !summary::for_day_at(&conn, "user", "2024-12-18", "2024-12-21")
                 .unwrap()
                 .logged
         );
         assert!(
-            summary::for_day(&conn, "user", "2024-12-20")
+            summary::for_day_at(&conn, "user", "2024-12-20", "2024-12-21")
                 .unwrap()
                 .logged
         );

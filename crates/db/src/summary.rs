@@ -33,15 +33,6 @@ pub fn clear_override(conn: &Connection, user_id: &str, date: &str) -> Result<()
     Ok(())
 }
 
-pub fn for_day(conn: &Connection, user_id: &str, date: &str) -> Result<DailySummary> {
-    for_day_at(
-        conn,
-        user_id,
-        date,
-        &chrono::Utc::now().date_naive().to_string(),
-    )
-}
-
 /// `today` is the phone's local date when available.
 pub fn for_day_at(
     conn: &Connection,
@@ -247,7 +238,7 @@ mod tests {
         conn.execute("INSERT INTO users(id) VALUES ('user')", [])
             .unwrap();
         assert_eq!(
-            for_day(&conn, "user", "2026-01-01").unwrap(),
+            for_day_at(&conn, "user", "2026-01-01", "2026-01-02").unwrap(),
             DailySummary {
                 entry_count: 0,
                 logged: false,
@@ -256,9 +247,17 @@ mod tests {
             }
         );
         set_complete(&conn, "user", "2026-01-01", true).unwrap();
-        assert!(!for_day(&conn, "user", "2026-01-01").unwrap().logged);
+        assert!(
+            !for_day_at(&conn, "user", "2026-01-01", "2026-01-02")
+                .unwrap()
+                .logged
+        );
         set_complete(&conn, "user", "2026-01-01", false).unwrap();
-        assert!(!for_day(&conn, "user", "2026-01-01").unwrap().logged);
+        assert!(
+            !for_day_at(&conn, "user", "2026-01-01", "2026-01-02")
+                .unwrap()
+                .logged
+        );
     }
 
     #[test]
@@ -275,14 +274,16 @@ mod tests {
         )
         .unwrap();
         assert!(
-            !for_day(&conn, "user", "2026-01-01")
+            !for_day_at(&conn, "user", "2026-01-01", "2026-01-02")
                 .unwrap()
                 .nutrients
                 .iter()
                 .any(|(key, _)| key == "protein")
         );
         assert_eq!(
-            for_day(&conn, "user", "2026-01-01").unwrap().nutrients,
+            for_day_at(&conn, "user", "2026-01-01", "2026-01-02")
+                .unwrap()
+                .nutrients,
             vec![("energy".into(), 300.0)]
         );
         assert!(
@@ -296,14 +297,20 @@ mod tests {
                 .logged
         );
         set_complete(&conn, "user", "2026-01-01", false).unwrap();
-        assert!(!for_day(&conn, "user", "2026-01-01").unwrap().logged);
+        assert!(
+            !for_day_at(&conn, "user", "2026-01-01", "2026-01-02")
+                .unwrap()
+                .logged
+        );
         conn.execute(
             "UPDATE log_entries SET deleted_at = '2026-01-02' WHERE id = 'b'",
             [],
         )
         .unwrap();
         assert_eq!(
-            for_day(&conn, "user", "2026-01-01").unwrap().nutrients,
+            for_day_at(&conn, "user", "2026-01-01", "2026-01-02")
+                .unwrap()
+                .nutrients,
             vec![("energy".into(), 100.0), ("protein".into(), 3.0)]
         );
     }

@@ -204,7 +204,7 @@ pub(super) async fn check_in(
 #[cfg(test)]
 mod tests {
     use super::{Problem, calculate};
-    use crate::reporting::target_for_day;
+    use crate::reporting::target_for_day_at;
     use axum::http::StatusCode;
     use chrono::NaiveDate;
     use std::sync::Arc;
@@ -419,14 +419,14 @@ mod tests {
             Some(target)
         );
         assert_eq!(
-            target_for_day(&conn, "user", week)
+            target_for_day_at(&conn, "user", week, "2026-10-02")
                 .unwrap()
                 .unwrap()
                 .calories,
             3000.0
         );
         assert_eq!(
-            target_for_day(&conn, "user", as_of)
+            target_for_day_at(&conn, "user", as_of, "2026-10-02")
                 .unwrap()
                 .unwrap()
                 .calories,

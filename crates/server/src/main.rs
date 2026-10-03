@@ -751,7 +751,9 @@ async fn day_summary(
     Path(date): Path<String>,
 ) -> Result<Json<DailySummary>, StatusCode> {
     let summary = state
-        .db(move |conn, user_id| tracker_db::summary::for_day(conn, user_id, &date))
+        .db(move |conn, user_id| {
+            tracker_db::summary::for_day_at(conn, user_id, &date, &reporting_today(None))
+        })
         .await?;
     Ok(Json(DailySummary {
         entry_count: summary.entry_count,
@@ -1571,7 +1573,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reporting::expenditure_history;
     use axum::{
         body::{Body, to_bytes},
         http::Request,
@@ -1898,7 +1899,7 @@ mod tests {
             }
         }
         let end = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
-        let points = expenditure_history(&conn, "test", end).unwrap();
+        let points = expenditure_history_at(&conn, "test", end, "2026-01-16").unwrap();
         assert!(
             points[..9]
                 .iter()

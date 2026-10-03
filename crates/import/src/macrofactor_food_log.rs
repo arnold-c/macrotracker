@@ -278,7 +278,8 @@ pub fn compare_daily_energy(
         .filter_map(|row| {
             let date = row.first()?.as_date()?.to_string();
             let reference = row.get(1)?.as_f64()?;
-            let summary = tracker_db::summary::for_day(&conn, "validation", &date).ok()?;
+            let summary =
+                tracker_db::summary::for_day_at(&conn, "validation", &date, &date).ok()?;
             let actual = summary.nutrients.iter().find(|(key, _)| key == "energy")?.1;
             Some((actual - reference).abs())
         })
@@ -321,7 +322,7 @@ mod tests {
         assert_eq!(entries[1].grams, 200.0);
         let first_time = &entries[0].eaten_at;
         assert!(first_time.starts_with("2026-01-01T06:00:00-05:00"));
-        let totals = summary::for_day(&conn, "user", "2026-01-01").unwrap();
+        let totals = summary::for_day_at(&conn, "user", "2026-01-01", "2026-01-02").unwrap();
         assert!(totals.logged);
         assert_eq!(totals.nutrients, vec![("energy".into(), 400.0)]);
     }

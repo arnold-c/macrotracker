@@ -241,13 +241,10 @@ pub fn route() -> Router<AppState> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ProgramReports, ProgramSummary, Report, reports};
+    use super::{ProgramReports, reports};
     use crate::reporting::expenditure_history_at;
-    use crate::reporting::{FallbackDate, TrendPoint, fill_causal_trend};
     use axum::http::StatusCode;
-    use chrono::Datelike;
     use chrono::NaiveDate;
-    use tracker_db::rusqlite::Connection;
     #[tokio::test]
     async fn target_weight_endpoint_edits_archived_programs_and_checks_ownership() {
         use axum::{body::Body, http::Request};
@@ -582,10 +579,6 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         let dashboards = reports(&conn, "user", end).unwrap();
-        assert_eq!(
-            serde_json::to_value(&dashboards).unwrap(),
-            serde_json::to_value(legacy_reports(&conn, "user", end).unwrap()).unwrap()
-        );
         let source = ProgramReports::load(&conn, "user", end).unwrap();
         let summaries = source.summaries().unwrap();
         assert_eq!(
@@ -672,97 +665,5 @@ mod tests {
             before.iter().map(|p| p.kcal).collect::<Vec<_>>(),
             restored.iter().map(|p| p.kcal).collect::<Vec<_>>()
         );
-    }
-    // Temporary full materialization reference for the equivalence gate.
-    fn legacy_reports(
-        conn: &Connection,
-        user: &str,
-        end: NaiveDate,
-    ) -> tracker_db::rusqlite::Result<Vec<Report>> {
-        let programs = tracker_db::programs::timeline(conn, user, &end.to_string())?;
-        let mut history = expenditure_history_at(conn, user, end, &end.to_string())?;
-        let weights = tracker_db::weigh_ins::list(conn, user)?;
-        let measured: Vec<_> = weights
-            .iter()
-            .filter_map(|w| {
-                let date = NaiveDate::parse_from_str(&w.local_date, "%Y-%m-%d").ok()?;
-                (date <= end).then_some(tracker_core::trend::WeighIn {
-                    day: date.num_days_from_ce(),
-                    kg: w.kg,
-                })
-            })
-            .collect();
-        let _ = fill_causal_trend(&mut history, &measured, FallbackDate::ExactDay);
-        let mut result = Vec::new();
-        for program in programs {
-            let start = NaiveDate::parse_from_str(&program.started_on, "%Y-%m-%d")
-                .map_err(|_| crate::reporting::bad_estimate())?;
-            let through = program
-                .ended_on
-                .as_deref()
-                .map(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d"))
-                .transpose()
-                .map_err(|_| crate::reporting::bad_estimate())?
-                .unwrap_or(end)
-                .min(end);
-            if through < start {
-                continue;
-            }
-            let report_end = through.to_string();
-            let within =
-                |date: &str| date >= program.started_on.as_str() && date <= report_end.as_str();
-            let expenditure: Vec<_> = history
-                .iter()
-                .filter(|p| within(&p.date))
-                .cloned()
-                .collect();
-            let trend: Vec<_> = expenditure
-                .iter()
-                .filter_map(|p| {
-                    p.trend_kg.map(|kg| TrendPoint {
-                        date: p.date.clone(),
-                        kg,
-                    })
-                })
-                .collect();
-            let weigh_ins = weights
-                .iter()
-                .filter(|w| within(&w.local_date))
-                .map(|w| TrendPoint {
-                    date: w.local_date.clone(),
-                    kg: w.kg,
-                })
-                .collect();
-            let starting_weight_kg = trend.first().map(|p| p.kg);
-            let ending_weight_kg = trend.last().map(|p| p.kg);
-            let starting_expenditure = expenditure.iter().find_map(|p| p.kcal);
-            let ending_expenditure = expenditure.iter().rev().find_map(|p| p.kcal);
-            let logged_days = expenditure
-                .iter()
-                .filter(|p| p.intake_kcal.is_some())
-                .count();
-            result.push(Report {
-                summary: ProgramSummary {
-                    program,
-                    report_end,
-                    duration_days: (through - start).num_days() + 1,
-                    starting_weight_kg,
-                    ending_weight_kg,
-                    weight_change_kg: starting_weight_kg
-                        .zip(ending_weight_kg)
-                        .map(|(start, end)| end - start),
-                    starting_expenditure,
-                    ending_expenditure,
-                    expenditure_change: starting_expenditure
-                        .zip(ending_expenditure)
-                        .map(|(start, end)| end - start),
-                    logged_days,
-                },
-                expenditure,
-                trend,
-                weigh_ins,
-            });
-        }
-        Ok(result)
     }
 }

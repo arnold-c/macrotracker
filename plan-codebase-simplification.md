@@ -704,7 +704,11 @@ checks inferred target equivalence and exclusion of later measurements.
 Program-report date policy is documented, not changed. Backend gate
 `20261003T001911Z-11781` and frontend `20261003T001823Z-10979` passed
 after final relevant source edits. Both formatters succeeded. Server-clock
-wrapper removal remains separate.
+wrapper cleanup subsequently passed `20261003T003057Z-18820`: server
+history/target and db summary clock-overload pairs are removed, all callers
+are explicit. Legacy date-summary still uses the one request-context UTC
+fallback; import energy comparison reads totals without consulting a clock.
+The temporary program materializer was also removed after its gate.
 
 Current date policies:
 
@@ -727,7 +731,7 @@ yesterday's intake because the server still considers it "today".
       `/weight-trend`, `/targets/{date}`, and check-ins (additive), send it from
       the frontend, and use the calculation date as the evidence boundary for
       check-ins. Keep current-week versus historical check-in evidence limits.
-- [ ] Remove the server-clock variants (`expenditure_history`,
+- [x] Remove the server-clock variants (`expenditure_history`,
       `target_for_day`, `summary::for_day`) once no caller remains; the server
       clock fallback lives in exactly one function.
 - [x] Document the program-report date policy explicitly rather than changing
@@ -735,11 +739,18 @@ yesterday's intake because the server still considers it "today".
 
 ### 3E. One Progress request (additive, optional)
 
-- [ ] The Progress dashboard currently calls `/summary/today`, `/expenditure`,
+- [x] Evaluated (not adopted): the Progress dashboard currently calls `/summary/today`, `/expenditure`,
       `/weight-trend`, and `/programs`, each recomputing history. Evaluate an
       additive endpoint returning these together from one history. Adopt only
       if it removes frontend orchestration as well as server work; keep the
       existing endpoints for other views.
+
+3E decision: retain the current endpoint surface for now rather than add
+a combined API and another compatibility path during structural backend
+work. The current dashboard orchestration is small; the bounded per-request
+work and shared policies satisfy Phase 3 acceptance without an aggregate
+endpoint or cache. Re-evaluate only if the later frontend report ownership
+work yields a simpler single contract. This optional endpoint is not added.
 
 Tests throughout: prior-only/missing data, carried uncertainty, program
 isolation, historical edits, default and deleted programs, preferred week
