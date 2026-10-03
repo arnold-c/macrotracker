@@ -1,9 +1,9 @@
 <script lang="ts">
+  import { loadFoodDetail } from '../foods/food-detail';
   import { json } from '$lib/api';
   import EditDeleteAction from '../ui/EditDeleteAction.svelte';
   import { api, ApiError } from '../api';
   import { buildPortions, type MeasureInput } from '../foods/custom-portions';
-  import type { NutrientPer100g } from '../foods/nutrition';
   import type { Portion } from '../foods/portions';
   import {
     copyPortions,
@@ -77,12 +77,7 @@
       { quantity: Number(grams), label: 'g' },
     ]);
     if (!createdId || existingReference) {
-      const source = await api<{
-        brand: string | null;
-        barcodes: string[];
-        nutrients: NutrientPer100g[];
-        portions: Portion[];
-      }>(`/foods/${encodeURIComponent(foodId)}`);
+      const source = await loadFoodDetail(foodId);
       const payload = {
         name: name.trim(),
         brand: source.brand,
@@ -111,12 +106,7 @@
       }
     }
     // Retain the ID if loading/selecting fails: retry must not create duplicates.
-    const detail = await api<{
-      name: string;
-      brand: string | null;
-      portions: Portion[];
-      portion_reference: Reference | null;
-    }>(`/foods/${encodeURIComponent(createdId)}`);
+    const detail = await loadFoodDetail(createdId);
     const selection = selectMeasure
       ? (describedSelection(detail.portions, {
           quantity: Number(quantity),

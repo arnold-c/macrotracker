@@ -10,6 +10,7 @@
     type Source,
   } from './source-preferences';
   import { api } from '../api';
+  import { loadFoodDetail } from './food-detail';
   import type { Food, Results } from './food-search';
   import LastUsed from './LastUsed.svelte';
   import { foodTimeQuery } from './food-time';
@@ -62,9 +63,7 @@
     if (nutrition[food.id] || pendingNutrition.has(food.id)) return;
     pendingNutrition.add(food.id);
     try {
-      const detail = await api<{
-        nutrients: { key: string; amount_per_100g: number }[];
-      }>(`/foods/${encodeURIComponent(food.id)}`);
+      const detail = await loadFoodDetail(food.id);
       nutrition = { ...nutrition, [food.id]: detail.nutrients };
     } catch {
       error = 'Could not load nutrition for some foods';

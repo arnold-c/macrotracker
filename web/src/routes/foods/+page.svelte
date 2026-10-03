@@ -10,26 +10,20 @@
   import FoodSearch from '$lib/foods/FoodSearch.svelte';
   import LastUsed from '$lib/foods/LastUsed.svelte';
   import type { Food, Results } from '$lib/foods/food-search';
-  import { initialPortion, type Portion } from '$lib/foods/portions';
-  import { foodTimeQuery } from '$lib/foods/food-time';
+  import { initialPortion } from '$lib/foods/portions';
+  import { loadFoodDetail, type FoodDetail } from '$lib/foods/food-detail';
   import { withReplacement } from '$lib/foods/food-replacement';
   import DiaryQueue from '$lib/diary/DiaryQueue.svelte';
   import DiaryDateTime from '$lib/diary/DiaryDateTime.svelte';
   import { diaryQueue, diaryTime } from '$lib/diary/diary-queue';
   let replaceId = $state('');
 
-  interface Detail {
-    portions: Portion[];
-    default_portion_id: string;
-    default_quantity: number;
-    nutrients: { key: string; amount_per_100g: number }[];
-  }
 
   let date = $state('');
   let query = $state('');
   let results = $state<Results | null>(null);
   let selected = $state<Food | null>(null);
-  let detail = $state<Detail | null>(null);
+  let detail = $state<FoodDetail | null>(null);
   let portionId = $state('');
   let quantity = $state(1);
   let time = $state('12:00');
@@ -91,9 +85,7 @@
     detail = null;
     error = '';
     try {
-      const found = await api<Detail>(
-        `/foods/${food.id}?${foodTimeQuery(time)}`,
-      );
+      const found = await loadFoodDetail(food.id, { time });
       if (selected?.id === food.id) {
         detail = found;
         const initial = initialPortion(

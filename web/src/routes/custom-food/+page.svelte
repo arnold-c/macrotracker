@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loadFoodDetail } from '$lib/foods/food-detail';
   import { json } from '$lib/api';
   import EditDeleteAction from '$lib/ui/EditDeleteAction.svelte';
   import AppHeader from '$lib/ui/AppHeader.svelte';
@@ -313,14 +314,7 @@
     }
     const from = editId || params.get('from');
     if (from && !stagingId) {
-      api<{
-        portion_reference: Reference | null;
-        name: string;
-        brand: string | null;
-        barcodes: string[];
-        portions: { name: string; grams: number; is_label_serving: boolean }[];
-        nutrients: { key: string; amount_per_100g: number }[];
-      }>(`/foods/${encodeURIComponent(from)}`)
+      loadFoodDetail(from)
         .then((food) => {
           portionReference = food.portion_reference;
           const labelPortion =

@@ -1316,6 +1316,19 @@ from `describe`, `recipe`, `diary`, and `LibrarySection`).
 
 Acceptance: no route reads or writes recipe draft session keys directly.
 
+Phase 10 foundation: `foods/food-detail.ts` owns the complete wire response
+and uncached loader. All detail reads now use it (search/macros, manual and
+AI selection, recipe edit/copy/nutrition, custom-food seed, Library, diary
+edit/queue). Explicit meal context retains local clock defaults; omission
+retains latest-usage policy. Existing per-flow initialization/guards and
+retry identity remain unchanged; Library pure inputs project transport types.
+Loader tests cover encoding, context, fresh mutable reads and failed requests
+remaining errors rather than empty profiles. Frontend
+`20261003T034913Z-41560` passed: 354 tests, zero diagnostics, static build.
+Structural checkpoint only: shared request lifecycle, repeated recipe detail
+reads, selected-mass policy and draft ownership remain open. Formatter not
+rerun (prior denial).
+
 ## Phase 11 — Separate Settings and Administration
 
 Addresses R5 and part of N9.

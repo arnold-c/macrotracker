@@ -8,6 +8,7 @@
   import EditDeleteAction from '../ui/EditDeleteAction.svelte';
   import MacroSummary from '../progress/MacroSummary.svelte';
   import type { Portion } from '../foods/portions';
+  import { loadFoodDetail } from '../foods/food-detail';
 
   let {
     entryId,
@@ -68,9 +69,7 @@
     }));
     void Promise.all(
       items.map(async (item) => {
-        const food = await api<{ portions: Portion[] }>(
-          `/foods/${encodeURIComponent(item.food_id)}`,
-        );
+        const food = await loadFoodDetail(item.food_id);
         if (active) item.portions = food.portions;
       }),
     )

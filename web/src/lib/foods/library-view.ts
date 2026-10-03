@@ -1,12 +1,10 @@
-import type { NutrientPer100g } from './nutrition';
-import type { Portion } from './portions';
+import type { FoodDetail } from './food-detail';
 import type { PortionReference } from './serving-lookup';
 import { requiredRecipeNutrients } from '../recipes/recipe-nutrition';
 
-export interface LibraryFoodDetail {
+/** Pure Library projection; synthetic inputs need not include transport metadata. */
+export interface LibraryFoodDetail extends Pick<FoodDetail, 'nutrients' | 'portions'> {
   portion_reference?: PortionReference | null;
-  nutrients: NutrientPer100g[];
-  portions: (Portion & { is_label_serving?: boolean })[];
 }
 export interface LibraryRecipeDetail {
   cooked_grams: number;

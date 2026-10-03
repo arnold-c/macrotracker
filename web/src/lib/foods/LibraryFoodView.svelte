@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import PortionReference from './PortionReference.svelte';
   import { api } from '../api';
+  import { loadFoodDetail } from './food-detail';
   import type { Food } from './food-search';
   import { forPortion } from './nutrition';
   import {
@@ -33,7 +34,7 @@
     error = '';
     try {
       const [loadedFood, loadedRecipe, loadedDefinitions] = await Promise.all([
-        api<LibraryFoodDetail>(`/foods/${encodeURIComponent(food.id)}`),
+        loadFoodDetail(food.id),
         food.source === 'recipe'
           ? api<LibraryRecipeDetail>(`/recipes/${encodeURIComponent(food.id)}`)
           : Promise.resolve(null),

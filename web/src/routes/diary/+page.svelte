@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loadFoodDetail } from '$lib/foods/food-detail';
   import { reportQuery } from '$lib/api';
   import { json } from '$lib/api';
   import { onMount, tick } from 'svelte';
@@ -478,9 +479,7 @@
     error = '';
     try {
       const drafts = await queuedCopies(items, target, async (foodId) => {
-        const detail = await api<{ portions: Portion[] }>(
-          `/foods/${encodeURIComponent(foodId)}`,
-        );
+        const detail = await loadFoodDetail(foodId);
         return detail.portions;
       });
       diaryQueue.hydrate(sessionStorage);
@@ -610,9 +609,7 @@
     editQuantity = entry.quantity;
     try {
       const [detail, recipe] = await Promise.all([
-        api<{ portions: { id: string; name: string; grams: number }[] }>(
-          `/foods/${entry.food_id}`,
-        ),
+        loadFoodDetail(entry.food_id),
         entry.is_recipe
           ? api<DiaryRecipe>(`/diary/${encodeURIComponent(entry.id)}/recipe`)
           : Promise.resolve(null),

@@ -23,7 +23,7 @@
     type PortionReference as Reference,
   } from '$lib/foods/serving-lookup';
   import { initialPortion, type Portion } from '$lib/foods/portions';
-  import { foodTimeQuery } from '$lib/foods/food-time';
+  import { loadFoodDetail } from '$lib/foods/food-detail';
   let mealTime = $state('');
 
   type RecipeSource =
@@ -157,9 +157,7 @@
       return;
     pendingNutrition.add(foodId);
     try {
-      const detail = await api<{ nutrients: NutrientPer100g[] }>(
-        `/foods/${encodeURIComponent(foodId)}`,
-      );
+      const detail = await loadFoodDetail(foodId);
       nutrition = { ...nutrition, [foodId]: detail.nutrients };
       failedNutrition = { ...failedNutrition, [foodId]: false };
     } catch {
@@ -190,13 +188,7 @@
     if (!item.food_id) return;
     const foodId = item.food_id;
     try {
-      const detail = await api<{
-        brand: string | null;
-        portions: Portion[];
-        default_portion_id: string;
-        default_quantity: number;
-        portion_reference: Reference | null;
-      }>(`/foods/${encodeURIComponent(foodId)}?${foodTimeQuery(mealTime)}`);
+      const detail = await loadFoodDetail(foodId, { time: mealTime });
       if (item.food_id !== foodId) return;
       item.brand = detail.brand;
       item.portionReference = detail.portion_reference;
@@ -338,9 +330,7 @@
         results: null,
       }));
       for (const item of ingredients) void loadPortions(item);
-      const food = await api<{ nutrients: NutrientPer100g[] }>(
-        `/foods/${encodeURIComponent(id)}`,
-      );
+      const food = await loadFoodDetail(id);
       wholeNutrition = food.nutrients;
       savedGrams = detail.cooked_grams;
     } catch (cause) {

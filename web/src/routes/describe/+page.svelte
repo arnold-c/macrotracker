@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loadFoodDetail } from '$lib/foods/food-detail';
   import type { Portion } from '$lib/foods/portions';
   import { json } from '$lib/api';
   import AppHeader from '$lib/ui/AppHeader.svelte';
@@ -166,12 +167,7 @@
     row.portionReference = null;
     row.searching = false;
     try {
-      const detail = await api<{
-        portions: Portion[];
-        default_portion_id: string;
-        nutrients: NutrientPer100g[];
-        portion_reference: Reference | null;
-      }>(`/foods/${food.id}`);
+      const detail = await loadFoodDetail(food.id);
       if (row.foodId !== food.id) return;
       row.portions = detail.portions;
       row.nutrients = detail.nutrients;
