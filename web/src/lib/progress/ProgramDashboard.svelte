@@ -17,12 +17,13 @@
   } from './progress-summary';
   import { targetProjection } from './target-projection';
   import type { WeekStart } from '../diary/diary-calendar';
+  import type { WeightUnit } from './weigh-ins';
   let { id }: { id?: string } = $props();
   let weekStart = $state<WeekStart>('monday');
   let report = $state<Report | null>(null);
   let error = $state('');
   let sharedWindow = $state<{ start: number; end: number } | null>(null);
-  let unit = $state<'kg' | 'lb'>('kg');
+  let unit = $state<WeightUnit>('kg');
   const weight = (kg: number) => (unit === 'kg' ? kg : kg * 2.2046226218);
   $effect(() => {
     const programId = id;
@@ -54,7 +55,7 @@
   });
   let loading = $state(true);
   onMount(() => {
-    void api<{ weight_unit: 'kg' | 'lb'; week_start: WeekStart }>(
+    void api<{ weight_unit: WeightUnit; week_start: WeekStart }>(
       '/preferences',
     )
       .then((saved) => {

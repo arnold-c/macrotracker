@@ -4,7 +4,7 @@
   import { goto } from '$app/navigation';
   import AppHeader from '$lib/ui/AppHeader.svelte';
   import { api, localDay, deviceTimeZone } from '$lib/api';
-  type Unit = 'kg' | 'lb';
+  import type { WeightUnit as Unit } from '$lib/progress/weigh-ins';
   const poundsPerKg = 2.2046226218;
   let unit = $state<Unit>('kg');
   let day = $state('');

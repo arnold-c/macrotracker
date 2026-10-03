@@ -1229,6 +1229,15 @@ owner. User deleted the shallow module. Post-deletion frontend
 `20261003T034030Z-36352` passed: 351 tests, zero diagnostics, static build.
 No gesture orchestration changed; formatter not rerun (prior denial).
 
+Wire-type consolidation: `foods/portions.ts` owns Portion including optional
+wire label metadata; foods/describe no longer redeclare it. `progress/weigh-ins.ts`
+owns weigh-in records, kg trend records and WeightUnit. Weight pages, program
+creation/dashboard, navigation and progress summaries import those types.
+Chart value projections and workbook date/kg inputs remain distinct shapes.
+Post-edit frontend `20261003T034244Z-37761` passed: 351 tests, zero diagnostics,
+static build. No payload, conversion constant or calculation changes.
+Remaining food-detail duplication is reserved for Phase 10.
+
 ### 9B. Feature directories
 
 Suggested organization (adapt to actual dependencies):
@@ -1246,7 +1255,7 @@ web/src/lib/
   ui/           # genuinely shared navigation and presentation
 ```
 
-- [ ] Move one feature group per revision, colocating tests; update imports
+- [x] Move one feature group per revision, colocating tests; update imports
       directly with no permanent re-export bridges.
 - [ ] Merge single-function modules into their feature module when they have
       no independent consumer (candidates: `barcode.ts`, `food-search.ts`,

@@ -3,10 +3,7 @@ import { weekOf, type WeekStart } from '../diary/diary-calendar';
 import type { ExpenditurePoint } from './report-series';
 import type { ProgramSummary } from './programs';
 
-export interface WeightPoint {
-  date: string;
-  kg: number;
-}
+import type { TrendPoint as WeightPoint } from './weigh-ins';
 export interface ProgramReport {
   summary: ProgramSummary;
   expenditure: ExpenditurePoint[];

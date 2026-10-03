@@ -18,17 +18,11 @@
   let report = $state<ProgramReport | null>(null);
   let weekStart = $state<WeekStart>('monday');
 
-  interface WeighIn {
-    id: string;
-    measured_at: string;
-    local_date: string;
-    kg: number;
-  }
-  interface Trend {
-    date: string;
-    kg: number;
-  }
-  type Unit = 'kg' | 'lb';
+  import type {
+    WeighIn,
+    TrendPoint as Trend,
+    WeightUnit as Unit,
+  } from '$lib/progress/weigh-ins';
   const poundsPerKg = 2.2046226218;
   const inUnit = (kg: number, unit: Unit) =>
     unit === 'lb' ? kg * poundsPerKg : kg;

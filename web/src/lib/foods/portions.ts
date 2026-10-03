@@ -2,6 +2,8 @@ export interface Portion {
   id: string;
   name: string;
   grams: number;
+  /** Present on food-detail wire responses; synthetic measures may omit it. */
+  is_label_serving?: boolean;
 }
 
 export const GRAMS_ID = '1g';

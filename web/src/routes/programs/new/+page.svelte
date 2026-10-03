@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { WeightUnit } from '$lib/progress/weigh-ins';
   import { json } from '$lib/api';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -17,7 +18,7 @@
   }
   let rateKind = $state<'kg' | 'percent'>('percent');
   let rate = $state(-0.5);
-  let weightUnit = $state<'kg' | 'lb'>('kg');
+  let weightUnit = $state<WeightUnit>('kg');
   let targetWeightKg = $state<number | null>(null);
   const poundsPerKg = 2.2046226218;
   let targetWeight = $derived(
@@ -58,7 +59,7 @@
   }
   onMount(() => {
     void Promise.all([
-      api<{ weight_unit: 'kg' | 'lb' }>('/preferences'),
+      api<{ weight_unit: WeightUnit }>('/preferences'),
       apiOptional<Goal>('/goal'),
     ])
       .then(([preferences, goal]) => {

@@ -18,10 +18,7 @@
   import type { ProgramSpan } from '$lib/progress/programs';
   let programs = $state<ProgramSpan[]>([]);
 
-  interface TrendPoint {
-    date: string;
-    kg: number;
-  }
+  import type { TrendPoint } from './weigh-ins';
   let summary = $state<TodaySummary | null>(null);
   let weights = $state<TrendPoint[]>([]);
   let expenditure = $state<ExpenditureDay[]>([]);

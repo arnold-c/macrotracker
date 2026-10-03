@@ -10,7 +10,7 @@
   import FoodSearch from '$lib/foods/FoodSearch.svelte';
   import LastUsed from '$lib/foods/LastUsed.svelte';
   import type { Food, Results } from '$lib/foods/food-search';
-  import { initialPortion } from '$lib/foods/portions';
+  import { initialPortion, type Portion } from '$lib/foods/portions';
   import { foodTimeQuery } from '$lib/foods/food-time';
   import { withReplacement } from '$lib/foods/food-replacement';
   import DiaryQueue from '$lib/diary/DiaryQueue.svelte';
@@ -18,12 +18,6 @@
   import { diaryQueue, diaryTime } from '$lib/diary/diary-queue';
   let replaceId = $state('');
 
-  interface Portion {
-    id: string;
-    name: string;
-    grams: number;
-    is_label_serving: boolean;
-  }
   interface Detail {
     portions: Portion[];
     default_portion_id: string;

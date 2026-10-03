@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Portion } from '$lib/foods/portions';
   import { json } from '$lib/api';
   import AppHeader from '$lib/ui/AppHeader.svelte';
   import DiaryDateTime from '$lib/diary/DiaryDateTime.svelte';
@@ -38,12 +39,6 @@
     type RecipeReference,
   } from '$lib/recipes/recipe-reference';
 
-  interface Portion {
-    id: string;
-    name: string;
-    grams: number;
-    is_label_serving: boolean;
-  }
   interface Proposal extends DescribedSource {
     search: string;
     amount: number;

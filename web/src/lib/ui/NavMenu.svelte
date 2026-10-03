@@ -18,6 +18,7 @@
   import { api, apiOptional, localDay } from '../api';
   import { checkInDue, type CheckInTarget } from '../progress/weekly-check-in';
   import type { WeekStart } from '../diary/diary-calendar';
+  import type { WeighIn } from '../progress/weigh-ins';
 
   let weeklyReminder = $state(false);
 
@@ -40,7 +41,7 @@
     let active = true;
     async function refreshReminder() {
       try {
-        const measurements = await api<{ local_date: string }[]>('/weigh-ins');
+        const measurements = await api<WeighIn[]>('/weigh-ins');
         if (active) missingWeighIn = needsWeighIn(measurements);
         const today = localDay(new Date());
         const [preferences, target, goal] = await Promise.all([
