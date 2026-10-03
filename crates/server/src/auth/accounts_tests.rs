@@ -239,7 +239,8 @@ async fn multiple_admins_can_assign_roles_and_permissions_change_in_existing_ses
 }
 
 #[tokio::test]
-async fn last_admin_demotion_and_disabling_roll_back_including_session_revocation() {
+// All three refusals must retain the account, role and usable actor session.
+async fn last_admin_demotion_disabling_and_access_deletion_roll_back() {
     let fixture = Fixture::new(false);
     let (cookie, _) = fixture.login().await;
     for (suffix, body) in [
@@ -250,6 +251,10 @@ async fn last_admin_demotion_and_disabling_roll_back_including_session_revocatio
         (
             "status",
             serde_json::json!({"current_password":PASSWORD,"disabled":true}),
+        ),
+        (
+            "delete-access",
+            serde_json::json!({"current_password":PASSWORD}),
         ),
     ] {
         let response = fixture
@@ -284,6 +289,14 @@ async fn last_admin_demotion_and_disabling_roll_back_including_session_revocatio
                 .get::<_, bool>(0))
             .unwrap(),
         true
+    );
+    assert_eq!(
+        fixture
+            .conn()
+            .query_row("SELECT count(*) FROM auth_accounts", [], |row| row
+                .get::<_, i64>(0))
+            .unwrap(),
+        1
     );
 }
 

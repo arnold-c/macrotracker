@@ -1,3 +1,16 @@
+<script module lang="ts">
+  import type { ManagedAccount } from './auth';
+
+  // Presentation only: the server rechecks this under the write transaction.
+  export function isLastEnabledAdministrator(
+    target: ManagedAccount,
+    accounts: ManagedAccount[],
+  ): boolean {
+    return target.is_admin && !target.disabled &&
+      accounts.filter((account) => account.is_admin && !account.disabled).length === 1;
+  }
+</script>
+
 <script lang="ts">
   import { json } from '$lib/api';
   import { onMount } from 'svelte';
@@ -154,7 +167,8 @@
   <p>
     Multiple users can be administrators. Personal diaries and Library remain
     separate; administrator access does not switch you into another user's data.
-    The last enabled administrator cannot be demoted or disabled.
+    The last enabled administrator cannot be demoted, disabled or have access deleted.
+    The server rechecks permissions when each action is submitted.
   </p>
   <p>
     Disabling preserves records and prevents sign-in. Delete access permanently
@@ -197,7 +211,8 @@
             <td>
               <button
                 class="quiet"
-                disabled={busy}
+                disabled={busy || isLastEnabledAdministrator(account, accounts)}
+                title={isLastEnabledAdministrator(account, accounts) ? 'Add another enabled administrator before demoting this account' : undefined}
                 onclick={() => setRole(account)}
                 >{account.is_admin
                   ? 'Demote to user'
@@ -205,7 +220,8 @@
               >
               <button
                 class="quiet"
-                disabled={busy}
+                disabled={busy || isLastEnabledAdministrator(account, accounts)}
+                title={isLastEnabledAdministrator(account, accounts) ? 'Add another enabled administrator before disabling this account' : undefined}
                 onclick={() => setStatus(account)}
                 >{account.disabled
                   ? 'Enable account'
@@ -226,7 +242,8 @@
               >
               <button
                 class="quiet"
-                disabled={busy}
+                disabled={busy || isLastEnabledAdministrator(account, accounts)}
+                title={isLastEnabledAdministrator(account, accounts) ? 'Add another enabled administrator before deleting access' : undefined}
                 onclick={() => deleteAccess(account)}
                 >Delete access permanently</button
               >

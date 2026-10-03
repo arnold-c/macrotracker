@@ -1792,6 +1792,15 @@ consistent. New reports/requests are tracked separately from simplification:
       final diary edits. Both targeted embedded feature tests also pass.
 - [ ] Repeat compact mobile empty-hour drops and visibility persistence after
       reload/settings navigation; source/layout guards are not browser checks.
+- [x] Last-enabled-administrator demote/disable/delete-access controls are
+      disabled with explanations. Pure view policy distinguishes disabled
+      administrators and ordinary accounts. Existing transaction protection
+      also rejects access deletion; its regression explicitly retains account,
+      role and usable session across all three refusals.
+      Frontend `20261003T174650Z-4199` passes 440 tests/zero diagnostics/build;
+      backend `20261003T175037Z-6292` passes 207 server tests/default suites,
+      both after final relevant source/test edits. No active-session policy
+      change is assumed pending clarification.
 - [ ] Clarify “active account” restriction: current acting account versus any
       unexpired session. Last-enabled-admin protection already exists under the
       authorization transaction; UI must also communicate unavailable actions.

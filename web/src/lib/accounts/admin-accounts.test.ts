@@ -1,7 +1,8 @@
 import { afterEach, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import { authentication } from './auth';
-import AdminAccounts from './AdminAccounts.svelte';
+import AdminAccounts, { isLastEnabledAdministrator } from './AdminAccounts.svelte';
+import type { ManagedAccount } from './auth';
 import SettingsTabs from '../ui/SettingsTabs.svelte';
 import AdminTabs from './AdminTabs.svelte';
 
@@ -37,6 +38,20 @@ it('shows administrator account management only to administrators, while persona
   expect(
     render(AdminTabs, { props: { current: 'accounts' } }).body,
   ).not.toContain('/admin/accounts');
+});
+it('protects the last enabled administrator while allowing ordinary account actions', () => {
+  const admin: ManagedAccount = {
+    user_id: 'one', username: 'one', is_admin: true,
+    disabled: false, must_change_password: false,
+  };
+  const disabledAdmin = { ...admin, user_id: 'two', disabled: true };
+  const secondAdmin = { ...disabledAdmin, disabled: false };
+  const ordinary = { ...admin, user_id: 'ordinary', is_admin: false };
+  expect(isLastEnabledAdministrator(admin, [admin])).toBe(true);
+  expect(isLastEnabledAdministrator(admin, [admin, disabledAdmin, ordinary])).toBe(true);
+  expect(isLastEnabledAdministrator(admin, [admin, secondAdmin])).toBe(false);
+  expect(isLastEnabledAdministrator(ordinary, [admin, ordinary])).toBe(false);
+  expect(isLastEnabledAdministrator(disabledAdmin, [admin, disabledAdmin])).toBe(false);
 });
 it('makes reauthentication and non-destructive disable semantics explicit', () => {
   const { body } = render(AdminAccounts);
