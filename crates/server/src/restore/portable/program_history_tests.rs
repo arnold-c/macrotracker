@@ -3,7 +3,7 @@ use crate::restore::restore_fresh;
 
 fn reported_backup() -> Value {
     let source = source();
-    let mut backup = crate::import::backup(&source, "alice").unwrap();
+    let mut backup = crate::personal_export::backup(&source, "alice").unwrap();
     backup["tables"]["weigh_ins"][0]["local_date"] = "2024-08-14".into();
     let original = backup["tables"]["goals"][0].clone();
     let mut goals = Vec::new();
@@ -33,7 +33,7 @@ fn repaired_history_exports_and_round_trips_with_retained_version_targets() {
     // canonical export, never the older JSON.
     let mut recovered = tracker_db::open_in_memory().unwrap();
     assert_eq!(restore_fresh(&mut recovered, &backup).unwrap(), "alice");
-    let exported = crate::import::backup(&recovered, "alice").unwrap();
+    let exported = crate::personal_export::backup(&recovered, "alice").unwrap();
     let programs = tracker_db::programs::timeline(&recovered, "alice", "2026-10-01").unwrap();
     assert_eq!(programs.len(), 2);
     assert_eq!(programs[0].started_on, "2024-08-14");
@@ -92,12 +92,15 @@ fn personal_import_rejects_legacy_programs_without_repairing_or_writing() {
     let backup = reported_backup();
     let original = backup.clone();
     let conn = destination();
-    let before = crate::import::backup(&conn, "bob").unwrap();
+    let before = crate::personal_export::backup(&conn, "bob").unwrap();
     let error = prepare(&conn, "bob", &backup, &categories(&["programs"])).unwrap_err();
     assert!(error.contains("canonical history"));
     assert!(error.contains("Create a new export"));
     assert_eq!(backup, original);
-    assert_eq!(crate::import::backup(&conn, "bob").unwrap(), before);
+    assert_eq!(
+        crate::personal_export::backup(&conn, "bob").unwrap(),
+        before
+    );
 }
 
 #[test]
@@ -108,12 +111,15 @@ fn personal_import_does_not_repair_bad_intervals_even_with_canonical_metadata() 
     }
     let original = backup.clone();
     let mut conn = destination();
-    let before = crate::import::backup(&conn, "bob").unwrap();
+    let before = crate::personal_export::backup(&conn, "bob").unwrap();
     let prepared = prepare(&conn, "bob", &backup, &categories(&["programs", "weights"])).unwrap();
     assert!(transfer(&mut conn, "bob", &prepared, &Resolutions::default(), false).is_err());
     assert!(transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).is_err());
     assert_eq!(backup, original);
-    assert_eq!(crate::import::backup(&conn, "bob").unwrap(), before);
+    assert_eq!(
+        crate::personal_export::backup(&conn, "bob").unwrap(),
+        before
+    );
     // A schema-valid file with bad program dates can still supply unrelated
     // categories, without changing or importing its goal history.
     let weights = prepare(&conn, "bob", &backup, &categories(&["weights"])).unwrap();
@@ -139,7 +145,7 @@ async fn personal_endpoints_reject_legacy_program_metadata_with_an_actionable_er
     let conn = tracker_db::open(&database).unwrap();
     conn.execute("INSERT INTO users(id) VALUES ('bob')", [])
         .unwrap();
-    let before = crate::import::backup(&conn, "bob").unwrap();
+    let before = crate::personal_export::backup(&conn, "bob").unwrap();
     let app = crate::request_context::fixture_app(crate::Owner {
         database: database.into(),
         user_id: "bob".into(),
@@ -168,7 +174,10 @@ async fn personal_endpoints_reject_legacy_program_metadata_with_an_actionable_er
                 .contains("Create a new export")
         );
     }
-    assert_eq!(crate::import::backup(&conn, "bob").unwrap(), before);
+    assert_eq!(
+        crate::personal_export::backup(&conn, "bob").unwrap(),
+        before
+    );
 }
 
 fn boundary_change() -> (Connection, Value, Resolutions) {
@@ -176,7 +185,7 @@ fn boundary_change() -> (Connection, Value, Resolutions) {
     conn.execute_batch("UPDATE goals SET ended_on='2026-01-31';
         INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on,prior_mean,prior_sd)
         VALUES ('second','alice',0,1.5,0.8,'2026-02-01',2200,440);").unwrap();
-    let mut backup = crate::import::backup(&conn, "alice").unwrap();
+    let mut backup = crate::personal_export::backup(&conn, "alice").unwrap();
     for goal in backup["tables"]["goals"].as_array_mut().unwrap() {
         if goal["id"] == "goal" {
             goal["ended_on"] = "2026-02-14".into();
@@ -210,7 +219,7 @@ fn reviewed_compatible_boundary_changes_are_applied_as_one_interval_batch() {
 #[test]
 fn failure_after_staged_program_writes_rolls_back_dates_visibility_and_targets() {
     let (mut conn, mut prepared, choices) = boundary_change();
-    let before = crate::import::backup(&conn, "alice").unwrap();
+    let before = crate::personal_export::backup(&conn, "alice").unwrap();
     prepared["tables"]["targets"][0]["calories"] = 2500.into();
     conn.execute_batch(
         "CREATE TEMP TRIGGER fail_target_restore BEFORE UPDATE ON targets
@@ -218,7 +227,10 @@ fn failure_after_staged_program_writes_rolls_back_dates_visibility_and_targets()
     )
     .unwrap();
     assert!(transfer(&mut conn, "alice", &prepared, &choices, true).is_err());
-    assert_eq!(crate::import::backup(&conn, "alice").unwrap(), before);
+    assert_eq!(
+        crate::personal_export::backup(&conn, "alice").unwrap(),
+        before
+    );
 }
 
 #[test]
@@ -257,7 +269,7 @@ fn copying_a_pending_configuration_onto_existing_data_has_stable_import_identity
         &tracker_db::goals::ProgramInput::configuration("alice", Some(0.0), None, 1.5, 0.8),
     )
     .unwrap();
-    let backup = crate::import::backup(&source, "alice").unwrap();
+    let backup = crate::personal_export::backup(&source, "alice").unwrap();
     let mut conn = destination();
     conn.execute(
         "INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)

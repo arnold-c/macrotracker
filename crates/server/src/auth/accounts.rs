@@ -205,7 +205,7 @@ async fn export_account(
             ));
         }
         // Already inside the authorization transaction: do not open a nested backup transaction.
-        crate::import::backup_tables(tx, &user).map_err(server_error)
+        crate::personal_export::backup_tables(tx, &user).map_err(server_error)
     })
     .await?;
     Ok((

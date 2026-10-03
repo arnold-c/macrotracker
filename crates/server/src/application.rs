@@ -1,8 +1,8 @@
 //! Route composition; authentication is applied by startup and auth fixtures.
 use crate::{
     AppState, ai_debug, ai_key, custom_foods, describe, diary, food_api, food_classifier, goals,
-    import, label_scan, library, programs, recipe_import, recipes, reporting, restore,
-    serving_lookup, sharing, user_settings, weigh_ins,
+    import, label_scan, library, personal_export, programs, recipe_import, recipes, reporting,
+    restore, serving_lookup, sharing, user_settings, weigh_ins,
 };
 use axum::{Router, routing::get};
 
@@ -17,6 +17,7 @@ pub(crate) fn app(state: AppState) -> Router {
         .merge(weigh_ins::route())
         .merge(food_api::route())
         .merge(import::route())
+        .merge(personal_export::route())
         .merge(programs::route())
         .merge(label_scan::route())
         .merge(ai_debug::route())

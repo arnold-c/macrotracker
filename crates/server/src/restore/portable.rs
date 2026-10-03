@@ -360,7 +360,9 @@ fn validate_program_merge(
                 .map(|s| s.to_string())
                 .collect();
             let values = statement
-                .query_map([owner], |r| crate::import::row_to_object(r, &columns))
+                .query_map([owner], |r| {
+                    crate::personal_export::row_to_object(r, &columns)
+                })
                 .map_err(|e| e.to_string())?
                 .collect::<tracker_db::rusqlite::Result<Vec<_>>>()
                 .map_err(|e| e.to_string())?;
@@ -515,7 +517,9 @@ fn transfer(
                 .map(|s| s.to_string())
                 .collect();
             let existing = statement
-                .query_map([target_id], |r| crate::import::row_to_object(r, &columns))
+                .query_map([target_id], |r| {
+                    crate::personal_export::row_to_object(r, &columns)
+                })
                 .map_err(|e| e.to_string())?
                 .collect::<tracker_db::rusqlite::Result<Vec<_>>>()
                 .map_err(|e| e.to_string())?;
@@ -598,7 +602,7 @@ fn transfer(
 
 async fn export_handler(state: Owner) -> Result<impl axum::response::IntoResponse, ApiError> {
     let backup = blocking(state, |conn, owner| {
-        let mut backup = crate::import::backup(conn, owner)?;
+        let mut backup = crate::personal_export::backup(conn, owner)?;
         backup["format"] = PORTABLE_FORMAT.into();
         // Remove operational queues and tombstones via the same selection
         // used by import, while keeping the source IDs in the export.

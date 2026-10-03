@@ -14,7 +14,7 @@ fn shared_catalogue_matches_are_remapped_but_never_overwritten() {
         INSERT INTO food_nutrients(food_id,nutrient_key,amount_per_100g) VALUES ('old','energy',89);
         INSERT INTO log_entries(id,user_id,food_id,portion_id,quantity,grams,eaten_at,local_date,time_zone)
             VALUES ('entry','test','old','old-portion',1,118,'2026-01-01T12:00:00Z','2026-01-01','UTC');").unwrap();
-    let backup = crate::import::backup(&source, "test").unwrap();
+    let backup = crate::personal_export::backup(&source, "test").unwrap();
     let mut target = tracker_db::open_in_memory().unwrap();
     target.execute_batch("INSERT INTO users(id) VALUES ('test');
         INSERT INTO foods(id,source,source_id,name) VALUES ('new','cnf','42','Current banana');
@@ -66,7 +66,7 @@ fn shared_catalogue_matches_are_remapped_but_never_overwritten() {
 fn unowned_catalogue_children_cannot_be_smuggled_into_a_restore() {
     let source = tracker_db::open_in_memory().unwrap();
     seeded(&source);
-    let mut backup = crate::import::backup(&source, "test").unwrap();
+    let mut backup = crate::personal_export::backup(&source, "test").unwrap();
     backup["tables"]["food_nutrients"][0]["food_id"] = "theirs".into();
     let mut target = tracker_db::open_in_memory().unwrap();
     seeded(&target);
@@ -125,7 +125,7 @@ fn one_time_recipe_variants_round_trip_without_becoming_library_recipes() {
         }],
     )
     .unwrap();
-    let backup = crate::import::backup(&source, "test").unwrap();
+    let backup = crate::personal_export::backup(&source, "test").unwrap();
     let mut target = tracker_db::open_in_memory().unwrap();
     target
         .execute("INSERT INTO users(id) VALUES ('test')", [])
@@ -163,7 +163,7 @@ fn serving_evidence_round_trips_and_old_backups_restore_without_it() {
             [&reference],
         )
         .unwrap();
-    let backup = crate::import::backup(&source, "test").unwrap();
+    let backup = crate::personal_export::backup(&source, "test").unwrap();
     let mut target = tracker_db::open_in_memory().unwrap();
     target
         .execute("INSERT INTO users(id) VALUES ('test')", [])
@@ -205,7 +205,7 @@ fn restores_library_queue_and_upgrades_pre_library_backups() {
     let source = tracker_db::open_in_memory().unwrap();
     seeded(&source);
     source.execute("INSERT INTO library_imports(id,user_id,food_id,category,name,payload,state) VALUES ('job','test','mine','custom','My food','{}','running')",[]).unwrap();
-    let backup = crate::import::backup(&source, "test").unwrap();
+    let backup = crate::personal_export::backup(&source, "test").unwrap();
     let mut target = tracker_db::open_in_memory().unwrap();
     target
         .execute("INSERT INTO users(id) VALUES ('test')", [])
@@ -246,7 +246,7 @@ fn recipe_provenance_round_trips_and_legacy_backups_default_to_unknown_source() 
         Some("https://example.com/reference"),
     )
     .unwrap();
-    let backup = crate::import::backup(&source, "test").unwrap();
+    let backup = crate::personal_export::backup(&source, "test").unwrap();
     let mut target = tracker_db::open_in_memory().unwrap();
     target
         .execute_batch(
@@ -340,7 +340,7 @@ async fn backup_reset_restore_preserves_user_data_and_reference_catalogue() {
     let database = dir.path().join("tracker.sqlite");
     let conn = tracker_db::open(&database).unwrap();
     seeded(&conn);
-    let original = crate::import::backup(&conn, "test").unwrap();
+    let original = crate::personal_export::backup(&conn, "test").unwrap();
     drop(conn);
     let router = crate::request_context::fixture_app(crate::Owner {
         database: database.clone().into(),
@@ -358,7 +358,7 @@ async fn backup_reset_restore_preserves_user_data_and_reference_catalogue() {
     assert_eq!(status, StatusCode::OK, "{result}");
     assert!(result["rows"].as_u64().unwrap() >= 6);
     let conn = tracker_db::open_existing(&database).unwrap();
-    let mut restored_backup = crate::import::backup(&conn, "test").unwrap();
+    let mut restored_backup = crate::personal_export::backup(&conn, "test").unwrap();
     let mut expected = original.clone();
     // seq is an internal FTS rowid, not a portable food identifier.
     restored_backup["tables"]["foods"][0]
@@ -394,7 +394,7 @@ async fn preview_reports_new_identical_and_conflicting_rows_without_writing() {
     let database = dir.path().join("tracker.sqlite");
     let conn = tracker_db::open(&database).unwrap();
     seeded(&conn);
-    let mut backup = crate::import::backup(&conn, "test").unwrap();
+    let mut backup = crate::personal_export::backup(&conn, "test").unwrap();
     backup["tables"]["weigh_ins"][0]["kg"] = 81.5.into();
     backup["tables"]["weigh_ins"]
         .as_array_mut()
@@ -440,7 +440,7 @@ async fn restore_requires_a_decision_for_every_conflict_then_applies_it() {
     let database = dir.path().join("tracker.sqlite");
     let conn = tracker_db::open(&database).unwrap();
     seeded(&conn);
-    let mut backup = crate::import::backup(&conn, "test").unwrap();
+    let mut backup = crate::personal_export::backup(&conn, "test").unwrap();
     backup["tables"]["weigh_ins"][0]["kg"] = 81.5.into();
     drop(conn);
     let router = crate::request_context::fixture_app(crate::Owner {
@@ -488,7 +488,7 @@ fn rows_match_by_natural_key_when_ids_differ_after_a_reimport() {
         UPDATE foods SET source='import', source_id='test:My food' WHERE id='mine';",
     )
     .unwrap();
-    let backup = crate::import::backup(&conn, "test").unwrap();
+    let backup = crate::personal_export::backup(&conn, "test").unwrap();
     // Simulate a reset followed by a re-import that generated new ids.
     conn.execute_batch(
         "PRAGMA foreign_keys=OFF;
@@ -523,7 +523,7 @@ fn rows_match_by_natural_key_when_ids_differ_after_a_reimport() {
 fn id_collision_with_another_users_row_is_a_conflict_that_can_only_be_kept() {
     let mut conn = tracker_db::open_in_memory().unwrap();
     seeded(&conn);
-    let mut backup = crate::import::backup(&conn, "test").unwrap();
+    let mut backup = crate::personal_export::backup(&conn, "test").unwrap();
     // A different weigh-in of this user whose id belongs to another user's row.
     conn.execute(
         "INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)
@@ -562,7 +562,7 @@ fn foreign_recipe_ingredient_ids_are_neither_disclosed_nor_replaced() {
     seeded(&conn);
     conn.execute_batch("INSERT INTO recipes(id,user_id,food_id,cooked_grams,servings) VALUES ('mine-recipe','test','mine',100,1),('other-recipe','other','theirs',100,1);
         INSERT INTO recipe_ingredients(id,recipe_id,food_id,grams,position) VALUES ('mine-child','mine-recipe','reference',100,0),('taken-child','other-recipe','theirs',77,0);").unwrap();
-    let mut backup = crate::import::backup(&conn, "test").unwrap();
+    let mut backup = crate::personal_export::backup(&conn, "test").unwrap();
     backup["tables"]["recipe_ingredients"][0]["id"] = "taken-child".into();
     backup["tables"]["recipe_ingredients"][0]["position"] = 1.into();
     let report = preview(&mut conn, "test", &backup).unwrap();
@@ -594,7 +594,7 @@ fn foreign_recipe_ingredient_ids_are_neither_disclosed_nor_replaced() {
 fn recovery_cannot_attach_guessed_foreign_dependencies() {
     let mut conn = tracker_db::open_in_memory().unwrap();
     seeded(&conn);
-    let mut backup = crate::import::backup(&conn, "test").unwrap();
+    let mut backup = crate::personal_export::backup(&conn, "test").unwrap();
     backup["tables"]["log_entries"][0]["food_id"] = "theirs".into();
     assert!(preview(&mut conn, "test", &backup).is_err());
     assert!(restore(&mut conn, "test", &backup, &keep_all()).is_err());
@@ -621,7 +621,7 @@ fn restores_backups_larger_than_one_hundred_thousand_rows() {
         [],
     )
     .unwrap();
-    let backup = crate::import::backup(&conn, "test").unwrap();
+    let backup = crate::personal_export::backup(&conn, "test").unwrap();
     conn.execute_batch("DELETE FROM log_entries; DELETE FROM foods;")
         .unwrap();
     let report = restore(&mut conn, "test", &backup, &keep_all()).unwrap();
@@ -633,7 +633,7 @@ fn late_foreign_key_failure_rolls_back_every_insert() {
     let mut conn = tracker_db::open_in_memory().unwrap();
     conn.execute("INSERT INTO users(id) VALUES ('test')", [])
         .unwrap();
-    let before = crate::import::backup(&conn, "test").unwrap();
+    let before = crate::personal_export::backup(&conn, "test").unwrap();
     let mut invalid = before.clone();
     invalid["tables"]["foods"] = serde_json::json!([{
         "seq": 10, "id": "new-food", "user_id": "test", "source": "custom",
@@ -649,7 +649,10 @@ fn late_foreign_key_failure_rolls_back_every_insert() {
         "deleted_at": null, "import_key": null
     }]);
     assert!(restore(&mut conn, "test", &invalid, &keep_all()).is_err());
-    assert_eq!(crate::import::backup(&conn, "test").unwrap(), before);
+    assert_eq!(
+        crate::personal_export::backup(&conn, "test").unwrap(),
+        before
+    );
 }
 
 #[test]
@@ -657,12 +660,15 @@ fn malformed_or_cross_user_backup_cannot_partially_restore() {
     let mut conn = tracker_db::open_in_memory().unwrap();
     conn.execute("INSERT INTO users(id) VALUES ('test')", [])
         .unwrap();
-    let original = crate::import::backup(&conn, "test").unwrap();
+    let original = crate::personal_export::backup(&conn, "test").unwrap();
     let mut invalid = original.clone();
     invalid["tables"]["weigh_ins"] = serde_json::json!([{"id": "bad"}]);
     assert!(restore(&mut conn, "test", &invalid, &keep_all()).is_err());
     invalid = original.clone();
     invalid["user_id"] = "other".into();
     assert!(restore(&mut conn, "test", &invalid, &keep_all()).is_err());
-    assert_eq!(crate::import::backup(&conn, "test").unwrap(), original);
+    assert_eq!(
+        crate::personal_export::backup(&conn, "test").unwrap(),
+        original
+    );
 }

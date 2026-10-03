@@ -548,7 +548,7 @@ async fn concurrent_sessions_isolate_reads_writes_foreign_ids_and_portable_impor
             .status(),
         StatusCode::NOT_FOUND
     );
-    let backup = crate::import::backup(&conn, "legacy").unwrap();
+    let backup = crate::personal_export::backup(&conn, "legacy").unwrap();
     let recovery = serde_json::json!({"backup":backup,"confirmation":"RESTORE"});
     assert_eq!(
         fixture

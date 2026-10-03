@@ -459,7 +459,7 @@ fn lookup(
         .query(params_from_iter(values))
         .map_err(|e| e.to_string())?;
     match found.next().map_err(|e| e.to_string())? {
-        Some(row) => crate::import::row_to_object(row, &names)
+        Some(row) => crate::personal_export::row_to_object(row, &names)
             .map(Some)
             .map_err(|e| e.to_string()),
         None => Ok(None),

@@ -74,7 +74,7 @@ mod tests {
             .iter()
             .find(|food| food.name == "Soup")
             .unwrap();
-        let backup = crate::import::backup(&conn, "bob").unwrap();
+        let backup = crate::personal_export::backup(&conn, "bob").unwrap();
         assert!(backup["tables"].get("shared_food_copies").is_none());
         assert!(
             !backup["tables"]["foods"]

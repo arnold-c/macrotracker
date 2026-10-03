@@ -1084,18 +1084,18 @@ MacroFactor ingestion; table lists are repeated in `import.rs` (`USER_TABLES`),
 `restore.rs` (`spec(...)` list and a second name list), `restore/portable.rs`,
 and maintenance reset ordering.
 
-- [ ] Separate MacroFactor ingestion from personal export/reset/recovery.
-- [ ] Inventory export table lists, restore specs, ownership checks,
+- [x] Separate MacroFactor ingestion from personal export/reset/recovery.
+- [x] Inventory export table lists, restore specs, ownership checks,
       dependencies, defaults, format identifiers, and reset ordering.
 - [x] Consolidate shared table knowledge where semantics match; encode
       differing operation policies explicitly.
-- [ ] Preserve foreign-key ordering, natural-key/NULL identity rules,
+- [x] Preserve foreign-key ordering, natural-key/NULL identity rules,
       tombstones, dependency bundling, hidden variants, consistent snapshots,
       portable identity remapping, graph limits, cycle rejection, conflict
       preview/revalidation, keep/replace review, obsolete child removal,
       atomic writes, canonical-only program import, fresh-database restore
       refusal-to-overwrite, and recovery-only compatibility upgrades.
-- [ ] Tests: table coverage and round-trips across all personal categories;
+- [x] Tests: table coverage and round-trips across all personal categories;
       credential/session exclusion; foreign owner rejection; repeat import;
       malformed dependencies; overlapping programs; concurrent changes;
       rollback.
@@ -1111,6 +1111,15 @@ from personal export/recovery and direct reset. A separate test checks
 recovery spec coverage; every direct-owner table must have explicit reset SQL.
 Backend `20261002T214822Z-58913` passed. Ingestion/export separation and the
 remaining format inventory are still open; Phase 8 is not wholly complete.
+
+Phase 8 follow-up: `personal_export.rs` now owns unchanged snapshot/CSV/reset
+code and its tests; all recovery, portable, maintenance and account callers
+reference it explicitly. Routes, format IDs, body limits and transactions
+are unchanged. No compatibility aliases remain in MacroFactor ingestion.
+Policy inventory: `docs/personal-format-inventory.md`. Existing classified
+schema, recovery, portable/program, account and maintenance suites pass:
+backend `20261003T024152Z-92373`, exit 0. Formatting succeeded. This is
+structural isolation, not generic policy merging or manual acceptance.
 
 Acceptance: a test fails if a personal table is added to the schema without
 being classified for export, restore, and reset.

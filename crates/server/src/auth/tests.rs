@@ -123,14 +123,17 @@ async fn local_recovery_revokes_sessions_preserves_data_and_requires_password_ch
     let (first, _) = fixture.login().await;
     let (second, _) = fixture.login().await;
     let mut conn = fixture.conn();
-    let backup = crate::import::backup(&conn, "legacy").unwrap();
+    let backup = crate::personal_export::backup(&conn, "legacy").unwrap();
     conn.execute("UPDATE auth_accounts SET disabled=1", [])
         .unwrap();
     assert_eq!(
         recover_admin(&mut conn, "legacy", "recovered temporary password").unwrap(),
         "username"
     );
-    assert_eq!(crate::import::backup(&conn, "legacy").unwrap(), backup);
+    assert_eq!(
+        crate::personal_export::backup(&conn, "legacy").unwrap(),
+        backup
+    );
     assert_eq!(
         conn.query_row("SELECT count(*) FROM auth_sessions", [], |r| r
             .get::<_, i64>(0))

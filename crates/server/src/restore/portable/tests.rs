@@ -40,7 +40,7 @@ fn categories(values: &[&str]) -> Vec<String> {
 #[test]
 fn cross_account_import_copies_dependencies_and_is_repeatable_without_credentials() {
     let source = source();
-    let backup = crate::import::backup(&source, "alice").unwrap();
+    let backup = crate::personal_export::backup(&source, "alice").unwrap();
     let mut conn = destination();
     let selected = categories(&["diary", "library", "weights", "programs"]);
     let personal = prepare(&conn, "bob", &backup, &selected).unwrap();
@@ -98,7 +98,7 @@ fn same_week_targets_for_different_programs_survive_personal_import_and_reimport
         VALUES ('restart','alice',0,1.5,0.8,'2026-01-07',2600,480);
         INSERT INTO targets(id,user_id,goal_id,week_start,calories,protein_g,fat_g,carbohydrate_g,fibre_g)
         VALUES ('restart-target','alice','restart','2026-01-05',2600,100,60,400,35);").unwrap();
-    let backup = crate::import::backup(&source, "alice").unwrap();
+    let backup = crate::personal_export::backup(&source, "alice").unwrap();
     let mut conn = destination();
     let selected = categories(&["programs"]);
     let prepared = prepare(&conn, "bob", &backup, &selected).unwrap();
@@ -133,7 +133,7 @@ fn same_week_targets_for_different_programs_survive_personal_import_and_reimport
 #[test]
 fn category_selection_never_imports_other_categories_and_diary_dependencies_are_hidden() {
     let source = source();
-    let backup = crate::import::backup(&source, "alice").unwrap();
+    let backup = crate::personal_export::backup(&source, "alice").unwrap();
     for category in CATEGORIES {
         let mut conn = destination();
         let prepared = prepare(&conn, "bob", &backup, &categories(&[category])).unwrap();
@@ -170,7 +170,7 @@ fn category_selection_never_imports_other_categories_and_diary_dependencies_are_
 #[test]
 fn differing_duplicates_require_review_and_can_be_kept_or_replaced_atomically() {
     let source = source();
-    let backup = crate::import::backup(&source, "alice").unwrap();
+    let backup = crate::personal_export::backup(&source, "alice").unwrap();
     let mut conn = destination();
     let personal = prepare(&conn, "bob", &backup, &categories(&["weights"])).unwrap();
     restore(&mut conn, "bob", &personal, &Resolutions::default()).unwrap();
@@ -206,7 +206,7 @@ fn differing_duplicates_require_review_and_can_be_kept_or_replaced_atomically() 
 #[test]
 fn foreign_dependencies_invalid_categories_and_mixed_ownership_are_rejected() {
     let source = source();
-    let backup = crate::import::backup(&source, "alice").unwrap();
+    let backup = crate::personal_export::backup(&source, "alice").unwrap();
     let conn = destination();
     assert!(prepare(&conn, "bob", &backup, &[]).is_err());
     assert!(prepare(&conn, "bob", &backup, &categories(&["credentials"])).is_err());
@@ -224,7 +224,7 @@ fn cyclic_recipes_are_rejected_and_program_duplicates_are_reviewed() {
     source
         .execute("UPDATE recipe_ingredients SET food_id='food'", [])
         .unwrap();
-    let backup = crate::import::backup(&source, "alice").unwrap();
+    let backup = crate::personal_export::backup(&source, "alice").unwrap();
     let mut conn = destination();
     assert!(prepare(&conn, "bob", &backup, &categories(&["library"])).is_err());
     conn.execute("INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on) VALUES ('local-goal','bob',-0.2,1.5,0.8,'2026-01-01')", []).unwrap();
@@ -236,7 +236,7 @@ fn cyclic_recipes_are_rejected_and_program_duplicates_are_reviewed() {
 #[test]
 fn obsolete_snapshot_values_are_reviewed_then_removed_only_with_explicit_replace() {
     let source = source();
-    let backup = crate::import::backup(&source, "alice").unwrap();
+    let backup = crate::personal_export::backup(&source, "alice").unwrap();
     let mut conn = destination();
     let prepared = prepare(&conn, "bob", &backup, &categories(&["diary"])).unwrap();
     transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).unwrap();
@@ -309,7 +309,7 @@ fn legacy_source() -> (Connection, String, String) {
 #[test]
 fn legacy_goal_versions_and_saved_targets_survive_preview_import_and_reimport() {
     let (source, archived, active) = legacy_source();
-    let backup = crate::import::backup(&source, "alice").unwrap();
+    let backup = crate::personal_export::backup(&source, "alice").unwrap();
     let mut conn = destination();
     let prepared = prepare(&conn, "bob", &backup, &categories(&["programs"])).unwrap();
     assert_eq!(
@@ -409,7 +409,7 @@ fn legacy_goals_with_formula_priors_cached_by_reports_remain_portable() {
             .unwrap(),
         2
     );
-    let backup = crate::import::backup(&source, "alice").unwrap();
+    let backup = crate::personal_export::backup(&source, "alice").unwrap();
     let mut conn = destination();
     let prepared = prepare(&conn, "bob", &backup, &categories(&["programs"])).unwrap();
     transfer(&mut conn, "bob", &prepared, &Resolutions::default(), false).unwrap();
@@ -449,7 +449,7 @@ fn migrated_undated_versions_keep_their_original_boundaries_and_references() {
     let (source, archived, _) = legacy_source();
     // Retained configuration versions have no dated interval, but their
     // identities and saved-target references must remain distinct.
-    let backup = crate::import::backup(&source, "alice").unwrap();
+    let backup = crate::personal_export::backup(&source, "alice").unwrap();
     let mut conn = destination();
     let prepared = prepare(&conn, "bob", &backup, &categories(&["programs"])).unwrap();
     transfer(&mut conn, "bob", &prepared, &Resolutions::default(), true).unwrap();
@@ -484,7 +484,7 @@ fn replacing_the_live_legacy_configuration_requires_review_and_keeps_archives_se
     source
         .execute("UPDATE goals SET prior_mean=2400,prior_sd=480", [])
         .unwrap();
-    let backup = crate::import::backup(&source, "alice").unwrap();
+    let backup = crate::personal_export::backup(&source, "alice").unwrap();
     let mut conn = destination();
     conn.execute(
         "INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)
@@ -570,7 +570,7 @@ fn real_backwards_programs_and_unknown_legacy_markers_still_fail_atomically() {
         ("0001-01-01", "0000-01-01", true),
     ] {
         let source = source();
-        let mut backup = crate::import::backup(&source, "alice").unwrap();
+        let mut backup = crate::personal_export::backup(&source, "alice").unwrap();
         backup["tables"]["goals"][0]["started_on"] = start.into();
         backup["tables"]["goals"][0]["ended_on"] = end.into();
         if legacy {
@@ -602,7 +602,7 @@ fn real_backwards_programs_and_unknown_legacy_markers_still_fail_atomically() {
 #[test]
 fn incompatible_program_timelines_are_rejected_atomically_instead_of_resegmented() {
     let source = source();
-    let backup = crate::import::backup(&source, "alice").unwrap();
+    let backup = crate::personal_export::backup(&source, "alice").unwrap();
     let mut conn = destination();
     conn.execute("INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on) VALUES ('future','bob',0,1.5,0.8,'2027-01-01')", []).unwrap();
     let prepared = prepare(&conn, "bob", &backup, &categories(&["programs", "weights"])).unwrap();
@@ -651,7 +651,7 @@ fn incompatible_program_timelines_are_rejected_atomically_instead_of_resegmented
 #[test]
 fn absent_recipe_children_are_reviewed_after_natural_parent_id_remapping() {
     let source = source();
-    let mut backup = crate::import::backup(&source, "alice").unwrap();
+    let mut backup = crate::personal_export::backup(&source, "alice").unwrap();
     backup["user_id"] = "bob".into();
     for table in backup["tables"].as_object_mut().unwrap().values_mut() {
         for row in table.as_array_mut().unwrap() {
@@ -709,7 +709,7 @@ async fn legacy_personal_export_round_trips_programs_through_the_web_import_endp
     db.execute("INSERT INTO users(id) VALUES ('alice'),('bob')", [])
         .unwrap();
     let (source, _, _) = legacy_source();
-    let original = crate::import::backup(&source, "alice").unwrap();
+    let original = crate::personal_export::backup(&source, "alice").unwrap();
     restore(&mut db, "alice", &original, &Resolutions::default()).unwrap();
     let app = |owner: &str| {
         crate::request_context::fixture_app(crate::Owner {
@@ -766,7 +766,7 @@ async fn personal_export_is_importable_and_api_uses_its_owner_not_the_file_owner
     let mut db = tracker_db::open(&database).unwrap();
     db.execute("INSERT INTO users(id) VALUES ('alice'),('bob')", [])
         .unwrap();
-    let original = crate::import::backup(&source(), "alice").unwrap();
+    let original = crate::personal_export::backup(&source(), "alice").unwrap();
     restore(&mut db, "alice", &original, &Resolutions::default()).unwrap();
     let app = |owner: &str| {
         crate::request_context::fixture_app(crate::Owner {

@@ -130,7 +130,7 @@ fn write_backup(database: &Path, user_id: &str, directory: &Path) -> Result<Path
     if !known {
         return Err("Unknown user ID; no backup written".into());
     }
-    let backup = crate::import::backup(&conn, user_id)?;
+    let backup = crate::personal_export::backup(&conn, user_id)?;
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]

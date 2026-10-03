@@ -26,6 +26,7 @@ mod macro_reports;
 mod maintenance;
 mod off;
 mod personal_data;
+mod personal_export;
 mod programs;
 mod recipe_import;
 mod recipes;
