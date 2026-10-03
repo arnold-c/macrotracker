@@ -393,7 +393,7 @@ Retained historical accuracy figures are explicitly labeled historical.
       is unreachable because `DailySummary::logged` already requires
       `entry_count > 0`. Remove it, with a test pinning current behavior for
       empty, explicitly complete, and incomplete days.
-- [ ] Remove AI test-only entry points that duplicate `execute` once Phase 5
+- [x] Remove AI test-only entry points that duplicate `execute` once Phase 5
       consolidates the request API (track here, do it there).
 
 Execution note: the expenditure-history synthetic fixture now checks empty
@@ -867,17 +867,17 @@ Chains found:
 | Summary | `for_day` / `for_day_at` (removed in Phase 3) |
 | AI | `request` / `request_traced` / `request_checked` (+ test-only `request_with`, `request_checked_with`) |
 
-- [ ] For each chain, introduce one input struct (e.g. `SearchQuery`,
+- [x] For each chain, introduce one input struct (e.g. `SearchQuery`,
       `RecipeInput`, `ProgramStart`) with named fields and defaults, and one
       function. Replace positional booleans with named fields or enums.
 - [x] Preserve meaningful policy that a wrapper encoded. In particular,
       `recipes::update_with_basis` keeps the saved item yield and import source;
       express that as an explicit field (e.g. `keep existing` versus `replace`)
       rather than deleting the behavior.
-- [ ] AI: keep one validator signature (`Result<(), &'static str>`), with the
+- [x] AI: keep one validator signature (`Result<(), &'static str>`), with the
       text, web, and choice inputs as the distinct capabilities. Tests call
       `execute` through a single test hook.
-- [ ] Move test-only setup to fixtures when tests are the only reason a
+- [x] Move test-only setup to fixtures when tests are the only reason a
       wrapper exists.
 
 Execution: search now has one `SearchQuery` input and one grouped-search
@@ -911,7 +911,17 @@ exit 0. Diary lookup now uses `UsageQuery`; transfer uses `TransferInput`
 with explicit move/copy and uniform/per-entry timestamps. Latest versus
 meal-time fallback, paired measure/amount, caller-recorded destination day,
 snapshot preservation and all-or-nothing ownership checks are unchanged.
-Backend `20261003T015113Z-68945`, exit 0. AI is the remaining Phase 5 chain.
+Backend `20261003T015113Z-68945`, exit 0. AI now has one request operation
+with explicit text/image, web and choice input variants and static-result
+validation. Choice membership remains mandatory at its classifier caller;
+legacy boolean-validation callers keep their `invalid_proposal` trace code.
+Trace is returned consistently and callers explicitly select `.result`.
+All synthetic calls go through one execution hook; fixture plan setup owns
+synthetic routing, not a duplicate retry loop. Complete/parse test-only
+entry points and checked/traced/web/choice wrapper chains are removed.
+Provider bodies, capability failures, preflight rejection, fallback limits
+and redaction remain unchanged. Backend `20261003T015748Z-71556`, exit 0.
+Tests use only loopback mocks; no live-provider checks or paid calls occurred.
 
 Acceptance: each listed area has one public entry point per operation; no db
 function takes more than one positional boolean; preserved defaults are tested.

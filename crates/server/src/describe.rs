@@ -169,11 +169,6 @@ fn parsing_error(code: StatusCode, trace: ai::RequestTrace) -> DescribeError {
 #[cfg(test)]
 use crate::ai_key::{Active, Provider};
 
-#[cfg(test)]
-async fn parse(text: &str, active: &Active, url: &str) -> Result<ModelResult, StatusCode> {
-    ai::complete(INSTRUCTIONS, text, None, active, url).await
-}
-
 pub async fn describe(
     state: Owner,
     Json(request): Json<Request>,
@@ -193,9 +188,15 @@ pub async fn describe(
 
 /// Shared parser, catalogue matching, classifier and fallback for workbook jobs.
 pub async fn proposals(state: Owner, text: &str) -> Result<Vec<Proposal>, DescribeError> {
-    let parsed = ai::request_checked("describe", INSTRUCTIONS, text, None, |result| {
-        validate_input(result, text)
-    })
+    let parsed = ai::request(
+        "describe",
+        ai::RequestInput::Text {
+            prompt: INSTRUCTIONS,
+            text: text,
+            image: None,
+        },
+        |result| validate_input(result, text),
+    )
     .await;
     let result = preserve_stated_masses(
         parsed
@@ -709,11 +710,14 @@ mod tests {
             }),
             fallback,
         };
-        let result = ai::request_checked_with(
+        let result = ai::fixtures::execute(
             "describe",
             vec![attempt("bad_source", false), attempt("backup", true)],
-            INSTRUCTIONS,
-            "150g foccacia",
+            ai::RequestInput::Text {
+                prompt: INSTRUCTIONS,
+                text: "150g foccacia",
+                image: None,
+            },
             |result| validate_input(result, "150g foccacia"),
             |_| url.clone(),
         )
@@ -769,11 +773,14 @@ mod tests {
             }),
             fallback,
         };
-        let result: ai::TracedResult<ModelResult> = ai::request_checked_with(
+        let result: ai::TracedResult<ModelResult> = ai::fixtures::execute(
             "describe",
             vec![attempt("missing_unit", false), attempt("backup", true)],
-            INSTRUCTIONS,
-            "two eggs and a slice of sourdough bread",
+            ai::RequestInput::Text {
+                prompt: INSTRUCTIONS,
+                text: "two eggs and a slice of sourdough bread",
+                image: None,
+            },
             validate,
             |_| url.clone(),
         )
@@ -788,11 +795,14 @@ mod tests {
         let report = serde_json::to_value(&result.trace).unwrap();
         assert_eq!(report["attempts"][0]["http_status"], 200);
         assert_eq!(report["attempts"][1]["outcome"], "succeeded");
-        let result = ai::request_checked_with(
+        let result = ai::fixtures::execute(
             "describe",
             vec![attempt("missing_unit", false)],
-            INSTRUCTIONS,
-            "two eggs",
+            ai::RequestInput::Text {
+                prompt: INSTRUCTIONS,
+                text: "two eggs",
+                image: None,
+            },
             validate,
             |_| url.clone(),
         )
@@ -808,11 +818,14 @@ mod tests {
             Some("empty_unit")
         );
         calls.lock().unwrap().clear();
-        let result = ai::request_checked_with(
+        let result = ai::fixtures::execute(
             "describe",
             vec![attempt("valid_primary", false), attempt("backup", true)],
-            INSTRUCTIONS,
-            "two eggs",
+            ai::RequestInput::Text {
+                prompt: INSTRUCTIONS,
+                text: "two eggs",
+                image: None,
+            },
             validate,
             |_| url.clone(),
         )
@@ -848,7 +861,20 @@ mod tests {
                 provider,
                 ..active.clone()
             };
-            let result = parse("two bananas", &active, &url).await.unwrap();
+            let result = ai::fixtures::execute::<ModelResult>(
+                "test",
+                ai::fixtures::plan(vec![active.clone()]),
+                ai::RequestInput::Text {
+                    prompt: INSTRUCTIONS,
+                    text: "two bananas",
+                    image: None,
+                },
+                |_| Ok(()),
+                |_| url.clone(),
+            )
+            .await
+            .result
+            .unwrap();
             assert_eq!(result.items[0].search, "banana");
             assert_eq!(result.items[0].amount, 2.0);
         }
@@ -890,9 +916,20 @@ mod tests {
                 secret: "test-secret".into(),
                 model: "test".into(),
             };
-            let result = parse("an egg", &active, &format!("{url}/{path}"))
-                .await
-                .unwrap();
+            let result = ai::fixtures::execute::<ModelResult>(
+                "test",
+                ai::fixtures::plan(vec![active.clone()]),
+                ai::RequestInput::Text {
+                    prompt: INSTRUCTIONS,
+                    text: "an egg",
+                    image: None,
+                },
+                |_| Ok(()),
+                |_| format!("{url}/{path}"),
+            )
+            .await
+            .result
+            .unwrap();
             assert_eq!(result.items[0].search, "egg");
         }
     }

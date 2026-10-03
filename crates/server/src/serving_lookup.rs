@@ -156,18 +156,25 @@ pub async fn lookup(
     }
     let text = serde_json::json!({"food":food.0,"brand":food.1,"quantity":request.quantity,"unit":request.label,
         "requested_volume_ml":request.quantity * volume_ml(&request.label).unwrap()}).to_string();
-    let proposed = ai::request_web_checked(TASK, INSTRUCTIONS, &text, |answer: &Answer| {
-        validate(answer)?;
-        if let Some(e) = &answer.evidence {
-            let grams = e.source_grams / e.source_volume_ml
-                * volume_ml(&request.label).unwrap()
-                * request.quantity;
-            if !grams.is_finite() || grams <= 0.0 || grams > 1_000_000.0 {
-                return Err("invalid_mass");
+    let proposed = ai::request(
+        TASK,
+        ai::RequestInput::Web {
+            prompt: INSTRUCTIONS,
+            text: &text,
+        },
+        |answer: &Answer| {
+            validate(answer)?;
+            if let Some(e) = &answer.evidence {
+                let grams = e.source_grams / e.source_volume_ml
+                    * volume_ml(&request.label).unwrap()
+                    * request.quantity;
+                if !grams.is_finite() || grams <= 0.0 || grams > 1_000_000.0 {
+                    return Err("invalid_mass");
+                }
             }
-        }
-        Ok(())
-    })
+            Ok(())
+        },
+    )
     .await;
     let answer = proposed.result.map_err(|code| failure(code,
         "Serving lookup failed or returned unverified evidence. Check the attempts and your OpenRouter task model. Nothing was created; you can enter the weight manually.", Some(proposed.trace.clone())))?;

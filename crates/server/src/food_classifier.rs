@@ -125,7 +125,13 @@ pub async fn recommend(
         return Ok(Recommendation::skipped(Status::Disabled));
     }
     let context = candidate_context(state, candidates).await?;
-    let result = ai::choose("food_classifier", &question(query, context)).await;
+    let question = question(query, context);
+    let result = ai::request(
+        "food_classifier",
+        ai::RequestInput::Choice(&question),
+        |answer: &ai::ChoiceAnswer| ai::validate_choice(answer, &question),
+    )
+    .await;
     Ok(Recommendation::from_result(result, candidates))
 }
 

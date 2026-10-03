@@ -294,12 +294,21 @@ pub async fn from_url(
     let plain = stripped.split_whitespace().collect::<Vec<_>>().join(" ");
     let recipe = ai::request(
         "recipe_url",
-        PROMPT,
-        &plain.chars().take(30000).collect::<String>(),
-        None,
-        |recipe| validate(recipe).is_ok(),
+        ai::RequestInput::Text {
+            prompt: PROMPT,
+            text: &plain.chars().take(30000).collect::<String>(),
+            image: None,
+        },
+        (|value| {
+            if (|recipe| validate(recipe).is_ok())(value) {
+                Ok(())
+            } else {
+                Err("invalid_proposal")
+            }
+        }),
     )
-    .await?;
+    .await
+    .result?;
     match_recipe(state, recipe).await
 }
 
@@ -319,12 +328,21 @@ pub async fn from_photo(
     ai::image_parts(&request.image)?;
     let recipe = ai::request(
         "recipe_photo",
-        PROMPT,
-        "Read this single cookbook recipe page.",
-        Some(&request.image),
-        |recipe| validate(recipe).is_ok(),
+        ai::RequestInput::Text {
+            prompt: PROMPT,
+            text: "Read this single cookbook recipe page.",
+            image: Some(&request.image),
+        },
+        (|value| {
+            if (|recipe| validate(recipe).is_ok())(value) {
+                Ok(())
+            } else {
+                Err("invalid_proposal")
+            }
+        }),
     )
-    .await?;
+    .await
+    .result?;
     match_recipe(state, recipe).await
 }
 

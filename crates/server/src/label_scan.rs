@@ -61,12 +61,21 @@ pub async fn scan(_state: Owner, Json(request): Json<Request>) -> Result<Json<Dr
     let keys = nutrient_keys();
     let draft: Draft = ai::request(
         "label_scan",
-        PROMPT,
-        &format!("Allowed nutrient keys and units: {keys}"),
-        Some(&request.image),
-        |draft| validate(draft).is_ok(),
+        ai::RequestInput::Text {
+            prompt: PROMPT,
+            text: &format!("Allowed nutrient keys and units: {keys}"),
+            image: Some(&request.image),
+        },
+        (|value| {
+            if (|draft| validate(draft).is_ok())(value) {
+                Ok(())
+            } else {
+                Err("invalid_proposal")
+            }
+        }),
     )
-    .await?;
+    .await
+    .result?;
     Ok(Json(draft))
 }
 
@@ -96,16 +105,28 @@ async fn describe_label(
     validate_text(&request.text)?;
     let draft = ai::request(
         "label_scan",
-        TEXT_PROMPT,
-        &format!(
-            "Allowed nutrient keys and units: {}\nLabel transcript:\n{}",
-            nutrient_keys(),
-            request.text.trim()
-        ),
-        None,
-        |draft: &NutrientDraft| valid_nutrients(&draft.nutrients) && !draft.nutrients.is_empty(),
+        ai::RequestInput::Text {
+            prompt: TEXT_PROMPT,
+            text: &format!(
+                "Allowed nutrient keys and units: {}\nLabel transcript:\n{}",
+                nutrient_keys(),
+                request.text.trim()
+            ),
+            image: None,
+        },
+        (|value| {
+            if (|draft: &NutrientDraft| {
+                valid_nutrients(&draft.nutrients) && !draft.nutrients.is_empty()
+            })(value)
+            {
+                Ok(())
+            } else {
+                Err("invalid_proposal")
+            }
+        }),
     )
-    .await?;
+    .await
+    .result?;
     Ok(Json(draft))
 }
 

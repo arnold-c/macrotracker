@@ -48,7 +48,7 @@ pub struct ChoiceAnswer {
 }
 
 #[derive(Clone, Copy)]
-enum ModelInput<'a> {
+pub(crate) enum RequestInput<'a> {
     Text {
         prompt: &'a str,
         text: &'a str,
@@ -61,7 +61,7 @@ enum ModelInput<'a> {
     },
 }
 
-impl<'a> ModelInput<'a> {
+impl<'a> RequestInput<'a> {
     fn image(self) -> Option<&'a str> {
         match self {
             Self::Text { image, .. } => image,
@@ -91,89 +91,21 @@ impl Failure {
     }
 }
 
-/// Retry once with the explicit fallback on provider/JSON failures or invalid
-/// proposals. Client input errors never trigger another paid request.
+/// One proposal request with explicit text/image, web or choice capability.
+/// Validation codes are static domain metadata, never untrusted model text.
+/// Return trace consistently; callers choose whether to expose its redacted data.
 pub async fn request<T: DeserializeOwned>(
     task: &str,
-    prompt: &str,
-    text: &str,
-    image: Option<&str>,
-    validate: impl Fn(&T) -> bool,
-) -> Result<T, StatusCode> {
-    request_traced(task, prompt, text, image, validate)
-        .await
-        .result
-}
-
-pub async fn request_traced<T: DeserializeOwned>(
-    task: &str,
-    prompt: &str,
-    text: &str,
-    image: Option<&str>,
-    validate: impl Fn(&T) -> bool,
-) -> TracedResult<T> {
-    request_checked(task, prompt, text, image, |value| {
-        if validate(value) {
-            Ok(())
-        } else {
-            Err("invalid_proposal")
-        }
-    })
-    .await
-}
-
-/// Validation codes are static, domain-defined metadata, never model text.
-pub async fn request_checked<T: DeserializeOwned>(
-    task: &str,
-    prompt: &str,
-    text: &str,
-    image: Option<&str>,
+    input: RequestInput<'_>,
     validate: impl Fn(&T) -> Result<(), &'static str>,
 ) -> TracedResult<T> {
-    execute(
-        task,
-        crate::ai_key::plan(task),
-        ModelInput::Text {
-            prompt,
-            text,
-            image,
-        },
-        validate,
-        endpoint,
-    )
-    .await
+    execute(task, crate::ai_key::plan(task), input, validate, endpoint).await
 }
 
-/// A real search capability, separate from ordinary prompt-only requests.
-/// OpenRouter's Exa plugin supplies excerpts with URL annotations.
-pub async fn request_web_checked<T: DeserializeOwned>(
-    task: &str,
-    prompt: &str,
-    text: &str,
-    validate: impl Fn(&T) -> Result<(), &'static str>,
-) -> TracedResult<T> {
-    execute(
-        task,
-        crate::ai_key::plan(task),
-        ModelInput::Web { prompt, text },
-        validate,
-        endpoint,
-    )
-    .await
-}
-
-pub async fn choose(task: &str, question: &ChoiceRequest) -> TracedResult<ChoiceAnswer> {
-    execute(
-        task,
-        crate::ai_key::plan(task),
-        ModelInput::Choice(question),
-        |answer: &ChoiceAnswer| validate_choice(answer, question),
-        endpoint,
-    )
-    .await
-}
-
-fn validate_choice(answer: &ChoiceAnswer, question: &ChoiceRequest) -> Result<(), &'static str> {
+pub(crate) fn validate_choice(
+    answer: &ChoiceAnswer,
+    question: &ChoiceRequest,
+) -> Result<(), &'static str> {
     if question.criteria.contains_key(&answer.choice) {
         Ok(())
     } else {
@@ -184,7 +116,7 @@ fn validate_choice(answer: &ChoiceAnswer, question: &ChoiceRequest) -> Result<()
 async fn execute<T: DeserializeOwned>(
     task: &str,
     plan: Vec<PlannedAttempt>,
-    input: ModelInput<'_>,
+    input: RequestInput<'_>,
     validate: impl Fn(&T) -> Result<(), &'static str>,
     endpoint: impl Fn(&Active) -> String,
 ) -> TracedResult<T> {
@@ -283,68 +215,35 @@ fn record(task: &str, attempt: &AttemptTrace) {
 }
 
 #[cfg(test)]
-pub(crate) async fn request_checked_with<T: DeserializeOwned>(
-    task: &str,
-    plan: Vec<PlannedAttempt>,
-    prompt: &str,
-    text: &str,
-    validate: impl Fn(&T) -> Result<(), &'static str>,
-    endpoint: impl Fn(&Active) -> String,
-) -> TracedResult<T> {
-    execute(
-        task,
-        plan,
-        ModelInput::Text {
-            prompt,
-            text,
-            image: None,
-        },
-        validate,
-        endpoint,
-    )
-    .await
-}
+pub(crate) mod fixtures {
+    use super::{Active, PlannedAttempt, RequestInput, TracedResult};
+    use serde::de::DeserializeOwned;
 
-#[cfg(test)]
-async fn request_with<T: DeserializeOwned>(
-    attempts: Vec<Active>,
-    prompt: &str,
-    text: &str,
-    image: Option<&str>,
-    validate: impl Fn(&T) -> bool,
-    endpoint: impl Fn(&Active) -> String,
-) -> Result<T, StatusCode> {
-    let plan = attempts
-        .into_iter()
-        .enumerate()
-        .map(|(index, active)| PlannedAttempt {
-            selection: crate::ai_key::ModelSelection {
-                provider: active.provider,
-                model: active.model.clone(),
-            },
-            credential: Some(active),
-            fallback: index > 0,
-        })
-        .collect();
-    execute(
-        "test",
-        plan,
-        ModelInput::Text {
-            prompt,
-            text,
-            image,
-        },
-        |value| {
-            if validate(value) {
-                Ok(())
-            } else {
-                Err("invalid_proposal")
-            }
-        },
-        endpoint,
-    )
-    .await
-    .result
+    pub(crate) fn plan(attempts: Vec<Active>) -> Vec<PlannedAttempt> {
+        attempts
+            .into_iter()
+            .enumerate()
+            .map(|(index, active)| PlannedAttempt {
+                selection: crate::ai_key::ModelSelection {
+                    provider: active.provider,
+                    model: active.model.clone(),
+                },
+                credential: Some(active),
+                fallback: index > 0,
+            })
+            .collect()
+    }
+
+    /// The only synthetic execution hook: no duplicate retry/validation policy.
+    pub(crate) async fn execute<T: DeserializeOwned>(
+        task: &str,
+        plan: Vec<PlannedAttempt>,
+        input: RequestInput<'_>,
+        validate: impl Fn(&T) -> Result<(), &'static str>,
+        endpoint: impl Fn(&Active) -> String,
+    ) -> TracedResult<T> {
+        super::execute(task, plan, input, validate, endpoint).await
+    }
 }
 
 pub fn endpoint(active: &Active) -> String {
@@ -402,29 +301,6 @@ pub fn image_parts(image: &str) -> Result<(&str, &str), StatusCode> {
         return Err(StatusCode::BAD_REQUEST);
     }
     Ok((mime, data))
-}
-
-#[cfg(test)]
-pub async fn complete<T: DeserializeOwned>(
-    prompt: &str,
-    text: &str,
-    image: Option<&str>,
-    active: &Active,
-    url: &str,
-) -> Result<T, StatusCode> {
-    complete_response(
-        "test",
-        ModelInput::Text {
-            prompt,
-            text,
-            image,
-        },
-        active,
-        url,
-    )
-    .await
-    .map(|(value, _)| value)
-    .map_err(|error| error.code)
 }
 
 fn chat_body(
@@ -603,12 +479,12 @@ async fn send_json(
 
 async fn complete_response<T: DeserializeOwned>(
     task: &str,
-    input: ModelInput<'_>,
+    input: RequestInput<'_>,
     active: &Active,
     url: &str,
 ) -> Result<(T, ResponseInfo), Failure> {
     let body = match input {
-        ModelInput::Text {
+        RequestInput::Text {
             prompt,
             text,
             image,
@@ -621,7 +497,7 @@ async fn complete_response<T: DeserializeOwned>(
             }
             chat_body(prompt, text, image, active)?
         }
-        ModelInput::Web { prompt, text } => {
+        RequestInput::Web { prompt, text } => {
             if active.provider != Provider::Openrouter || uses_decisions(active) {
                 return Err(Failure::gateway(
                     "unsupported_search_provider",
@@ -635,12 +511,12 @@ async fn complete_response<T: DeserializeOwned>(
             }]);
             body
         }
-        ModelInput::Choice(question) if uses_decisions(active) => serde_json::json!({
+        RequestInput::Choice(question) if uses_decisions(active) => serde_json::json!({
             "model": active.model, "state": question.state,
             "questions": { "selection": { "type": "choice", "instructions": question.instructions,
                 "criteria": question.criteria } }
         }),
-        ModelInput::Choice(question) => {
+        RequestInput::Choice(question) => {
             let text = serde_json::json!({"state": question.state, "criteria": question.criteria})
                 .to_string();
             let prompt = format!(
@@ -676,7 +552,7 @@ async fn complete_response<T: DeserializeOwned>(
     .ok_or_else(|| Failure::gateway("invalid_response", info.clone()))?;
     let mut value: serde_json::Value = serde_json::from_str(content)
         .map_err(|_| Failure::gateway("invalid_json", info.clone()))?;
-    if matches!(input, ModelInput::Web { .. }) {
+    if matches!(input, RequestInput::Web { .. }) {
         // Never trust a model-supplied evidence list: replace it with provider data.
         let annotations = body
             .pointer("/choices/0/message/annotations")
@@ -754,13 +630,13 @@ mod tests {
                 Err("unverified_source")
             }
         };
-        let result: TracedResult<serde_json::Value> = execute(
+        let result: TracedResult<serde_json::Value> = fixtures::execute(
             "serving_lookup",
             vec![
                 planned(Provider::Openrouter, "unverified", false),
                 planned(Provider::Openrouter, "verified", true),
             ],
-            ModelInput::Web {
+            RequestInput::Web {
                 prompt: "research",
                 text: "garlic powder tsp grams",
             },
@@ -788,10 +664,10 @@ mod tests {
             (Provider::Openrouter, "typesafe/jev-1.13"),
         ] {
             let before = calls.lock().unwrap().len();
-            let result: TracedResult<serde_json::Value> = execute(
+            let result: TracedResult<serde_json::Value> = fixtures::execute(
                 "serving_lookup",
                 vec![planned(provider, model, false)],
-                ModelInput::Web {
+                RequestInput::Web {
                     prompt: "research",
                     text: "food",
                 },
@@ -806,10 +682,10 @@ mod tests {
             );
             assert_eq!(calls.lock().unwrap().len(), before);
         }
-        let result: TracedResult<serde_json::Value> = execute(
+        let result: TracedResult<serde_json::Value> = fixtures::execute(
             "describe",
             vec![planned(Provider::Openrouter, "ordinary", false)],
-            ModelInput::Text {
+            RequestInput::Text {
                 prompt: "parse",
                 text: "food",
                 image: None,
@@ -854,14 +730,19 @@ mod tests {
                 secret: "secret".into(),
                 model: "test".into(),
             };
-            let result: serde_json::Value = complete(
-                "instructions",
-                "read",
-                Some("data:image/png;base64,iVBORw0KGgo="),
-                &active,
-                &url,
+            let result: serde_json::Value = fixtures::execute(
+                "test",
+                fixtures::plan(vec![(&active).clone()]),
+                RequestInput::Text {
+                    prompt: "instructions",
+                    text: "read",
+                    image: Some("data:image/png;base64,iVBORw0KGgo="),
+                },
+                |_: &serde_json::Value| Ok(()),
+                |_| (&url).to_string(),
             )
             .await
+            .result
             .unwrap();
             assert_eq!(result["ok"], true);
         }
@@ -911,15 +792,25 @@ mod tests {
             "invalid_proposal",
         ] {
             calls.store(0, Ordering::SeqCst);
-            let result: serde_json::Value = request_with(
-                vec![active(model), active("backup")],
-                "prompt",
-                "text",
-                None,
-                |value: &serde_json::Value| value["ok"] == true,
+            let result: serde_json::Value = fixtures::execute(
+                "test",
+                fixtures::plan(vec![active(model), active("backup")]),
+                RequestInput::Text {
+                    prompt: "prompt",
+                    text: "text",
+                    image: None,
+                },
+                (|value| {
+                    if (|value: &serde_json::Value| value["ok"] == true)(value) {
+                        Ok(())
+                    } else {
+                        Err("invalid_proposal")
+                    }
+                }),
                 |_| url.clone(),
             )
             .await
+            .result
             .unwrap();
             assert_eq!(result["ok"], true);
             assert_eq!(calls.load(Ordering::SeqCst), 2);
@@ -932,10 +823,10 @@ mod tests {
             credential: Some(active(model)),
             fallback,
         };
-        let traced: TracedResult<serde_json::Value> = execute(
+        let traced: TracedResult<serde_json::Value> = fixtures::execute(
             "food_classifier",
             vec![planned("http_failure", false), planned("backup", true)],
-            ModelInput::Text {
+            RequestInput::Text {
                 prompt: "prompt",
                 text: "text",
                 image: None,
@@ -966,10 +857,10 @@ mod tests {
         let mut missing = planned("primary", false);
         missing.credential = None;
         calls.store(0, Ordering::SeqCst);
-        let traced: TracedResult<serde_json::Value> = execute(
+        let traced: TracedResult<serde_json::Value> = fixtures::execute(
             "food_classifier",
             vec![missing, planned("backup", true)],
-            ModelInput::Text {
+            RequestInput::Text {
                 prompt: "prompt",
                 text: "text",
                 image: None,
@@ -984,10 +875,10 @@ mod tests {
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         let mut missing = planned("primary", false);
         missing.credential = None;
-        let traced: TracedResult<serde_json::Value> = execute(
+        let traced: TracedResult<serde_json::Value> = fixtures::execute(
             "food_classifier",
             vec![missing],
-            ModelInput::Text {
+            RequestInput::Text {
                 prompt: "prompt",
                 text: "text",
                 image: None,
@@ -999,37 +890,67 @@ mod tests {
         assert_eq!(traced.result.unwrap_err(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         calls.store(0, Ordering::SeqCst);
-        let result: Result<serde_json::Value, _> = request_with(
-            vec![active("primary"), active("backup")],
-            "prompt",
-            "text",
-            Some("invalid"),
-            |_| true,
-            |_| url.clone(),
-        )
-        .await;
-        assert_eq!(result.unwrap_err(), StatusCode::BAD_REQUEST);
-        assert_eq!(calls.load(Ordering::SeqCst), 0);
-        let _: serde_json::Value = request_with(
-            vec![active("primary"), active("backup")],
-            "prompt",
-            "text",
-            None,
-            |_| true,
+        let result: Result<serde_json::Value, _> = fixtures::execute(
+            "test",
+            fixtures::plan(vec![active("primary"), active("backup")]),
+            RequestInput::Text {
+                prompt: "prompt",
+                text: "text",
+                image: Some("invalid"),
+            },
+            (|value| {
+                if (|_| true)(value) {
+                    Ok(())
+                } else {
+                    Err("invalid_proposal")
+                }
+            }),
             |_| url.clone(),
         )
         .await
-        .unwrap();
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-        let result: Result<serde_json::Value, _> = request_with(
-            vec![active("http_failure"), active("invalid_json")],
-            "prompt",
-            "text",
-            None,
-            |_| true,
+        .result;
+        assert_eq!(result.unwrap_err(), StatusCode::BAD_REQUEST);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        let _: serde_json::Value = fixtures::execute(
+            "test",
+            fixtures::plan(vec![active("primary"), active("backup")]),
+            RequestInput::Text {
+                prompt: "prompt",
+                text: "text",
+                image: None,
+            },
+            (|value| {
+                if (|_| true)(value) {
+                    Ok(())
+                } else {
+                    Err("invalid_proposal")
+                }
+            }),
             |_| url.clone(),
         )
-        .await;
+        .await
+        .result
+        .unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        let result: Result<serde_json::Value, _> = fixtures::execute(
+            "test",
+            fixtures::plan(vec![active("http_failure"), active("invalid_json")]),
+            RequestInput::Text {
+                prompt: "prompt",
+                text: "text",
+                image: None,
+            },
+            (|value| {
+                if (|_| true)(value) {
+                    Ok(())
+                } else {
+                    Err("invalid_proposal")
+                }
+            }),
+            |_| url.clone(),
+        )
+        .await
+        .result;
         assert_eq!(result.unwrap_err(), StatusCode::BAD_GATEWAY);
         server.abort();
     }
@@ -1131,13 +1052,13 @@ mod tests {
             "typesafe/jev-abstain",
         ] {
             calls.lock().unwrap().clear();
-            let result: TracedResult<ChoiceAnswer> = execute(
+            let result: TracedResult<ChoiceAnswer> = fixtures::execute(
                 "food_classifier",
                 vec![
                     planned(Provider::Openrouter, model, false),
                     planned(Provider::Openrouter, "backup", true),
                 ],
-                ModelInput::Choice(&question),
+                RequestInput::Choice(&question),
                 |answer| validate_choice(answer, &question),
                 &endpoint,
             )
@@ -1172,13 +1093,13 @@ mod tests {
             ("typesafe/jev-wrong-answer", "invalid_response", None),
         ] {
             calls.lock().unwrap().clear();
-            let result: TracedResult<ChoiceAnswer> = execute(
+            let result: TracedResult<ChoiceAnswer> = fixtures::execute(
                 "food_classifier",
                 vec![
                     planned(Provider::Openrouter, model, false),
                     planned(Provider::Openrouter, "backup", true),
                 ],
-                ModelInput::Choice(&question),
+                RequestInput::Choice(&question),
                 |answer| validate_choice(answer, &question),
                 &endpoint,
             )
@@ -1197,10 +1118,10 @@ mod tests {
             Provider::Gemini,
         ] {
             calls.lock().unwrap().clear();
-            let result: TracedResult<ChoiceAnswer> = execute(
+            let result: TracedResult<ChoiceAnswer> = fixtures::execute(
                 "food_classifier",
                 vec![planned(provider, "backup", false)],
-                ModelInput::Choice(&question),
+                RequestInput::Choice(&question),
                 |answer| validate_choice(answer, &question),
                 &endpoint,
             )
@@ -1209,13 +1130,13 @@ mod tests {
             assert_eq!(*calls.lock().unwrap(), ["backup"]);
         }
         calls.lock().unwrap().clear();
-        let result: TracedResult<serde_json::Value> = execute(
+        let result: TracedResult<serde_json::Value> = fixtures::execute(
             "describe",
             vec![
                 planned(Provider::Openrouter, "typesafe/jev-1.13", false),
                 planned(Provider::Openrouter, "backup", true),
             ],
-            ModelInput::Text {
+            RequestInput::Text {
                 prompt: "parse",
                 text: "egg",
                 image: None,
