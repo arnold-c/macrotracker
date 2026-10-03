@@ -1755,8 +1755,22 @@ consistent. New reports/requests are tracked separately from simplification:
       preservation. Frontend `20261003T163406Z-75361` passes 433 tests;
       backend `20261003T163406Z-75354` passes 205 server tests/default suites.
       These later runs also gate diary tests after their last same-second edit.
-- [ ] Administrator recovery into another original-owner account, retaining
-      recovery identities rather than silently remapping to another owner.
+- [x] Administrator-targeted recovery reuses RecoveryImport with explicit
+      account/password selection. Target/file changes clear review decisions;
+      controls freeze during requests, and confirmation names the target.
+      Preview/apply use dedicated admin paths and reauthenticate under the
+      existing write transaction. Shared merge engine preserves ordinary
+      validation/commit boundaries; errors propagate to rollback.
+      Real-auth fixture covers ordinary/missing-origin/wrong-password denial,
+      missing/mismatched target, non-writing preview, unresolved conflicts,
+      demotion after preview, explicit confirmation, successful scoped restore,
+      preserved access and late SQL failure rolling back earlier preferences.
+      Backend `20261003T165453Z-84182` passes 206 server tests/default suites;
+      frontend `20261003T165233Z-83039` passes 438 tests/zero diagnostics/build.
+      All edited source/test mtimes predate relevant starts; later edits are docs.
+- [ ] User acceptance of own/admin recovery UI, target change invalidation and
+      conflict choices. Original owner must match target; copying to a different
+      owner remains portable import. No production restore was performed.
 - [ ] Embedded-web rerun after relink. User ran Corepack install; isolated
       feature retry still failed before tests with missing Linux ARM Rollup.
       Lockfile has os=linux/cpu=arm64/libc=glibc dependency but installation

@@ -26,7 +26,7 @@ use tracker_db::rusqlite::{
 
 // Diary entries snapshot ~55 nutrient rows each, so years of history reach
 // hundreds of thousands of rows and tens of megabytes of JSON.
-const MAX_BACKUP: usize = 512 * 1024 * 1024;
+pub(crate) const MAX_BACKUP: usize = 512 * 1024 * 1024;
 const MAX_ROWS: usize = 5_000_000;
 /// Conflicts beyond this are counted but not listed; use a bulk choice.
 const MAX_LISTED_CONFLICTS: usize = 500;
@@ -185,7 +185,7 @@ enum Choice {
 }
 
 #[derive(Deserialize, Default)]
-struct Resolutions {
+pub(crate) struct Resolutions {
     /// Applies to every conflict without an entry in `choices`.
     default: Option<Choice>,
     #[serde(default)]
@@ -220,7 +220,7 @@ struct Conflict {
 }
 
 #[derive(Serialize, Default)]
-struct Report {
+pub(crate) struct Report {
     tables: BTreeMap<&'static str, TableStats>,
     conflicts: Vec<Conflict>,
     conflict_total: usize,
@@ -229,7 +229,7 @@ struct Report {
 
 impl Report {
     /// Rows written (or, for a preview, that would be written).
-    fn changed(&self) -> usize {
+    pub(crate) fn changed(&self) -> usize {
         self.tables.values().map(|t| t.new + t.replaced).sum()
     }
 }
@@ -942,16 +942,51 @@ fn restore(
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|e| e.to_string())?;
-    let check = process(&tx, user_id, tables, resolutions, false)?;
+    let report = reviewed_merge(&tx, user_id, tables, resolutions)?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(report)
+}
+
+/// Reuse the recovery engine under the caller's authorization transaction.
+pub(crate) fn preview_in_transaction(
+    tx: &tracker_db::rusqlite::Transaction<'_>,
+    user: &str,
+    backup: &Value,
+) -> Result<Report, String> {
+    let backup = recovery_backup(backup);
+    validate(tx, &backup, user)?;
+    let tables = backup["tables"].as_object().ok_or("Missing tables")?;
+    process(tx, user, tables, &Resolutions::default(), false)
+}
+
+/// The caller owns commit/rollback and must propagate merge failures. This
+/// engine never commits an authorization transaction or swallows its errors.
+pub(crate) fn restore_in_transaction(
+    tx: &tracker_db::rusqlite::Transaction<'_>,
+    user: &str,
+    backup: &Value,
+    resolutions: &Resolutions,
+) -> Result<Report, String> {
+    let backup = recovery_backup(backup);
+    validate(tx, &backup, user)?;
+    let tables = backup["tables"].as_object().ok_or("Missing tables")?;
+    reviewed_merge(tx, user, tables, resolutions)
+}
+
+fn reviewed_merge(
+    tx: &tracker_db::rusqlite::Transaction<'_>,
+    user: &str,
+    tables: &Map<String, Value>,
+    resolutions: &Resolutions,
+) -> Result<Report, String> {
+    let check = process(tx, user, tables, resolutions, false)?;
     if check.unresolved > 0 {
         return Err(format!(
             "{} conflicts still need a decision",
             check.unresolved
         ));
     }
-    let report = process(&tx, user_id, tables, resolutions, true)?;
-    tx.commit().map_err(|e| e.to_string())?;
-    Ok(report)
+    process(tx, user, tables, resolutions, true)
 }
 
 /// Disaster recovery only: populate an empty database with the original owner.

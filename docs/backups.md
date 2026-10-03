@@ -137,6 +137,14 @@ If the current app still works, use **Settings → Import → Restore JSON backu
 backup and choose how to resolve conflicts. Browser restore preserves your
 current credentials and merges data; it is not a password-reset operation.
 
+Administrators can use **Administration → Restore** to choose another account
+and restore that account's original-owner backup. Preview and confirmation
+both require the current administrator password and recheck the live role/
+session under the recovery write transaction. Changing the target clears the
+review and conflict choices. Backup owner ID must match the selected account;
+use portable import for cross-owner copying instead. Recovery never restores
+credentials, sessions, permissions or AI configuration, nor creates accounts.
+
 For total database loss, local recovery needs neither login nor a working
 HTTP server:
 

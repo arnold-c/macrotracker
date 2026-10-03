@@ -54,7 +54,7 @@
     <ExportData />
   {/if}
   {#if section === 'restore' && (!administrative || $authentication.account?.is_admin)}
-    <RecoveryImport />
+    <RecoveryImport {administrative} />
   {/if}
   {#if section === 'import'}
     <PersonalDataImport />

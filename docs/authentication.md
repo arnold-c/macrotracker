@@ -177,9 +177,14 @@ To migrate your personal records to a new account, export personal JSON, create
 and sign in to the new account, and use **Settings → Import** to copy selected
 records. Verify the result before disabling the original account. This does
 not grant administrator rights; assign those separately. See
-[personal-data.md](personal-data.md). Original-owner recovery JSON restore is
-now administrator-only because it can restore shared catalogue records;
-ordinary users use the separate private-copy personal import instead.
+[personal-data.md](personal-data.md). Every user can restore an original-owner
+JSON backup in **Settings → Import → Restore JSON backup**. Backup owner ID
+must match their authenticated account; catalogue snapshots are matched safely,
+never used to overwrite shared reference data or attach foreign private rows.
+Administrators can choose another original-owner account in **Administration →
+Restore**; preview and apply reauthenticate with the current administrator
+password and recheck role/session inside the recovery transaction. This does
+not restore account access or remap ownership; use personal import for copying.
 
 All accounts use the same origin and shared administrator-managed AI service.
 An administrator sees account metadata, not other users' diaries through the

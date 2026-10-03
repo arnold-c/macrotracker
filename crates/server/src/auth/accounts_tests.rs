@@ -319,7 +319,7 @@ async fn concurrent_admin_demotions_cannot_remove_the_last_administrator() {
     )
     .await
     .unwrap();
-    let a = accounts::mutate(
+    let a = accounts::mutate::<_, AuthError>(
         fixture.state.clone(),
         first_session,
         PASSWORD.into(),
@@ -331,13 +331,18 @@ async fn concurrent_admin_demotions_cannot_remove_the_last_administrator() {
             Ok(())
         },
     );
-    let b = accounts::mutate(other_state, second_session, TEMPORARY.into(), move |tx| {
-        tx.execute(
-            "UPDATE auth_accounts SET is_admin=0 WHERE user_id=?1",
-            [user],
-        )?;
-        Ok(())
-    });
+    let b = accounts::mutate::<_, AuthError>(
+        other_state,
+        second_session,
+        TEMPORARY.into(),
+        move |tx| {
+            tx.execute(
+                "UPDATE auth_accounts SET is_admin=0 WHERE user_id=?1",
+                [user],
+            )?;
+            Ok(())
+        },
+    );
     let (a, b) = tokio::join!(a, b);
     assert_eq!(usize::from(a.is_ok()) + usize::from(b.is_ok()), 1);
     assert_eq!(

@@ -1,7 +1,15 @@
 <script lang="ts">
   import { api, json } from '../api';
+  import { onMount } from 'svelte';
+  import type { ManagedAccount } from '../accounts/auth';
   import RestoreReview from './RestoreReview.svelte';
   import type { Choice, RestoreReport } from './data-transfer';
+
+  let { administrative = false }: { administrative?: boolean } = $props();
+  let accounts = $state<ManagedAccount[]>([]);
+  let target = $state('');
+  let currentPassword = $state('');
+  let reviewedTarget = $state('');
   let backupFile = $state<File | null>(null);
   // The parsed backup can be tens of megabytes; keep it out of deep reactivity.
   let backupData = $state.raw<unknown>(null);
@@ -11,6 +19,31 @@
   let busy = $state(false);
   let error = $state('');
   let message = $state('');
+  const targetName = $derived(
+    accounts.find((account) => account.user_id === target)?.username ?? target,
+  );
+  onMount(() => {
+    if (administrative) {
+      void api<ManagedAccount[]>('/admin/accounts')
+        .then((value) => { accounts = value; })
+        .catch((cause) => {
+          error = cause instanceof Error ? cause.message : 'Could not load accounts';
+        });
+    }
+  });
+  function recoveryRequest<T>(action: '' | '/preview', extra: object = {}) {
+    const path = administrative
+      ? `/admin/accounts/${encodeURIComponent(target)}/restore`
+      : '/data/restore';
+    return api<T>(`${path}${action}`, {
+      method: 'POST',
+      ...json({
+        backup: backupData,
+        ...(administrative ? { current_password: currentPassword } : {}),
+        ...extra,
+      }),
+    });
+  }
 
   function chooseBackup(file: File | null) {
     backupFile = file;
@@ -18,10 +51,16 @@
     restorePreview = null;
     choices = {};
     defaultChoice = '';
+    reviewedTarget = '';
+    message = '';
+    error = '';
   }
 
   async function checkBackup() {
-    if (!backupFile) return;
+    if (
+      !backupFile || busy ||
+      (administrative && (!target || !currentPassword))
+    ) return;
     busy = true;
     error = '';
     message = '';
@@ -30,10 +69,8 @@
     defaultChoice = '';
     try {
       backupData = JSON.parse(await backupFile.text());
-      restorePreview = await api<RestoreReport>('/data/restore/preview', {
-        method: 'POST',
-        ...json({ backup: backupData }),
-      });
+      restorePreview = await recoveryRequest<RestoreReport>('/preview');
+      reviewedTarget = target;
     } catch (cause) {
       error = cause instanceof Error ? cause.message : 'Could not read backup';
     } finally {
@@ -52,10 +89,13 @@
   );
 
   async function restoreData() {
-    if (!backupData || !restorePreview || undecided > 0 || busy) return;
+    if (
+      !backupData || !restorePreview || undecided > 0 || busy ||
+      (administrative && (target !== reviewedTarget || !currentPassword))
+    ) return;
     if (
       prompt(
-        'Restore merges the backup into your data using the decisions above. Type RESTORE to continue:',
+        `Restore merges the backup into ${administrative ? `account ${targetName} (${target})` : 'your data'} using the decisions above. Type RESTORE to continue:`,
       ) !== 'RESTORE'
     )
       return;
@@ -63,19 +103,14 @@
     error = '';
     message = '';
     try {
-      const restored = await api<{ rows: number; report: RestoreReport }>(
-        '/data/restore', {
-          method: 'POST',
-          ...json({
-            backup: backupData,
-            confirmation: 'RESTORE',
-            resolutions: { default: defaultChoice || undefined, choices },
-          }),
-        },
-      );
-      message = `Restored ${restored.rows} records; skipped ${Object.values(restored.report.tables).reduce((n, t) => n + t.identical, 0)} identical rows. Reference foods were not changed.`;
+      const restored = await recoveryRequest<{ rows: number; report: RestoreReport }>('', {
+        confirmation: 'RESTORE',
+        resolutions: { default: defaultChoice || undefined, choices },
+      });
+      message = `Restored ${restored.rows} records${administrative ? ` into ${targetName} (${target})` : ''}; skipped ${Object.values(restored.report.tables).reduce((n, t) => n + t.identical, 0)} identical rows. Reference foods were not changed.`;
       restorePreview = null;
       backupData = null;
+      currentPassword = '';
     } catch (cause) {
       error = cause instanceof Error ? cause.message : 'Restore failed';
     } finally {
@@ -90,25 +125,41 @@
     <section class="card" aria-label="JSON backup recovery">
       <h2>Restore JSON backup</h2>
       <p>
-        Restore merges a backup into your existing data. Identical rows are
+        Restore merges a backup into {administrative ? "the selected account’s" : "your"} existing data. Identical rows are
         skipped, new rows are added, and rows that differ are shown below so you
         can choose which version to keep before anything is written. This
-        recovery operation requires the original owner ID to match the account you
-        are signed in to. To copy selected
+        recovery operation requires the original owner ID to match
+        {administrative ? "the selected account" : "the account you are signed in to"}. To copy selected
         records into a different account, use Settings → Import → Personal JSON.
         Older backups may require reference catalogues; new backups include
         referenced foods.
       </p>
+      {#if administrative}
+        <label>Account to restore
+          <select bind:value={target} disabled={busy} onchange={() => chooseBackup(backupFile)}>
+            <option value="">Choose an account…</option>
+            {#each accounts as account (account.user_id)}
+              <option value={account.user_id}>{account.username} — {account.user_id}{account.disabled ? ' (disabled)' : ''}</option>
+            {/each}
+          </select>
+        </label>
+        <label>Your current administrator password
+          <input type="password" autocomplete="current-password" bind:value={currentPassword} disabled={busy} />
+        </label>
+        <p>Preview and restore both reauthenticate the administrator. Credentials,
+          sessions and account permissions are never restored from this backup.</p>
+      {/if}
       <label
         >Backup (.json) <input
           type="file"
           accept=".json,application/json"
+          disabled={busy}
           onchange={(e) => chooseBackup(e.currentTarget.files?.[0] ?? null)}
         /></label
       >
       <button
         class="action"
-        disabled={busy || !backupFile}
+        disabled={busy || !backupFile || (administrative && (!target || !currentPassword))}
         onclick={checkBackup}
         >{busy && !restorePreview ? 'Checking…' : 'Check backup'}</button
       >

@@ -5,6 +5,7 @@ afterEach(() => vi.unstubAllGlobals());
 const paths = [
   '/import/macrofactor/preview', '/import/macrofactor/confirm',
   '/data/restore/preview', '/data/restore', '/data/reset',
+  '/admin/accounts/target/restore/preview', '/admin/accounts/target/restore',
 ];
 it.each(paths)('notifies authentication for expired sessions during %s', async (path) => {
   const dispatchEvent = vi.fn();

@@ -10,6 +10,9 @@ export interface Account {
   is_admin: boolean;
   must_change_password: boolean;
 }
+export interface ManagedAccount extends Account {
+  disabled: boolean;
+}
 interface Authentication {
   ready: boolean;
   account: Account | null;

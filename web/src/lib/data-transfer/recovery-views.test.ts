@@ -15,6 +15,19 @@ it('keeps recovery distinct from portable import and requires a file before chec
   expect(body).toContain('disabled');
   expect(body).not.toContain('Confirm restore');
   expect(fetch).not.toHaveBeenCalled();
+  expect(body).not.toContain('Your current administrator password');
+  expect(body).not.toContain('Account to restore');
+});
+it('makes administrator recovery target and reauthentication explicit without fetching on render', () => {
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const { body } = render(RecoveryImport, { props: { administrative: true } });
+  expect(body).toContain('Account to restore');
+  expect(body).toContain('Your current administrator password');
+  expect(body).toContain('autocomplete="current-password"');
+  expect(body.replace(/\s+/g, ' ')).toContain('match the selected account');
+  expect(body).toContain('disabled');
+  expect(fetch).not.toHaveBeenCalled();
 });
 it('keeps separate portable, recovery and CSV export formats', () => {
   const { body } = render(ExportData);

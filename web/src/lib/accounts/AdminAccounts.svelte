@@ -2,14 +2,7 @@
   import { json } from '$lib/api';
   import { onMount } from 'svelte';
   import { api } from '../api';
-  import { authentication, refreshSession } from './auth';
-  interface Account {
-    user_id: string;
-    username: string;
-    is_admin: boolean;
-    disabled: boolean;
-    must_change_password: boolean;
-  }
+  import { authentication, refreshSession, type ManagedAccount as Account } from './auth';
   let accounts = $state<Account[]>([]);
   let username = $state('');
   let temporaryPassword = $state('');

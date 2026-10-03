@@ -56,6 +56,7 @@ Browser paths are relative to `web/src/`; server modules are relative to
 | POST /import/macrofactor/preview; POST /import/macrofactor/confirm | lib/data-transfer/MacroFactorImport (api/FormData) | import |
 | GET /data/export; GET /data/export/csv | lib/data-transfer/ExportData download links | personal_export |
 | POST /data/reset | lib/data-transfer/ResetData (api) | personal_export |
+| POST /admin/accounts/{id}/restore/preview; POST /admin/accounts/{id}/restore | lib/data-transfer/RecoveryImport (administrator target/password) | auth/accounts + restore transaction engine |
 | POST /data/restore/preview; POST /data/restore | lib/data-transfer/RecoveryImport (api) | restore |
 | GET /data/personal/export | lib/data-transfer/ExportData download link | restore/portable |
 | POST /data/personal/preview; POST /data/personal/import | lib/data-transfer/PersonalDataImport | restore/portable |

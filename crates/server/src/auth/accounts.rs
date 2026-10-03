@@ -48,14 +48,17 @@ async fn accounts(State(state): State<AuthState>) -> Result<Json<Vec<Account>>, 
         .map_err(server_error)
 }
 
-pub(super) async fn mutate<T: Send + 'static>(
+pub(super) async fn mutate<T: Send + 'static, E>(
     state: AuthState,
     actor: Session,
     password: String,
-    action: impl FnOnce(&Transaction<'_>) -> Result<T, AuthError> + Send + 'static,
-) -> Result<T, AuthError> {
+    action: impl FnOnce(&Transaction<'_>) -> Result<T, E> + Send + 'static,
+) -> Result<T, E>
+where
+    E: From<AuthError> + From<tracker_db::rusqlite::Error> + Send + 'static,
+{
     if password.len() > MAX_PASSWORD_BYTES {
-        return Err(invalid_credentials());
+        return Err(invalid_credentials().into());
     }
     let permit = state.permit_attempt()?;
     tokio::task::spawn_blocking(move || {
@@ -68,11 +71,11 @@ pub(super) async fn mutate<T: Send + 'static>(
             WHERE a.user_id=?1 AND a.password_hash=?2 AND a.is_admin=1 AND a.disabled=0 AND a.must_change_password=0
             AND s.token_hash=?3 AND s.expires_at>?4)",
             params![actor.user_id,hash,actor.token_hash,chrono::Utc::now().timestamp()], |r| r.get(0))?;
-        if !allowed { return Err(AuthError(StatusCode::FORBIDDEN, "admin_required", "Administrator verification required.")); }
+        if !allowed { return Err(AuthError(StatusCode::FORBIDDEN, "admin_required", "Administrator verification required.").into()); }
         let result = action(&tx)?;
         let administrators: i64 = tx.query_row("SELECT count(*) FROM auth_accounts WHERE is_admin=1 AND disabled=0", [], |r| r.get(0))?;
         if administrators == 0 {
-            return Err(conflict("last_admin", "Cannot disable or demote the last enabled administrator."));
+            return Err(conflict("last_admin", "Cannot disable or demote the last enabled administrator.").into());
         }
         tx.commit()?;
         Ok(result)
@@ -241,6 +244,88 @@ async fn delete_access(
     .await
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Recovery {
+    current_password: String,
+    backup: serde_json::Value,
+    #[serde(default)]
+    resolutions: crate::restore::Resolutions,
+    confirmation: Option<String>,
+}
+
+enum RecoveryError {
+    Access(AuthError),
+    Backup(String),
+}
+impl From<AuthError> for RecoveryError {
+    fn from(error: AuthError) -> Self {
+        Self::Access(error)
+    }
+}
+impl From<tracker_db::rusqlite::Error> for RecoveryError {
+    fn from(error: tracker_db::rusqlite::Error) -> Self {
+        Self::Access(server_error(error))
+    }
+}
+impl IntoResponse for RecoveryError {
+    fn into_response(self) -> axum::response::Response {
+        match self {
+            Self::Access(error) => error.into_response(),
+            Self::Backup(message) => (StatusCode::BAD_REQUEST, message).into_response(),
+        }
+    }
+}
+fn require_recovery_account(tx: &Transaction<'_>, user: &str) -> Result<(), RecoveryError> {
+    let exists: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM auth_accounts WHERE user_id=?1)",
+        [user],
+        |row| row.get(0),
+    )?;
+    if !exists {
+        return Err(AuthError(
+            StatusCode::NOT_FOUND,
+            "account_missing",
+            "Account not found.",
+        )
+        .into());
+    }
+    Ok(())
+}
+async fn preview_recovery(
+    State(state): State<AuthState>,
+    Extension(actor): Extension<Session>,
+    Path(user): Path<String>,
+    Json(input): Json<Recovery>,
+) -> Result<Json<crate::restore::Report>, RecoveryError> {
+    mutate(state, actor, input.current_password, move |tx| {
+        require_recovery_account(tx, &user)?;
+        crate::restore::preview_in_transaction(tx, &user, &input.backup)
+            .map_err(RecoveryError::Backup)
+    })
+    .await
+    .map(Json)
+}
+async fn restore_recovery(
+    State(state): State<AuthState>,
+    Extension(actor): Extension<Session>,
+    Path(user): Path<String>,
+    Json(input): Json<Recovery>,
+) -> Result<Json<serde_json::Value>, RecoveryError> {
+    if input.confirmation.as_deref() != Some("RESTORE") {
+        return Err(RecoveryError::Backup("Type RESTORE to confirm".into()));
+    }
+    let report = mutate(state, actor, input.current_password, move |tx| {
+        require_recovery_account(tx, &user)?;
+        crate::restore::restore_in_transaction(tx, &user, &input.backup, &input.resolutions)
+            .map_err(RecoveryError::Backup)
+    })
+    .await?;
+    Ok(Json(
+        serde_json::json!({ "rows": report.changed(), "report": report }),
+    ))
+}
+
 pub(super) fn route() -> Router<AuthState> {
     Router::new()
         .route("/api/v1/admin/accounts", get(accounts).post(create))
@@ -248,6 +333,18 @@ pub(super) fn route() -> Router<AuthState> {
         .route("/api/v1/admin/accounts/{id}/status", post(status))
         .route("/api/v1/admin/accounts/{id}/password", post(reset))
         .route("/api/v1/admin/accounts/{id}/export", post(export_account))
+        .route(
+            "/api/v1/admin/accounts/{id}/restore/preview",
+            post(preview_recovery).layer(axum::extract::DefaultBodyLimit::max(
+                crate::restore::MAX_BACKUP,
+            )),
+        )
+        .route(
+            "/api/v1/admin/accounts/{id}/restore",
+            post(restore_recovery).layer(axum::extract::DefaultBodyLimit::max(
+                crate::restore::MAX_BACKUP,
+            )),
+        )
         .route(
             "/api/v1/admin/accounts/{id}/delete-access",
             post(delete_access),

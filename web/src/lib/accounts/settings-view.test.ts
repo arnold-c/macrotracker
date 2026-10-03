@@ -37,6 +37,7 @@ it('renders only the selected administrative view', () => {
   expect(body).not.toContain('Check backup');
   body = view('/admin/restore', true);
   expect(body).toContain('Check backup');
+  expect(body).toContain('Account to restore');
   expect(body).not.toContain('aria-label="AI credentials"');
 });
 it('allows the legacy own-account restore URL without administrative access', () => {
@@ -50,6 +51,7 @@ it('keeps personal import available without administrative UI', () => {
   expect(body).toContain('Import personal JSON data');
   expect(body).toContain('Restore JSON backup');
   expect(body).toContain('Personal JSON export');
+  expect(body).not.toContain('Account to restore');
   expect(body).not.toContain('Personal export or JSON recovery backup');
   expect(body).not.toContain('Administrator access is required.');
   expect(body).not.toContain('aria-label="AI credentials"');
