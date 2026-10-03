@@ -66,7 +66,10 @@ async fn match_recipe(state: Owner, recipe: ModelRecipe) -> Result<Json<Proposal
                 .ingredients
                 .into_iter()
                 .map(|item| {
-                    let groups = foods::search_groups(conn, user_id, &item.search, 5)?;
+                    let groups = foods::search_groups(
+                        conn,
+                        &foods::SearchQuery::new(user_id, &item.search, 5),
+                    )?;
                     let matches = groups
                         .custom
                         .into_iter()

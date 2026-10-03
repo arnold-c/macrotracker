@@ -880,6 +880,13 @@ Chains found:
 - [ ] Move test-only setup to fixtures when tests are the only reason a
       wrapper exists.
 
+Execution: search now has one `SearchQuery` input and one grouped-search
+operation, replacing all four wrappers. Repair/describe defaults still allow
+incomplete foods; clock-time, source and core-macro restrictions remain
+explicit fields, with the same filtering/ranking/limits SQL. All callers
+and policy tests use the input. Backend `20261003T013208Z-58964`, exit 0.
+Recipe/custom/program/diary/check-in/AI chains remain outstanding.
+
 Acceptance: each listed area has one public entry point per operation; no db
 function takes more than one positional boolean; preserved defaults are tested.
 

@@ -101,14 +101,14 @@ async fn search(
         .db(move |conn, user_id| {
             let mut groups = foods::SearchGroups::default();
             for source in sources.split(',').filter(|s| !s.is_empty()) {
-                let found = foods::search_groups_for_logging(
+                let found = foods::search_groups(
                     conn,
-                    user_id,
-                    &params.q,
-                    limit,
-                    &[source],
-                    minute,
-                    params.complete_macros.unwrap_or(false),
+                    &foods::SearchQuery {
+                        sources: &[source],
+                        minute: minute,
+                        complete_macros: params.complete_macros.unwrap_or(false),
+                        ..foods::SearchQuery::new(user_id, &params.q, limit)
+                    },
                 )?;
                 groups.custom.extend(found.custom);
                 groups.common.extend(found.common);

@@ -326,58 +326,42 @@ pub struct SearchGroups {
 /// Search each group independently so a large branded catalogue cannot
 /// consume the result budget intended for generic foods. Older FDC rows
 /// without dataset provenance fall back to brand/barcode classification.
-pub fn search_groups(
-    conn: &Connection,
-    user_id: &str,
-    input: &str,
-    limit_per_group: usize,
-) -> Result<SearchGroups> {
-    search_groups_filtered(conn, user_id, input, limit_per_group, &[])
+#[derive(Clone, Copy, Debug)]
+pub struct SearchQuery<'a> {
+    pub user_id: &'a str,
+    pub input: &'a str,
+    pub limit_per_group: usize,
+    pub sources: &'a [&'a str],
+    pub minute: Option<u16>,
+    pub complete_macros: bool,
 }
 
-/// Filter before applying each group's result limit.
-pub fn search_groups_filtered(
-    conn: &Connection,
-    user_id: &str,
-    input: &str,
-    limit_per_group: usize,
-    sources: &[&str],
-) -> Result<SearchGroups> {
-    search_groups_at_time(conn, user_id, input, limit_per_group, sources, None)
+impl<'a> SearchQuery<'a> {
+    /// Repair/describe searches allow incomplete foods by default. Logging
+    /// callers opt into all four known core macros, including explicit zeros.
+    pub fn new(user_id: &'a str, input: &'a str, limit_per_group: usize) -> Self {
+        Self {
+            user_id,
+            input,
+            limit_per_group,
+            sources: &[],
+            minute: None,
+            complete_macros: false,
+        }
+    }
 }
 
-/// Prefer repeated uses within two hours of the requested local clock time,
-/// then overall frequency and recency. Apply ranking before result limits.
-pub fn search_groups_at_time(
-    conn: &Connection,
-    user_id: &str,
-    input: &str,
-    limit_per_group: usize,
-    sources: &[&str],
-    minute: Option<u16>,
-) -> Result<SearchGroups> {
-    search_groups_for_logging(
-        conn,
+/// Filter before group limits; rank favorites, nearby clock-time uses and
+/// overall history before lexical relevance. No policy is hidden in wrappers.
+pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<SearchGroups> {
+    let SearchQuery {
         user_id,
         input,
         limit_per_group,
         sources,
         minute,
-        false,
-    )
-}
-
-/// Logging candidates must contain all four core macros, including explicit zeros.
-/// Filter before ranking/limits; Library repair searches can still include incomplete foods.
-pub fn search_groups_for_logging(
-    conn: &Connection,
-    user_id: &str,
-    input: &str,
-    limit_per_group: usize,
-    sources: &[&str],
-    minute: Option<u16>,
-    complete_macros: bool,
-) -> Result<SearchGroups> {
+        complete_macros,
+    } = *search;
     let Some(query) = fts_query(input) else {
         return Ok(SearchGroups::default());
     };
@@ -730,6 +714,17 @@ mod tests {
     }
 
     #[test]
+    fn search_query_defaults_preserve_repair_capabilities() {
+        let query = SearchQuery::new("owner", "banana", 5);
+        assert_eq!(query.user_id, "owner");
+        assert_eq!(query.input, "banana");
+        assert_eq!(query.limit_per_group, 5);
+        assert!(query.sources.is_empty());
+        assert_eq!(query.minute, None);
+        assert!(!query.complete_macros);
+    }
+
+    #[test]
     fn logging_search_requires_explicit_core_macros_before_limits() {
         let conn = open_in_memory().unwrap();
         let incomplete = insert_food(&conn, &banana()).unwrap().unwrap();
@@ -743,10 +738,27 @@ mod tests {
             ("fat", 0.0),
         ];
         let complete_id = insert_food(&conn, &complete).unwrap().unwrap();
-        let found = search_groups_for_logging(&conn, "user", "banana", 1, &[], None, true).unwrap();
+        let found = search_groups(
+            &conn,
+            &SearchQuery {
+                sources: &[],
+                minute: None,
+                complete_macros: true,
+                ..SearchQuery::new("user", "banana", 1)
+            },
+        )
+        .unwrap();
         assert_eq!(found.common.len(), 1);
         assert_eq!(found.common[0].id, complete_id);
-        let repair = search_groups_at_time(&conn, "user", "banana", 20, &[], None).unwrap();
+        let repair = search_groups(
+            &conn,
+            &SearchQuery {
+                sources: &[],
+                minute: None,
+                ..SearchQuery::new("user", "banana", 20)
+            },
+        )
+        .unwrap();
         assert!(repair.common.iter().any(|food| food.id == incomplete));
         conn.execute(
             "DELETE FROM food_nutrients WHERE food_id=?1 AND nutrient_key='fat'",
@@ -754,10 +766,18 @@ mod tests {
         )
         .unwrap();
         assert!(
-            search_groups_for_logging(&conn, "user", "banana", 20, &[], None, true)
-                .unwrap()
-                .common
-                .is_empty()
+            search_groups(
+                &conn,
+                &SearchQuery {
+                    sources: &[],
+                    minute: None,
+                    complete_macros: true,
+                    ..SearchQuery::new("user", "banana", 20)
+                }
+            )
+            .unwrap()
+            .common
+            .is_empty()
         );
     }
 
@@ -866,11 +886,11 @@ mod tests {
         food.barcodes.clear();
         let id = insert_food(&conn, &food).unwrap().unwrap();
         set_catalogue(&conn, &id, true).unwrap();
-        let groups = search_groups(&conn, "user", "banana", 10).unwrap();
+        let groups = search_groups(&conn, &SearchQuery::new("user", "banana", 10)).unwrap();
         assert_eq!(groups.branded.len(), 1);
         assert!(groups.common.is_empty());
         set_catalogue(&conn, &id, false).unwrap();
-        let groups = search_groups(&conn, "user", "banana", 10).unwrap();
+        let groups = search_groups(&conn, &SearchQuery::new("user", "banana", 10)).unwrap();
         assert_eq!(groups.common.len(), 1);
     }
 
@@ -941,7 +961,7 @@ mod tests {
             )
             .unwrap();
         }
-        let found = search_groups(&conn, "user", "banana", 2).unwrap();
+        let found = search_groups(&conn, &SearchQuery::new("user", "banana", 2)).unwrap();
         assert_eq!(found.common.len(), 1);
         assert_eq!(found.common[0].name, "Banana, raw");
         assert_eq!(found.branded.len(), 2);
@@ -975,11 +995,17 @@ mod tests {
         .unwrap();
         assert!(set_favorite(&conn, "user", &a, true).unwrap());
         assert_eq!(
-            search_groups(&conn, "user", "banana", 1).unwrap().common[0].id,
+            search_groups(&conn, &SearchQuery::new("user", "banana", 1))
+                .unwrap()
+                .common[0]
+                .id,
             a
         );
         assert_eq!(
-            search_groups(&conn, "other", "banana", 1).unwrap().common[0].id,
+            search_groups(&conn, &SearchQuery::new("other", "banana", 1))
+                .unwrap()
+                .common[0]
+                .id,
             b
         );
         assert_eq!(favorite_ids(&conn, "user").unwrap(), vec![a.clone()]);
@@ -1026,9 +1052,16 @@ mod tests {
             conn.execute("INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone,deleted_at) VALUES (?1,?2,?3,1,100,?4,'2026-01-01','America/Toronto',?5)", params![id,user,food,time,deleted]).unwrap();
         }
         let first = |minute| {
-            search_groups_at_time(&conn, "user", "banana", 1, &[], minute)
-                .unwrap()
-                .common[0]
+            search_groups(
+                &conn,
+                &SearchQuery {
+                    sources: &[],
+                    minute: minute,
+                    ..SearchQuery::new("user", "banana", 1)
+                },
+            )
+            .unwrap()
+            .common[0]
                 .id
                 .clone()
         };
@@ -1067,7 +1100,14 @@ mod tests {
             },
         )
         .unwrap();
-        let found = search_groups_filtered(&conn, "user", "banana", 1, &["cnf"]).unwrap();
+        let found = search_groups(
+            &conn,
+            &SearchQuery {
+                sources: &["cnf"],
+                ..SearchQuery::new("user", "banana", 1)
+            },
+        )
+        .unwrap();
         assert_eq!(found.common.len(), 1);
         assert_eq!(found.common[0].source, "cnf");
     }
@@ -1090,7 +1130,7 @@ mod tests {
         .unwrap();
         conn.execute("INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
             VALUES ('entry','user',?1,1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC')", [&second]).unwrap();
-        let found = search_groups(&conn, "user", "banana", 2).unwrap();
+        let found = search_groups(&conn, &SearchQuery::new("user", "banana", 2)).unwrap();
         assert_eq!(found.common[0].id, second);
         assert_eq!(found.common[1].id, first);
     }
