@@ -9,14 +9,14 @@
   import { api } from '$lib/api';
   import type { Food, Results } from '$lib/foods/food-search';
   import { readPhoto } from '$lib/photo';
-  import { storeRecipePhoto, takeRecipePhoto } from '$lib/recipe-photo-draft';
+  import { storeRecipePhoto, takeRecipePhoto } from '$lib/recipes/recipe-photo-draft';
   import { forPortion, type NutrientPer100g } from '$lib/foods/nutrition';
   import {
     ingredientNutritionIssues,
     recipeNutrition,
-  } from '$lib/recipe-nutrition';
+  } from '$lib/recipes/recipe-nutrition';
   import PortionPicker from '$lib/foods/PortionPicker.svelte';
-  import IngredientCopy from '$lib/IngredientCopy.svelte';
+  import IngredientCopy from '$lib/recipes/IngredientCopy.svelte';
   import PortionReference from '$lib/foods/PortionReference.svelte';
   import {
     selectedMeasure,

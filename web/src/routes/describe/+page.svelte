@@ -7,7 +7,7 @@
   import { goto } from '$app/navigation';
   import { api, ApiError, localDay } from '$lib/api';
   import PortionPicker from '$lib/foods/PortionPicker.svelte';
-  import IngredientCopy from '$lib/IngredientCopy.svelte';
+  import IngredientCopy from '$lib/recipes/IngredientCopy.svelte';
   import PortionReference from '$lib/foods/PortionReference.svelte';
   import {
     describedSelection,
@@ -29,14 +29,14 @@
   import {
     describedIngredient,
     type DescribedSource,
-  } from '$lib/described-ingredient';
+  } from '$lib/recipes/described-ingredient';
   import { forPortion, type NutrientPer100g } from '$lib/foods/nutrition';
   import {
     matchingLine,
     referenceLines,
     referenceMacros,
     type RecipeReference,
-  } from '$lib/recipe-reference';
+  } from '$lib/recipes/recipe-reference';
 
   interface Portion {
     id: string;

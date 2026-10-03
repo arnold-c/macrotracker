@@ -1,4 +1,4 @@
-import type { NutrientPer100g } from './foods/nutrition';
+import type { NutrientPer100g } from '../foods/nutrition';
 
 export const requiredRecipeNutrients = [
   'energy',

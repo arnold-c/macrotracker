@@ -1202,8 +1202,14 @@ User moved files; API/food/UI dependencies and route/report consumers now
 reference their owners directly. Post-edit frontend
 `20261003T031541Z-25179` passed: 351 tests, zero diagnostics, static build.
 Only import paths changed; formatter not rerun (prior invocation denied).
-Behavior and gesture consolidation remain separate later work. Next group:
-recipe review/copy, derivation/reference and owner-scoped photo drafts.
+Behavior and gesture consolidation remain separate later work.
+Recipe group completed under `web/src/lib/recipes/`: review/copy UI,
+source ingredient/reference, nutrition derivation and owner-scoped photo
+drafts. User moved files; consumers, food dependencies and account cleanup
+now reference the new paths directly. Post-edit frontend
+`20261003T031802Z-26825` passed: 351 tests, zero diagnostics, static build.
+Only import paths changed; formatter not rerun (prior invocation denied).
+Next group: remaining shared navigation/photo utilities and UI behavior tests.
 
 ### 9B. Feature directories
 

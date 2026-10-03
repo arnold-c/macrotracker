@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ingredientNutritionIssues, recipeNutrition } from './recipe-nutrition';
-import { forPortion } from './foods/nutrition';
+import { forPortion } from '../foods/nutrition';
 
 describe('ingredient nutrition issues', () => {
   const nutrients = [

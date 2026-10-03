@@ -1,6 +1,6 @@
 // Cookbook photos can exceed sessionStorage's quota. Keep them in IndexedDB
 // only while navigating through Describe; saved photos belong to the recipe.
-import { privateOwner } from './accounts/private-owner';
+import { privateOwner } from '../accounts/private-owner';
 function photoStore(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('recipe-photo-drafts', 1);

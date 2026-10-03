@@ -1,4 +1,4 @@
-import type { Food } from './foods/food-search';
+import type { Food } from '../foods/food-search';
 
 export interface DescribedSource {
   source_text: string;

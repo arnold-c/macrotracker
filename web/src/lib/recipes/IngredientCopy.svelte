@@ -1,20 +1,20 @@
 <script lang="ts">
   import { json } from '$lib/api';
-  import EditDeleteAction from './ui/EditDeleteAction.svelte';
-  import { api, ApiError } from './api';
-  import { buildPortions, type MeasureInput } from './foods/custom-portions';
-  import type { NutrientPer100g } from './foods/nutrition';
-  import type { Portion } from './foods/portions';
+  import EditDeleteAction from '../ui/EditDeleteAction.svelte';
+  import { api, ApiError } from '../api';
+  import { buildPortions, type MeasureInput } from '../foods/custom-portions';
+  import type { NutrientPer100g } from '../foods/nutrition';
+  import type { Portion } from '../foods/portions';
   import {
     copyPortions,
     describedSelection,
     volumeUnit,
     type CopySelection,
     type PortionReference as Reference,
-  } from './foods/serving-lookup';
-  import PortionReference from './foods/PortionReference.svelte';
-  import AiTrace from './ai/AiTrace.svelte';
-  import type { AiTrace as RequestTrace } from './ai/ai-diagnostics';
+  } from '../foods/serving-lookup';
+  import PortionReference from '../foods/PortionReference.svelte';
+  import AiTrace from '../ai/AiTrace.svelte';
+  import type { AiTrace as RequestTrace } from '../ai/ai-diagnostics';
 
   let {
     foodId,

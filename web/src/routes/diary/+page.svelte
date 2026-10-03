@@ -46,7 +46,7 @@
   import DiaryQueue from '$lib/diary/DiaryQueue.svelte';
   import ShareItems from '$lib/foods/ShareItems.svelte';
   import { diaryShareItems } from '$lib/foods/sharing';
-  import DiaryRecipeEdit from '$lib/DiaryRecipeEdit.svelte';
+  import DiaryRecipeEdit from '$lib/recipes/DiaryRecipeEdit.svelte';
   import {
     recipeDraft,
     type DiaryRecipe,

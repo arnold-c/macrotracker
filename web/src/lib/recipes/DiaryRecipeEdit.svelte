@@ -1,13 +1,13 @@
 <script lang="ts">
   import { json } from '$lib/api';
   import { onMount } from 'svelte';
-  import { api } from './api';
-  import type { DiaryRecipe, RecipeIngredient } from './diary/diary-recipes';
-  import { modifiedCookedGrams } from './diary/diary-recipes';
-  import PortionPicker from './foods/PortionPicker.svelte';
-  import EditDeleteAction from './ui/EditDeleteAction.svelte';
-  import MacroSummary from './progress/MacroSummary.svelte';
-  import type { Portion } from './foods/portions';
+  import { api } from '../api';
+  import type { DiaryRecipe, RecipeIngredient } from '../diary/diary-recipes';
+  import { modifiedCookedGrams } from '../diary/diary-recipes';
+  import PortionPicker from '../foods/PortionPicker.svelte';
+  import EditDeleteAction from '../ui/EditDeleteAction.svelte';
+  import MacroSummary from '../progress/MacroSummary.svelte';
+  import type { Portion } from '../foods/portions';
 
   let {
     entryId,

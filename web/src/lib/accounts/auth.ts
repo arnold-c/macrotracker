@@ -2,7 +2,7 @@ import { json } from '../api';
 import { writable } from 'svelte/store';
 import { ApiError } from '../api';
 import { preparePrivateOwner } from './private-owner';
-import { clearRecipePhotos } from '../recipe-photo-draft';
+import { clearRecipePhotos } from '../recipes/recipe-photo-draft';
 
 export interface Account {
   user_id: string;
