@@ -100,18 +100,22 @@ async fn create_custom_food(
                 })
                 .collect();
             let barcodes: Vec<_> = food.barcodes.iter().map(String::as_str).collect();
-            tracker_db::custom_foods::create_with_reference(
+            tracker_db::custom_foods::create(
                 conn,
-                user_id,
-                &tracker_db::custom_foods::CustomFood {
-                    name: &food.name,
-                    brand: food.brand.as_deref(),
-                    nutrients: &nutrients,
-                    portions: &portions,
-                    barcodes: &barcodes,
+                &tracker_db::custom_foods::CreateCustomFood {
+                    staging_id: food.staging_id.as_deref(),
+                    reference: food.portion_reference.as_ref(),
+                    ..tracker_db::custom_foods::CreateCustomFood::new(
+                        user_id,
+                        &tracker_db::custom_foods::CustomFood {
+                            name: &food.name,
+                            brand: food.brand.as_deref(),
+                            nutrients: &nutrients,
+                            portions: &portions,
+                            barcodes: &barcodes,
+                        },
+                    )
                 },
-                food.staging_id.as_deref(),
-                food.portion_reference.as_ref(),
             )
         })
         .await?;

@@ -791,26 +791,30 @@ mod tests {
         insert_food(&conn, &product).unwrap();
         let own = crate::custom_foods::create(
             &mut conn,
-            "a",
-            &crate::custom_foods::CustomFood {
-                name: "Corrected banana",
-                brand: None,
-                nutrients: &[],
-                portions: &[],
-                barcodes: &["00000000000017"],
-            },
+            &crate::custom_foods::CreateCustomFood::new(
+                "a",
+                &crate::custom_foods::CustomFood {
+                    name: "Corrected banana",
+                    brand: None,
+                    nutrients: &[],
+                    portions: &[],
+                    barcodes: &["00000000000017"],
+                },
+            ),
         )
         .unwrap();
         crate::custom_foods::create(
             &mut conn,
-            "b",
-            &crate::custom_foods::CustomFood {
-                name: "Other user's banana",
-                brand: None,
-                nutrients: &[],
-                portions: &[],
-                barcodes: &["00000000000017"],
-            },
+            &crate::custom_foods::CreateCustomFood::new(
+                "b",
+                &crate::custom_foods::CustomFood {
+                    name: "Other user's banana",
+                    brand: None,
+                    nutrients: &[],
+                    portions: &[],
+                    barcodes: &["00000000000017"],
+                },
+            ),
         )
         .unwrap();
         let found = barcode_matches_for_user(&conn, "a", "00000000000017").unwrap();

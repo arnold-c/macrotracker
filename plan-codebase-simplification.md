@@ -893,7 +893,11 @@ replace (including clear). The two update booleans are named fields.
 snapshots, not another public creation policy. Validation/error ordering,
 metadata-read/write transaction boundaries and imported-nutrition policy
 are unchanged. Backend `20261003T013841Z-63041`, exit 0.
-Custom/program/diary/check-in/AI chains remain outstanding.
+Custom-food creation now has one `CreateCustomFood` input/operation;
+staging resolution and portion reference are explicit optional fields.
+Owner/category/review guards, original staged payload and immutable
+reference policy remain unchanged. Backend `20261003T014153Z-64610`, exit 0.
+Program/diary/check-in/AI chains remain outstanding.
 
 Acceptance: each listed area has one public entry point per operation; no db
 function takes more than one positional boolean; preserved defaults are tested.

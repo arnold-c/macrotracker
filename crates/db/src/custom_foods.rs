@@ -42,27 +42,31 @@ pub struct CustomFood<'a> {
     pub barcodes: &'a [&'a str],
 }
 
-pub fn create(conn: &mut Connection, user_id: &str, food: &CustomFood<'_>) -> Result<String> {
-    create_from_import(conn, user_id, food, None)
+pub struct CreateCustomFood<'a> {
+    pub user_id: &'a str,
+    pub food: &'a CustomFood<'a>,
+    pub staging_id: Option<&'a str>,
+    pub reference: Option<&'a PortionReference>,
 }
 
-/// Resolve a staged custom food atomically, retaining its original payload.
-pub fn create_from_import(
-    conn: &mut Connection,
-    user_id: &str,
-    food: &CustomFood<'_>,
-    staging_id: Option<&str>,
-) -> Result<String> {
-    create_with_reference(conn, user_id, food, staging_id, None)
+impl<'a> CreateCustomFood<'a> {
+    pub fn new(user_id: &'a str, food: &'a CustomFood<'a>) -> Self {
+        Self {
+            user_id,
+            food,
+            staging_id: None,
+            reference: None,
+        }
+    }
 }
 
-pub fn create_with_reference(
-    conn: &mut Connection,
-    user_id: &str,
-    food: &CustomFood<'_>,
-    staging_id: Option<&str>,
-    reference: Option<&PortionReference>,
-) -> Result<String> {
+/// Optional staging resolution and immutable web evidence are explicit inputs;
+/// one transaction preserves the same owner/category/state guards and payload.
+pub fn create(conn: &mut Connection, input: &CreateCustomFood<'_>) -> Result<String> {
+    let user_id = input.user_id;
+    let food = input.food;
+    let staging_id = input.staging_id;
+    let reference = input.reference;
     let bad = || Error::InvalidParameterName("custom food".into());
     if reference.is_some_and(|r| !r.valid())
         || food.name.trim().is_empty()
@@ -159,9 +163,25 @@ mod import_tests {
             portions: &portions,
             barcodes: &[],
         };
-        assert!(create_from_import(&mut conn, "other", &food, Some("stage")).is_err());
+        assert!(
+            create(
+                &mut conn,
+                &CreateCustomFood {
+                    staging_id: Some("stage"),
+                    ..CreateCustomFood::new("other", &food)
+                }
+            )
+            .is_err()
+        );
         assert!(list(&conn, "other").unwrap().is_empty());
-        let id = create_from_import(&mut conn, "user", &food, Some("stage")).unwrap();
+        let id = create(
+            &mut conn,
+            &CreateCustomFood {
+                staging_id: Some("stage"),
+                ..CreateCustomFood::new("user", &food)
+            },
+        )
+        .unwrap();
         let saved: (String, String, String) = conn
             .query_row(
                 "SELECT food_id,state,payload FROM library_imports WHERE id='stage'",
@@ -171,7 +191,16 @@ mod import_tests {
             .unwrap();
         assert_eq!(saved, (id, "ready".into(), "original export".into()));
         assert!(crate::library::imports(&conn, "user").unwrap().is_empty());
-        assert!(create_from_import(&mut conn, "user", &food, Some("stage")).is_err());
+        assert!(
+            create(
+                &mut conn,
+                &CreateCustomFood {
+                    staging_id: Some("stage"),
+                    ..CreateCustomFood::new("user", &food)
+                }
+            )
+            .is_err()
+        );
         assert_eq!(list(&conn, "user").unwrap().len(), 1);
     }
 }
@@ -260,7 +289,7 @@ mod tests {
             portions: &portion,
             barcodes: &[],
         };
-        let id = create(&mut conn, "user", &original).unwrap();
+        let id = create(&mut conn, &CreateCustomFood::new("user", &original)).unwrap();
         let portion_id = foods::portions(&conn, &id).unwrap()[0].id.clone();
         let entry = crate::diary::add_entry(
             &mut conn,
@@ -312,25 +341,27 @@ mod tests {
             .unwrap();
         let id = create(
             &mut conn,
-            "user",
-            &CustomFood {
-                name: "Measured sauce",
-                brand: None,
-                nutrients: &[("energy", 120.0)],
-                portions: &[
-                    NewPortion {
-                        name: "1 tbsp".into(),
-                        grams: 14.0,
-                        is_label_serving: true,
-                    },
-                    NewPortion {
-                        name: "1 mL".into(),
-                        grams: 14.0 / 15.0,
-                        is_label_serving: false,
-                    },
-                ],
-                barcodes: &[],
-            },
+            &CreateCustomFood::new(
+                "user",
+                &CustomFood {
+                    name: "Measured sauce",
+                    brand: None,
+                    nutrients: &[("energy", 120.0)],
+                    portions: &[
+                        NewPortion {
+                            name: "1 tbsp".into(),
+                            grams: 14.0,
+                            is_label_serving: true,
+                        },
+                        NewPortion {
+                            name: "1 mL".into(),
+                            grams: 14.0 / 15.0,
+                            is_label_serving: false,
+                        },
+                    ],
+                    barcodes: &[],
+                },
+            ),
         )
         .unwrap();
         let ml = foods::portions(&conn, &id).unwrap().remove(1);
@@ -374,7 +405,7 @@ mod tests {
             portions: &portions,
             barcodes: &["027000612323"],
         };
-        let id = create(&mut conn, "user", &food).unwrap();
+        let id = create(&mut conn, &CreateCustomFood::new("user", &food)).unwrap();
         assert_eq!(
             foods::foods_by_barcode(&conn, "00027000612323").unwrap()[0].id,
             id
@@ -388,21 +419,25 @@ mod tests {
         assert!(
             create(
                 &mut conn,
-                "user",
-                &CustomFood {
-                    nutrients: &[("unknown", 1.0)],
-                    ..food
-                }
+                &CreateCustomFood::new(
+                    "user",
+                    &CustomFood {
+                        nutrients: &[("unknown", 1.0)],
+                        ..food
+                    }
+                )
             )
             .is_err()
         );
         let upc_e = create(
             &mut conn,
-            "user",
-            &CustomFood {
-                barcodes: &["06407014"],
-                ..food
-            },
+            &CreateCustomFood::new(
+                "user",
+                &CustomFood {
+                    barcodes: &["06407014"],
+                    ..food
+                },
+            ),
         )
         .unwrap();
         assert_eq!(
