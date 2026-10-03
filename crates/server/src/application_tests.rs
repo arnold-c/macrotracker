@@ -155,9 +155,7 @@ async fn serves_embedded_web_and_rejects_unknown_api_paths() {
                 .starts_with("text/html")
         );
     }
-    let wasm = <WebAssets as rust_embed::RustEmbed>::iter()
-        .find(|name| name.ends_with(".wasm"))
-        .expect("scanner WASM in web build");
+    let wasm = crate::web_assets::scanner_wasm_path().expect("scanner WASM in web build");
     let response = router
         .clone()
         .oneshot(

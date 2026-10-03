@@ -1771,10 +1771,17 @@ consistent. New reports/requests are tracked separately from simplification:
 - [ ] User acceptance of own/admin recovery UI, target change invalidation and
       conflict choices. Original owner must match target; copying to a different
       owner remains portable import. No production restore was performed.
-- [ ] Embedded-web rerun after relink. User ran Corepack install; isolated
-      feature retry still failed before tests with missing Linux ARM Rollup.
-      Lockfile has os=linux/cpu=arm64/libc=glibc dependency but installation
-      metadata contains only the Darwin ARM Rollup variant.
+- [x] Embedded web builds after user relink with explicit glibc support.
+      Feature-only application test had a stale private WebAssets reference;
+      it now discovers hashed scanner WASM through a test-only hosting probe.
+      Isolated `--features web` embedded route test passes (HTML fallback,
+      WASM MIME/immutable caching, unknown API rejection); native watcher
+      evidence is recorded in the revision. No production asset API widened.
+- [x] User confirms desktop/mobile empty-hour dragging and own-account backup
+      recovery. Follow-up: reduce mobile gaps and expose diary visibility toggle.
+- [ ] Clarify “active account” restriction: current acting account versus any
+      unexpired session. Last-enabled-admin protection already exists under the
+      authorization transaction; UI must also communicate unavailable actions.
 
 ## Measurable completion criteria
 

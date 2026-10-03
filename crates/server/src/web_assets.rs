@@ -6,6 +6,15 @@ use axum::http::StatusCode;
 #[folder = "../../web/build/"]
 struct WebAssets;
 
+// Feature tests discover the hashed scanner asset without exposing the embed
+// implementation or assuming a build-specific filename.
+#[cfg(all(test, feature = "web"))]
+pub(crate) fn scanner_wasm_path() -> Option<String> {
+    WebAssets::iter()
+        .find(|name| name.ends_with(".wasm"))
+        .map(|name| name.into_owned())
+}
+
 #[cfg(feature = "web")]
 pub(crate) async fn frontend(uri: axum::http::Uri) -> axum::response::Response {
     use axum::{http::header, response::IntoResponse};
