@@ -7,7 +7,7 @@ travel or server time never reassigns stored rows (ADR 0005).
 | --- | --- |
 | /expenditure, /summary/today, /diary/macros, /diary/balance | Optional phone-local today; UTC when omitted |
 | /weight-trend, /targets/{date} | Optional phone-local today; UTC when omitted |
-| /check-ins/{week} | Explicit as_of wins over today; omission of both retains historical week-boundary confirmation |
+| /check-ins/{date} (week start) | Explicit as_of wins over today; omission of both retains historical week-boundary confirmation |
 | /programs, /programs/{id} | Requested report date is treated as today, unchanged |
 | /summary/{date} | Legacy UTC completeness boundary, unchanged |
 | POST /goal future-start validation | Server UTC day, unchanged |

@@ -720,7 +720,7 @@ Implemented date policies (also in `docs/report-date-policy.md`):
 | --- | --- |
 | `/expenditure`, `/summary/today`, `/diary/macros`, `/diary/balance` | phone (`today` query), UTC fallback |
 | `/weight-trend`, `/targets/{date}` | optional phone `today`, UTC fallback |
-| `/check-ins/{week}` | explicit `as_of` before `today`; legacy omission uses week boundary |
+| `/check-ins/{date}` (week start) | explicit `as_of` before `today`; legacy omission uses week boundary |
 | `/programs`, `/programs/{id}` | the `date` parameter itself is treated as today, unchanged |
 | `/summary/{date}` | request-context UTC fallback, unchanged |
 | `POST /goal` future-start check | server UTC, unchanged |
@@ -1534,9 +1534,11 @@ Addresses the chart half of R8 and the frontend half of N1.
 - [x] Preserve program bounds, report visit retention, All time versus 3M
       defaults, gaps, carried dotted lines, bands, isolated markers, zero line,
       and tooltips.
-- [ ] Tests: pointer cancel/release, pinch, wheel anchoring, keyboard
-      navigation, synchronized windows, resize, fixed axes, report/program
-      transitions. Check keyboard/responsive behavior in a real browser.
+- [x] Automated controller tests: pointer cancel/release, pinch, wheel
+      anchoring, navigation, synchronized windows, resize, fixed axes and
+      report/program visit/default policies.
+- [ ] Browser adapters/acceptance: pointer capture, keyboard and responsive
+      behavior. Command tests do not validate DOM geometry or a real device.
 
 Acceptance: one `/programs` request per report page load; rendering does not
 know how the report was loaded.
@@ -1581,6 +1583,12 @@ command tests are not claimed as real-device acceptance. No formatter rerun.
 
 Highest risk relative to code removed; requires real-device validation. Do it
 only after Phases 0–12 and only when phone testing is available.
+
+Execution decision: evaluated, deliberately deferred. Real-phone validation
+is unavailable overnight; restructuring this choreography now would violate
+the phase's entry condition. Existing diary owners and behavior are retained.
+This is an evidence-based reason to keep the current code, not a claim that
+the optional implementation or manual checks below are complete.
 
 - [ ] One owner of selection/anchor, held gesture, click suppression, drag
       cancellation, and selection-actions visibility.
@@ -1660,18 +1668,69 @@ No filesystem moves/deletions, installs, live calls or production changes.
 
 - [ ] Fresh completed watcher runs after the final edits; run uncovered suites
       explicitly, including `--features web`.
-- [ ] Rehearse synthetic personal export/import, same-owner recovery, and
+- [x] Rehearse synthetic personal export/import, same-owner recovery, and
       fresh-database restore, including recipe provenance and program history.
-- [ ] Check authenticated owner isolation and admin permissions through the
+- [x] Check authenticated owner isolation and admin permissions through the
       real auth layer after all moves.
 - [ ] Real-browser smoke checks: search/describe/recipe handoff, diary queue
       and retry, Settings/Admin, chart navigation, touch/keyboard diary actions.
       Record device checks still outstanding.
-- [ ] Review `jj diff` for accidental schema/model/HTTP-contract changes and
-      confirm the root deletions remain.
-- [ ] Update this plan's checkboxes and summarize retained duplication,
+- [x] Review revision diffs for accidental schema/model/HTTP-contract changes;
+      root JS manifest/lock/node_modules deletions remain. The pre-existing
+      tracked root Yarn platform config is explicitly retained, not deleted.
+- [x] Update this plan's checkboxes and summarize retained duplication,
       deferred work, approved behavioral corrections, and test evidence. Do not
       imply calibration or live-provider validation.
+
+### Final unattended checkpoint
+
+Implementation/automated resolutions for Phases 1–12 are recorded above.
+Fresh final-source gates: frontend `20261003T074526Z-6929` (431 tests, zero
+diagnostics, static build); backend `20261003T065634Z-81697` (35 core, 82 db,
+25 import with 15 ignored, 3 CLI, 204 server and doc suites). Source/test
+mtime checks establish starts after edits. Final reconciliation edits are
+documentation-only. No `corepack yarn test` or duplicate watched suite was run.
+
+Synthetic regressions include portable cross-owner dependency/identity merge,
+same-owner backup/reset/restore, fresh-database disaster restore and refusal
+to publish partial files, provenance/serving evidence/hidden variants, program
+history/prior/target preservation, rollback and large restores. Real auth
+fixtures cover concurrent-owner reads/writes/foreign IDs/portable imports,
+non-admin AI denial, temporary-password restrictions, scoped administrator
+export/recovery, origin/password checks and last-admin protection. These are
+automated fixture rehearsals, not production recovery or browser acceptance.
+
+Audit: ordinary fetch stays only in api.ts; auth retains its distinct helper.
+All recipe session-key reads/writes live in recipe-handoff. Production feature
+SQL/wildcard imports are removed except documented format/identity owners;
+remaining matched SQL/imports are cfg(test) fixtures/coverage checks. Schema
+and model constants are unchanged. Temporary CSV comparison remains frozen
+test-only evidence; production imports use borrowed readers/direct reviewed
+persistence. Changes were reviewed as small revisions, not a schema rewrite.
+
+Deliberately retained boundaries: model versus display intake and fallback/
+rounding policies, CLI versus reviewed-row identity, independent import
+transactions, recovery versus portable/maintenance/access formats, immutable
+snapshots/tombstones and program history. UI owns flow-specific initialization,
+status/error wording and confirmation; food-detail/copy/handoff and chart
+controllers own shared computation/lifecycles. Math/presentation helpers with
+independent consumers remain. No process-wide detail/report cache or aggregate
+Progress endpoint was added; optional diary restructuring is deferred.
+
+Behavioral corrections/hardening are explicitly recorded: verified classifier
+ownership/missing identity rejection, approved phone-local report/check-in
+boundaries, approved workbook staging-ID contract, stale selection rejection,
+safe malformed handoff handling and common auth/error transport for data
+mutations. No calibration/model tuning, live-provider validation or production
+data/credential/scheduler changes are implied.
+
+**Open gates, not passes:** exact watcher launch commands; clean web-local
+install/check/build (approval needed); embedded-web regression (sandbox lacks
+Linux ARM Rollup); Settings/Admin destructive/conflict/session interactions;
+browser search/describe/recipe/queue/retry, account-switch/reload, chart
+pointer/keyboard/responsive and phone/mouse/keyboard diary checks. Phase 13's
+phone prerequisite is unmet. No required source file moves/deletions remain.
+No installs or cleanup of existing user platform config/artifacts was done.
 
 ## Measurable completion criteria
 

@@ -42,7 +42,7 @@ Browser paths are relative to `web/src/`; server modules are relative to
 | GET, POST /goal | routes/programs/new; lib/ui/NavMenu reads goal | goals |
 | GET /goal-prior | routes/programs/new | goals |
 | GET /targets/{date} | routes/check-in; lib/ui/NavMenu (apiOptional) | goals |
-| POST /check-ins/{week} | lib/progress/weekly-check-in, shared by route/check-in and ProgramDashboard | check_ins |
+| POST /check-ins/{date} | lib/progress/weekly-check-in, shared by route/check-in and ProgramDashboard | check_ins |
 | GET /programs | lib/progress/ProgramList, progress-summary, ProgressDashboard; report pages own spans passed to TimeChart | programs |
 | GET, DELETE /programs/{id}; PUT /programs/{id}/target-weight | lib/progress/ProgramDashboard, DeleteProgram, EditProgramTarget, progress-summary | programs |
 | GET, POST /recipes; GET, PUT /recipes/{id}; PUT /recipes/{id}/reference-url | routes/recipe, describe, diary; lib/foods/LibraryFoodView. **GET /recipes has no current browser caller found** (Library uses /library) | recipes |
@@ -175,7 +175,8 @@ separate from formatting; it does not fulfill later interaction-test extraction.
   feature implementations and colocated tests. `foods/food-detail.ts` owns
   detail transport, request ownership, explicit mass policies and editor-local
   concurrent reuse; `recipes/recipe-handoff.ts` owns all recipe session keys.
-  Photos stay owner-verified in IndexedDB.
+  `recipes/ingredient-copy.svelte.ts` owns component-local retry identity,
+  not settled detail data. Photos stay owner-verified in IndexedDB.
 - `settings/+page.svelte` selects feature views. AI metadata loads only in
   the mounted administrator AI view, not unrelated settings. MacroFactor,
   recovery, export and reset own their separate state/confirmation policies.
@@ -216,12 +217,14 @@ tests still need no Node.
 
 The root .yarnrc.yml is present in the user's existing sandbox revision
 `1d29cf72`; it is platform configuration, not a JavaScript package. Leave it
-unchanged rather than contradicting later user work. Root .yarn/ contains
+unchanged rather than deleting pre-existing user configuration. Root .yarn/ contains
 only ignored install-state metadata; root node_modules and root manifests/
 locks are absent. No cleanup/dependency reinstall was performed.
 
-Frontend watcher `20261003T044006Z-75895`: 412 tests, zero diagnostics,
-static build. Backend watcher evidence is recorded in the execution plan.
+Frontend watcher `20261003T074526Z-6929`: 431 tests, zero diagnostics,
+static build. Backend `20261003T065634Z-81697` passes default suites including
+204 server tests (upstream proc-macro-error2 future-compatibility warning).
+These runs start after the final relevant source edits; later edits are docs.
 Exact watcher launch commands remain unavailable; do not infer feature flags.
 Embedded-web sandbox compilation timed out/shared-target I/O failed; using
 `--target-dir /tmp/tracker-embedded-web -j 2` completed dependency compilation
