@@ -73,3 +73,47 @@ fn later_category_failure_does_not_undo_earlier_committed_categories() {
         .unwrap();
     assert_eq!(markers, 0);
 }
+
+#[test]
+fn workbook_orchestrator_commits_categories_before_failed_review_hook() {
+    let empty = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c></row></sheetData></worksheet>"#;
+    let targets = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Program Update Date</t></is></c><c r="B1" t="inlineStr"><is><t>Program Weekday</t></is></c><c r="C1" t="inlineStr"><is><t>Calories (kcal)</t></is></c><c r="D1" t="inlineStr"><is><t>Fat (g)</t></is></c><c r="E1" t="inlineStr"><is><t>Protein (g)</t></is></c><c r="F1" t="inlineStr"><is><t>Carbs (g)</t></is></c><c r="G1" t="inlineStr"><is><t>Expenditure (kcal)</t></is></c></row></sheetData></worksheet>"#;
+    let bytes = crate::fixtures::workbook::xlsx(&[
+        ("Partial Logging", PARTIAL),
+        ("Nutrition Program Settings", targets),
+        ("Expenditure", empty),
+    ]);
+    let mut opened = macrofactor::open_xlsx(&bytes).unwrap();
+    let mut conn = tracker_db::test_support::memory(&["user"]);
+    // A pre-existing profile intentionally avoids requiring its workbook sheet.
+    tracker_db::profile::save(
+        &conn,
+        "user",
+        &tracker_db::profile::Profile {
+            formula_sex: "male".into(),
+            birth_date: "1990-01-01".into(),
+            height_cm: 180.0,
+            activity_factor: 1.2,
+        },
+    )
+    .unwrap();
+    let error = macrofactor::import_workbook(
+        &mut conn,
+        Some(&mut opened),
+        "user",
+        |_, _| Ok(()),
+        |_| Err("review evidence failed".into()),
+    )
+    .err()
+    .unwrap();
+    assert_eq!(error.to_string(), "review evidence failed");
+    let markers: usize = conn
+        .query_row(
+            "SELECT count(*) FROM logged_days WHERE user_id='user'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(markers, 1);
+    assert!(tracker_db::goals::current(&conn, "user").unwrap().is_none());
+}

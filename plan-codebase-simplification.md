@@ -1038,7 +1038,7 @@ provider metadata/redaction expressions are unchanged and tests pass.
 - [x] Open the workbook once from memory (calamine supports readers over a
       `Cursor`) and pass the opened workbook to each import function instead of
       a `&Path`. Remove the remaining temporary files.
-- [ ] One workbook import function owns ordering for both CLI and web: dated
+- [x] One workbook import function owns ordering for both CLI and web: dated
       diary/weight evidence before binding the undated goal configuration,
       with an option for the web flow's edited weights to replace workbook
       weights.
@@ -1047,7 +1047,7 @@ provider metadata/redaction expressions are unchanged and tests pass.
       staging ID, or the browser re-uploading the original file with the
       confirmed rows. Document the request change. Until then, at minimum
       keep it out of deep Svelte reactivity (Phase 11).
-- [ ] Characterize partial failure across workbook categories; do not claim
+- [x] Characterize partial failure across workbook categories; do not claim
       whole-import atomicity unless deliberately implemented separately.
 - [ ] Tests: snapshots, unknown nutrients, edited and skipped rows, invalid
       and ambiguous local times, limits, repeated imports, owner separation.
@@ -1055,6 +1055,13 @@ provider metadata/redaction expressions are unchanged and tests pass.
 Acceptance: no temporary files or CSV re-serialization in the import path;
 CLI and web share the workbook ordering function; repeat-import semantics
 unchanged.
+
+Workbook ordering is now owned by `macrofactor::import_workbook` with explicit
+before/after metadata hooks: CLI retains its earlier weight import and web
+retains reviewed weights/diary after metadata. Both bind undated goals last.
+Category transactions are unchanged. A failing reviewed-evidence hook leaves
+earlier completeness commits intact and does not bind a goal. Backend
+`20261003T023534Z-88825` passed, exit 0; formatting succeeded.
 
 ## Phase 8 — Give personal-data formats one home
 

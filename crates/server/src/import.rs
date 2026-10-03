@@ -203,56 +203,53 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
         .map(tracker_import::macrofactor::open_xlsx)
         .transpose()
         .map_err(|error| error.to_string())?;
-    if let Some(opened) = workbook.as_mut() {
-        result.profile = tracker_import::macrofactor::import_profile(conn, opened, user_id)
-            .map_err(|e| e.to_string())?;
-        result.incomplete_days =
-            tracker_import::macrofactor::import_partial_logging(conn, opened, user_id)
-                .map_err(|e| e.to_string())?;
-        result.targets = tracker_import::macrofactor::import_program_targets(conn, opened, user_id)
-            .map_err(|e| e.to_string())?;
-        tracker_import::macrofactor::import_reference_expenditure(conn, opened, user_id)
-            .map_err(|e| e.to_string())?;
-    }
-    // Edited weights replace workbook rows rather than silently importing the originals.
-    for row in preview.weights {
-        let stamp = format!("{}T12:00:00Z", row.date);
-        let exists = tracker_db::weigh_ins::exists_at(conn, user_id, &stamp, "UTC")
-            .map_err(|e| e.to_string())?;
-        if !exists {
-            tracker_db::weigh_ins::add(
-                conn,
-                &tracker_db::weigh_ins::NewWeighIn {
+    let stats = tracker_import::macrofactor::import_workbook(
+        conn,
+        workbook.as_mut(),
+        user_id,
+        |_, _| Ok(()),
+        |conn| {
+            // Edited weights replace workbook rows rather than silently importing the originals.
+            for row in preview.weights {
+                let stamp = format!("{}T12:00:00Z", row.date);
+                let exists = tracker_db::weigh_ins::exists_at(conn, user_id, &stamp, "UTC")
+                    .map_err(|e| e.to_string())?;
+                if !exists {
+                    tracker_db::weigh_ins::add(
+                        conn,
+                        &tracker_db::weigh_ins::NewWeighIn {
+                            user_id,
+                            measured_at: &stamp,
+                            local_date: &row.date,
+                            time_zone: "UTC",
+                            kg: row.kg,
+                        },
+                    )
+                    .map_err(|e| e.to_string())?;
+                    result.weigh_ins += 1;
+                }
+            }
+            if !preview.rows.is_empty() {
+                let stats = tracker_import::macrofactor_food_log::save_reviewed(
+                    conn,
                     user_id,
-                    measured_at: &stamp,
-                    local_date: &row.date,
-                    time_zone: "UTC",
-                    kg: row.kg,
-                },
-            )
-            .map_err(|e| e.to_string())?;
-            result.weigh_ins += 1;
-        }
-    }
-    if !preview.rows.is_empty() {
-        let stats = tracker_import::macrofactor_food_log::save_reviewed(
-            conn,
-            user_id,
-            "macrofactor-upload.csv",
-            &preview.zone,
-            &preview.rows,
-        )
-        .map_err(|error| error.to_string())?;
-        result.entries = stats.entries;
-        result.foods = stats.foods;
-        result.skipped += stats.skipped;
-    }
-    // Import the undated configuration only after all dated evidence, so its
-    // canonical start is the earliest recorded day, regardless of row order.
-    if let Some(opened) = workbook.as_mut() {
-        result.goal = tracker_import::macrofactor::import_goal(conn, opened, user_id)
-            .map_err(|error| error.to_string())?;
-    }
+                    "macrofactor-upload.csv",
+                    &preview.zone,
+                    &preview.rows,
+                )
+                .map_err(|error| error.to_string())?;
+                result.entries = stats.entries;
+                result.foods = stats.foods;
+                result.skipped += stats.skipped;
+            }
+            Ok(())
+        },
+    )
+    .map_err(|error| error.to_string())?;
+    result.profile = stats.profile;
+    result.goal = stats.goal;
+    result.incomplete_days = stats.incomplete_days;
+    result.targets = stats.targets;
     result.library_foods =
         tracker_import::macrofactor_library::save(conn, user_id, &preview.library)
             .map_err(|e| e.to_string())?;

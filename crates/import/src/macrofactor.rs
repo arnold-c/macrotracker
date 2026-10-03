@@ -18,6 +18,50 @@ pub fn open_xlsx(
         .map_err(calamine::Error::Xlsx)
 }
 
+/// Category commits remain independent. Dated evidence always precedes goal
+/// binding; hooks preserve CLI versus reviewed-web evidence ordering.
+#[derive(Default)]
+pub struct WorkbookStats {
+    pub profile: bool,
+    pub goal: bool,
+    pub incomplete_days: usize,
+    pub targets: usize,
+    pub reference: usize,
+}
+
+pub fn import_workbook<RS, Before, After>(
+    conn: &mut Connection,
+    workbook: Option<&mut calamine::Sheets<RS>>,
+    user_id: &str,
+    before_metadata: Before,
+    after_metadata: After,
+) -> Result<WorkbookStats, Box<dyn std::error::Error>>
+where
+    RS: std::io::Read + std::io::Seek,
+    Before: FnOnce(
+        &mut Connection,
+        Option<&mut calamine::Sheets<RS>>,
+    ) -> Result<(), Box<dyn std::error::Error>>,
+    After: FnOnce(&mut Connection) -> Result<(), Box<dyn std::error::Error>>,
+{
+    let mut workbook = workbook;
+    let mut stats = WorkbookStats::default();
+    if let Some(opened) = workbook.as_deref_mut() {
+        stats.profile = import_profile(conn, opened, user_id)?;
+    }
+    before_metadata(conn, workbook.as_deref_mut())?;
+    if let Some(opened) = workbook.as_deref_mut() {
+        stats.incomplete_days = import_partial_logging(conn, opened, user_id)?;
+        stats.targets = import_program_targets(conn, opened, user_id)?;
+        stats.reference = import_reference_expenditure(conn, opened, user_id)?;
+    }
+    after_metadata(conn)?;
+    if let Some(opened) = workbook {
+        stats.goal = import_goal(conn, opened, user_id)?;
+    }
+    Ok(stats)
+}
+
 /// A sheet's name, its header row and its number of data rows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SheetSummary {

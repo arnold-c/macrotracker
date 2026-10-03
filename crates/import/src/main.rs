@@ -16,12 +16,13 @@ fn run(args: &[String]) -> Result<String, Box<dyn Error>> {
             conn.execute("INSERT OR IGNORE INTO users(id) VALUES (?1)", [user_id])?;
             let path = Path::new(workbook);
             let mut opened=calamine::open_workbook_auto(path)?;
-            let profile = tracker_import::macrofactor::import_profile(&conn, &mut opened, user_id)?;
-            let weigh_ins = tracker_import::macrofactor::import_scale_weights(&mut conn, &mut opened, user_id)?;
-            let incomplete_days = tracker_import::macrofactor::import_partial_logging(&mut conn, &mut opened, user_id)?;
-            let targets = tracker_import::macrofactor::import_program_targets(&mut conn, &mut opened, user_id)?;
-            let reference = tracker_import::macrofactor::import_reference_expenditure(&mut conn, &mut opened, user_id)?;
-            let goal = tracker_import::macrofactor::import_goal(&mut conn, &mut opened, user_id)?;
+            let mut weigh_ins = 0;
+            let stats = tracker_import::macrofactor::import_workbook(&mut conn, Some(&mut opened), user_id,
+                |conn, workbook| {
+                    weigh_ins = tracker_import::macrofactor::import_scale_weights(conn, workbook.unwrap(), user_id)?;
+                    Ok(())
+                }, |_| Ok(()))?;
+            let tracker_import::macrofactor::WorkbookStats { profile, goal, incomplete_days, targets, reference } = stats;
             Ok(format!("Imported profile: {profile}, goal: {goal}, {weigh_ins} weigh-ins, {incomplete_days} incomplete-day markers, {targets} historic weekday targets and {reference} reference expenditure days"))
         }
         [command, csv, database, user_id, zone] if command == "macrofactor-food-log"
