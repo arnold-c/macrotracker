@@ -7,7 +7,7 @@
     type ProgressChartSession,
   } from '$lib/progress-chart-view';
   import { arrowDirection } from '$lib/arrow-keys';
-  import { axisTicks } from '$lib/chart-axis';
+  import { axisTicks } from '$lib/progress/charts/chart-axis';
   import { api, localDay } from '$lib/api';
   import { visiblePrograms, type ProgramSpan } from '$lib/programs';
   let loadedPrograms = $state<ProgramSpan[]>([]);
@@ -17,13 +17,13 @@
     shiftWindow,
     wheelZoomScale,
     zoomWindow,
-  } from '$lib/chart-window';
-  import { pointRuns, withNeighbours } from '$lib/chart-lines';
+  } from '$lib/progress/charts/chart-window';
+  import { pointRuns, withNeighbours } from '$lib/progress/charts/chart-lines';
   import {
     formatValue,
     tooltipRows,
     type TooltipSeries,
-  } from '$lib/chart-tooltip';
+  } from '$lib/progress/charts/chart-tooltip';
   const chartId = $props.id();
   const clipId = `time-chart-plot-${chartId}`;
   type Point = { date: string; value: number | null; marker?: boolean };

@@ -1171,7 +1171,13 @@ and behavior tests. User moved files; Settings and shared API imports now
 point directly to their owners. Post-edit frontend
 `20261003T030402Z-16317` passed: 351 tests, zero diagnostics, static build.
 Only import paths changed; formatter not rerun (prior invocation denied).
-Next group: chart component, math helpers and colocated tests.
+Chart rendering/math group completed under `web/src/lib/progress/charts/`:
+TimeChart plus axis, lines, tooltip and window helpers/tests. User moved
+files; chart consumers and helper imports now reference the new paths.
+Post-edit frontend `20261003T030519Z-17796` passed: 351 tests, zero
+diagnostics, static build. Only import paths changed; formatter not rerun
+(prior invocation denied). Chart request/interaction policies are unchanged
+and remain Phase 12 work. Next group: progress/report UI, models and tests.
 
 ### 9B. Feature directories
 

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import DeleteProgram from './DeleteProgram.svelte';
-  import TimeChart from './TimeChart.svelte';
+  import TimeChart from './progress/charts/TimeChart.svelte';
   import { api, localDay } from './api';
   import { programLabel } from './programs';
   import { expenditureSeries, balanceSeries } from './report-series';

@@ -5,7 +5,7 @@
   import { onMount } from 'svelte';
   import AppHeader from '$lib/AppHeader.svelte';
   import ProgressTabs from '$lib/ProgressTabs.svelte';
-  import TimeChart from '$lib/TimeChart.svelte';
+  import TimeChart from '$lib/progress/charts/TimeChart.svelte';
   import { api, localDay, deviceTimeZone } from '$lib/api';
   import { weightTrendLines } from '$lib/weight-trend-lines';
   import { reportColors } from '$lib/report-colors';
