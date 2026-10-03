@@ -1,6 +1,6 @@
 <script lang="ts">
   import { json } from '$lib/api';
-  import { api } from './api';
+  import { api } from '../api';
   import {
     aiTasks,
     aiProviders,

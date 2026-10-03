@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api } from './api';
+  import { api } from '../api';
   interface Account {
     user_id: string;
     username: string;

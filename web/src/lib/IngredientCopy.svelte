@@ -13,8 +13,8 @@
     type PortionReference as Reference,
   } from './serving-lookup';
   import PortionReference from './PortionReference.svelte';
-  import AiTrace from './AiTrace.svelte';
-  import type { AiTrace as RequestTrace } from './ai-diagnostics';
+  import AiTrace from './ai/AiTrace.svelte';
+  import type { AiTrace as RequestTrace } from './ai/ai-diagnostics';
 
   let {
     foodId,

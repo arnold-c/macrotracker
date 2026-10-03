@@ -1159,7 +1159,13 @@ Post-deletion frontend `20261003T025442Z-5712` passed: 351 tests, zero
 diagnostics, successful static build. Changes are structural imports only;
 formatter was not rerun because its invocation was denied. Remaining groups
 will use user-executed move commands first, then targeted import updates.
-Next group: AI components and their colocated implementation/tests.
+AI group also completed under `web/src/lib/ai/`: logging/log browser,
+routing, trace/working UI and diagnostics/routing/logging tests. User moved
+the files; relative API imports and consumers now reference their owners
+directly, including raw-component test imports. Post-edit frontend
+`20261003T030227Z-14522` passed: 351 tests, zero diagnostics, static build.
+Only import paths changed; no formatter rerun (prior invocation denied).
+Next group: personal data-transfer components, types and tests.
 
 ### 9B. Feature directories
 

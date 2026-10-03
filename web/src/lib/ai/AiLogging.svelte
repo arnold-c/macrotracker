@@ -2,7 +2,7 @@
   import { json } from '$lib/api';
   import { onMount } from 'svelte';
   import AiLogs from './AiLogs.svelte';
-  import { api } from './api';
+  import { api } from '../api';
   import { loggingSummary, type AiLoggingStatus } from './ai-logging';
 
   let status = $state<AiLoggingStatus | null>(null);

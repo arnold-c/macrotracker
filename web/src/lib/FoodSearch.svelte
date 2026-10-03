@@ -13,8 +13,8 @@
   import type { Food, Results } from './food-search';
   import LastUsed from './LastUsed.svelte';
   import { foodTimeQuery } from './food-time';
-  import AiTrace from './AiTrace.svelte';
-  import { classifierLabel, type ClassifierReport } from './ai-diagnostics';
+  import AiTrace from './ai/AiTrace.svelte';
+  import { classifierLabel, type ClassifierReport } from './ai/ai-diagnostics';
 
   let {
     query = $bindable(''),

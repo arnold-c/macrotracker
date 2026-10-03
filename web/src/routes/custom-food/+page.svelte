@@ -19,7 +19,7 @@
   import type { PortionReference as Reference } from '$lib/serving-lookup';
   let portionReference = $state<Reference | null>(null);
   import { readPhoto } from '$lib/photo';
-  import AiWorking from '$lib/AiWorking.svelte';
+  import AiWorking from '$lib/ai/AiWorking.svelte';
   import {
     customFoodImportDraft,
     type CustomFoodImport,

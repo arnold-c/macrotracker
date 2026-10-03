@@ -13,9 +13,9 @@
   import PersonalDataImport from '$lib/PersonalDataImport.svelte';
   import AdminAccounts from '$lib/accounts/AdminAccounts.svelte';
   import type { Choice, RestoreReport } from '$lib/data-transfer';
-  import AiRouting from '$lib/AiRouting.svelte';
-  import AiLogging from '$lib/AiLogging.svelte';
-  import type { AiRoutingConfig, Provider } from '$lib/ai-routing';
+  import AiRouting from '$lib/ai/AiRouting.svelte';
+  import AiLogging from '$lib/ai/AiLogging.svelte';
+  import type { AiRoutingConfig, Provider } from '$lib/ai/ai-routing';
 
   interface FoodRow {
     date: string;

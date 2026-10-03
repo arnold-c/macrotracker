@@ -17,14 +17,14 @@
   } from '$lib/serving-lookup';
   import FoodSearch from '$lib/FoodSearch.svelte';
   import LastUsed from '$lib/LastUsed.svelte';
-  import AiWorking from '$lib/AiWorking.svelte';
-  import AiTrace from '$lib/AiTrace.svelte';
+  import AiWorking from '$lib/ai/AiWorking.svelte';
+  import AiTrace from '$lib/ai/AiTrace.svelte';
   import {
     classifierLabel,
     failureTrace,
     type ClassifierReport,
     type AiTrace as RequestTrace,
-  } from '$lib/ai-diagnostics';
+  } from '$lib/ai/ai-diagnostics';
   import type { Food, Results } from '$lib/food-search';
   import {
     describedIngredient,
