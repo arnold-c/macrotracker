@@ -1,6 +1,6 @@
 <script lang="ts">
   import { json } from '$lib/api';
-  import EditDeleteAction from '../EditDeleteAction.svelte';
+  import EditDeleteAction from '../ui/EditDeleteAction.svelte';
   import { api } from '../api';
   let {
     id,

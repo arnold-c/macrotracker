@@ -2,7 +2,7 @@
   import { json } from '$lib/api';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import AppHeader from '$lib/AppHeader.svelte';
+  import AppHeader from '$lib/ui/AppHeader.svelte';
   import { api, apiOptional, localDay } from '$lib/api';
   interface Goal {
     target_weight_kg: number | null;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import AppHeader from '$lib/AppHeader.svelte';
+  import AppHeader from '$lib/ui/AppHeader.svelte';
   import ProgramDashboard from '$lib/progress/ProgramDashboard.svelte';
 </script>
 

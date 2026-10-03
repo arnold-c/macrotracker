@@ -5,7 +5,7 @@
   import { diaryQueue } from './diary-queue';
   import { portionLabel } from './portions';
   import PortionPicker from './PortionPicker.svelte';
-  import EditDeleteAction from './EditDeleteAction.svelte';
+  import EditDeleteAction from './ui/EditDeleteAction.svelte';
 
   let {
     date,

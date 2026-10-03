@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import source from './AddMenu.svelte?raw';
-import diary from '../routes/diary/+page.svelte?raw';
+import diary from '../../routes/diary/+page.svelte?raw';
 import nav from './NavMenu.svelte?raw';
 
 it('uses the food-only menu in hour headers, leaving the main Add menu unrestricted', () => {

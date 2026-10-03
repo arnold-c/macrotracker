@@ -8,7 +8,7 @@
     type WeekStart,
   } from './diary-calendar';
   import { monthWindow, type BalanceTone } from './calendar-balance';
-  import { arrowDirection } from './arrow-keys';
+  import { arrowDirection } from './ui/arrow-keys';
   let {
     date,
     start,

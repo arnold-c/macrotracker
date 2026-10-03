@@ -1,7 +1,7 @@
 <script lang="ts">
   import { json } from '$lib/api';
-  import EditDeleteAction from '$lib/EditDeleteAction.svelte';
-  import AppHeader from '$lib/AppHeader.svelte';
+  import EditDeleteAction from '$lib/ui/EditDeleteAction.svelte';
+  import AppHeader from '$lib/ui/AppHeader.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { withReplacement } from '$lib/food-replacement';

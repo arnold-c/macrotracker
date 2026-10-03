@@ -1,9 +1,9 @@
 <script lang="ts">
   import { reportQuery } from '$lib/api';
   import { json } from '$lib/api';
-  import EditDeleteAction from '$lib/EditDeleteAction.svelte';
+  import EditDeleteAction from '$lib/ui/EditDeleteAction.svelte';
   import { onMount } from 'svelte';
-  import AppHeader from '$lib/AppHeader.svelte';
+  import AppHeader from '$lib/ui/AppHeader.svelte';
   import ProgressTabs from '$lib/progress/ProgressTabs.svelte';
   import TimeChart from '$lib/progress/charts/TimeChart.svelte';
   import { api, localDay, deviceTimeZone } from '$lib/api';

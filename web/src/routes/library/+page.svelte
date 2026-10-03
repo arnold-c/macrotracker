@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import AppHeader from '$lib/AppHeader.svelte';
+  import AppHeader from '$lib/ui/AppHeader.svelte';
   import { api } from '$lib/api';
   import type { Food } from '$lib/food-search';
   import { categories, attentionCount, type StagedItem } from '$lib/library';

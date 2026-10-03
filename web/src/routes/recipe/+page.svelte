@@ -1,9 +1,9 @@
 <script lang="ts">
   import { json } from '$lib/api';
-  import EditDeleteAction from '$lib/EditDeleteAction.svelte';
+  import EditDeleteAction from '$lib/ui/EditDeleteAction.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import AppHeader from '$lib/AppHeader.svelte';
+  import AppHeader from '$lib/ui/AppHeader.svelte';
   import FoodSearch from '$lib/FoodSearch.svelte';
   import LastUsed from '$lib/LastUsed.svelte';
   import { api } from '$lib/api';

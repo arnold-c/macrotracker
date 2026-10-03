@@ -1,6 +1,6 @@
 <script lang="ts">
   import { json } from '$lib/api';
-  import EditDeleteAction from './EditDeleteAction.svelte';
+  import EditDeleteAction from './ui/EditDeleteAction.svelte';
   import { api, ApiError } from './api';
   import { buildPortions, type MeasureInput } from './custom-portions';
   import type { NutrientPer100g } from './nutrition';

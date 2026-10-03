@@ -1,5 +1,5 @@
 <script lang="ts">
-  import EditDeleteAction from '../EditDeleteAction.svelte';
+  import EditDeleteAction from '../ui/EditDeleteAction.svelte';
   import { api } from '../api';
   let {
     id,

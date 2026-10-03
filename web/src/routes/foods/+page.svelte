@@ -1,6 +1,6 @@
 <script lang="ts">
   import { json } from '$lib/api';
-  import AppHeader from '$lib/AppHeader.svelte';
+  import AppHeader from '$lib/ui/AppHeader.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, localDay } from '$lib/api';

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import tutorials from '../routes/tutorials/+page.svelte?raw';
-import navigation from './NavMenu.svelte?raw';
+import navigation from './ui/NavMenu.svelte?raw';
 
 it('exposes separate instructional pages from the sidebar', () => {
   expect(navigation).toContain('href="/tutorials"');

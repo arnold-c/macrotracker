@@ -1,8 +1,8 @@
 <script lang="ts">
   import { json } from '$lib/api';
-  import EditDeleteAction from '$lib/EditDeleteAction.svelte';
-  import AppHeader from '$lib/AppHeader.svelte';
-  import SettingsTabs from '$lib/SettingsTabs.svelte';
+  import EditDeleteAction from '$lib/ui/EditDeleteAction.svelte';
+  import AppHeader from '$lib/ui/AppHeader.svelte';
+  import SettingsTabs from '$lib/ui/SettingsTabs.svelte';
   import AdminTabs from '$lib/accounts/AdminTabs.svelte';
   import { page as route } from '$app/state';
   import { onMount } from 'svelte';

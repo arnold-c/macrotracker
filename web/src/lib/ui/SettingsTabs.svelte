@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { authentication } from './accounts/auth';
+  import { authentication } from '../accounts/auth';
   let { current }: { current: string } = $props();
   const tabs = [
     { id: 'user', label: 'User' },

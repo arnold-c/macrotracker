@@ -1,5 +1,5 @@
 <script lang="ts">
-  import AppHeader from '$lib/AppHeader.svelte';
+  import AppHeader from '$lib/ui/AppHeader.svelte';
   import { page } from '$app/state';
   let topic = $derived(page.params.topic);
 </script>

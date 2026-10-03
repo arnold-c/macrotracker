@@ -13,8 +13,8 @@
     type DiaryEntry,
     type TodaySummary,
   } from '$lib/api';
-  import AppHeader from '$lib/AppHeader.svelte';
-  import AddMenu from '$lib/AddMenu.svelte';
+  import AppHeader from '$lib/ui/AppHeader.svelte';
+  import AddMenu from '$lib/ui/AddMenu.svelte';
   import {
     diaryHours,
     hourOf,

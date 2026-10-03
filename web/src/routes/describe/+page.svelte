@@ -1,6 +1,6 @@
 <script lang="ts">
   import { json } from '$lib/api';
-  import AppHeader from '$lib/AppHeader.svelte';
+  import AppHeader from '$lib/ui/AppHeader.svelte';
   import DiaryDateTime from '$lib/DiaryDateTime.svelte';
   import { diaryTime } from '$lib/diary-queue';
   import { onMount } from 'svelte';

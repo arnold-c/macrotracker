@@ -5,7 +5,7 @@
   import type { DiaryRecipe, RecipeIngredient } from './diary-recipes';
   import { modifiedCookedGrams } from './diary-recipes';
   import PortionPicker from './PortionPicker.svelte';
-  import EditDeleteAction from './EditDeleteAction.svelte';
+  import EditDeleteAction from './ui/EditDeleteAction.svelte';
   import MacroSummary from './progress/MacroSummary.svelte';
   import type { Portion } from './portions';
 

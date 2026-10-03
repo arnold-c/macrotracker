@@ -1184,7 +1184,12 @@ and their tests. User moved files; consumers, chart references and raw-route
 navigation tests reference the new locations directly. Post-edit frontend
 `20261003T030831Z-19966` passed: 351 tests, zero diagnostics, static build.
 Only import paths changed; formatter not rerun (prior invocation denied).
-Next group: shared navigation/presentation UI and keyboard helper/tests.
+Shared UI group completed under `web/src/lib/ui/`: header, add/navigation
+menus, settings tabs, edit/delete presentation and keyboard helper/tests.
+User moved files; consumers and moved tests use direct imports. Post-edit
+frontend `20261003T030954Z-22027` passed: 351 tests, zero diagnostics,
+static build. Only import paths changed; formatter not rerun (prior
+invocation denied). Next group: food/portion/Library helpers and UI/tests.
 
 ### 9B. Feature directories
 

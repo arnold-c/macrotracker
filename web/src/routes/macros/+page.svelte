@@ -1,7 +1,7 @@
 <script lang="ts">
   import { reportQuery } from '$lib/api';
   import { onMount } from 'svelte';
-  import AppHeader from '$lib/AppHeader.svelte';
+  import AppHeader from '$lib/ui/AppHeader.svelte';
   import ProgressTabs from '$lib/progress/ProgressTabs.svelte';
   import TimeChart from '$lib/progress/charts/TimeChart.svelte';
   import { api, localDay } from '$lib/api';

@@ -8,7 +8,7 @@
     Utensils,
     ArrowUpRight,
   } from '@lucide/svelte';
-  import AppHeader from '$lib/AppHeader.svelte';
+  import AppHeader from '$lib/ui/AppHeader.svelte';
   import ProgressTabs from '$lib/progress/ProgressTabs.svelte';
   import { api, amount, localDay, type TodaySummary } from '$lib/api';
   import { sparklineSegments } from '$lib/progress/sparkline';

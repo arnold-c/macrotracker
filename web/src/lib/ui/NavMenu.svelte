@@ -14,13 +14,13 @@
     ChevronDown,
   } from '@lucide/svelte';
   import AddMenu from './AddMenu.svelte';
-  import { activeSection } from './navigation';
-  import { api, apiOptional, localDay } from './api';
-  import { checkInDue, type CheckInTarget } from './progress/weekly-check-in';
-  import type { WeekStart } from './diary-calendar';
+  import { activeSection } from '../navigation';
+  import { api, apiOptional, localDay } from '../api';
+  import { checkInDue, type CheckInTarget } from '../progress/weekly-check-in';
+  import type { WeekStart } from '../diary-calendar';
 
   let weeklyReminder = $state(false);
-  import { needsWeighIn } from './weigh-in-reminder';
+  import { needsWeighIn } from '../weigh-in-reminder';
 
   let missingWeighIn = $state(false);
 
