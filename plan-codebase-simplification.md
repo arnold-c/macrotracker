@@ -642,7 +642,7 @@ Work:
 
 - [x] Compute one history per request and pass it to every target/trend
       lookup in that request (`diary_balance`, `today_summary`, macro reports).
-- [ ] Load daily summaries for a date range in one query (preserving
+- [x] Load daily summaries for a date range in one query (preserving
       completeness and the all-entries-known nutrient rule), and preferences
       and the program timeline once per request.
 - [ ] Separate program summary projection from full report materialization;
@@ -674,8 +674,13 @@ Tests compare shared versus independent-day targets across a program restart
 and saved check-in; query traces assert one evidence load for 10/40-day
 balance and summary requests. Temporary full legacy-history copy removed
 after its equivalence gate; independent daily intake checks are retained.
-Backend `20261003T002506Z-15560`, exit 0. Preference/timeline/weight reuse
-and program projection remain next.
+Backend `20261003T002506Z-15560`, exit 0. Preference/timeline/weight reuse completed next: `PreparedHistory` retains
+request-local inputs; `TargetContext` reuses timeline and week-start policy.
+Balance/macro display summaries use range queries too. Today summary reuses
+its loaded weights. Trace tests assert one timeline/preference/history load
+for balance, and full-range target selection matches independently loaded
+daily timelines across saved targets and resets. Backend
+`20261003T002712Z-16627`, exit 0. Program projection remains next.
 
 ### 3D. Make "today" explicit (characterize, then behavioral)
 

@@ -1,7 +1,7 @@
 //! Daily macro intake versus the target applicable on that historical day.
 use crate::Owner;
 use crate::reporting::{
-    ReportParams, bad_estimate, display_intake, expenditure_history_at, target_for_day_with_history,
+    ReportParams, TargetContext, bad_estimate, display_intake, prepare_history_at,
 };
 use crate::request_context::reporting_today;
 use axum::{Json, extract::Query, http::StatusCode};
@@ -37,19 +37,24 @@ fn history(
     if (end - first).num_days() > 36_600 {
         return Err(bad_estimate());
     }
-    let estimates = expenditure_history_at(conn, user, end, today)?;
+    let prepared = prepare_history_at(conn, user, end, today)?;
+    let targets = TargetContext::new(conn, user, &prepared.programs)?;
+    let summaries =
+        tracker_db::summary::for_range_at(conn, user, &first.to_string(), &end.to_string(), today)?;
     let mut points = Vec::new();
     for offset in 0..=(end - first).num_days() {
         let day = first + Duration::days(offset);
         let date = day.to_string();
-        let summary = tracker_db::summary::for_day_at(conn, user, &date, today)?;
+        let empty = tracker_db::summary::DailySummary::default();
+        let summary = summaries.get(&date).unwrap_or(&empty);
         let amount = |key: &str| display_intake(&summary, key);
         let intake = Macros {
             protein_g: amount("protein"),
             carbohydrate_g: amount("carbohydrate"),
             fat_g: amount("fat"),
         };
-        let target = target_for_day_with_history(conn, user, day, today, Some(&estimates))?
+        let target = targets
+            .target(conn, user, day, today, Some(&prepared.points))?
             .map(|target| Macros {
                 protein_g: Some(target.protein_g),
                 carbohydrate_g: Some(target.carbohydrate_g),

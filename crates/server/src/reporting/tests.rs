@@ -6,10 +6,18 @@ use tracker_db::rusqlite::Connection;
 use tracker_db::rusqlite::trace::{TraceEvent, TraceEventCodes};
 
 thread_local! { static QUERIES: Cell<usize> = const { Cell::new(0) };
-static EVIDENCE_LOADS: Cell<usize> = const { Cell::new(0) }; }
+static EVIDENCE_LOADS: Cell<usize> = const { Cell::new(0) };
+static TIMELINES: Cell<usize> = const { Cell::new(0) };
+static PREFERENCES: Cell<usize> = const { Cell::new(0) }; }
 fn trace(event: TraceEvent<'_>) {
     if let TraceEvent::Stmt(_, sql) = event {
-        if sql.contains("WITH entries AS (") {
+        if sql.contains("FROM goals WHERE user_id") && sql.contains("started_on<=?2") {
+            TIMELINES.with(|count| count.set(count.get() + 1));
+        }
+        if sql.contains("SELECT week_start FROM preferences") {
+            PREFERENCES.with(|count| count.set(count.get() + 1));
+        }
+        if sql.contains("FROM reference_expenditure") {
             EVIDENCE_LOADS.with(|count| count.set(count.get() + 1));
         }
         QUERIES.with(|count| count.set(count.get() + 1));
@@ -141,12 +149,14 @@ fn one_history_targets_match_independent_day_inference() {
     tracker_db::goals::check_in(&conn, "owner", "2026-01-19", 3000.0, 80.0).unwrap();
     let end = NaiveDate::from_ymd_opt(2026, 2, 9).unwrap();
     let history = expenditure_history_at(&conn, "owner", end, "2026-02-09").unwrap();
+    let programs = tracker_db::programs::timeline(&conn, "owner", &end.to_string()).unwrap();
+    let targets = super::TargetContext::new(&conn, "owner", &programs).unwrap();
     for offset in 0..40 {
         let day = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap() + chrono::Duration::days(offset);
         let independent = super::target_for_day_at(&conn, "owner", day, "2026-02-09").unwrap();
-        let shared =
-            super::target_for_day_with_history(&conn, "owner", day, "2026-02-09", Some(&history))
-                .unwrap();
+        let shared = targets
+            .target(&conn, "owner", day, "2026-02-09", Some(&history))
+            .unwrap();
         assert_eq!(
             serde_json::to_value(shared).unwrap(),
             serde_json::to_value(independent).unwrap(),
@@ -161,10 +171,14 @@ fn balance_and_daily_report_infer_once_per_request() {
     conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(trace));
     for to in ["2026-01-10", "2026-02-09"] {
         EVIDENCE_LOADS.with(|count| count.set(0));
+        TIMELINES.with(|count| count.set(0));
+        PREFERENCES.with(|count| count.set(0));
         let from = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
         let to = NaiveDate::parse_from_str(to, "%Y-%m-%d").unwrap();
         let actual = super::balance_for_range(&conn, "owner", from, to, "2026-02-09").unwrap();
         assert_eq!(EVIDENCE_LOADS.with(Cell::get), 1);
+        assert_eq!(TIMELINES.with(Cell::get), 1);
+        assert_eq!(PREFERENCES.with(Cell::get), 1);
         for point in actual {
             let day = NaiveDate::parse_from_str(&point.date, "%Y-%m-%d").unwrap();
             let target = super::target_for_day_at(&conn, "owner", day, "2026-02-09").unwrap();
