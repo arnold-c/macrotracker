@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { centeredWeek, weekOf, monthOf } from './diary-calendar';
-import { moveDay } from './api';
-import { arrowDirection } from './ui/arrow-keys';
+import { moveDay } from '../api';
+import { arrowDirection } from '../ui/arrow-keys';
 
 it('centers the diary preview and rolls it by one day when navigating', () => {
   expect(centeredWeek('2026-10-01')).toEqual([

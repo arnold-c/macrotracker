@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calorieColor, diaryProgress, diaryTotals } from './diary-totals';
-import type { TodaySummary } from './api';
+import type { TodaySummary } from '../api';
 import { toneColors } from './calendar-balance';
 
 const summary: TodaySummary = {

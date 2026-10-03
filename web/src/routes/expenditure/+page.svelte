@@ -11,7 +11,7 @@
     currentProgramReport,
     type ProgramReport,
   } from '$lib/progress/progress-summary';
-  import type { WeekStart } from '$lib/diary-calendar';
+  import type { WeekStart } from '$lib/diary/diary-calendar';
   let report = $state<ProgramReport | null>(null);
   let weekStart = $state<WeekStart>('monday');
 

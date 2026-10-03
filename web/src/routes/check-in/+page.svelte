@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import AppHeader from '$lib/ui/AppHeader.svelte';
   import { api, apiOptional, localDay, moveDay } from '$lib/api';
-  import { weekOf, type WeekStart } from '$lib/diary-calendar';
+  import { weekOf, type WeekStart } from '$lib/diary/diary-calendar';
   import {
     currentProgramReport,
     type ProgramReport,

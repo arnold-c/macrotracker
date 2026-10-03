@@ -1,6 +1,6 @@
 import { writable } from 'svelte/store';
-import { localDay, deviceTimeZone } from './api';
-import type { Portion } from './foods/portions';
+import { localDay, deviceTimeZone } from '../api';
+import type { Portion } from '../foods/portions';
 
 export interface DiaryDraft {
   food_id: string;

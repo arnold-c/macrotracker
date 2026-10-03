@@ -13,9 +13,9 @@
   import { initialPortion } from '$lib/foods/portions';
   import { foodTimeQuery } from '$lib/foods/food-time';
   import { withReplacement } from '$lib/foods/food-replacement';
-  import DiaryQueue from '$lib/DiaryQueue.svelte';
-  import DiaryDateTime from '$lib/DiaryDateTime.svelte';
-  import { diaryQueue, diaryTime } from '$lib/diary-queue';
+  import DiaryQueue from '$lib/diary/DiaryQueue.svelte';
+  import DiaryDateTime from '$lib/diary/DiaryDateTime.svelte';
+  import { diaryQueue, diaryTime } from '$lib/diary/diary-queue';
   let replaceId = $state('');
 
   interface Portion {

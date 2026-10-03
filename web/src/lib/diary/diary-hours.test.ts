@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { DiaryEntry } from './api';
+import type { DiaryEntry } from '../api';
 import { diaryHours, diaryHourLabel } from './diary-hours';
 
 const entry = (

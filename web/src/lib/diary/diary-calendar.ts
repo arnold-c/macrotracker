@@ -1,4 +1,4 @@
-import { moveDay } from './api';
+import { moveDay } from '../api';
 export type WeekStart = 'monday' | 'sunday';
 /** Rolling seven-day diary preview; the active local date is always fourth. */
 export function centeredWeek(date: string): string[] {

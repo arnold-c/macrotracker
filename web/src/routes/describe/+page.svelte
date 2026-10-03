@@ -1,8 +1,8 @@
 <script lang="ts">
   import { json } from '$lib/api';
   import AppHeader from '$lib/ui/AppHeader.svelte';
-  import DiaryDateTime from '$lib/DiaryDateTime.svelte';
-  import { diaryTime } from '$lib/diary-queue';
+  import DiaryDateTime from '$lib/diary/DiaryDateTime.svelte';
+  import { diaryTime } from '$lib/diary/diary-queue';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, ApiError, localDay } from '$lib/api';

@@ -16,7 +16,7 @@
     type ProgramReport as Report,
   } from './progress-summary';
   import { targetProjection } from './target-projection';
-  import type { WeekStart } from '../diary-calendar';
+  import type { WeekStart } from '../diary/diary-calendar';
   let { id }: { id?: string } = $props();
   let weekStart = $state<WeekStart>('monday');
   let report = $state<Report | null>(null);

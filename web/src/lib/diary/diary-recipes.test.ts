@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DiaryEntry } from './api';
+import type { DiaryEntry } from '../api';
 import {
   modifiedCookedGrams,
   recipeDraft,

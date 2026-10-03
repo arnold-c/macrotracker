@@ -1,4 +1,4 @@
-import type { DiaryEntry } from './api';
+import type { DiaryEntry } from '../api';
 import { destinationTimes } from './diary-destination';
 import { diaryDraft, type QueuedFood } from './diary-queue';
 import {
@@ -6,7 +6,7 @@ import {
   millilitrePortion,
   portionChoices,
   type Portion,
-} from './foods/portions';
+} from '../foods/portions';
 
 /** Prepare every copy before staging any, leaving source entries untouched. */
 export async function queuedCopies(

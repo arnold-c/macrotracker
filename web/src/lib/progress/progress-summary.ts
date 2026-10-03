@@ -1,5 +1,5 @@
 import { api, moveDay } from '../api';
-import { weekOf, type WeekStart } from '../diary-calendar';
+import { weekOf, type WeekStart } from '../diary/diary-calendar';
 import type { ExpenditurePoint } from './report-series';
 import type { ProgramSummary } from './programs';
 

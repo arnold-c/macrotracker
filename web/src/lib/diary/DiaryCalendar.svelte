@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ChevronLeft, ChevronRight, CalendarDays } from '@lucide/svelte';
-  import { localDay, moveDay } from './api';
+  import { localDay, moveDay } from '../api';
   import {
     centeredWeek,
     monthOf,
@@ -8,7 +8,7 @@
     type WeekStart,
   } from './diary-calendar';
   import { monthWindow, type BalanceTone } from './calendar-balance';
-  import { arrowDirection } from './ui/arrow-keys';
+  import { arrowDirection } from '../ui/arrow-keys';
   let {
     date,
     start,

@@ -1,6 +1,6 @@
 <script lang="ts">
   import AppHeader from '$lib/ui/AppHeader.svelte';
-  import DiaryDateTime from '$lib/DiaryDateTime.svelte';
+  import DiaryDateTime from '$lib/diary/DiaryDateTime.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { readBarcodes, prepareZXingModule } from 'zxing-wasm/reader';

@@ -1,11 +1,11 @@
 <script lang="ts">
   import { json } from '$lib/api';
   import { onMount } from 'svelte';
-  import { api } from './api';
+  import { api } from '../api';
   import { diaryQueue } from './diary-queue';
-  import { portionLabel } from './foods/portions';
-  import PortionPicker from './foods/PortionPicker.svelte';
-  import EditDeleteAction from './ui/EditDeleteAction.svelte';
+  import { portionLabel } from '../foods/portions';
+  import PortionPicker from '../foods/PortionPicker.svelte';
+  import EditDeleteAction from '../ui/EditDeleteAction.svelte';
 
   let {
     date,

@@ -1,4 +1,4 @@
-import type { DiaryEntry } from './api';
+import type { DiaryEntry } from '../api';
 import { diaryTime } from './diary-queue';
 
 /** Wall-clock time as displayed in the source diary, not the browser's zone. */

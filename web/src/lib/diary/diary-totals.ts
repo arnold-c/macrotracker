@@ -1,4 +1,4 @@
-import { amount, type TodaySummary } from './api';
+import { amount, type TodaySummary } from '../api';
 import { balanceTone, toneColors } from './calendar-balance';
 
 export const diaryNutrients = [

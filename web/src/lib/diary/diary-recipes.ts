@@ -1,4 +1,4 @@
-import type { DiaryEntry } from './api';
+import type { DiaryEntry } from '../api';
 
 export interface RecipeIngredient {
   food_id: string;

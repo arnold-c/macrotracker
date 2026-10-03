@@ -1196,8 +1196,14 @@ User moved files; internal dependencies and diary/recipe/route consumers
 reference the owning feature directly. Post-edit frontend
 `20261003T031251Z-23668` passed: 351 tests, zero diagnostics, static build.
 Only import paths changed; formatter not rerun (prior invocation denied).
-Next group: diary state/calendar/queue and gesture helpers/tests; behavior
-and gesture consolidation remain separate later work.
+Diary group completed under `web/src/lib/diary/`: calendar/time UI,
+queue, selection, transfers/recipe handoff and gesture helpers/tests.
+User moved files; API/food/UI dependencies and route/report consumers now
+reference their owners directly. Post-edit frontend
+`20261003T031541Z-25179` passed: 351 tests, zero diagnostics, static build.
+Only import paths changed; formatter not rerun (prior invocation denied).
+Behavior and gesture consolidation remain separate later work. Next group:
+recipe review/copy, derivation/reference and owner-scoped photo drafts.
 
 ### 9B. Feature directories
 

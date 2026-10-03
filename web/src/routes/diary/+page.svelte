@@ -20,18 +20,18 @@
     hourOf,
     type HourGroup,
     type DiaryHourPreferences,
-  } from '$lib/diary-hours';
+  } from '$lib/diary/diary-hours';
   import MacroSummary from '$lib/progress/MacroSummary.svelte';
   import {
     calorieColor,
     diaryNutrients as keys,
     diaryProgress,
     diaryTotals,
-  } from '$lib/diary-totals';
+  } from '$lib/diary/diary-totals';
   import { dragHandleZone, dragHandle, TRIGGERS } from 'svelte-dnd-action';
-  import { holdToSelect, selectionHoldMs } from '$lib/hold-to-select';
-  import { armDiaryDrag, beginHeldDiaryDrag } from '$lib/held-diary-drag';
-  import { swipeDays } from '$lib/swipe-days';
+  import { holdToSelect, selectionHoldMs } from '$lib/diary/hold-to-select';
+  import { armDiaryDrag, beginHeldDiaryDrag } from '$lib/diary/held-diary-drag';
+  import { swipeDays } from '$lib/diary/swipe-days';
   import {
     Flame,
     Drumstick,
@@ -42,8 +42,8 @@
     Trash2,
   } from '@lucide/svelte';
   import PortionPicker from '$lib/foods/PortionPicker.svelte';
-  import DiaryCalendar from '$lib/DiaryCalendar.svelte';
-  import DiaryQueue from '$lib/DiaryQueue.svelte';
+  import DiaryCalendar from '$lib/diary/DiaryCalendar.svelte';
+  import DiaryQueue from '$lib/diary/DiaryQueue.svelte';
   import ShareItems from '$lib/foods/ShareItems.svelte';
   import { diaryShareItems } from '$lib/foods/sharing';
   import DiaryRecipeEdit from '$lib/DiaryRecipeEdit.svelte';
@@ -52,24 +52,24 @@
     type DiaryRecipe,
     type RecipeDetails,
     type RecipeMode,
-  } from '$lib/diary-recipes';
-  import { diaryQueue } from '$lib/diary-queue';
-  import { queuedCopies } from '$lib/queued-copies';
-  import { destinationTimes, entryTime } from '$lib/diary-destination';
-  import { selectionScrollDelta } from '$lib/diary-selection-scroll';
-  import { diarySelectionRange } from '$lib/diary-selection';
+  } from '$lib/diary/diary-recipes';
+  import { diaryQueue } from '$lib/diary/diary-queue';
+  import { queuedCopies } from '$lib/diary/queued-copies';
+  import { destinationTimes, entryTime } from '$lib/diary/diary-destination';
+  import { selectionScrollDelta } from '$lib/diary/diary-selection-scroll';
+  import { diarySelectionRange } from '$lib/diary/diary-selection';
   import {
     overviewFoldedAt,
     preserveOverviewScrollRange,
-  } from '$lib/diary-overview';
+  } from '$lib/diary/diary-overview';
   import type { Portion } from '$lib/foods/portions';
   import {
     balanceTones,
     monthWindow,
     type BalanceTone,
     type DayBalance,
-  } from '$lib/calendar-balance';
-  import type { WeekStart } from '$lib/diary-calendar';
+  } from '$lib/diary/calendar-balance';
+  import type { WeekStart } from '$lib/diary/diary-calendar';
   let weekStart = $state<WeekStart>('monday');
   let loggedDates = $state<string[]>([]);
   let tones = $state<Record<string, BalanceTone>>({});

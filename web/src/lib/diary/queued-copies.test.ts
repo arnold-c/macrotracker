@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
-import type { DiaryEntry } from './api';
+import type { DiaryEntry } from '../api';
 import { createDiaryQueue, diaryDraft } from './diary-queue';
 import { queuedCopies } from './queued-copies';
 

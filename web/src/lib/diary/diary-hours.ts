@@ -1,4 +1,4 @@
-import { amount, type DiaryEntry } from './api';
+import { amount, type DiaryEntry } from '../api';
 import { diaryNutrients } from './diary-totals';
 
 export const hourOf = (entry: DiaryEntry) =>

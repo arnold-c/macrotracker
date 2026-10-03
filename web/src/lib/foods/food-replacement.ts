@@ -1,4 +1,4 @@
-import { withDiaryTime } from '../diary-add-link';
+import { withDiaryTime } from '../diary/diary-add-link';
 
 /** Carry logging time and explicit replacement intent through search and scanner routes. */
 export function withReplacement(
