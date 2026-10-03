@@ -9,10 +9,10 @@
   import { api, deviceTimeZone } from '$lib/api';
   import { authentication } from '$lib/accounts/auth';
   import UserSettings from '$lib/UserSettings.svelte';
-  import RestoreReview from '$lib/RestoreReview.svelte';
-  import PersonalDataImport from '$lib/PersonalDataImport.svelte';
+  import RestoreReview from '$lib/data-transfer/RestoreReview.svelte';
+  import PersonalDataImport from '$lib/data-transfer/PersonalDataImport.svelte';
   import AdminAccounts from '$lib/accounts/AdminAccounts.svelte';
-  import type { Choice, RestoreReport } from '$lib/data-transfer';
+  import type { Choice, RestoreReport } from '$lib/data-transfer/data-transfer';
   import AiRouting from '$lib/ai/AiRouting.svelte';
   import AiLogging from '$lib/ai/AiLogging.svelte';
   import type { AiRoutingConfig, Provider } from '$lib/ai/ai-routing';

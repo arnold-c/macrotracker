@@ -1165,7 +1165,13 @@ the files; relative API imports and consumers now reference their owners
 directly, including raw-component test imports. Post-edit frontend
 `20261003T030227Z-14522` passed: 351 tests, zero diagnostics, static build.
 Only import paths changed; no formatter rerun (prior invocation denied).
-Next group: personal data-transfer components, types and tests.
+Personal data-transfer group completed under `web/src/lib/data-transfer/`:
+PersonalDataImport, RestoreReview, shared wire records/category declarations
+and behavior tests. User moved files; Settings and shared API imports now
+point directly to their owners. Post-edit frontend
+`20261003T030402Z-16317` passed: 351 tests, zero diagnostics, static build.
+Only import paths changed; formatter not rerun (prior invocation denied).
+Next group: chart component, math helpers and colocated tests.
 
 ### 9B. Feature directories
 

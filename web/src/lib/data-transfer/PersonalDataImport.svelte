@@ -1,7 +1,7 @@
 <script lang="ts">
   import { json } from '$lib/api';
   import RestoreReview from './RestoreReview.svelte';
-  import { api } from './api';
+  import { api } from '../api';
   import {
     importCategories,
     type ImportCategory,
