@@ -645,10 +645,10 @@ Work:
 - [x] Load daily summaries for a date range in one query (preserving
       completeness and the all-entries-known nutrient rule), and preferences
       and the program timeline once per request.
-- [ ] Separate program summary projection from full report materialization;
+- [x] Separate program summary projection from full report materialization;
       `GET /programs` returns summaries without building every chart series;
       detail builds one program.
-- [ ] Equivalence tests compare old and new outputs on synthetic fixtures
+- [x] Equivalence tests compare old and new outputs on synthetic fixtures
       before the old path is deleted.
 - [x] Query-count tests: `/diary/balance` and `/summary/today` do not scale
       inference with the number of days; history evidence loads in a bounded
@@ -680,7 +680,13 @@ Balance/macro display summaries use range queries too. Today summary reuses
 its loaded weights. Trace tests assert one timeline/preference/history load
 for balance, and full-range target selection matches independently loaded
 daily timelines across saved targets and resets. Backend
-`20261003T002712Z-16627`, exit 0. Program projection remains next.
+`20261003T002712Z-16627`, exit 0. Program projection then separated: list computes summary fields with
+borrowed iterators, without chart vectors; detail materializes one selected
+program. The request-local source reuses timeline, weights and history.
+Full serialized reports match the temporary legacy materializer across
+implicit/archived/restarted programs and saved targets; existing endpoint
+ownership/deletion/target tests pass. Backend `20261003T002917Z-17774`,
+exit 0. The temporary materializer is removed in the following cleanup.
 
 ### 3D. Make "today" explicit (characterize, then behavioral)
 
