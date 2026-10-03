@@ -2,7 +2,7 @@
   import '@fontsource-variable/inter';
   import '@fontsource-variable/cormorant-garamond';
   import '../app.css';
-  import AuthGate from '$lib/AuthGate.svelte';
+  import AuthGate from '$lib/accounts/AuthGate.svelte';
   import { setContext } from 'svelte';
   import { beforeNavigate } from '$app/navigation';
   import {

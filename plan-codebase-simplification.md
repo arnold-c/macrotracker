@@ -1151,9 +1151,15 @@ zero/null/omission, encoding and midnight changes. Frontend
 `20261003T024439Z-94348` passed: 351 tests, zero diagnostics, static build;
 formatting succeeded. Direct fetch callers remain for Phase 11.
 
-Phase 9B execution requires actual file moves/deletions. Restricted-exec
-currently permits neither `mv` nor `rm`, and exposed file tools have no delete
-operation. Do not leave empty legacy files or re-export bridges as a workaround.
+Phase 9B first group completed under `web/src/lib/accounts/`: auth/private-
+owner implementations and tests, AuthGate, Account/Password/Username settings,
+AdminAccounts/AdminTabs and their tests. The user deleted the old copies;
+external imports point directly to accounts, with no re-export bridges.
+Post-deletion frontend `20261003T025442Z-5712` passed: 351 tests, zero
+diagnostics, successful static build. Changes are structural imports only;
+formatter was not rerun because its invocation was denied. Remaining groups
+will use user-executed move commands first, then targeted import updates.
+Next group: AI components and their colocated implementation/tests.
 
 ### 9B. Feature directories
 

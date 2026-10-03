@@ -1,7 +1,7 @@
 <script lang="ts">
   import { json } from '$lib/api';
   import { onMount } from 'svelte';
-  import { api } from './api';
+  import { api } from '../api';
   import { authentication, refreshSession } from './auth';
   interface Account {
     user_id: string;

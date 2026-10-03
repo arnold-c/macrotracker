@@ -3,15 +3,15 @@
   import EditDeleteAction from '$lib/EditDeleteAction.svelte';
   import AppHeader from '$lib/AppHeader.svelte';
   import SettingsTabs from '$lib/SettingsTabs.svelte';
-  import AdminTabs from '$lib/AdminTabs.svelte';
+  import AdminTabs from '$lib/accounts/AdminTabs.svelte';
   import { page as route } from '$app/state';
   import { onMount } from 'svelte';
   import { api, deviceTimeZone } from '$lib/api';
-  import { authentication } from '$lib/auth';
+  import { authentication } from '$lib/accounts/auth';
   import UserSettings from '$lib/UserSettings.svelte';
   import RestoreReview from '$lib/RestoreReview.svelte';
   import PersonalDataImport from '$lib/PersonalDataImport.svelte';
-  import AdminAccounts from '$lib/AdminAccounts.svelte';
+  import AdminAccounts from '$lib/accounts/AdminAccounts.svelte';
   import type { Choice, RestoreReport } from '$lib/data-transfer';
   import AiRouting from '$lib/AiRouting.svelte';
   import AiLogging from '$lib/AiLogging.svelte';

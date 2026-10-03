@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import { authentication } from './auth';
 import AdminAccounts from './AdminAccounts.svelte';
-import SettingsTabs from './SettingsTabs.svelte';
+import SettingsTabs from '../SettingsTabs.svelte';
 import AdminTabs from './AdminTabs.svelte';
 
 afterEach(() => authentication.set({ ready: false, account: null, error: '' }));

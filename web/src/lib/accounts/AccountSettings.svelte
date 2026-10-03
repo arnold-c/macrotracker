@@ -1,6 +1,6 @@
 <script lang="ts">
   import { authentication, signOut } from './auth';
-  import { clearRecipePhotos } from './recipe-photo-draft';
+  import { clearRecipePhotos } from '../recipe-photo-draft';
   import PasswordSettings from './PasswordSettings.svelte';
   import UsernameSettings from './UsernameSettings.svelte';
   let busy = $state(false);
