@@ -74,3 +74,44 @@ it('rejects malformed metadata, source mass and diary dependencies', () => {
   expect(() => consumeDiaryRecipe(store)).toThrow();
   expect(consumeDiaryRecipe(store)).toBeNull();
 });
+
+it.each([
+  { quantity: '0.75' },
+  { portionId: {} },
+  { showNutrition: 'yes' },
+  { portions: {} },
+  { portions: [null] },
+  { portions: [{ id: 'cup', name: 'cup', grams: '100' }] },
+  { portions: [{ id: 'cup', name: 'cup', grams: -1 }] },
+  { portions: [{ id: 'cup', name: 'cup', grams: 100, is_label_serving: 'yes' }] },
+  { nutrients: {} },
+  { nutrients: [null] },
+  { nutrients: [{ key: 'energy', amount_per_100g: '123' }] },
+])('rejects malformed restored selection fields without half a review: %j', (fields) => {
+  const store = storage();
+  const row = { ...ingredient, ...fields };
+  store.setItem('recipe-draft', JSON.stringify({ ...draft, ingredients: [row] }));
+  expect(() => readRecipeDraft(store)).toThrow('ingredient');
+  store.setItem('recipe-described', JSON.stringify([row]));
+  expect(() => consumeRecipeReview(store)).toThrow('ingredient');
+  expect(store.values.size).toBe(0);
+});
+
+it('rejects nonfinite reviewed quantities before serializing them to null', () => {
+  const store = storage();
+  const row = { ...ingredient, quantity: Infinity };
+  expect(() => writeDescribedIngredients([row], store)).toThrow('ingredient');
+  expect(store.values.size).toBe(0);
+});
+
+it('preserves nullable legacy defaults, in-progress quantities and opaque metadata', () => {
+  const store = storage();
+  for (const quantity of [null, 0, -1]) {
+    const row = {
+      ...ingredient, quantity, portionId: null, showNutrition: null,
+      portions: null, nutrients: null, legacyEvidence: { verbatim: 'unchanged' },
+    };
+    store.setItem('recipe-draft', JSON.stringify({ ...draft, ingredients: [row] }));
+    expect(readRecipeDraft(store).ingredients).toEqual([row]);
+  }
+});

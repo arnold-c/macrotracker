@@ -39,10 +39,32 @@ function record(value: unknown): value is Record<string, unknown> {
 function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
+/** Validate restored shapes, not whether an unfinished amount can be submitted.
+ * Nullable legacy defaults and finite zero/negative quantities remain editable.
+ * Action validation owns positivity; compatible opaque extras survive. */
+function reviewFields(item: Record<string, unknown>): boolean {
+  if (item.quantity != null && !finite(item.quantity)) return false;
+  if (item.portionId != null && typeof item.portionId !== 'string') return false;
+  if (item.showNutrition != null && typeof item.showNutrition !== 'boolean')
+    return false;
+  const portions = item.portions;
+  if (portions != null && (!Array.isArray(portions) || !portions.every((portion) =>
+    record(portion) && typeof portion.id === 'string' &&
+    typeof portion.name === 'string' && finite(portion.grams) && portion.grams >= 0 &&
+    (portion.is_label_serving == null || typeof portion.is_label_serving === 'boolean')
+  ))) return false;
+  const nutrients = item.nutrients;
+  return nutrients == null || (Array.isArray(nutrients) && nutrients.every((nutrient) =>
+    record(nutrient) && typeof nutrient.key === 'string' &&
+    finite(nutrient.amount_per_100g)
+  ));
+}
+
 function ingredients(value: unknown): asserts value is DraftIngredient[] {
   if (!Array.isArray(value) || value.some((item) => {
     if (!record(item) || typeof item.food_id !== 'string' ||
-        typeof item.name !== 'string' || !finite(item.grams) || item.grams < 0)
+        typeof item.name !== 'string' || !finite(item.grams) || item.grams < 0 ||
+        !reviewFields(item))
       return true;
     const source = item.source;
     return source != null && (!record(source) || typeof source.text !== 'string' ||
@@ -66,7 +88,7 @@ function draft<I extends DraftIngredient>(value: unknown): RecipeDraft<I> {
     throw new Error('Invalid recipe import source');
   const rows = value.ingredients ?? [];
   ingredients(rows);
-  // Validate shared identity/mass fields; view-specific fields are retained intact.
+  // Validate shared/restored fields; compatible view-specific extras stay intact.
   return {
     ...value,
     name: (value.name as string | undefined) ?? '',

@@ -1396,6 +1396,18 @@ A literal definition fixture pins all six keys/labels/units and the four-macro
 prefix. Frontend `20261003T061340Z-67475` passed: 413 tests, zero diagnostics,
 static build. Formatter not rerun (earlier denial).
 
+Final handoff safety audit validates restored preview/control fields before
+publishing ingredients: quantities, portion IDs/arrays/label flags, nutrient
+arrays and nutrition visibility must have safe shapes. Malformed fields now
+fail through the existing handoff error path rather than crashing derived
+rendering. Both halves are still consumed together. Nullable legacy defaults,
+finite in-progress zero/negative quantities and opaque extras/provenance
+survive; positive-quantity action validation is unchanged. This is separately
+tested behavioral hardening. Frontend `20261003T064604Z-78024` passed: 426
+tests, zero diagnostics/static build. Both changed source/test files predate
+the run's started_at (fd timestamp check); a same-second earlier run was not
+counted as the final gate. Formatter not rerun (earlier denial).
+
 ## Phase 11 — Separate Settings and Administration
 
 Addresses R5 and part of N9.
