@@ -171,48 +171,6 @@ async fn preview(mut form: Multipart) -> Result<Json<Preview>, (StatusCode, Stri
     .map_err(bad)
 }
 
-fn csv_from_preview(rows: &[PreviewRow]) -> Result<Vec<u8>, String> {
-    // Preserve the MacroFactor headers so the existing importer handles nutrient
-    // snapshots and portion matching. Unknown nutrient headers are ignored there.
-    let mut headers = vec![
-        "Date".to_owned(),
-        "Time".into(),
-        "Food Name".into(),
-        "Serving Size".into(),
-        "Serving Qty".into(),
-        "Serving Weight (g)".into(),
-    ];
-    for row in rows {
-        for key in row.nutrients.keys() {
-            if !headers.contains(key) {
-                headers.push(key.clone());
-            }
-        }
-    }
-    let mut writer = csv::Writer::from_writer(Vec::new());
-    writer.write_record(&headers).map_err(|e| e.to_string())?;
-    for row in rows {
-        let record: Vec<_> = headers
-            .iter()
-            .map(|h| match h.as_str() {
-                "Date" => row.date.clone(),
-                "Time" => row.time.clone(),
-                "Food Name" => row.name.clone(),
-                "Serving Size" => row.serving.clone(),
-                "Serving Qty" => row.quantity.to_string(),
-                "Serving Weight (g)" => row.grams_per_serving.to_string(),
-                _ => row
-                    .nutrients
-                    .get(h)
-                    .map(ToString::to_string)
-                    .unwrap_or_default(),
-            })
-            .collect();
-        writer.write_record(record).map_err(|e| e.to_string())?;
-    }
-    writer.into_inner().map_err(|e| e.to_string())
-}
-
 fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<ImportResult, String> {
     let zone: chrono_tz::Tz = preview.zone.parse().map_err(|_| "Invalid time zone")?;
     if preview.rows.len() > MAX_ROWS || preview.weights.len() > MAX_ROWS {
@@ -229,11 +187,6 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
     let mut result = ImportResult {
         skipped: preview.skipped,
         ..Default::default()
-    };
-    let csv_bytes = if preview.rows.is_empty() {
-        None
-    } else {
-        Some(csv_from_preview(&preview.rows)?)
     };
     if preview.library.len() > MAX_ROWS {
         return Err("Too many library rows".into());
@@ -281,12 +234,15 @@ fn save(conn: &mut Connection, user_id: &str, preview: Preview) -> Result<Import
             result.weigh_ins += 1;
         }
     }
-    if let Some(bytes) = csv_bytes {
-        let path = dir.path().join("macrofactor-upload.csv");
-        write_file(&path, &bytes)?;
-        let stats =
-            tracker_import::macrofactor_food_log::import(conn, &path, user_id, &preview.zone)
-                .map_err(|e| e.to_string())?;
+    if !preview.rows.is_empty() {
+        let stats = tracker_import::macrofactor_food_log::save_reviewed(
+            conn,
+            user_id,
+            "macrofactor-upload.csv",
+            &preview.zone,
+            &preview.rows,
+        )
+        .map_err(|error| error.to_string())?;
         result.entries = stats.entries;
         result.foods = stats.foods;
         result.skipped += stats.skipped;

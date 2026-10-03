@@ -1004,15 +1004,26 @@ canonical nutrient resolution remains separate. Tests pin editable invalid
 dates, impossible/ambiguous local times and the old scalar-versus-product
 overflow distinction. Backend `20261003T020929Z-75923`, exit 0. CSV CLI
 row identity/streaming and direct reviewed-record save are still next.
+Repeat filename/raw-row identity, tombstones and owner scope were pinned
+before persistence sharing (`20261003T021508Z-78391`). Streaming CLI keeps
+raw indices/header order; reviewed save keeps compressed reviewed indices
+and the same virtual filename. Snapshot/statistics equivalence against the
+old CSV round-trip passed (`20261003T021841Z-80056`). Production server
+serialization and food-log temp files are now deleted; edited confirmation
+reimport and direct-record gates pass (`20261003T022018Z-81000`). All exit 0.
+A frozen test-only serializer remains solely as an independent equivalence
+reference; it is not called on the import path. Workbook temp files remain
+next.
+
 Also removed redundant validator-argument parentheses left by Phase 5;
 provider metadata/redaction expressions are unchanged and tests pass.
 
-- [ ] Move food-log record parsing/validation into `tracker-import`; preview
+- [x] Move food-log record parsing/validation into `tracker-import`; preview
       and confirm use the same parsed-record type and validation. The server
       still revalidates client-edited preview values. Separate canonical
       nutrient keys from source header labels without changing the preview
       payload.
-- [ ] Save reviewed records directly; delete `csv_from_preview` and food-log
+- [x] Save reviewed records directly; delete `csv_from_preview` and food-log
       temporary-file plumbing. The CSV CLI becomes an adapter over parse+save,
       preserving filename/row-index identity; add reimport tests first.
 - [ ] Open the workbook once from memory (calamine supports readers over a

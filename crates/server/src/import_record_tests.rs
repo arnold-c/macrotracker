@@ -1,5 +1,5 @@
 //! Temporary equivalence gate before deleting the reviewed CSV adapter.
-use super::{PreviewRow, csv_from_preview};
+use super::PreviewRow;
 use std::collections::BTreeMap;
 
 fn snapshot(conn: &tracker_db::rusqlite::Connection) -> serde_json::Value {
@@ -44,7 +44,7 @@ fn direct_review_save_matches_csv_roundtrip_snapshots_and_identity() {
     ];
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("macrofactor-upload.csv");
-    std::fs::write(&path, csv_from_preview(&rows).unwrap()).unwrap();
+    std::fs::write(&path, legacy_csv_from_preview(&rows).unwrap()).unwrap();
     let mut legacy = tracker_db::test_support::memory(&["user"]);
     let mut direct = tracker_db::test_support::memory(&["user"]);
     let before =
@@ -74,4 +74,47 @@ fn direct_review_save_matches_csv_roundtrip_snapshots_and_identity() {
         .entries,
         0
     );
+}
+
+// Frozen test-only reference after the production round-trip was deleted.
+fn legacy_csv_from_preview(rows: &[PreviewRow]) -> Result<Vec<u8>, String> {
+    // Preserve the MacroFactor headers so the existing importer handles nutrient
+    // snapshots and portion matching. Unknown nutrient headers are ignored there.
+    let mut headers = vec![
+        "Date".to_owned(),
+        "Time".into(),
+        "Food Name".into(),
+        "Serving Size".into(),
+        "Serving Qty".into(),
+        "Serving Weight (g)".into(),
+    ];
+    for row in rows {
+        for key in row.nutrients.keys() {
+            if !headers.contains(key) {
+                headers.push(key.clone());
+            }
+        }
+    }
+    let mut writer = csv::Writer::from_writer(Vec::new());
+    writer.write_record(&headers).map_err(|e| e.to_string())?;
+    for row in rows {
+        let record: Vec<_> = headers
+            .iter()
+            .map(|h| match h.as_str() {
+                "Date" => row.date.clone(),
+                "Time" => row.time.clone(),
+                "Food Name" => row.name.clone(),
+                "Serving Size" => row.serving.clone(),
+                "Serving Qty" => row.quantity.to_string(),
+                "Serving Weight (g)" => row.grams_per_serving.to_string(),
+                _ => row
+                    .nutrients
+                    .get(h)
+                    .map(ToString::to_string)
+                    .unwrap_or_default(),
+            })
+            .collect();
+        writer.write_record(record).map_err(|e| e.to_string())?;
+    }
+    writer.into_inner().map_err(|e| e.to_string())
 }
