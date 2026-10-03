@@ -47,7 +47,7 @@ describe('weekly check-in', () => {
     const saved = await confirmWeeklyTargets('2026-09-28');
     expect(saved.week_start).toBe('2026-09-28');
     expect(fetch.mock.calls[0]).toEqual([
-      '/api/v1/check-ins/2026-09-28?as_of=2026-10-02',
+      '/api/v1/check-ins/2026-09-28?as_of=2026-10-02&today=2026-10-02',
       expect.objectContaining({ method: 'POST' }),
     ]);
     expect(programDashboard).toContain('href="/check-in"');

@@ -44,7 +44,7 @@
     const today = localDay(new Date());
     const [measurements, points, program] = await Promise.all([
       api<WeighIn[]>('/weigh-ins'),
-      api<Trend[]>(`/weight-trend?date=${today}`),
+      api<Trend[]>(`/weight-trend?date=${today}&today=${today}`),
       currentProgramReport(today),
     ]);
     weighIns = measurements;

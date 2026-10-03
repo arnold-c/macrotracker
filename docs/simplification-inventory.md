@@ -160,7 +160,7 @@ separate from formatting; it does not fulfill later interaction-test extraction.
   reset order; recovery natural keys and portable remapping remain separate.
   Schema coverage follows user dependencies transitively, including children
   without an owner column. `request_context.rs` requires owner extensions in
-  all builds and centralizes the existing reporting UTC fallback.
+  all builds and centralizes the reporting UTC fallback. Weight-trend and\n  targets accept phone-local `today`; check-ins accept it as the default\n  calculation date when `as_of` is omitted. Explicit `as_of` wins, and\n  omitting both keeps historical week-boundary confirmation. Check-in\n  evidence stops yesterday relative to its calculation date, never UTC.
 - `web/src/routes/+layout.svelte`: auth/layout, report visit context and owner
   lifecycle; route pages currently compose lib components and sometimes own
   feature logic. Request/error handling lives in `lib/api.ts`; auth refresh

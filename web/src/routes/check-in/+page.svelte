@@ -33,8 +33,10 @@
         week = weekOf(today, preference.week_start)[0];
         [report, target, previousTarget] = await Promise.all([
           currentProgramReport(today),
-          apiOptional<CheckInTarget>(`/targets/${today}`),
-          apiOptional<CheckInTarget>(`/targets/${moveDay(week, -1)}`),
+          apiOptional<CheckInTarget>(`/targets/${today}?today=${today}`),
+          apiOptional<CheckInTarget>(
+            `/targets/${moveDay(week, -1)}?today=${today}`,
+          ),
         ]);
         saved = target?.source === 'weekly' && target.week_start === week;
       } catch (cause) {

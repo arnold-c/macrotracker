@@ -534,6 +534,7 @@ pub(crate) async fn today_summary(
 pub(crate) async fn weight_trend(
     state: Owner,
     end: Option<NaiveDate>,
+    today: String,
 ) -> Result<Json<Vec<TrendPoint>>, StatusCode> {
     let (weights, mut model) = state
         .db(move |conn, user_id| {
@@ -544,7 +545,7 @@ pub(crate) async fn weight_trend(
                     .and_then(|w| NaiveDate::parse_from_str(&w.local_date, "%Y-%m-%d").ok())
             });
             let model = end
-                .map(|day| expenditure_history(conn, user_id, day))
+                .map(|day| expenditure_history_at(conn, user_id, day, &today))
                 .transpose()?;
             Ok((weights, model.unwrap_or_default()))
         })

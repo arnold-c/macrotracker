@@ -26,7 +26,7 @@ export function confirmWeeklyTargets(
   asOf = localDay(new Date()),
 ): Promise<CheckInTarget> {
   return api<CheckInTarget>(
-    `/check-ins/${encodeURIComponent(week)}?as_of=${encodeURIComponent(asOf)}`,
+    `/check-ins/${encodeURIComponent(week)}?as_of=${encodeURIComponent(asOf)}&today=${encodeURIComponent(localDay(new Date()))}`,
     { method: 'POST' },
   );
 }

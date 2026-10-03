@@ -666,8 +666,20 @@ timeline reuse and query-count gates remain open.
 ### 3D. Make "today" explicit (characterize, then behavioral)
 
 Approval recorded: the user explicitly approved the additive phone-local
-`today` parameters and check-in calculation-date evidence boundary. Implement
-as a separate behavioral revision after fixed-date characterization.
+`today` parameters and check-in calculation-date evidence boundary.
+Fixed-date midnight characterization passed: `20261003T001515Z-6050`.
+
+Implementation: weight-trend and target endpoints accept optional validated
+`today`; frontend callers send the phone-local day. Check-ins accept optional
+`today`, with explicit `as_of` taking precedence; omission of both retains
+historical week-boundary confirmation. Inference stops the day before the
+calculation date, with that date as its completeness boundary (not UTC).
+Current confirmation sends both parameters. A fixed future-date fixture
+checks inferred target equivalence and exclusion of later measurements.
+Program-report date policy is documented, not changed. Backend gate
+`20261003T001911Z-11781` and frontend `20261003T001823Z-10979` passed
+after final relevant source edits. Both formatters succeeded. Server-clock
+wrapper removal remains separate.
 
 Current date policies:
 
@@ -686,14 +698,14 @@ show different model histories; in zones ahead of UTC a check-in can exclude
 yesterday's intake because the server still considers it "today".
 
 - [ ] Characterize each case with a test using fixed dates.
-- [ ] Behavioral revision (needs approval): accept an optional `today` on
+- [x] Behavioral revision (approved): accept an optional `today` on
       `/weight-trend`, `/targets/{date}`, and check-ins (additive), send it from
       the frontend, and use the calculation date as the evidence boundary for
       check-ins. Keep current-week versus historical check-in evidence limits.
 - [ ] Remove the server-clock variants (`expenditure_history`,
       `target_for_day`, `summary::for_day`) once no caller remains; the server
       clock fallback lives in exactly one function.
-- [ ] Document the program-report date policy explicitly rather than changing
+- [x] Document the program-report date policy explicitly rather than changing
       it unless the user approves.
 
 ### 3E. One Progress request (additive, optional)

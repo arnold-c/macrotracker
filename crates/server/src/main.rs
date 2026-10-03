@@ -29,7 +29,6 @@ mod sharing;
 use reporting::{
     BalanceParams, DailySummary, DailyTotal, DayBalance, ExpenditurePoint, ReportParams,
     TargetPayload, TodaySummary, TrendPoint, expenditure_history_at, formula_prior_for,
-    target_for_day,
 };
 use request_context::{LocalDate, Owner, reporting_today, utc_today};
 
@@ -815,13 +814,24 @@ async fn expenditure_series(
 #[derive(Deserialize)]
 struct OptionalDate {
     date: Option<LocalDate>,
+    today: Option<LocalDate>,
+}
+
+#[derive(Deserialize)]
+struct TodayParams {
+    today: Option<LocalDate>,
 }
 
 async fn weight_trend(
     state: Owner,
     Query(params): Query<OptionalDate>,
 ) -> Result<Json<Vec<TrendPoint>>, StatusCode> {
-    reporting::weight_trend(state, params.date.map(|date| date.day())).await
+    reporting::weight_trend(
+        state,
+        params.date.map(|date| date.day()),
+        reporting_today(params.today),
+    )
+    .await
 }
 
 async fn get_profile(state: Owner) -> Result<Json<tracker_db::profile::Profile>, StatusCode> {
@@ -953,10 +963,12 @@ async fn preview_prior(
 async fn week_target(
     state: Owner,
     Path(date): Path<LocalDate>,
+    Query(params): Query<TodayParams>,
 ) -> Result<Json<TargetPayload>, StatusCode> {
     let day = date.day();
+    let today = reporting_today(params.today);
     let target = state
-        .db(move |conn, user_id| target_for_day(conn, user_id, day))
+        .db(move |conn, user_id| reporting::target_for_day_at(conn, user_id, day, &today))
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
     Ok(Json(target))
@@ -1962,9 +1974,9 @@ mod tests {
                 .unwrap()
             }
         };
-        let weights = fetch("/api/v1/weight-trend?date=2026-01-03").await;
-        let expenditure = fetch("/api/v1/expenditure?date=2026-01-03").await;
-        let summary = fetch("/api/v1/summary/today?date=2026-01-03").await;
+        let weights = fetch("/api/v1/weight-trend?date=2026-01-03&today=2026-01-04").await;
+        let expenditure = fetch("/api/v1/expenditure?date=2026-01-03&today=2026-01-04").await;
+        let summary = fetch("/api/v1/summary/today?date=2026-01-03&today=2026-01-04").await;
         assert_eq!(weights[2]["kg"], expenditure[2]["trend_kg"]);
         assert_eq!(summary["trend_kg"], weights[2]["kg"]);
         assert!(weights[1]["kg"].as_f64().unwrap() > 0.0);

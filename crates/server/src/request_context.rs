@@ -150,6 +150,8 @@ mod tests {
         });
         for uri in [
             "/api/v1/weight-trend?date=invalid",
+            "/api/v1/weight-trend?today=invalid",
+            "/api/v1/targets/2026-01-01?today=invalid",
             "/api/v1/expenditure?date=2026-01-01&today=invalid",
             "/api/v1/programs?date=2026-02-30",
             "/api/v1/targets/invalid",

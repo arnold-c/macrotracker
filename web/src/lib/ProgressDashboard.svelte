@@ -50,7 +50,7 @@
       api<TodaySummary>(
         `/summary/today?date=${day}&today=${localDay(new Date())}`,
       ),
-      api<TrendPoint[]>(`/weight-trend?date=${day}`),
+      api<TrendPoint[]>(`/weight-trend?date=${day}&today=${day}`),
       api<ExpenditureDay[]>(
         `/expenditure?date=${day}&today=${localDay(new Date())}`,
       ),

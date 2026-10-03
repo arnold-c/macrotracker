@@ -1,6 +1,6 @@
 //! Check-in validation errors are actionable domain messages, not bare HTTP 400s.
 use crate::Owner;
-use crate::reporting::{TargetPayload, expenditure_history, program_week_start};
+use crate::reporting::{TargetPayload, expenditure_history_at, program_week_start};
 use axum::{
     Json,
     extract::{Path, Query},
@@ -91,7 +91,8 @@ fn calculate(
         )));
     }
     let preceding = as_of - Duration::days(1);
-    let history = expenditure_history(conn, user, preceding)?;
+    // Evidence stops yesterday relative to the calculation date, not UTC today.
+    let history = expenditure_history_at(conn, user, preceding, &date)?;
     let inferred = history
         .last()
         .filter(|point| {
@@ -144,6 +145,7 @@ fn calculate(
 #[serde(deny_unknown_fields)]
 pub(super) struct Params {
     as_of: Option<String>,
+    today: Option<String>,
 }
 
 pub(super) async fn check_in(
@@ -160,6 +162,17 @@ pub(super) async fn check_in(
             )),
         )
     })?;
+    let today = params
+        .today
+        .as_deref()
+        .map(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d"))
+        .transpose()
+        .map_err(|_| {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(Problem::new("invalid_date", "Choose a valid local date.")),
+            )
+        })?;
     let as_of = params
         .as_of
         .as_deref()
@@ -178,7 +191,7 @@ pub(super) async fn check_in(
         // Keep program selection, inference and the saved target consistent
         // even if another tab starts or edits a program during confirmation.
         let tx = conn.transaction_with_behavior(tracker_db::rusqlite::TransactionBehavior::Immediate)?;
-        let result = calculate(&tx, user, week, as_of)?;
+        let result = calculate(&tx, user, week, as_of.or(today))?;
         if result.is_ok() { tx.commit()?; }
         Ok(result)
     }).await.map_err(|status| (
@@ -314,6 +327,65 @@ mod tests {
             serde_json::from_slice(&to_bytes(response.into_body(), 10_000).await.unwrap()).unwrap();
         assert_eq!(target["week_start"], "2026-01-05");
         assert_eq!(target["calories"], 2500.0);
+    }
+
+    #[test]
+    fn check_in_uses_calculation_boundary_even_when_utc_has_not_reached_it() {
+        let conn = fixture();
+        conn.execute("UPDATE goals SET started_on='2099-01-01'", [])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO foods(id,source,name) VALUES ('food','custom','Food')",
+            [],
+        )
+        .unwrap();
+        for day in 1..=11 {
+            let date = format!("2099-01-{day:02}");
+            weight(&conn, &date);
+            conn.execute("INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
+                VALUES (?1,'user','food',1,100,?2,?1,'UTC')",
+                tracker_db::rusqlite::params![date,format!("{date}T12:00:00Z")]).unwrap();
+            conn.execute(
+                "INSERT INTO log_nutrients(entry_id,nutrient_key,amount) VALUES (?1,'energy',3000)",
+                [&date],
+            )
+            .unwrap();
+        }
+        let as_of = NaiveDate::from_ymd_opt(2099, 1, 12).unwrap();
+        let week = crate::reporting::program_week_start(&conn, "user", as_of).unwrap();
+        let history = crate::reporting::expenditure_history_at(
+            &conn,
+            "user",
+            as_of - chrono::Duration::days(1),
+            "2099-01-12",
+        )
+        .unwrap();
+        let expected = history.last().unwrap().kcal.unwrap();
+        assert_ne!(expected, 2500.0);
+        let target = calculate(&conn, "user", week, Some(as_of))
+            .unwrap()
+            .unwrap();
+        let kg = history.last().unwrap().trend_kg.unwrap();
+        let expected_target = tracker_core::targets::weekly_targets(
+            expected,
+            0.0,
+            kg,
+            tracker_core::targets::MacroStrategy {
+                protein_g_per_kg: 1.5,
+                fat_g_per_kg: 0.8,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(target.calories, expected_target.calories);
+        // A historical calculation ignores later evidence, including its day.
+        weight(&conn, "2099-01-12");
+        assert_eq!(
+            calculate(&conn, "user", week, Some(as_of))
+                .unwrap()
+                .unwrap(),
+            target
+        );
     }
 
     #[test]
