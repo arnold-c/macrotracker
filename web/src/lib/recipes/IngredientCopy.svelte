@@ -1,5 +1,6 @@
 <script lang="ts">
   import { loadFoodDetail } from '../foods/food-detail';
+  import { createIngredientCopy } from './ingredient-copy.svelte';
   import { json } from '$lib/api';
   import EditDeleteAction from '../ui/EditDeleteAction.svelte';
   import { api, ApiError } from '../api';
@@ -50,7 +51,7 @@
   let notice = $state('');
   let reference = $state<Reference | null>(null);
   let trace = $state<RequestTrace | null>(null);
-  let createdId = $state('');
+  const copy = createIngredientCopy();
 
   function start() {
     name = foodName;
@@ -76,44 +77,46 @@
     const added = buildPortions({ quantity: Number(quantity), label }, [
       { quantity: Number(grams), label: 'g' },
     ]);
-    if (!createdId || existingReference) {
-      const source = await loadFoodDetail(foodId);
-      const payload = {
-        name: name.trim(),
-        brand: source.brand,
-        nutrients: Object.fromEntries(
-          source.nutrients.map((n) => [n.key, n.amount_per_100g]),
-        ),
-        portions: copyPortions(added, source.portions),
-        portion_reference: reference,
-      };
-      if (existingReference) {
-        await api<void>(`/custom-foods/${encodeURIComponent(foodId)}`, {
-          method: 'PUT',
-          ...json({
-            ...payload,
-            barcodes: source.barcodes,
-            revise_history: false,
-          }),
-        });
-        createdId = foodId;
-      } else {
+    await copy.run(
+      existingReference ? 'adjust' : 'create',
+      async () => {
+        const source = await loadFoodDetail(foodId);
+        const payload = {
+          name: name.trim(),
+          brand: source.brand,
+          nutrients: Object.fromEntries(
+            source.nutrients.map((n) => [n.key, n.amount_per_100g]),
+          ),
+          portions: copyPortions(added, source.portions),
+          portion_reference: reference,
+        };
+        if (existingReference) {
+          await api<void>(`/custom-foods/${encodeURIComponent(foodId)}`, {
+            method: 'PUT',
+            ...json({
+              ...payload,
+              barcodes: source.barcodes,
+              revise_history: false,
+            }),
+          });
+          return foodId;
+        }
         const created = await api<{ id: string }>('/custom-foods', {
           method: 'POST',
           ...json({ ...payload, barcodes: [] }),
         });
-        createdId = created.id;
-      }
-    }
-    // Retain the ID if loading/selecting fails: retry must not create duplicates.
-    const detail = await loadFoodDetail(createdId);
-    const selection = selectMeasure
-      ? (describedSelection(detail.portions, {
-          quantity: Number(quantity),
-          label,
-        }) ?? undefined)
-      : undefined;
-    await onCreated({ id: createdId, ...detail }, selection);
+        return created.id;
+      },
+      async (food) => {
+        const selection = selectMeasure
+          ? (describedSelection(food.portions, {
+              quantity: Number(quantity),
+              label,
+            }) ?? undefined)
+          : undefined;
+        await onCreated(food, selection);
+      },
+    );
     open = false;
   }
 
@@ -199,7 +202,7 @@
     <label
       >Copy name<input
         bind:value={name}
-        disabled={busy || (!!createdId && !existingReference)}
+        disabled={busy || (!!copy.id && !existingReference)}
       /></label
     >
     <label
@@ -208,14 +211,14 @@
         min="0.001"
         step="any"
         bind:value={quantity}
-        disabled={busy || (!!createdId && !existingReference)}
+        disabled={busy || (!!copy.id && !existingReference)}
       /></label
     >
     <label
       >Unit or label<input
         bind:value={label}
         placeholder="tsp, tbsp, cup, piece…"
-        disabled={busy || (!!createdId && !existingReference)}
+        disabled={busy || (!!copy.id && !existingReference)}
       /></label
     >
     <label
@@ -224,7 +227,7 @@
         min="0.001"
         step="any"
         bind:value={grams}
-        disabled={busy || (!!createdId && !existingReference)}
+        disabled={busy || (!!copy.id && !existingReference)}
       /></label
     >
     <p>
@@ -234,8 +237,7 @@
     {#if !existingReference}
       <p>
         <small
-          >Web lookup uses the separate Serving-size lookup model in Settings →
-          AI (OpenRouter). Clicking below authorizes a paid search and creates
+          >Web lookup uses the separate Serving-size lookup model in Administration → AI (OpenRouter). Clicking below authorizes a paid search and creates
           the copy if a verified source is found. The entered measure will be
           selected, rather than preserving a fallback gram amount.</small
         >
@@ -243,7 +245,7 @@
       <button
         type="button"
         disabled={busy ||
-          !!createdId ||
+          !!copy.id ||
           !volumeUnit(label) ||
           !Number.isFinite(Number(quantity)) ||
           Number(quantity) <= 0}
@@ -258,7 +260,7 @@
     <button type="button" disabled={busy} onclick={save}
       >{existingReference
         ? 'Update conversion and use in recipe'
-        : createdId
+        : copy.id
           ? 'Retry using saved copy'
           : 'Save copy and use in recipe'}</button
     >

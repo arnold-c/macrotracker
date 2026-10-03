@@ -1310,7 +1310,7 @@ Starting implementation: foods/describe/recipe routes, `DiaryRecipeEdit.svelte`,
 (`recipe-draft`, `recipe-described`, `recipe-from-diary` session keys written
 from `describe`, `recipe`, `diary`, and `LibrarySection`).
 
-- [ ] One food-detail module: types, loading (portions and nutrients from the
+- [x] One food-detail module: types, loading (portions and nutrients from the
       single detail response), stale-response protection, loading/error/retry,
       quantity validation, selected-mass calculation, replacement behavior.
 - [x] Keep amount initialization explicit per flow (manual logging, describe,
@@ -1323,13 +1323,15 @@ from `describe`, `recipe`, `diary`, and `LibrarySection`).
       consumption, and clearing for all three session keys, including
       malformed data; keep photos in IndexedDB with owner verification and
       account-switch cleanup.
-- [ ] Preserve yield/item yield, source text/mass, exported references,
+- [x] Preserve yield/item yield, source text/mass, exported references,
       staging identity, saved recipe identity, and custom-copy retry identity.
 - [x] Characterize browser recipe nutrition against Rust derivation with
       shared examples; do not add WASM.
-- [ ] Tests: late replacement responses, time-specific defaults, source
-      preservation, missing macros, copy retries, draft round-trips, malformed
-      drafts, navigation, reload, owner-switch cleanup.
+- [x] Automated tests: late replacement responses, time-specific defaults,
+      source preservation, missing macros, copy retries, draft round-trips,
+      malformed drafts and navigation/private-owner cleanup policies.
+- [ ] Browser interaction acceptance: real reload/navigation, copy retry UI
+      and owner switching in flight. Pure policy tests are not browser checks.
 
 Acceptance: no route reads or writes recipe draft session keys directly.
 
@@ -1421,6 +1423,26 @@ tested behavioral hardening. Frontend `20261003T064604Z-78024` passed: 426
 tests, zero diagnostics/static build. Both changed source/test files predate
 the run's started_at (fd timestamp check); a same-second earlier run was not
 counted as the final gate. Formatter not rerun (earlier denial).
+
+Custom-copy identity now has a component-local reactive owner in
+`recipes/ingredient-copy.svelte.ts`. A successful create retains its ID
+through detail-read or parent-selection failure; retries read freshly without
+repeating creation. Failed creation retries creation, and adjustment of an
+existing conversion still writes on every attempt. The form's serial busy
+state, disabled inputs, name/measure validation, original-reference/history
+policy, selection and error wording remain its UI responsibility. No global
+cache or automatic paid lookup/retry was added. Five synthetic transition
+tests pin mutation/read/selection failure and form isolation. Frontend
+`20261003T074526Z-6929` passed: 431 tests, zero diagnostics/static build;
+source/test mtimes predate started_at. Formatter not rerun (prior denial).
+
+Phase 10 ownership resolution: transport/request generations, quantities,
+mass policies and concurrent-only reads share food-detail; copy retry state
+has the cohesive owner above. Per-flow loading/status/error presentation and
+reviewed initialization deliberately stay with their UI, and replacement URL
+policy stays with food-replacement's independent consumers. Generic flow
+state would erase these distinctions, not remove duplicated computation.
+Automated implementation is covered; real-browser acceptance stays open.
 
 ## Phase 11 — Separate Settings and Administration
 
