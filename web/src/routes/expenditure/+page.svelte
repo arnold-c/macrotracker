@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { reportChartOptions } from '$lib/progress/progress-chart-view';
+  const chartOptions = reportChartOptions();
   import { reportQuery } from '$lib/api';
   import { onMount } from 'svelte';
   import AppHeader from '$lib/ui/AppHeader.svelte';
@@ -73,7 +75,7 @@
           Add a profile and weigh-in, or confirm a program prior, to seed
           expenditure.
         </p>{/if}
-      <TimeChart series={chartSeries} unit="kcal" {programs} {programError} />
+      <TimeChart {...chartOptions} series={chartSeries} unit="kcal" {programs} {programError} />
       {#if report}
         <ExpenditureSummary
           points={report.expenditure}

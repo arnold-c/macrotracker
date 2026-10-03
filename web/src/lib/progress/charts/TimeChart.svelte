@@ -1,11 +1,9 @@
 <script lang="ts">
-  import { getContext, onMount, untrack } from 'svelte';
-  import { page } from '$app/state';
+  import { onMount, untrack } from 'svelte';
   import {
-    isProgressReport,
-    progressChartViewKey,
-    type ProgressChartSession,
-  } from '$lib/progress/progress-chart-view';
+    initialChartView,
+    type ChartSession,
+  } from './chart-interaction.svelte';
   import { arrowDirection } from '$lib/ui/arrow-keys';
   import { axisTicks } from '$lib/progress/charts/chart-axis';
   import { localDay } from '$lib/api';
@@ -42,6 +40,8 @@
     unit = '',
     programs = [],
     programError = '',
+    viewSession,
+    defaultRange = '3M',
     startDate,
     endDate,
     sharedWindow = $bindable(),
@@ -50,28 +50,23 @@
     unit?: string;
     programs?: ProgramSpan[];
     programError?: string;
+    viewSession?: ChartSession;
+    defaultRange?: Range;
     startDate?: string;
     endDate?: string;
     sharedWindow?: DateWindow;
   } = $props();
   const ranges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
   type Range = (typeof ranges)[number];
-  const chartSession = getContext<ProgressChartSession | undefined>(
-    progressChartViewKey,
-  );
-  // Capture the visit and defaults once, not on subsequent route/prop updates.
-  const reportSession = untrack(() =>
-    !startDate && !endDate && isProgressReport(page.url.pathname)
-      ? chartSession
-      : undefined,
-  );
-  const savedView = reportSession?.view;
+  // Capture caller-owned visit/defaults once, not on subsequent prop updates.
+  const session = untrack(() => viewSession);
+  const savedView = session?.view;
+  const today = localDay(new Date());
+  const initialView = untrack(() => initialChartView(today, defaultRange, savedView));
   if (sharedWindow !== undefined && savedView)
     sharedWindow = savedView.customWindow;
-  let range = $state<Range | 'Custom'>(
-    untrack(() => savedView?.range ?? (endDate ? 'All time' : '3M')),
-  );
-  let customWindow = $state<DateWindow>(savedView?.customWindow ?? null);
+  let range = $state<Range | 'Custom'>(initialView.range);
+  let customWindow = $state<DateWindow>(initialView.customWindow);
   const sameWindow = (a: DateWindow | undefined, b: DateWindow) =>
     a?.start === b?.start && a?.end === b?.end;
   $effect(() => {
@@ -121,8 +116,7 @@
   let right = $derived(compact ? 10 : 24);
   let top = $derived(compact ? 20 : 25);
   let fontSize = $derived(compact ? 11 : 14);
-  const today = localDay(new Date());
-  let selectedEnd = $state(savedView?.selectedEnd ?? today);
+  let selectedEnd = $state(initialView.selectedEnd);
   const validEnd = (date: string) =>
     /^\d{4}-\d{2}-\d{2}$/.test(date) &&
     !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) &&
@@ -202,10 +196,10 @@
     '6M': 180,
     '1Y': 365,
   };
-  let offset = $state(savedView?.offset ?? 0);
+  let offset = $state(initialView.offset);
   $effect(() => {
-    if (reportSession)
-      reportSession.view = {
+    if (session)
+      session.view = {
         range,
         selectedEnd,
         customWindow,

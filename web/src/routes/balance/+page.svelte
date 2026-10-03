@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { reportChartOptions } from '$lib/progress/progress-chart-view';
+  const chartOptions = reportChartOptions();
   import { loadProgramTimeline } from '$lib/progress/progress-summary';
   import type { ProgramSummary } from '$lib/progress/programs';
   import { reportQuery } from '$lib/api';
@@ -47,7 +49,7 @@
       Start a program and log food to see your calorie balance.
     </p>{:else}
     <section aria-label="Estimated calorie balance chart">
-      <TimeChart series={chartSeries} unit="kcal" {programs} {programError} />
+      <TimeChart {...chartOptions} series={chartSeries} unit="kcal" {programs} {programError} />
     </section>
   {/if}
   <details class="chart-notes">

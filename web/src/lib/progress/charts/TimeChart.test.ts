@@ -7,22 +7,10 @@ it('requires spans from its caller rather than loading report data', () => {
   expect(chart).not.toContain('api<');
 });
 
-it('defaults reports to 3M and programs to all time, restoring only this report visit', () => {
-  expect(chart).toContain("savedView?.range ?? (endDate ? 'All time' : '3M')");
-  expect(chart).toContain('savedView?.selectedEnd ?? today');
-  expect(chart).toContain('isProgressReport(page.url.pathname)');
-  expect(chart).toContain('sharedWindow = savedView.customWindow');
-  expect(chart).toContain('savedView?.offset ?? 0');
-  expect(chart).toContain('reportSession.view = {');
-  expect(chart).toContain(
-    'if (endDate && endDate < today) selectedEnd = endDate',
-  );
+it('does not choose report visits from routes or durable browser storage', () => {
+  expect(chart).not.toContain('$app/state');
+  expect(chart).not.toContain('getContext');
   expect(chart).not.toContain('localStorage');
-  const mount = chart.slice(
-    chart.indexOf('onMount(() =>'),
-    chart.indexOf('function setEnd'),
-  );
-  expect(mount).not.toMatch(/range = ['"]All time['"]/);
 });
 
 it('uses zero-aware tick values for desktop and mobile labels', () => {

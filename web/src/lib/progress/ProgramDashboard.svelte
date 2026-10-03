@@ -177,6 +177,7 @@
   <section class="card">
     <h2>Weight</h2>
     <TimeChart
+      defaultRange="All time"
       series={weightSeries}
       {unit}
       programs={[summary]}
@@ -188,6 +189,7 @@
   <section class="card">
     <h2>Expenditure & intake</h2>
     <TimeChart
+      defaultRange="All time"
       series={expenditureSeries(report.expenditure)}
       unit="kcal"
       programs={[summary]}
@@ -205,6 +207,7 @@
   <section class="card">
     <h2>Calorie balance</h2>
     <TimeChart
+      defaultRange="All time"
       series={balanceSeries(report.expenditure)}
       unit="kcal"
       programs={[summary]}

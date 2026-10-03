@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { reportChartOptions } from '$lib/progress/progress-chart-view';
+  const chartOptions = reportChartOptions();
   import { reportQuery } from '$lib/api';
   import { json } from '$lib/api';
   import EditDeleteAction from '$lib/ui/EditDeleteAction.svelte';
@@ -180,7 +182,7 @@
   <section aria-label="Weight trend">
     <h2>Weight over time</h2>
     {#if trend.length}
-      <TimeChart series={chartSeries} {unit} {programs} {programError} />
+      <TimeChart {...chartOptions} series={chartSeries} {unit} {programs} {programError} />
     {:else}<p>Log a weigh-in to see your trend.</p>{/if}
     <details class="chart-notes">
       <summary>About this chart</summary>

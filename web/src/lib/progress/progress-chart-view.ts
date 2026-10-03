@@ -1,13 +1,16 @@
+import { getContext } from 'svelte';
+import type { ChartSession } from './charts/chart-interaction.svelte';
+
 export const progressChartViewKey = Symbol('progress-chart-view');
-export type ChartRange =
-  '1W' | '2W' | '1M' | '3M' | '6M' | '1Y' | 'All time' | 'Custom';
-export type ChartView = {
-  range: ChartRange;
-  selectedEnd: string;
-  customWindow: { start: number; end: number } | null;
-  offset: number;
-};
-export type ProgressChartSession = { view: ChartView | null };
+export type ProgressChartSession = ChartSession;
+
+/** Only report pages opt in to this visit's retained view and 3M default. */
+export function reportChartOptions() {
+  return {
+    viewSession: getContext<ProgressChartSession | undefined>(progressChartViewKey),
+    defaultRange: '3M' as const,
+  };
+}
 
 export function isProgressReport(path: string): boolean {
   return [

@@ -1467,7 +1467,7 @@ Addresses the chart half of R8 and the frontend half of N1.
 - [x] Load program spans once per report page and pass them to charts;
       `TimeChart` no longer fetches `/programs` itself (today each chart without
       a `programs` prop issues its own request).
-- [ ] Move report visit/default policy out of generic chart rendering.
+- [x] Move report visit/default policy out of generic chart rendering.
 - [ ] Concentrate range/end selection, linked windows, navigation, pan/zoom,
       and gesture lifecycle in one chart interaction module (`.svelte.ts`),
       tested without the full route.
@@ -1493,6 +1493,16 @@ list/current-detail sequence, explicit empty timeline and a static renderer
 restriction against requests. Frontend `20261003T042734Z-61531` passed:
 396 tests, zero diagnostics, static build. This is request ownership only;
 report defaults/visit and gesture extraction remain next. No global cache.
+
+Chart visit/default policy now belongs to report callers and their existing
+layout visit owner. Reports supply retained session plus 3M; program dashboards
+explicitly supply All time. TimeChart has no route/context knowledge and
+captures caller-selected initialization once. Its behaviorally tested view
+initializer lives in chart-interaction.svelte.ts; former spelling assertions
+are replaced by default/retention tests, keeping static no-storage/no-routing
+restrictions. Program end-date clamping and linked-window handoff are unchanged.
+Frontend `20261003T043121Z-63142` passed: 398 tests, zero diagnostics,
+static build. Interaction orchestration remains next; no formatter rerun.
 
 ## Phase 13 — Diary selection and gesture lifecycle (optional, last)
 

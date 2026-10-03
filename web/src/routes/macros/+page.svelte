@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { reportChartOptions } from '$lib/progress/progress-chart-view';
+  const chartOptions = reportChartOptions();
   import { loadProgramTimeline } from '$lib/progress/progress-summary';
   import type { ProgramSummary } from '$lib/progress/programs';
   import { reportQuery } from '$lib/api';
@@ -61,7 +63,7 @@
             ? 'Deficit / surplus'
             : 'Daily intake versus target'}
         </h2>
-        <TimeChart
+        <TimeChart {...chartOptions}
           series={macroSeries(days, macro.key, balance, macro.color)}
           unit="g"
           {programs}
