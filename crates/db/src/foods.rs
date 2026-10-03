@@ -553,7 +553,9 @@ pub fn portions(conn: &Connection, food_id: &str) -> Result<Vec<Portion>> {
 /// Choose the most recently logged portion, then label serving, then
 /// a household portion, then a volume, finally virtual 1 g.
 pub fn default_portion(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<Portion>> {
-    let last_id = crate::diary::last_used(conn, user_id, food_id)?.map(|usage| usage.portion_id);
+    let last_id =
+        crate::diary::last_used(conn, &crate::diary::UsageQuery::latest(user_id, food_id))?
+            .map(|usage| usage.portion_id);
     default_portion_for_usage(conn, food_id, last_id.as_deref())
 }
 

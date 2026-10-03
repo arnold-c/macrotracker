@@ -332,7 +332,13 @@ async fn food_detail(
                     amount_per_100g,
                 })
                 .collect();
-            let usage = tracker_db::diary::last_used_at_time(conn, user_id, &id, minute)?;
+            let usage = tracker_db::diary::last_used(
+                conn,
+                &tracker_db::diary::UsageQuery {
+                    minute: minute,
+                    ..tracker_db::diary::UsageQuery::latest(user_id, &id)
+                },
+            )?;
             let default_portion_id = foods::default_portion_for_usage(
                 conn,
                 &id,
@@ -386,7 +392,11 @@ async fn food_usage(
             .db(move |conn, user_id| {
                 ids.into_iter()
                     .map(|id| {
-                        tracker_db::diary::last_used(conn, user_id, &id).map(|usage| (id, usage))
+                        tracker_db::diary::last_used(
+                            conn,
+                            &tracker_db::diary::UsageQuery::latest(user_id, &id),
+                        )
+                        .map(|usage| (id, usage))
                     })
                     .collect()
             })

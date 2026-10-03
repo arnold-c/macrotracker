@@ -272,18 +272,31 @@ pub fn time_use_counts(conn: &Connection, user_id: &str, minute: u16) -> Result<
     serde_json::to_string(&counts).map_err(|_| Error::InvalidQuery)
 }
 
-pub fn last_used(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<LastUsed>> {
-    last_used_at_time(conn, user_id, food_id, None)
+#[derive(Clone, Copy)]
+pub struct UsageQuery<'a> {
+    pub user_id: &'a str,
+    pub food_id: &'a str,
+    pub minute: Option<u16>,
 }
 
-/// Most recent use near this meal time, falling back to the latest use when
-/// no matching time exists. Keep the amount and measure from the same entry.
-pub fn last_used_at_time(
-    conn: &Connection,
-    user_id: &str,
-    food_id: &str,
-    minute: Option<u16>,
-) -> Result<Option<LastUsed>> {
+impl<'a> UsageQuery<'a> {
+    pub fn latest(user_id: &'a str, food_id: &'a str) -> Self {
+        Self {
+            user_id,
+            food_id,
+            minute: None,
+        }
+    }
+}
+
+/// Prefer nearby meal-time use, otherwise latest. Amount and measure always
+/// come from one recorded entry, using that entry's saved local time zone.
+pub fn last_used(conn: &Connection, input: &UsageQuery<'_>) -> Result<Option<LastUsed>> {
+    let UsageQuery {
+        user_id,
+        food_id,
+        minute,
+    } = *input;
     let mut stmt = conn.prepare_cached(
         "SELECT e.eaten_at,e.local_date,e.time_zone,e.portion_id,p.name,e.quantity,e.grams
          FROM log_entries e LEFT JOIN portions p ON p.id=e.portion_id
@@ -367,29 +380,42 @@ pub fn replace_food(
 /// Move or duplicate a selection atomically, preserving the recorded nutrient
 /// snapshots even if the underlying foods have changed since logging.
 /// Returns false if any selected entry is missing or belongs to another user.
-pub fn transfer_entries(
-    conn: &mut Connection,
-    user_id: &str,
-    ids: &[String],
-    eaten_at: &str,
-    local_date: &str,
-    time_zone: &str,
-    copy: bool,
-) -> Result<bool> {
-    let eaten_ats = vec![eaten_at.to_owned(); ids.len()];
-    transfer_entries_at(conn, user_id, ids, &eaten_ats, local_date, time_zone, copy)
+#[derive(Clone, Copy)]
+pub enum TransferTimes<'a> {
+    Uniform(&'a str),
+    PerEntry(&'a [String]),
 }
 
-/// Transfer with an individual destination timestamp for every selected entry.
-pub fn transfer_entries_at(
-    conn: &mut Connection,
-    user_id: &str,
-    ids: &[String],
-    eaten_ats: &[String],
-    local_date: &str,
-    time_zone: &str,
-    copy: bool,
-) -> Result<bool> {
+#[derive(Clone, Copy)]
+pub enum TransferAction {
+    Move,
+    Copy,
+}
+
+pub struct TransferInput<'a> {
+    pub user_id: &'a str,
+    pub ids: &'a [String],
+    pub times: TransferTimes<'a>,
+    pub local_date: &'a str,
+    pub time_zone: &'a str,
+    pub action: TransferAction,
+}
+
+/// Atomic move/copy preserves snapshots and individual destination instants.
+pub fn transfer_entries(conn: &mut Connection, input: &TransferInput<'_>) -> Result<bool> {
+    let user_id = input.user_id;
+    let ids = input.ids;
+    let local_date = input.local_date;
+    let time_zone = input.time_zone;
+    let copy = matches!(input.action, TransferAction::Copy);
+    let repeated;
+    let eaten_ats = match input.times {
+        TransferTimes::Uniform(time) => {
+            repeated = vec![time.to_owned(); ids.len()];
+            repeated.as_slice()
+        }
+        TransferTimes::PerEntry(times) => times,
+    };
     if ids.is_empty()
         || ids.len() != eaten_ats.len()
         || ids.len() > 500
@@ -464,7 +490,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            last_used(&conn, "user", "food")
+            last_used(&conn, &UsageQuery::latest("user", "food"))
                 .unwrap()
                 .unwrap()
                 .local_date,
@@ -498,7 +524,7 @@ mod tests {
         delete_entry(&conn, "user", "first").unwrap();
         assert_eq!(dates(&conn, "user", None).unwrap(), vec!["2026-01-01"]);
         assert_eq!(
-            last_used(&conn, "user", "food")
+            last_used(&conn, &UsageQuery::latest("user", "food"))
                 .unwrap()
                 .unwrap()
                 .local_date,
@@ -523,9 +549,15 @@ mod tests {
                    ('snack','user','food',NULL,80,80,'2026-01-02T23:00:00Z','2026-01-02','America/Toronto'),
                    ('other','other','food','cup',9,2250,'2026-01-03T13:00:00Z','2026-01-03','America/Toronto');").unwrap();
         let usage = |minute| {
-            last_used_at_time(&conn, "user", "food", Some(minute))
-                .unwrap()
-                .unwrap()
+            last_used(
+                &conn,
+                &UsageQuery {
+                    minute: Some(minute),
+                    ..UsageQuery::latest("user", "food")
+                },
+            )
+            .unwrap()
+            .unwrap()
         };
         let breakfast = usage(8 * 60);
         assert_eq!(
@@ -550,9 +582,15 @@ mod tests {
             GRAMS_1_ID
         );
         assert!(
-            last_used_at_time(&conn, "missing", "food", Some(480))
-                .unwrap()
-                .is_none()
+            last_used(
+                &conn,
+                &UsageQuery {
+                    minute: Some(480),
+                    ..UsageQuery::latest("missing", "food")
+                }
+            )
+            .unwrap()
+            .is_none()
         );
     }
 
@@ -581,7 +619,9 @@ mod tests {
             .unwrap()
         };
         let slice = add(&mut conn, "user", "slice", 2.5, "2026-01-02T10:00:00Z");
-        let usage = last_used(&conn, "user", "food").unwrap().unwrap();
+        let usage = last_used(&conn, &UsageQuery::latest("user", "food"))
+            .unwrap()
+            .unwrap();
         assert_eq!(
             (
                 usage.portion_id.as_str(),
@@ -600,7 +640,9 @@ mod tests {
             "2026-01-02T09:30:00-02:00",
         );
         add(&mut conn, "other", OUNCES_1_ID, 7.0, "2026-01-02T15:00:00Z");
-        let usage = last_used(&conn, "user", "food").unwrap().unwrap();
+        let usage = last_used(&conn, &UsageQuery::latest("user", "food"))
+            .unwrap()
+            .unwrap();
         assert_eq!(
             (usage.portion_id.as_str(), usage.quantity),
             (GRAMS_1_ID, 175.0)
@@ -613,18 +655,27 @@ mod tests {
             GRAMS_1_ID
         );
         update_amount(&mut conn, "user", &grams, OUNCES_1_ID, 2.25).unwrap();
-        let usage = last_used(&conn, "user", "food").unwrap().unwrap();
+        let usage = last_used(&conn, &UsageQuery::latest("user", "food"))
+            .unwrap()
+            .unwrap();
         assert_eq!(
             (usage.portion_id.as_str(), usage.quantity),
             (OUNCES_1_ID, 2.25)
         );
         delete_entry(&conn, "user", &grams).unwrap();
         assert_eq!(
-            last_used(&conn, "user", "food").unwrap().unwrap().quantity,
+            last_used(&conn, &UsageQuery::latest("user", "food"))
+                .unwrap()
+                .unwrap()
+                .quantity,
             2.5
         );
         delete_entry(&conn, "user", &slice).unwrap();
-        assert!(last_used(&conn, "user", "food").unwrap().is_none());
+        assert!(
+            last_used(&conn, &UsageQuery::latest("user", "food"))
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
@@ -687,14 +738,29 @@ mod tests {
             50.0
         );
         assert!(!entry.nutrients.iter().any(|n| n.key == "fat"));
-        assert!(last_used(&conn, "a", &old).unwrap().is_none());
-        assert!(last_used(&conn, "b", &new).unwrap().is_none());
+        assert!(
+            last_used(&conn, &UsageQuery::latest("a", &old))
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            last_used(&conn, &UsageQuery::latest("b", &new))
+                .unwrap()
+                .is_none()
+        );
         assert_eq!(
-            last_used(&conn, "a", &new).unwrap().unwrap().local_date,
+            last_used(&conn, &UsageQuery::latest("a", &new))
+                .unwrap()
+                .unwrap()
+                .local_date,
             "2025-12-31"
         );
         delete_entry(&conn, "a", &id).unwrap();
-        assert!(last_used(&conn, "a", &new).unwrap().is_none());
+        assert!(
+            last_used(&conn, &UsageQuery::latest("a", &new))
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
@@ -735,24 +801,28 @@ mod tests {
         assert!(
             !transfer_entries(
                 &mut conn,
-                "b",
-                &[id.clone()],
-                destination,
-                "2026-01-02",
-                "UTC",
-                true
+                &TransferInput {
+                    user_id: "b",
+                    ids: &[id.clone()],
+                    times: TransferTimes::Uniform(destination),
+                    local_date: "2026-01-02",
+                    time_zone: "UTC",
+                    action: TransferAction::Copy
+                }
             )
             .unwrap()
         );
         assert!(
             !transfer_entries(
                 &mut conn,
-                "a",
-                &[id.clone(), "missing".into()],
-                destination,
-                "2026-01-02",
-                "UTC",
-                false
+                &TransferInput {
+                    user_id: "a",
+                    ids: &[id.clone(), "missing".into()],
+                    times: TransferTimes::Uniform(destination),
+                    local_date: "2026-01-02",
+                    time_zone: "UTC",
+                    action: TransferAction::Move
+                }
             )
             .unwrap()
         );
@@ -760,12 +830,14 @@ mod tests {
         assert!(
             transfer_entries(
                 &mut conn,
-                "a",
-                &[id.clone()],
-                destination,
-                "2026-01-02",
-                "UTC",
-                true
+                &TransferInput {
+                    user_id: "a",
+                    ids: &[id.clone()],
+                    times: TransferTimes::Uniform(destination),
+                    local_date: "2026-01-02",
+                    time_zone: "UTC",
+                    action: TransferAction::Copy
+                }
             )
             .unwrap()
         );
@@ -775,14 +847,16 @@ mod tests {
         let ids = vec![id.clone(), copied[0].id.clone()];
         let times = vec!["2026-01-03T12:00:00Z".into(), "2026-01-03T14:00:42Z".into()];
         assert!(
-            !transfer_entries_at(
+            !transfer_entries(
                 &mut conn,
-                "a",
-                &[id.clone(), "missing".into()],
-                &times,
-                "2026-01-03",
-                "UTC",
-                true
+                &TransferInput {
+                    user_id: "a",
+                    ids: &[id.clone(), "missing".into()],
+                    times: TransferTimes::PerEntry(&times),
+                    local_date: "2026-01-03",
+                    time_zone: "UTC",
+                    action: TransferAction::Copy
+                }
             )
             .unwrap()
         );
@@ -792,7 +866,18 @@ mod tests {
                 .is_empty()
         );
         assert!(
-            transfer_entries_at(&mut conn, "a", &ids, &times, "2026-01-03", "UTC", true).unwrap()
+            transfer_entries(
+                &mut conn,
+                &TransferInput {
+                    user_id: "a",
+                    ids: &ids,
+                    times: TransferTimes::PerEntry(&times),
+                    local_date: "2026-01-03",
+                    time_zone: "UTC",
+                    action: TransferAction::Copy
+                }
+            )
+            .unwrap()
         );
         let copies = entries_for_day(&conn, "a", "2026-01-03").unwrap();
         assert_eq!(
@@ -806,12 +891,14 @@ mod tests {
         assert!(
             transfer_entries(
                 &mut conn,
-                "a",
-                &[id],
-                destination,
-                "2026-01-02",
-                "UTC",
-                false
+                &TransferInput {
+                    user_id: "a",
+                    ids: &[id],
+                    times: TransferTimes::Uniform(destination),
+                    local_date: "2026-01-02",
+                    time_zone: "UTC",
+                    action: TransferAction::Move
+                }
             )
             .unwrap()
         );

@@ -148,7 +148,7 @@ fn copies_full_graph_once_with_independent_identity_and_no_history() {
         "100 g stock"
     );
     assert!(
-        crate::diary::last_used(&conn, "bob", &stock)
+        crate::diary::last_used(&conn, &crate::diary::UsageQuery::latest("bob", &stock))
             .unwrap()
             .is_none()
     );

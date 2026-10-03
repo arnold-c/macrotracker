@@ -104,7 +104,7 @@ async fn candidate_context(
             let nutrients: std::collections::BTreeMap<_, _> = tracker_db::foods::nutrients(conn, &food.id)?
                 .into_iter().filter(|(key, _)| ["energy", "fat", "carbohydrate", "protein", "sodium"].contains(&key.as_str()))
                 .map(|(key, amount)| (key, (amount * 100.0).round() / 100.0)).collect();
-            let last_used = tracker_db::diary::last_used(conn, user_id, &food.id)?.map(|usage| usage.eaten_at);
+            let last_used = tracker_db::diary::last_used(conn, &tracker_db::diary::UsageQuery::latest(user_id, &food.id))?.map(|usage| usage.eaten_at);
             Ok((choice_key(index), serde_json::json!({
                 "name": food.name, "brand": food.brand, "source": food.source,
                 "last_used": last_used, "portions": portions, "nutrients_per_100g": nutrients,

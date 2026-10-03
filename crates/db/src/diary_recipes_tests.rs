@@ -148,12 +148,14 @@ fn later_one_time_edits_do_not_mutate_copies_or_nested_recipes() {
     .unwrap();
     diary::transfer_entries(
         &mut conn,
-        "a",
-        &[id.clone()],
-        "2026-01-02T12:00:00Z",
-        "2026-01-02",
-        "UTC",
-        true,
+        &diary::TransferInput {
+            user_id: "a",
+            ids: &[id.clone()],
+            times: diary::TransferTimes::Uniform("2026-01-02T12:00:00Z"),
+            local_date: "2026-01-02",
+            time_zone: "UTC",
+            action: diary::TransferAction::Copy,
+        },
     )
     .unwrap();
     let copied = diary::entries_for_day(&conn, "a", "2026-01-02")

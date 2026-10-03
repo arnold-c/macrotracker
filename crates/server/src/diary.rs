@@ -153,14 +153,20 @@ async fn transfer_diary_entries(
     no_content_or_not_found(
         state
             .db(move |conn, user_id| {
-                tracker_db::diary::transfer_entries_at(
+                tracker_db::diary::transfer_entries(
                     conn,
-                    user_id,
-                    &transfer.ids,
-                    &eaten_ats,
-                    &transfer.local_date,
-                    &transfer.time_zone,
-                    transfer.copy,
+                    &tracker_db::diary::TransferInput {
+                        user_id: user_id,
+                        ids: &transfer.ids,
+                        times: tracker_db::diary::TransferTimes::PerEntry(&eaten_ats),
+                        local_date: &transfer.local_date,
+                        time_zone: &transfer.time_zone,
+                        action: if transfer.copy {
+                            tracker_db::diary::TransferAction::Copy
+                        } else {
+                            tracker_db::diary::TransferAction::Move
+                        },
+                    },
                 )
             })
             .await?,

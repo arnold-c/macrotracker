@@ -907,7 +907,11 @@ unchanged across CLI/server/recovery fixtures. Backend
 boundary confirmation defaults `as_of` to week start, while current-week
 callers explicitly override it. Program selection, saved-target key and
 caller-owned transactions are unchanged. Backend `20261003T014841Z-67713`,
-exit 0. Diary/AI chains remain outstanding.
+exit 0. Diary lookup now uses `UsageQuery`; transfer uses `TransferInput`
+with explicit move/copy and uniform/per-entry timestamps. Latest versus
+meal-time fallback, paired measure/amount, caller-recorded destination day,
+snapshot preservation and all-or-nothing ownership checks are unchanged.
+Backend `20261003T015113Z-68945`, exit 0. AI is the remaining Phase 5 chain.
 
 Acceptance: each listed area has one public entry point per operation; no db
 function takes more than one positional boolean; preserved defaults are tested.
