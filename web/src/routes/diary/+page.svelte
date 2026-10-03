@@ -56,7 +56,7 @@
   import { diaryQueue } from '$lib/diary/diary-queue';
   import { queuedCopies } from '$lib/diary/queued-copies';
   import { destinationTimes, entryTime } from '$lib/diary/diary-destination';
-  import { selectionScrollDelta } from '$lib/diary/diary-selection-scroll';
+  import { selectionScrollDelta } from '$lib/diary/diary-selection';
   import { diarySelectionRange } from '$lib/diary/diary-selection';
   import {
     overviewFoldedAt,

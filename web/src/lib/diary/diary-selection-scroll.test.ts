@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { selectionScrollDelta } from './diary-selection-scroll';
+import { selectionScrollDelta } from './diary-selection';
 
 describe('diary selection positioning', () => {
   it('does not scroll a row that stays visible', () => {

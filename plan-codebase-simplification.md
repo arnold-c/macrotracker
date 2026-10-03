@@ -1223,6 +1223,11 @@ in `ui/navigation.ts`, its sole production consumer imports it there, and
 behavior tests live in `ui/`. User deleted the old implementation and moved
 the existing test. Post-deletion frontend `20261003T032448Z-30939` passed:
 351 tests, zero diagnostics, static build. No date/reminder policy change.
+Selection-scroll consolidation accepted: exact helper/formula moved into
+`diary/diary-selection.ts`; route and existing positioning tests use that
+owner. User deleted the shallow module. Post-deletion frontend
+`20261003T034030Z-36352` passed: 351 tests, zero diagnostics, static build.
+No gesture orchestration changed; formatter not rerun (prior denial).
 
 ### 9B. Feature directories
 
