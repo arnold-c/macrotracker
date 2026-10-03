@@ -1779,6 +1779,19 @@ consistent. New reports/requests are tracked separately from simplification:
       evidence is recorded in the revision. No production asset API widened.
 - [x] User confirms desktop/mobile empty-hour dragging and own-account backup
       recovery. Follow-up: reduce mobile gaps and expose diary visibility toggle.
+- [x] Mobile empty headers/drop lists now share one grid row; the real 44px
+      drop rectangle and add control remain, without a second blank row.
+      Diary has a shared desktop/mobile show/hide button persisting the saved
+      range's visibility. Button waits for preferences and blocks during
+      save/transfer/drag. PUT preferences supports omitted weight_unit for
+      atomic visibility-only updates; GET payload and legacy writes remain.
+      Regression verifies units/week/range/other owner preservation and bad
+      explicit units cannot partially update visibility. Default backend
+      `20261003T172413Z-95785` passes 207 server tests; frontend
+      `20261003T173913Z-1341` passes 440 tests/zero diagnostics/build after
+      final diary edits. Both targeted embedded feature tests also pass.
+- [ ] Repeat compact mobile empty-hour drops and visibility persistence after
+      reload/settings navigation; source/layout guards are not browser checks.
 - [ ] Clarify “active account” restriction: current acting account versus any
       unexpired session. Last-enabled-admin protection already exists under the
       authorization transaction; UI must also communicate unavailable actions.

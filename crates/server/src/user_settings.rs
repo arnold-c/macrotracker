@@ -27,7 +27,8 @@ async fn put_profile(
 
 #[derive(Serialize, Deserialize)]
 struct PreferencesPayload {
-    weight_unit: String,
+    #[serde(default)]
+    weight_unit: Option<String>,
     #[serde(default)]
     week_start: Option<String>,
     #[serde(default)]
@@ -50,11 +51,13 @@ async fn get_preferences(state: Owner) -> Result<Json<PreferencesPayload>, Statu
         })
         .await?;
     Ok(Json(PreferencesPayload {
-        weight_unit: match unit {
-            tracker_core::units::WeightUnit::Kilogram => "kg",
-            tracker_core::units::WeightUnit::Pound => "lb",
-        }
-        .into(),
+        weight_unit: Some(
+            match unit {
+                tracker_core::units::WeightUnit::Kilogram => "kg",
+                tracker_core::units::WeightUnit::Pound => "lb",
+            }
+            .into(),
+        ),
         week_start: Some(week_start),
         diary_show_all_hours: Some(diary_show_all_hours),
         diary_start_hour: Some(start_hour),
@@ -66,9 +69,10 @@ async fn put_preferences(
     state: Owner,
     Json(payload): Json<PreferencesPayload>,
 ) -> Result<StatusCode, StatusCode> {
-    let unit = match payload.weight_unit.as_str() {
-        "kg" => tracker_core::units::WeightUnit::Kilogram,
-        "lb" => tracker_core::units::WeightUnit::Pound,
+    let unit = match payload.weight_unit.as_deref() {
+        Some("kg") => Some(tracker_core::units::WeightUnit::Kilogram),
+        Some("lb") => Some(tracker_core::units::WeightUnit::Pound),
+        None => None,
         _ => return Err(StatusCode::BAD_REQUEST),
     };
     if payload.diary_start_hour.is_some_and(|hour| hour > 23)
@@ -86,7 +90,9 @@ async fn put_preferences(
     state
         .db(move |conn, user_id| {
             let tx = conn.transaction()?;
-            tracker_db::preferences::set_weight_unit(&tx, user_id, unit)?;
+            if let Some(unit) = unit {
+                tracker_db::preferences::set_weight_unit(&tx, user_id, unit)?;
+            }
             if let Some(start) = payload.week_start {
                 tracker_db::preferences::set_week_start(&tx, user_id, &start)?;
             }
@@ -182,6 +188,59 @@ mod tests {
         assert_eq!(saved["diary_show_all_hours"], true);
         assert_eq!(saved["diary_start_hour"], 7);
         assert_eq!(saved["diary_end_hour"], 0);
+    }
+    #[tokio::test]
+    async fn visibility_only_patch_preserves_other_preferences_and_owner_scope() {
+        let (_dir, database, conn) = crate::fixtures::database(&["one", "two"]);
+        tracker_db::preferences::set_weight_unit(
+            &conn,
+            "one",
+            tracker_core::units::WeightUnit::Pound,
+        )
+        .unwrap();
+        tracker_db::preferences::set_week_start(&conn, "one", "sunday").unwrap();
+        tracker_db::preferences::set_diary_hour_range(&conn, "one", 7, 0).unwrap();
+        drop(conn);
+        let router = crate::request_context::fixture_app(crate::Owner {
+            database: Arc::new(database.clone()),
+            user_id: "one".into(),
+        });
+        for (body, expected) in [
+            (r#"{"diary_show_all_hours":true}"#, StatusCode::NO_CONTENT),
+            (
+                r#"{"weight_unit":"stone","diary_show_all_hours":false}"#,
+                StatusCode::BAD_REQUEST,
+            ),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("PUT")
+                        .uri("/api/v1/preferences")
+                        .header("content-type", "application/json")
+                        .body(Body::from(body))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected);
+        }
+        let conn = tracker_db::open_existing(&database).unwrap();
+        assert!(tracker_db::preferences::diary_show_all_hours(&conn, "one").unwrap());
+        assert!(!tracker_db::preferences::diary_show_all_hours(&conn, "two").unwrap());
+        assert_eq!(
+            tracker_db::preferences::weight_unit(&conn, "one").unwrap(),
+            tracker_core::units::WeightUnit::Pound
+        );
+        assert_eq!(
+            tracker_db::preferences::week_start(&conn, "one").unwrap(),
+            "sunday"
+        );
+        assert_eq!(
+            tracker_db::preferences::diary_hour_range(&conn, "one").unwrap(),
+            (7, 0)
+        );
     }
     #[tokio::test]
     async fn diary_hour_range_validates_and_updates_individual_endpoints() {

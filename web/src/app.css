@@ -1194,8 +1194,21 @@ form .action.compact-save {
     color: var(--ink);
     gap: 0.5rem;
   }
+  /* The empty header and real drop rectangle share one grid row. Keep
+     the add control above it, and leave room for a hovered shadow entry. */
   .hour-block.empty-hour {
-    padding-bottom: 0.25rem;
+    padding-bottom: 0;
+  }
+  .hour-block.empty-hour > .hour-header {
+    grid-row: 1;
+    position: relative;
+    z-index: 1;
+  }
+  .hour-block.empty-hour > ul {
+    grid-row: 1;
+  }
+  .hour-block.empty-hour > ul > .entry:first-child {
+    margin-top: 2.75rem;
   }
   .hour-separator {
     display: block;

@@ -92,6 +92,15 @@ it('reserves measurable empty list geometry and hides only empty-hour macro summ
   expect(diary).toContain('useCursorForDetection: true');
 });
 
+it('exposes the same persisted empty-hour preference in both diary layouts', () => {
+  expect(diary).toContain('aria-pressed={showAllHours}');
+  expect(diary).toContain('aria-controls="diary-timeline"');
+  expect(diary).toContain("json({ diary_show_all_hours: next })");
+  expect(diary).toContain("showAllHours ? 'Hide empty hours' : 'Show empty hours'");
+  // Readiness and an in-flight move/save prevent overwriting an initial load or
+  // rebuilding the timeline during a held drag. Failures keep the prior value.
+  expect(diary).toContain('!hourPreferencesReady || savingHours || transferring || !!dropHour');
+});
 it('labels noon and midnight without ambiguous AM/PM hours', () => {
   expect(diaryHourLabel(0)).toBe('Midnight (12 AM)');
   expect(diaryHourLabel(7)).toBe('7 AM');

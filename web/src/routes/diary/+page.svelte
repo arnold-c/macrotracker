@@ -158,6 +158,25 @@
   let timeChosen = false;
   let transferring = $state(false);
   let showAllHours = $state(false);
+  let hourPreferencesReady = $state(false);
+  let savingHours = $state(false);
+  async function toggleEmptyHours() {
+    if (!hourPreferencesReady || savingHours || transferring || dropHour) return;
+    savingHours = true;
+    error = '';
+    const next = !showAllHours;
+    try {
+      await api<void>('/preferences', {
+        method: 'PUT',
+        ...json({ diary_show_all_hours: next }),
+      });
+      showAllHours = next;
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Could not save diary display preference';
+    } finally {
+      savingHours = false;
+    }
+  }
   let startHour = $state(0);
   let endHour = $state(23);
   const groupEntries = (list: DiaryEntry[]) =>
@@ -589,6 +608,7 @@
         showAllHours = preferences.diary_show_all_hours;
         startHour = preferences.diary_start_hour;
         endHour = preferences.diary_end_hour;
+        hourPreferencesReady = true;
       })
       .catch(() => {
         error = 'Could not load week preferences';
@@ -755,6 +775,16 @@
       onSelect={selectDay}
       onRange={loadBalances}
     />
+    <!-- One persisted preference controls both responsive diary layouts. -->
+    <button
+      class="quiet diary-hours-toggle"
+      type="button"
+      aria-pressed={showAllHours}
+      aria-controls="diary-timeline"
+      title="Show or hide empty hours in your saved display range"
+      disabled={!hourPreferencesReady || savingHours || transferring || !!dropHour}
+      onclick={toggleEmptyHours}
+    >{savingHours ? 'Saving…' : showAllHours ? 'Hide empty hours' : 'Show empty hours'}</button>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if loading}<p aria-live="polite">Loading…</p>{/if}
     {#if summary}
@@ -1011,7 +1041,7 @@
       </section>
     {/if}
     <DiaryQueue {date} onLogged={() => load(date, true)} />
-    <section aria-label="Food entries" class="timeline" bind:this={timeline}>
+    <section aria-label="Food entries" class="timeline" id="diary-timeline" bind:this={timeline}>
       <h2>Foods</h2>
       {#if !loading && entries.length === 0}<p>
           No foods logged on this day.
