@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { ingredientNutritionIssues, recipeNutrition } from './recipe-nutrition';
 import { forPortion } from '../foods/nutrition';
+import examples from './recipe-nutrition-examples.json';
+
+it.each(examples)('matches shared Rust derivation examples: $name', (example) => {
+  const profile = recipeNutrition(example.ingredients.map((item) => ({
+    grams: item.grams,
+    nutrients: Object.entries(item.nutrients)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => ({ key, amount_per_100g: value as number })),
+  })), example.cooked_grams);
+  expect(profile.map(({ key }) => key).sort()).toEqual(Object.keys(example.expected).sort());
+  for (const [key, expected] of Object.entries(example.expected))
+    expect(forPortion(profile, key, 100)).toBeCloseTo(expected as number, 10);
+});
 
 describe('ingredient nutrition issues', () => {
   const nutrients = [

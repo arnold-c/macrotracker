@@ -1,0 +1,95 @@
+[
+  {
+    "name": "missing non-macros remain unknown",
+    "cooked_grams": 250,
+    "ingredients": [
+      {
+        "grams": 200,
+        "nutrients": {
+          "energy": 200,
+          "protein": 10,
+          "carbohydrate": 20,
+          "fat": 5,
+          "sodium": 50
+        }
+      },
+      {
+        "grams": 100,
+        "nutrients": {
+          "energy": 100,
+          "protein": 10,
+          "carbohydrate": 20,
+          "fat": 5
+        }
+      }
+    ],
+    "expected": {
+      "energy": 200,
+      "protein": 12,
+      "carbohydrate": 24,
+      "fat": 6,
+      "fibre": 0,
+      "sugars": 0
+    }
+  },
+  {
+    "name": "optional macros reported only by a later ingredient",
+    "cooked_grams": 500,
+    "ingredients": [
+      {
+        "grams": 200,
+        "nutrients": {
+          "energy": 200,
+          "protein": 10,
+          "carbohydrate": 20,
+          "fat": 5,
+          "sodium": 50
+        }
+      },
+      {
+        "grams": 100,
+        "nutrients": {
+          "energy": 100,
+          "protein": 10,
+          "carbohydrate": 20,
+          "fat": 5,
+          "fibre": 5,
+          "sugars": 10
+        }
+      }
+    ],
+    "expected": {
+      "energy": 100,
+      "protein": 6,
+      "carbohydrate": 12,
+      "fat": 3,
+      "fibre": 1,
+      "sugars": 2
+    }
+  },
+  {
+    "name": "fractional yield retains numerical policies",
+    "cooked_grams": 66.67,
+    "ingredients": [
+      {
+        "grams": 17.89,
+        "nutrients": {
+          "energy": 123.456,
+          "protein": 3.21,
+          "carbohydrate": 14.87,
+          "fat": 2.3,
+          "water": 61
+        }
+      }
+    ],
+    "expected": {
+      "energy": 33.1277612119394,
+      "protein": 0.8613604319784011,
+      "carbohydrate": 3.990164991750412,
+      "fat": 0.6171741412929354,
+      "water": 16.36853157342133,
+      "fibre": 0,
+      "sugars": 0
+    }
+  }
+]

@@ -1296,11 +1296,11 @@ from `describe`, `recipe`, `diary`, and `LibrarySection`).
 - [ ] One food-detail module: types, loading (portions and nutrients from the
       single detail response), stale-response protection, loading/error/retry,
       quantity validation, selected-mass calculation, replacement behavior.
-- [ ] Keep amount initialization explicit per flow (manual logging, describe,
+- [x] Keep amount initialization explicit per flow (manual logging, describe,
       saved recipes, one-time edits); never overwrite reviewed amounts.
 - [ ] No unbounded global detail cache; if deduplicating in-flight reads,
       account for meal-time context, owner changes, and mutable definitions.
-- [ ] Share nutrient display definitions where presentation is identical.
+- [x] Share nutrient display definitions where presentation is identical.
       Failed requests are not empty nutrient profiles.
 - [x] One draft/handoff module owns creation, validation, reading,
       consumption, and clearing for all three session keys, including
@@ -1308,7 +1308,7 @@ from `describe`, `recipe`, `diary`, and `LibrarySection`).
       account-switch cleanup.
 - [ ] Preserve yield/item yield, source text/mass, exported references,
       staging identity, saved recipe identity, and custom-copy retry identity.
-- [ ] Characterize browser recipe nutrition against Rust derivation with
+- [x] Characterize browser recipe nutrition against Rust derivation with
       shared examples; do not add WASM.
 - [ ] Tests: late replacement responses, time-specific defaults, source
       preservation, missing macros, copy retries, draft round-trips, malformed
@@ -1357,6 +1357,21 @@ unchanged. Seven new tests cover round-trips, staged/legacy inputs, single
 consumption, malformed metadata/dependencies and source mass. Frontend
 `20261003T040733Z-50996` passed: 363 tests, zero diagnostics, static build.
 Formatter not rerun (prior denial). Remaining Phase 10 items stay open.
+
+Phase 10 arithmetic/presentation checkpoint: food-detail owns quantity
+validation and explicitly named preview mass policies. Manual invalid-input
+arithmetic, describe positive-quantity gating, saved mass fallback and
+one-time direct-gram fallback retain their former results, including NaN and
+missing portions; reviewed initialization stays in the flow, not a generic
+reset. Nutrition owns identical four/six-macro display definitions.
+Shared JSON examples now run against browser derivation and Rust core
+through server tests, covering missing unknowns, later optional macros and
+fractional yields. Numeric tolerances retain the existing divide/multiply
+rounding distinction; incomplete recipes still save in Rust while the browser
+requires four main macros to show totals. Frontend `20261003T041140Z-53046`
+passed: 368 tests, zero diagnostics, static build. Backend
+`20261003T041140Z-53047` passed, including shared examples. Rust formatted;
+frontend formatter not rerun (prior denial). Request reuse remains next.
 
 ## Phase 11 — Separate Settings and Administration
 

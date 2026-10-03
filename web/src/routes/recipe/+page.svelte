@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recipeMacroDisplay } from '$lib/foods/nutrition';
   import {
     writeRecipeDraft,
     consumeRecipeReview,
@@ -31,6 +32,7 @@
   import {
     loadFoodDetail,
     createFoodDetailRequests,
+    selectedFoodMass,
   } from '$lib/foods/food-detail';
   let mealTime = $state('');
 
@@ -123,14 +125,7 @@
         ? wholeNutrition.length > 0
         : previewNutrition.length > 0),
   );
-  const macros = [
-    { key: 'energy', label: 'Calories', unit: 'kcal' },
-    { key: 'protein', label: 'Protein', unit: 'g' },
-    { key: 'carbohydrate', label: 'Carbs', unit: 'g' },
-    { key: 'fat', label: 'Fat', unit: 'g' },
-    { key: 'fibre', label: 'Fibre', unit: 'g' },
-    { key: 'sugars', label: 'Sugars', unit: 'g' },
-  ];
+  const macros = recipeMacroDisplay;
   const nutritionIssues = $derived(
     ingredientNutritionIssues(
       ingredients.map((item) => ({
@@ -190,8 +185,9 @@
   });
 
   function ingredientGrams(item: Ingredient) {
-    const portion = item.portions.find((p) => p.id === item.portionId);
-    return portion ? portion.grams * Number(item.quantity) : Number(item.grams);
+    return selectedFoodMass(item.portions, item.portionId, Number(item.quantity), {
+      flow: 'saved', grams: Number(item.grams),
+    });
   }
 
   async function loadPortions(item: Ingredient, useDefault = false) {

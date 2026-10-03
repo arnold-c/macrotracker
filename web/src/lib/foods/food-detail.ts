@@ -26,6 +26,35 @@ export function loadFoodDetail(
   return api<FoodDetail>(`/foods/${encodeURIComponent(id)}${query}`);
 }
 
+export function validQuantity(quantity: number): boolean {
+  return Number.isFinite(quantity) && quantity > 0;
+}
+
+type MassPolicy =
+  | { flow: 'manual' | 'described' | 'one-time' }
+  | { flow: 'saved'; grams: number };
+
+/** Preserve each flow's missing-portion and invalid-input policy explicitly.
+ * Validation is separate from preview arithmetic; never reset reviewed amounts. */
+export function selectedFoodMass(
+  portions: Portion[],
+  portionId: string,
+  quantity: number,
+  policy: MassPolicy,
+): number {
+  const portion = portions.find((item) => item.id === portionId);
+  switch (policy.flow) {
+    case 'manual':
+      return (portion?.grams || 0) * quantity;
+    case 'described':
+      return portion && validQuantity(quantity) ? portion.grams * quantity : 0;
+    case 'saved':
+      return portion ? portion.grams * quantity : policy.grams;
+    case 'one-time':
+      return quantity * (portion?.grams ?? 1);
+  }
+}
+
 /** Independent row selections within one component; never a data cache.
  * A weak key owns its latest request, even when the food ID has not changed. */
 export function createFoodDetailRequests<Key extends object>(

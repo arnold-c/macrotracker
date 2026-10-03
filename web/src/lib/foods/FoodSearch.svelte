@@ -11,6 +11,7 @@
   } from './source-preferences';
   import { api } from '../api';
   import { loadFoodDetail } from './food-detail';
+  import { mainMacroDisplay } from './nutrition';
   import type { Food, Results } from './food-search';
   import LastUsed from './LastUsed.svelte';
   import { foodTimeQuery } from './food-time';
@@ -52,12 +53,7 @@
   let nutrition = $state<
     Record<string, { key: string; amount_per_100g: number }[]>
   >({});
-  const macroKeys = [
-    { key: 'energy', label: 'Calories', unit: 'kcal' },
-    { key: 'protein', label: 'Protein', unit: 'g' },
-    { key: 'carbohydrate', label: 'Carbs', unit: 'g' },
-    { key: 'fat', label: 'Fat', unit: 'g' },
-  ];
+  const macroKeys = mainMacroDisplay;
   const pendingNutrition = new Set<string>();
   async function loadMacros(food: Food) {
     if (nutrition[food.id] || pendingNutrition.has(food.id)) return;

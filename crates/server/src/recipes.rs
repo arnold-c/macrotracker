@@ -220,6 +220,53 @@ pub(crate) fn route() -> Router<AppState> {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn browser_recipe_nutrition_uses_shared_derivation_examples() {
+        use tracker_core::portions::NutrientProfile;
+        use tracker_core::recipes::{Ingredient, derive_profile};
+
+        #[derive(serde::Deserialize)]
+        struct Source {
+            grams: f64,
+            nutrients: NutrientProfile,
+        }
+        #[derive(serde::Deserialize)]
+        struct Example {
+            name: String,
+            cooked_grams: f64,
+            ingredients: Vec<Source>,
+            expected: NutrientProfile,
+        }
+        let examples: Vec<Example> = serde_json::from_str(include_str!(
+            "../../../web/src/lib/recipes/recipe-nutrition-examples.json"
+        ))
+        .unwrap();
+        for example in examples {
+            let ingredients: Vec<_> = example
+                .ingredients
+                .iter()
+                .map(|source| Ingredient {
+                    profile: &source.nutrients,
+                    grams: source.grams,
+                })
+                .collect();
+            let actual = derive_profile(&ingredients, example.cooked_grams).unwrap();
+            assert_eq!(
+                actual.keys().collect::<Vec<_>>(),
+                example.expected.keys().collect::<Vec<_>>(),
+                "{}: unknown nutrients must stay absent",
+                example.name
+            );
+            for (key, expected) in example.expected {
+                assert!(
+                    (actual[&key] - expected).abs() < 1e-10,
+                    "{}: {key}",
+                    example.name
+                );
+            }
+        }
+    }
+
     use super::{NewRecipe, validate_recipe_source};
     use axum::{
         body::{Body, to_bytes},

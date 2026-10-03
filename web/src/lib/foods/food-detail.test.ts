@@ -3,10 +3,32 @@ import { ApiError } from '../api';
 import {
   loadFoodDetail,
   createFoodDetailRequests,
+  selectedFoodMass,
+  validQuantity,
   type FoodDetail,
 } from './food-detail';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('preserves explicit preview mass policies instead of resetting reviewed amounts', () => {
+  const portions = [{ id: 'cup', name: '1 cup', grams: 80 }];
+  for (const flow of ['manual', 'described', 'one-time'] as const)
+    expect(selectedFoodMass(portions, 'cup', 1.5, { flow })).toBe(120);
+  expect(selectedFoodMass(portions, 'cup', 1.5, { flow: 'saved', grams: 70 })).toBe(120);
+  expect(selectedFoodMass([], 'retired', 1.5, { flow: 'saved', grams: 70 })).toBe(70);
+  expect(selectedFoodMass([], 'retired', 1.5, { flow: 'one-time' })).toBe(1.5);
+  expect(selectedFoodMass([], 'retired', 1.5, { flow: 'manual' })).toBe(0);
+  expect(selectedFoodMass(portions, 'cup', -1, { flow: 'described' })).toBe(0);
+  expect(selectedFoodMass(portions, 'cup', -1, { flow: 'manual' })).toBe(-80);
+  expect(selectedFoodMass([], 'retired', NaN, { flow: 'manual' })).toBeNaN();
+  expect(selectedFoodMass([], 'retired', NaN, { flow: 'described' })).toBe(0);
+});
+
+it('validates quantity independently of preview arithmetic', () => {
+  expect(validQuantity(0.5)).toBe(true);
+  for (const quantity of [0, -1, NaN, Infinity, -Infinity])
+    expect(validQuantity(quantity)).toBe(false);
+});
 
 it('keeps ingredient rows independent and invalidates only the chosen row', async () => {
   const pending: ((detail: FoodDetail) => void)[] = [];

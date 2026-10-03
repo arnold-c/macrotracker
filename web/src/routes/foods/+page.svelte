@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recipeMacroDisplay } from '$lib/foods/nutrition';
   import { json } from '$lib/api';
   import AppHeader from '$lib/ui/AppHeader.svelte';
   import { onDestroy, onMount } from 'svelte';
@@ -13,6 +14,8 @@
   import { initialPortion } from '$lib/foods/portions';
   import {
     createFoodDetailRequest,
+    selectedFoodMass,
+    validQuantity,
     type FoodDetail,
   } from '$lib/foods/food-detail';
   import { withReplacement } from '$lib/foods/food-replacement';
@@ -110,15 +113,10 @@
   let portion = $derived(
     detail?.portions.find((item) => item.id === portionId),
   );
-  let mass = $derived((portion?.grams || 0) * quantity);
-  const macros = [
-    { key: 'energy', label: 'Calories', unit: 'kcal' },
-    { key: 'protein', label: 'Protein', unit: 'g' },
-    { key: 'carbohydrate', label: 'Carbs', unit: 'g' },
-    { key: 'fat', label: 'Fat', unit: 'g' },
-    { key: 'fibre', label: 'Fibre', unit: 'g' },
-    { key: 'sugars', label: 'Sugars', unit: 'g' },
-  ];
+  let mass = $derived(selectedFoodMass(
+    detail?.portions ?? [], portionId, quantity, { flow: 'manual' },
+  ));
+  const macros = recipeMacroDisplay;
   function display(value: number | undefined) {
     return value === undefined ? '—' : Number(value.toFixed(1)).toString();
   }
@@ -128,8 +126,7 @@
       !selected ||
       !detail ||
       !portion ||
-      !Number.isFinite(quantity) ||
-      quantity <= 0
+      !validQuantity(quantity)
     )
       return;
     const queue =

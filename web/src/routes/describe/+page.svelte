@@ -4,7 +4,11 @@
     readRecipeDraft,
     clearRecipeDraft,
   } from '$lib/recipes/recipe-handoff';
-  import { createFoodDetailRequests } from '$lib/foods/food-detail';
+  import {
+    createFoodDetailRequests,
+    selectedFoodMass,
+    validQuantity,
+  } from '$lib/foods/food-detail';
   import type { Portion } from '$lib/foods/portions';
   import { json } from '$lib/api';
   import AppHeader from '$lib/ui/AppHeader.svelte';
@@ -146,10 +150,9 @@
   }
 
   function rowGrams(row: Row) {
-    const portion = row.portions.find((item) => item.id === row.portionId);
-    return portion && Number.isFinite(row.quantity) && row.quantity > 0
-      ? portion.grams * row.quantity
-      : 0;
+    return selectedFoodMass(row.portions, row.portionId, row.quantity, {
+      flow: 'described',
+    });
   }
   function updatedTotal(key: string) {
     return rows
@@ -261,8 +264,7 @@
         (row) =>
           !row.foodId ||
           !row.portions.some((portion) => portion.id === row.portionId) ||
-          !Number.isFinite(row.quantity) ||
-          row.quantity <= 0,
+          !validQuantity(row.quantity),
       )
     ) {
       error = 'Choose a food and a valid amount for each included item.';

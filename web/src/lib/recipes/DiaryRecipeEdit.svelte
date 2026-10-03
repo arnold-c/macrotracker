@@ -8,7 +8,7 @@
   import EditDeleteAction from '../ui/EditDeleteAction.svelte';
   import MacroSummary from '../progress/MacroSummary.svelte';
   import type { Portion } from '../foods/portions';
-  import { loadFoodDetail } from '../foods/food-detail';
+  import { loadFoodDetail, selectedFoodMass } from '../foods/food-detail';
 
   let {
     entryId,
@@ -32,10 +32,9 @@
   let busy = $state(false);
   let error = $state('');
   let active = true;
-  const grams = (item: Editable) =>
-    item.quantity *
-    (item.portions.find((portion) => portion.id === item.portionId)?.grams ??
-      1);
+  const grams = (item: Editable) => selectedFoodMass(
+    item.portions, item.portionId, item.quantity, { flow: 'one-time' },
+  );
   const masses = $derived(items.map(grams));
   const cookedGrams = $derived(modifiedCookedGrams(detail.recipe, masses));
   const valid = $derived(
