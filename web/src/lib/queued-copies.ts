@@ -6,7 +6,7 @@ import {
   millilitrePortion,
   portionChoices,
   type Portion,
-} from './portions';
+} from './foods/portions';
 
 /** Prepare every copy before staging any, leaving source entries untouched. */
 export async function queuedCopies(

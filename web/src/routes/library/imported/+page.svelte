@@ -1,5 +1,5 @@
 <script lang="ts">
-  import LibrarySection from '$lib/LibrarySection.svelte';
+  import LibrarySection from '$lib/foods/LibrarySection.svelte';
 </script>
 
 <LibrarySection source="import" />

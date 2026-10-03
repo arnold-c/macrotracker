@@ -1,15 +1,15 @@
 <script lang="ts">
   import { json } from '$lib/api';
-  import EditDeleteAction from './ui/EditDeleteAction.svelte';
+  import EditDeleteAction from '../ui/EditDeleteAction.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import AppHeader from '$lib/ui/AppHeader.svelte';
-  import LibraryFoodView from '$lib/LibraryFoodView.svelte';
+  import LibraryFoodView from '$lib/foods/LibraryFoodView.svelte';
   import MacroSummary from '$lib/progress/MacroSummary.svelte';
-  import ShareItems from '$lib/ShareItems.svelte';
-  import { libraryShareItems } from '$lib/sharing';
+  import ShareItems from '$lib/foods/ShareItems.svelte';
+  import { libraryShareItems } from '$lib/foods/sharing';
   import { api } from '$lib/api';
-  import type { Food } from '$lib/food-search';
+  import type { Food } from '$lib/foods/food-search';
   import {
     categories,
     attentionCount,
@@ -19,7 +19,7 @@
     toggleLibraryView,
     type StagedItem,
     type StagedRow,
-  } from '$lib/library';
+  } from '$lib/foods/library';
 
   let { source }: { source: 'recipe' | 'custom' | 'import' } = $props();
   const category = $derived(categories.find((c) => c.source === source)!);

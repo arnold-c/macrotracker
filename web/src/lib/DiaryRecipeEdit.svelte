@@ -4,10 +4,10 @@
   import { api } from './api';
   import type { DiaryRecipe, RecipeIngredient } from './diary-recipes';
   import { modifiedCookedGrams } from './diary-recipes';
-  import PortionPicker from './PortionPicker.svelte';
+  import PortionPicker from './foods/PortionPicker.svelte';
   import EditDeleteAction from './ui/EditDeleteAction.svelte';
   import MacroSummary from './progress/MacroSummary.svelte';
-  import type { Portion } from './portions';
+  import type { Portion } from './foods/portions';
 
   let {
     entryId,

@@ -4,26 +4,26 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import AppHeader from '$lib/ui/AppHeader.svelte';
-  import FoodSearch from '$lib/FoodSearch.svelte';
-  import LastUsed from '$lib/LastUsed.svelte';
+  import FoodSearch from '$lib/foods/FoodSearch.svelte';
+  import LastUsed from '$lib/foods/LastUsed.svelte';
   import { api } from '$lib/api';
-  import type { Food, Results } from '$lib/food-search';
+  import type { Food, Results } from '$lib/foods/food-search';
   import { readPhoto } from '$lib/photo';
   import { storeRecipePhoto, takeRecipePhoto } from '$lib/recipe-photo-draft';
-  import { forPortion, type NutrientPer100g } from '$lib/nutrition';
+  import { forPortion, type NutrientPer100g } from '$lib/foods/nutrition';
   import {
     ingredientNutritionIssues,
     recipeNutrition,
   } from '$lib/recipe-nutrition';
-  import PortionPicker from '$lib/PortionPicker.svelte';
+  import PortionPicker from '$lib/foods/PortionPicker.svelte';
   import IngredientCopy from '$lib/IngredientCopy.svelte';
-  import PortionReference from '$lib/PortionReference.svelte';
+  import PortionReference from '$lib/foods/PortionReference.svelte';
   import {
     selectedMeasure,
     type PortionReference as Reference,
-  } from '$lib/serving-lookup';
-  import { initialPortion, type Portion } from '$lib/portions';
-  import { foodTimeQuery } from '$lib/food-time';
+  } from '$lib/foods/serving-lookup';
+  import { initialPortion, type Portion } from '$lib/foods/portions';
+  import { foodTimeQuery } from '$lib/foods/food-time';
   let mealTime = $state('');
 
   type RecipeSource =

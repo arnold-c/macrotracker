@@ -1189,7 +1189,15 @@ menus, settings tabs, edit/delete presentation and keyboard helper/tests.
 User moved files; consumers and moved tests use direct imports. Post-edit
 frontend `20261003T030954Z-22027` passed: 351 tests, zero diagnostics,
 static build. Only import paths changed; formatter not rerun (prior
-invocation denied). Next group: food/portion/Library helpers and UI/tests.
+invocation denied).
+Food/portion/Library group completed under `web/src/lib/foods/`: search,
+portions, label/custom inputs, Library/sharing and nutrition helpers/tests.
+User moved files; internal dependencies and diary/recipe/route consumers
+reference the owning feature directly. Post-edit frontend
+`20261003T031251Z-23668` passed: 351 tests, zero diagnostics, static build.
+Only import paths changed; formatter not rerun (prior invocation denied).
+Next group: diary state/calendar/queue and gesture helpers/tests; behavior
+and gesture consolidation remain separate later work.
 
 ### 9B. Feature directories
 

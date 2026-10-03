@@ -4,27 +4,27 @@
   import AppHeader from '$lib/ui/AppHeader.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { withReplacement } from '$lib/food-replacement';
+  import { withReplacement } from '$lib/foods/food-replacement';
   let replaceId = $state('');
   import { api, localDay } from '$lib/api';
-  import { applyLabelNutrients, labelToPer100 } from '$lib/label';
+  import { applyLabelNutrients, labelToPer100 } from '$lib/foods/label';
   import {
     buildPortions,
     parseServingName,
     type MeasureInput,
-  } from '$lib/custom-portions';
-  import { isMassOnly } from '$lib/portions';
-  import ServingUnitPicker from '$lib/ServingUnitPicker.svelte';
-  import PortionReference from '$lib/PortionReference.svelte';
-  import type { PortionReference as Reference } from '$lib/serving-lookup';
+  } from '$lib/foods/custom-portions';
+  import { isMassOnly } from '$lib/foods/portions';
+  import ServingUnitPicker from '$lib/foods/ServingUnitPicker.svelte';
+  import PortionReference from '$lib/foods/PortionReference.svelte';
+  import type { PortionReference as Reference } from '$lib/foods/serving-lookup';
   let portionReference = $state<Reference | null>(null);
   import { readPhoto } from '$lib/photo';
   import AiWorking from '$lib/ai/AiWorking.svelte';
   import {
     customFoodImportDraft,
     type CustomFoodImport,
-  } from '$lib/custom-food-import';
-  import type { StagedItem } from '$lib/library';
+  } from '$lib/foods/custom-food-import';
+  import type { StagedItem } from '$lib/foods/library';
   let stagingId = $state('');
   let original = $state<CustomFoodImport | null>(null);
   let loading = $state(true);

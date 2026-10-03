@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import PortionReference from './PortionReference.svelte';
-  import { api } from './api';
+  import { api } from '../api';
   import type { Food } from './food-search';
   import { forPortion } from './nutrition';
   import {

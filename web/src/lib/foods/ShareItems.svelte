@@ -1,7 +1,7 @@
 <script lang="ts">
   import { json } from '$lib/api';
   import { Share2 } from '@lucide/svelte';
-  import { api } from './api';
+  import { api } from '../api';
   import type { ShareItem, Recipient, Delivery } from './sharing';
 
   let { items, disabled = false }: { items: ShareItem[]; disabled?: boolean } =

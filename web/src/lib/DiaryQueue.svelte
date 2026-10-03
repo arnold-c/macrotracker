@@ -3,8 +3,8 @@
   import { onMount } from 'svelte';
   import { api } from './api';
   import { diaryQueue } from './diary-queue';
-  import { portionLabel } from './portions';
-  import PortionPicker from './PortionPicker.svelte';
+  import { portionLabel } from './foods/portions';
+  import PortionPicker from './foods/PortionPicker.svelte';
   import EditDeleteAction from './ui/EditDeleteAction.svelte';
 
   let {

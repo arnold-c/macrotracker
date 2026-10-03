@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { describedIngredient } from './described-ingredient';
-import { describedSelection } from './serving-lookup';
+import { describedSelection } from './foods/serving-lookup';
 
 const portions = [
   { id: 'serving', name: '1 serving', grams: 55 },

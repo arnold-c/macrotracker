@@ -41,11 +41,11 @@
     ChevronUp,
     Trash2,
   } from '@lucide/svelte';
-  import PortionPicker from '$lib/PortionPicker.svelte';
+  import PortionPicker from '$lib/foods/PortionPicker.svelte';
   import DiaryCalendar from '$lib/DiaryCalendar.svelte';
   import DiaryQueue from '$lib/DiaryQueue.svelte';
-  import ShareItems from '$lib/ShareItems.svelte';
-  import { diaryShareItems } from '$lib/sharing';
+  import ShareItems from '$lib/foods/ShareItems.svelte';
+  import { diaryShareItems } from '$lib/foods/sharing';
   import DiaryRecipeEdit from '$lib/DiaryRecipeEdit.svelte';
   import {
     recipeDraft,
@@ -62,7 +62,7 @@
     overviewFoldedAt,
     preserveOverviewScrollRange,
   } from '$lib/diary-overview';
-  import type { Portion } from '$lib/portions';
+  import type { Portion } from '$lib/foods/portions';
   import {
     balanceTones,
     monthWindow,
@@ -92,7 +92,7 @@
     isVolumeOnly,
     millilitrePortion,
     portionChoices,
-  } from '$lib/portions';
+  } from '$lib/foods/portions';
 
   let date = $state('');
   let entries = $state<DiaryEntry[]>([]);

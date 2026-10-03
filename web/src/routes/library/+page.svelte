@@ -2,8 +2,8 @@
   import { onMount } from 'svelte';
   import AppHeader from '$lib/ui/AppHeader.svelte';
   import { api } from '$lib/api';
-  import type { Food } from '$lib/food-search';
-  import { categories, attentionCount, type StagedItem } from '$lib/library';
+  import type { Food } from '$lib/foods/food-search';
+  import { categories, attentionCount, type StagedItem } from '$lib/foods/library';
 
   const paths = {
     recipe: '/library/recipes',

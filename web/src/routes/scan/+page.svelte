@@ -6,7 +6,7 @@
   import { readBarcodes, prepareZXingModule } from 'zxing-wasm/reader';
   import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
   import { localDay } from '$lib/api';
-  import { withReplacement } from '$lib/food-replacement';
+  import { withReplacement } from '$lib/foods/food-replacement';
   let replaceId = $state('');
 
   // Self-host the decoder: no CDN request or internet connection while scanning.

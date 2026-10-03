@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api } from '../api';
 export interface FoodUsage {
   eaten_at: string;
   local_date: string;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import ShareItems from './ShareItems.svelte';
 import { diaryShareItems, libraryShareItems } from './sharing';
-import type { DiaryEntry } from './api';
+import type { DiaryEntry } from '../api';
 
 function entry(id: string, food: string, shareable: boolean): DiaryEntry {
   return {

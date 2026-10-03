@@ -6,17 +6,17 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, ApiError, localDay } from '$lib/api';
-  import PortionPicker from '$lib/PortionPicker.svelte';
+  import PortionPicker from '$lib/foods/PortionPicker.svelte';
   import IngredientCopy from '$lib/IngredientCopy.svelte';
-  import PortionReference from '$lib/PortionReference.svelte';
+  import PortionReference from '$lib/foods/PortionReference.svelte';
   import {
     describedSelection,
     selectedMeasure,
     type CopySelection,
     type PortionReference as Reference,
-  } from '$lib/serving-lookup';
-  import FoodSearch from '$lib/FoodSearch.svelte';
-  import LastUsed from '$lib/LastUsed.svelte';
+  } from '$lib/foods/serving-lookup';
+  import FoodSearch from '$lib/foods/FoodSearch.svelte';
+  import LastUsed from '$lib/foods/LastUsed.svelte';
   import AiWorking from '$lib/ai/AiWorking.svelte';
   import AiTrace from '$lib/ai/AiTrace.svelte';
   import {
@@ -25,12 +25,12 @@
     type ClassifierReport,
     type AiTrace as RequestTrace,
   } from '$lib/ai/ai-diagnostics';
-  import type { Food, Results } from '$lib/food-search';
+  import type { Food, Results } from '$lib/foods/food-search';
   import {
     describedIngredient,
     type DescribedSource,
   } from '$lib/described-ingredient';
-  import { forPortion, type NutrientPer100g } from '$lib/nutrition';
+  import { forPortion, type NutrientPer100g } from '$lib/foods/nutrition';
   import {
     matchingLine,
     referenceLines,
