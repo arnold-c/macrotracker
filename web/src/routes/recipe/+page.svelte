@@ -8,7 +8,7 @@
   import LastUsed from '$lib/foods/LastUsed.svelte';
   import { api } from '$lib/api';
   import type { Food, Results } from '$lib/foods/food-search';
-  import { readPhoto } from '$lib/photo';
+  import { readPhoto } from '$lib/ui/photo';
   import { storeRecipePhoto, takeRecipePhoto } from '$lib/recipes/recipe-photo-draft';
   import { forPortion, type NutrientPer100g } from '$lib/foods/nutrition';
   import {

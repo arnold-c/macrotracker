@@ -1209,7 +1209,12 @@ drafts. User moved files; consumers, food dependencies and account cleanup
 now reference the new paths directly. Post-edit frontend
 `20261003T031802Z-26825` passed: 351 tests, zero diagnostics, static build.
 Only import paths changed; formatter not rerun (prior invocation denied).
-Next group: remaining shared navigation/photo utilities and UI behavior tests.
+Remaining navigation/photo utilities and UI behavior tests now live under
+`web/src/lib/ui/`. User moved files; photo consumers and raw app/tutorial
+imports were updated. Post-edit frontend `20261003T032147Z-28513` passed:
+351 tests, zero diagnostics, static build. Only import paths changed;
+formatter not rerun (prior invocation denied). Next move: UserSettings into
+accounts. The root weigh-in reminder helper remains for consolidation.
 
 ### 9B. Feature directories
 

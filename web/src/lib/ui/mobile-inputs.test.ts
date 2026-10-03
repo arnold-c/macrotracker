@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import html from '../app.html?raw';
+import html from '../../app.html?raw';
 
 it('preserves user-controlled zoom while preventing focus zoom through control sizing', () => {
   // Never solve focus zoom by restricting viewport accessibility.

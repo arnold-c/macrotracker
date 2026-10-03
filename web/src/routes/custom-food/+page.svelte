@@ -18,7 +18,7 @@
   import PortionReference from '$lib/foods/PortionReference.svelte';
   import type { PortionReference as Reference } from '$lib/foods/serving-lookup';
   let portionReference = $state<Reference | null>(null);
-  import { readPhoto } from '$lib/photo';
+  import { readPhoto } from '$lib/ui/photo';
   import AiWorking from '$lib/ai/AiWorking.svelte';
   import {
     customFoodImportDraft,
