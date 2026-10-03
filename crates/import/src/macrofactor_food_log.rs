@@ -189,7 +189,31 @@ pub fn parse_preview_rows(bytes: &[u8]) -> Result<(Vec<ReviewedRow>, usize), Str
 
 #[cfg(test)]
 mod review_tests {
-    use super::{ReviewedRow, parse_preview_rows};
+    use super::{ReviewedRow, import, parse_preview_rows};
+
+    #[test]
+    fn csv_repeat_identity_keeps_filename_original_row_index_and_tombstones() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("identity.csv");
+        std::fs::write(&path,"Date,Time,Food Name,Serving Size,Serving Qty,Serving Weight (g),Calories (kcal)\n2026-01-01,12:00,Food,serving,1,100,100\n2026-01-01,12:01,Skipped,serving,0,100,200\n2026-01-01,12:02,Food,serving,1,100,300\n").unwrap();
+        let mut conn = tracker_db::test_support::memory(&["a", "b"]);
+        let first = import(&mut conn, &path, "a", "UTC").unwrap();
+        assert_eq!(first.entries, 2);
+        assert_eq!(first.skipped, 1);
+        let keys: Vec<String> = conn
+            .prepare("SELECT import_key FROM log_entries WHERE user_id='a' ORDER BY import_key")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(keys, vec!["mf:identity.csv:1", "mf:identity.csv:3"]);
+        conn.execute("UPDATE log_entries SET deleted_at='gone' WHERE user_id='a' AND import_key='mf:identity.csv:1'",[]).unwrap();
+        assert_eq!(import(&mut conn, &path, "a", "UTC").unwrap().entries, 0);
+        assert_eq!(import(&mut conn, &path, "b", "UTC").unwrap().entries, 2);
+        let deleted:Option<String>=conn.query_row("SELECT deleted_at FROM log_entries WHERE user_id='a' AND import_key='mf:identity.csv:1'",[],|row|row.get(0)).unwrap();
+        assert_eq!(deleted.as_deref(), Some("gone"));
+    }
     use std::collections::BTreeMap;
     #[test]
     fn preview_keeps_labels_zeroes_and_editable_date_errors() {
