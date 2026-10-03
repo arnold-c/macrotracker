@@ -153,21 +153,7 @@ pub async fn classify(
             request
                 .ids
                 .into_iter()
-                .map(|id| {
-                    conn.query_row(
-                        "SELECT id,name,brand,source FROM foods WHERE id=?1
-                 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2)",
-                        tracker_db::rusqlite::params![id, user_id],
-                        |row| {
-                            Ok(Food::from(tracker_db::foods::FoodSummary {
-                                id: row.get(0)?,
-                                name: row.get(1)?,
-                                brand: row.get(2)?,
-                                source: row.get(3)?,
-                            }))
-                        },
-                    )
-                })
+                .map(|id| tracker_db::foods::summary_for_owner(conn, user_id, &id).map(Food::from))
                 .collect::<tracker_db::rusqlite::Result<Vec<_>>>()
         })
         .await?;

@@ -511,6 +511,23 @@ pub fn library_ingredient_available(conn: &Connection, user_id: &str, id: &str) 
         params![id,user_id], |row|row.get(0))
 }
 
+/// Read the classifier's exact projection; missing/inaccessible IDs keep
+/// QueryReturnedNoRows so the caller preserves its existing 400 mapping.
+pub fn summary_for_owner(conn: &Connection, user_id: &str, id: &str) -> Result<FoodSummary> {
+    conn.query_row("SELECT id,name,brand,source FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2)",
+        params![id,user_id], |row|Ok(FoodSummary { id:row.get(0)?, name:row.get(1)?, brand:row.get(2)?, source:row.get(3)? }))
+}
+
+/// Serving lookup deliberately returns None for unavailable IDs (HTTP 404).
+pub fn name_and_brand_for_owner(
+    conn: &Connection,
+    user_id: &str,
+    id: &str,
+) -> Result<Option<(String, Option<String>)>> {
+    conn.query_row("SELECT name,brand FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2)",
+        params![id,user_id], |row|Ok((row.get(0)?,row.get(1)?))).optional()
+}
+
 pub fn detail_metadata(
     conn: &Connection,
     user_id: &str,
@@ -635,6 +652,45 @@ mod tests {
                 },
             ],
             barcodes: vec!["00000000000017".into()],
+        }
+    }
+
+    #[test]
+    fn proposal_food_reads_preserve_projection_visibility_and_missing_outcomes() {
+        let conn = crate::test_support::memory(&["owner", "other"]);
+        conn.execute_batch(
+            "INSERT INTO foods(id,user_id,source,name,brand,library_hidden,deleted_at) VALUES
+            ('shared',NULL,'cnf','Shared',NULL,0,NULL),
+            ('owned','owner','custom','Owned','Brand',0,NULL),
+            ('hidden','owner','import','Hidden',NULL,1,NULL),
+            ('deleted','owner','custom','Deleted',NULL,0,'gone');",
+        )
+        .unwrap();
+        for (user, id, name, brand) in [
+            ("other", "shared", "Shared", None),
+            ("owner", "owned", "Owned", Some("Brand")),
+            ("owner", "hidden", "Hidden", None),
+        ] {
+            let summary = summary_for_owner(&conn, user, id).unwrap();
+            assert_eq!(summary.id, id);
+            assert_eq!(summary.name, name);
+            assert_eq!(summary.brand.as_deref(), brand);
+            assert_eq!(
+                name_and_brand_for_owner(&conn, user, id).unwrap(),
+                Some((name.into(), brand.map(str::to_string)))
+            );
+        }
+        for (user, id) in [
+            ("other", "owned"),
+            ("other", "hidden"),
+            ("owner", "deleted"),
+            ("owner", "missing"),
+        ] {
+            assert!(matches!(
+                summary_for_owner(&conn, user, id),
+                Err(rusqlite::Error::QueryReturnedNoRows)
+            ));
+            assert_eq!(name_and_brand_for_owner(&conn, user, id).unwrap(), None);
         }
     }
 
