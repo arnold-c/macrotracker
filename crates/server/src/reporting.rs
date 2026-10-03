@@ -452,6 +452,35 @@ pub(crate) struct DayBalance {
 
 const MAX_BALANCE_DAYS: i64 = 100;
 
+fn balance_for_range(
+    conn: &Connection,
+    user: &str,
+    from: NaiveDate,
+    to: NaiveDate,
+    today: &str,
+) -> tracker_db::rusqlite::Result<Vec<DayBalance>> {
+    let dates = tracker_db::diary::dates(conn, user, Some((&from.to_string(), &to.to_string())))?;
+    // Preserve empty-range behavior: no inference or prior freezing without rows.
+    if dates.is_empty() {
+        return Ok(Vec::new());
+    }
+    let history = expenditure_history_at(conn, user, to, today)?;
+    dates
+        .into_iter()
+        .map(|date| {
+            let day = NaiveDate::parse_from_str(&date, "%Y-%m-%d").unwrap_or(from);
+            let summary = tracker_db::summary::for_day_at(conn, user, &date, today)?;
+            let target_kcal = target_for_day_with_history(conn, user, day, today, Some(&history))?
+                .map(|target| target.calories);
+            Ok(DayBalance {
+                date,
+                intake_kcal: display_intake(&summary, "energy"),
+                target_kcal,
+            })
+        })
+        .collect()
+}
+
 pub(crate) async fn diary_balance(
     state: Owner,
     params: BalanceParams,
@@ -461,52 +490,23 @@ pub(crate) async fn diary_balance(
         return Err(StatusCode::BAD_REQUEST);
     }
     let today = reporting_today(params.today);
-    Ok(Json(
-        state
-            .db(move |conn, user_id| {
-                let dates = tracker_db::diary::dates(
-                    conn,
-                    user_id,
-                    Some((&from.to_string(), &to.to_string())),
-                )?;
-                dates
-                    .into_iter()
-                    .map(|date| {
-                        let day = NaiveDate::parse_from_str(&date, "%Y-%m-%d").unwrap_or(from);
-                        let summary =
-                            tracker_db::summary::for_day_at(conn, user_id, &date, &today)?;
-                        let intake_kcal = display_intake(&summary, "energy");
-                        let target_kcal =
-                            target_for_day_at(conn, user_id, day, &today)?.map(|t| t.calories);
-                        Ok(DayBalance {
-                            date,
-                            intake_kcal,
-                            target_kcal,
-                        })
-                    })
-                    .collect()
-            })
-            .await?,
-    ))
+    state
+        .db(move |conn, user| balance_for_range(conn, user, from, to, &today))
+        .await
+        .map(Json)
 }
 
-pub(crate) async fn today_summary(
-    state: Owner,
-    params: ReportParams,
-) -> Result<Json<TodaySummary>, StatusCode> {
-    let day = params.date.day();
-    let today = reporting_today(params.today);
-    let (summary, target, weights, mut model) = state
-        .db(move |conn, user_id| {
-            Ok((
-                tracker_db::summary::for_day_at(conn, user_id, &params.date, &today)?,
-                target_for_day_at(conn, user_id, day, &today)?,
-                tracker_db::weigh_ins::list(conn, user_id)?,
-                expenditure_history_at(conn, user_id, day, &today)?,
-            ))
-        })
-        .await?;
-    let measurements: Vec<_> = weights
+fn daily_report(
+    conn: &Connection,
+    user: &str,
+    date: &LocalDate,
+    today: &str,
+) -> tracker_db::rusqlite::Result<TodaySummary> {
+    let day = date.day();
+    let mut history = expenditure_history_at(conn, user, day, today)?;
+    let target = target_for_day_with_history(conn, user, day, today, Some(&history))?;
+    let summary = tracker_db::summary::for_day_at(conn, user, date, today)?;
+    let measurements: Vec<_> = tracker_db::weigh_ins::list(conn, user)?
         .into_iter()
         .filter_map(|weight| {
             let measured = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d").ok()?;
@@ -516,15 +516,17 @@ pub(crate) async fn today_summary(
             })
         })
         .collect();
-    let trend_kg = model.last().and_then(|point| point.trend_kg).or_else(|| {
-        let fallback = fill_causal_trend(&mut model, &measurements, FallbackDate::LatestObserved);
-        model
+    let trend_kg = history.last().and_then(|point| point.trend_kg).or_else(|| {
+        let fallback = fill_causal_trend(&mut history, &measurements, FallbackDate::LatestObserved);
+        history
             .last()
             .and_then(|point| point.trend_kg)
             .or_else(|| fallback.as_ref().and_then(|fallback| fallback.last_kg))
     });
-    Ok(Json(TodaySummary {
+    Ok(TodaySummary {
         date: day.to_string(),
+        target,
+        trend_kg,
         diary: DailySummary {
             entry_count: summary.entry_count,
             logged: summary.logged,
@@ -535,9 +537,18 @@ pub(crate) async fn today_summary(
                 .map(|(key, amount)| DailyTotal { key, amount })
                 .collect(),
         },
-        target,
-        trend_kg,
-    }))
+    })
+}
+
+pub(crate) async fn today_summary(
+    state: Owner,
+    params: ReportParams,
+) -> Result<Json<TodaySummary>, StatusCode> {
+    let today = reporting_today(params.today);
+    state
+        .db(move |conn, user| daily_report(conn, user, &params.date, &today))
+        .await
+        .map(Json)
 }
 
 pub(crate) async fn weight_trend(

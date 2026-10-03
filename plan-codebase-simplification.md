@@ -526,8 +526,9 @@ also deserializes directly with the existing handler/db validation intact.
 - [x] Move into `tracker-db`: `food_detail`'s food/barcode queries,
       `diary_dates`, `diary_balance`'s date query, and the
       `import::save` weigh-in existence check.
-- [ ] Reporting SQL (macro first-date query, prior-freeze `UPDATE goals`) moves
-      in Phase 3; library job SQL moves in Phase 4.
+- [x] Reporting SQL (macro first-date query, prior-freeze `UPDATE goals`) moved
+      to db in Phase 3 (gates recorded below).
+- [ ] Library job SQL moves in Phase 4.
 
 Execution note (2D): `foods::detail_metadata` owns availability filtering;
 `foods::barcodes` retains the existing barcode query. `diary::dates` supplies
@@ -639,7 +640,7 @@ Starting behavior:
 
 Work:
 
-- [ ] Compute one history per request and pass it to every target/trend
+- [x] Compute one history per request and pass it to every target/trend
       lookup in that request (`diary_balance`, `today_summary`, macro reports).
 - [ ] Load daily summaries for a date range in one query (preserving
       completeness and the all-entries-known nutrient rule), and preferences
@@ -649,10 +650,10 @@ Work:
       detail builds one program.
 - [ ] Equivalence tests compare old and new outputs on synthetic fixtures
       before the old path is deleted.
-- [ ] Query-count tests: `/diary/balance` and `/summary/today` do not scale
+- [x] Query-count tests: `/diary/balance` and `/summary/today` do not scale
       inference with the number of days; history evidence loads in a bounded
       number of queries.
-- [ ] Do not add a process-wide cache.
+- [x] Do not add a process-wide cache.
 
 Execution note: `summary::for_range_at` now provides sparse inclusive
 range totals in one statement; existing per-day consumers are not yet replaced.
@@ -666,6 +667,15 @@ on missing/incomplete/tombstoned/foreign/current-day data, and executed-query
 counts stay identical for 10 versus 40 days (bounded at eight). Backend
 `20261003T002304Z-14590`, exit 0. Request-level history/preference/timeline
 reuse remains next; temporary legacy comparison is removed after this gate.
+
+Request orchestration now infers once for balance and today summary; macro
+reports already pass one history. Empty balance ranges still skip inference.
+Tests compare shared versus independent-day targets across a program restart
+and saved check-in; query traces assert one evidence load for 10/40-day
+balance and summary requests. Temporary full legacy-history copy removed
+after its equivalence gate; independent daily intake checks are retained.
+Backend `20261003T002506Z-15560`, exit 0. Preference/timeline/weight reuse
+and program projection remain next.
 
 ### 3D. Make "today" explicit (characterize, then behavioral)
 

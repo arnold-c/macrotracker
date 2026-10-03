@@ -1,16 +1,17 @@
 //! Equivalence and executed-query gates for request-local report batching.
-use super::{
-    ExpenditurePoint, bad_estimate, expenditure_history_at, formula_prior_for, model_intake_kcal,
-    program_prior,
-};
-use chrono::{Datelike, NaiveDate};
+use super::expenditure_history_at;
+use chrono::NaiveDate;
 use std::cell::Cell;
 use tracker_db::rusqlite::Connection;
 use tracker_db::rusqlite::trace::{TraceEvent, TraceEventCodes};
 
-thread_local! { static QUERIES: Cell<usize> = const { Cell::new(0) }; }
+thread_local! { static QUERIES: Cell<usize> = const { Cell::new(0) };
+static EVIDENCE_LOADS: Cell<usize> = const { Cell::new(0) }; }
 fn trace(event: TraceEvent<'_>) {
-    if let TraceEvent::Stmt(_, _) = event {
+    if let TraceEvent::Stmt(_, sql) = event {
+        if sql.contains("WITH entries AS (") {
+            EVIDENCE_LOADS.with(|count| count.set(count.get() + 1));
+        }
         QUERIES.with(|count| count.set(count.get() + 1));
     }
 }
@@ -73,12 +74,27 @@ fn batched_evidence_matches_daily_queries_and_does_not_scale_with_days() {
     let conn = fixture();
     for end in ["2026-01-10", "2026-02-09"] {
         let end = NaiveDate::parse_from_str(end, "%Y-%m-%d").unwrap();
-        let old = legacy_history(&conn, "owner", end, "2026-02-09").unwrap();
         let new = expenditure_history_at(&conn, "owner", end, "2026-02-09").unwrap();
-        assert_eq!(
-            serde_json::to_value(new).unwrap(),
-            serde_json::to_value(old).unwrap()
-        );
+        for point in &new {
+            let daily =
+                tracker_db::summary::for_day_at(&conn, "owner", &point.date, "2026-02-09").unwrap();
+            let expected = daily
+                .logged
+                .then(|| {
+                    daily
+                        .nutrients
+                        .iter()
+                        .find(|(key, _)| key == "energy")
+                        .map(|(_, amount)| *amount)
+                })
+                .flatten();
+            assert_eq!(point.intake_kcal, expected, "{}", point.date);
+        }
+        assert_eq!(new[0].kcal, Some(2500.0));
+        assert_eq!(new[2].intake_kcal, None);
+        assert_eq!(new[2].reference_kcal, Some(9999.0));
+        assert_eq!(new[3].intake_kcal, Some(1200.125));
+        assert_eq!(new[6].intake_kcal, None);
     }
     conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(trace));
     let count = |end| {
@@ -108,154 +124,78 @@ fn batched_evidence_matches_daily_queries_and_does_not_scale_with_days() {
     );
 }
 
-// Temporary characterization reference; removed after the equivalence gate.
-fn legacy_history(
-    conn: &Connection,
-    user_id: &str,
-    end: NaiveDate,
-    today: &str,
-) -> tracker_db::rusqlite::Result<Vec<ExpenditurePoint>> {
-    use std::collections::BTreeMap;
-    let reference: BTreeMap<_, _> =
-        tracker_db::reference_expenditure::through(conn, user_id, &end.to_string())?
-            .into_iter()
-            .collect();
-    let programs = tracker_db::programs::timeline(conn, user_id, &end.to_string())?;
-    let weights = tracker_db::weigh_ins::list(conn, user_id)?;
-    let observations: Vec<_> = weights
-        .into_iter()
-        .filter_map(|weight| {
-            let day = NaiveDate::parse_from_str(&weight.local_date, "%Y-%m-%d").ok()?;
-            (day <= end).then_some(tracker_core::trend::WeighIn {
-                day: day.num_days_from_ce(),
-                kg: weight.kg,
-            })
-        })
-        .collect();
-    let measured: BTreeMap<_, _> = tracker_core::trend::daily_mean_weights(
-        &observations,
-        tracker_core::trend::MeanRounding::SumThenDivide,
+#[test]
+fn one_history_targets_match_independent_day_inference() {
+    let mut conn = fixture();
+    tracker_db::goals::start_program(
+        &mut conn,
+        "owner",
+        Some(-0.5),
+        None,
+        1.5,
+        0.8,
+        "2026-01-16",
+        tracker_core::expenditure::Prior::new(3000.0, 600.0).unwrap(),
     )
-    .into_iter()
-    .map(|weight| (weight.day, weight.kg))
-    .collect();
-    let start = programs
-        .first()
-        .and_then(|p| NaiveDate::parse_from_str(&p.started_on, "%Y-%m-%d").ok());
-    let first = measured
-        .keys()
-        .next()
-        .copied()
-        .into_iter()
-        .chain(start.map(|d| d.num_days_from_ce()))
-        .min();
-    let mut days = Vec::new();
-    if let Some(first) = first {
-        for number in first..=end.num_days_from_ce() {
-            let day = NaiveDate::from_num_days_from_ce_opt(number).ok_or_else(bad_estimate)?;
-            if Some(day) < start {
-                continue;
-            }
-            let summary = tracker_db::summary::for_day_at(conn, user_id, &day.to_string(), today)?;
-            let intake = model_intake_kcal(&summary);
-            days.push(tracker_core::expenditure::Day {
-                day: number,
-                weight_kg: measured.get(&number).copied(),
-                intake_kcal: intake,
-            });
-        }
-    }
-    let mut estimates = BTreeMap::new();
-    for program in &programs {
-        let from = NaiveDate::parse_from_str(&program.started_on, "%Y-%m-%d")
-            .map_err(|_| bad_estimate())?
-            .num_days_from_ce();
-        let through = program
-            .ended_on
-            .as_deref()
-            .map(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d"))
-            .transpose()
-            .map_err(|_| bad_estimate())?
-            .unwrap_or(end)
-            .min(end)
-            .num_days_from_ce();
-        let segment: Vec<_> = days
-            .iter()
-            .copied()
-            .filter(|day| day.day >= from && day.day <= through)
-            .skip_while(|day| measured.range(..=day.day).next_back().is_none())
-            .collect();
-        let Some(first) = segment.first() else {
-            continue;
-        };
-        let initial_kg = measured.range(..=first.day).next_back().map(|(_, kg)| *kg);
-        let seed_date = NaiveDate::from_num_days_from_ce_opt(first.day).ok_or_else(bad_estimate)?;
-        let prior = if let Some(goal) = &program.goal {
-            // Freeze legacy formula priors too, so later program/profile edits
-            // cannot change the starting distribution of an earlier interval.
-            let prior = program_prior(conn, user_id, goal, seed_date).ok();
-            if let Some(prior) = prior {
-                tracker_db::programs::freeze_program_prior(conn, user_id, &goal.id, prior)?;
-            }
-            prior
-        } else {
-            match tracker_db::programs::default_prior(conn, user_id)? {
-                Some(prior) => Some(prior),
-                None => {
-                    let prior = formula_prior_for(conn, user_id, seed_date).ok();
-                    if let Some(prior) = prior {
-                        tracker_db::programs::freeze_default_prior(conn, user_id, prior)?;
-                    }
-                    prior
-                }
-            }
-        };
-        if let Some(points) = prior.and_then(|prior| {
-            initial_kg.and_then(|kg| tracker_core::expenditure::infer(&segment, prior, kg))
-        }) {
-            estimates.extend(
-                segment
-                    .iter()
-                    .zip(points)
-                    .map(|(day, point)| (day.day, point)),
-            );
-        }
-    }
-    let mut output = BTreeMap::new();
-    for day in &days {
-        let date = NaiveDate::from_num_days_from_ce_opt(day.day)
-            .expect("valid day")
-            .to_string();
-        let estimate = estimates.get(&day.day);
-        output.insert(
-            date.clone(),
-            ExpenditurePoint {
-                date: date.clone(),
-                kcal: estimate.map(|p| p.mean),
-                lower80: estimate.map(|p| p.lower80),
-                upper80: estimate.map(|p| p.upper80),
-                lower50: estimate.map(|p| p.lower50),
-                upper50: estimate.map(|p| p.upper50),
-                trend_kg: estimate.map(|p| p.tissue_kg),
-                updated: estimate.is_some_and(|p| p.updated),
-                intake_kcal: day.intake_kcal,
-                reference_kcal: reference.get(&date).copied(),
-            },
+    .unwrap();
+    tracker_db::goals::check_in(&conn, "owner", "2026-01-19", 3000.0, 80.0).unwrap();
+    let end = NaiveDate::from_ymd_opt(2026, 2, 9).unwrap();
+    let history = expenditure_history_at(&conn, "owner", end, "2026-02-09").unwrap();
+    for offset in 0..40 {
+        let day = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap() + chrono::Duration::days(offset);
+        let independent = super::target_for_day_at(&conn, "owner", day, "2026-02-09").unwrap();
+        let shared =
+            super::target_for_day_with_history(&conn, "owner", day, "2026-02-09", Some(&history))
+                .unwrap();
+        assert_eq!(
+            serde_json::to_value(shared).unwrap(),
+            serde_json::to_value(independent).unwrap(),
+            "{day}"
         );
     }
-    for (date, kcal) in reference {
-        output.entry(date.clone()).or_insert(ExpenditurePoint {
-            date,
-            kcal: None,
-            lower80: None,
-            upper80: None,
-            lower50: None,
-            upper50: None,
-            trend_kg: None,
-            updated: false,
-            intake_kcal: None,
-            reference_kcal: Some(kcal),
-        });
+}
+
+#[test]
+fn balance_and_daily_report_infer_once_per_request() {
+    let conn = fixture();
+    conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(trace));
+    for to in ["2026-01-10", "2026-02-09"] {
+        EVIDENCE_LOADS.with(|count| count.set(0));
+        let from = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let to = NaiveDate::parse_from_str(to, "%Y-%m-%d").unwrap();
+        let actual = super::balance_for_range(&conn, "owner", from, to, "2026-02-09").unwrap();
+        assert_eq!(EVIDENCE_LOADS.with(Cell::get), 1);
+        for point in actual {
+            let day = NaiveDate::parse_from_str(&point.date, "%Y-%m-%d").unwrap();
+            let target = super::target_for_day_at(&conn, "owner", day, "2026-02-09").unwrap();
+            assert_eq!(point.target_kcal, target.map(|target| target.calories));
+        }
+        let date = super::LocalDate::try_from(to.to_string()).unwrap();
+        EVIDENCE_LOADS.with(|count| count.set(0));
+        let actual = super::daily_report(&conn, "owner", &date, "2026-02-09").unwrap();
+        assert_eq!(EVIDENCE_LOADS.with(Cell::get), 1);
+        let old_target = super::target_for_day_at(&conn, "owner", to, "2026-02-09").unwrap();
+        assert_eq!(
+            serde_json::to_value(actual.target).unwrap(),
+            serde_json::to_value(old_target).unwrap()
+        );
+        let old_history = expenditure_history_at(&conn, "owner", to, "2026-02-09").unwrap();
+        assert_eq!(
+            actual.trend_kg,
+            old_history.last().and_then(|point| point.trend_kg)
+        );
     }
-    Ok(output.into_values().collect())
+    EVIDENCE_LOADS.with(|count| count.set(0));
+    assert!(
+        super::balance_for_range(
+            &conn,
+            "missing",
+            NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 2, 9).unwrap(),
+            "2026-02-09"
+        )
+        .unwrap()
+        .is_empty()
+    );
+    assert_eq!(EVIDENCE_LOADS.with(Cell::get), 0);
 }
