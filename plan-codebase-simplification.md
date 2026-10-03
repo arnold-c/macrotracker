@@ -660,8 +660,12 @@ A synthetic equivalence matrix compares every day to `for_day_at`, covering
 owner/tombstone filtering, complete/incomplete/empty/today days, missing
 nutrients, all-entries-known and known zeroes. Test-only rusqlite tracing
 asserts one executed statement. Trace is a dev dependency feature only.
-Backend `20261002T235443Z-96778`, exit 0. Request-level history/preference/
-timeline reuse and query-count gates remain open.
+Backend `20261002T235443Z-96778`, exit 0. Inference evidence now consumes
+the range loader: equivalence against the original per-day history passes
+on missing/incomplete/tombstoned/foreign/current-day data, and executed-query
+counts stay identical for 10 versus 40 days (bounded at eight). Backend
+`20261003T002304Z-14590`, exit 0. Request-level history/preference/timeline
+reuse remains next; temporary legacy comparison is removed after this gate.
 
 ### 3D. Make "today" explicit (characterize, then behavioral)
 

@@ -1,6 +1,8 @@
 //! Evidence preparation, program-scoped inference and target projections.
 //! Structural home: no model parameters or date policy are changed here.
 mod intake;
+#[cfg(test)]
+mod tests;
 mod trend;
 pub(crate) use intake::display_intake;
 use intake::model_intake_kcal;
@@ -165,13 +167,20 @@ pub(crate) fn expenditure_history_at(
         .min();
     let mut days = Vec::new();
     if let Some(first) = first {
+        let from = NaiveDate::from_num_days_from_ce_opt(first).ok_or_else(bad_estimate)?;
+        let summaries = tracker_db::summary::for_range_at(
+            conn,
+            user_id,
+            &from.to_string(),
+            &end.to_string(),
+            today,
+        )?;
         for number in first..=end.num_days_from_ce() {
             let day = NaiveDate::from_num_days_from_ce_opt(number).ok_or_else(bad_estimate)?;
             if Some(day) < start {
                 continue;
             }
-            let summary = tracker_db::summary::for_day_at(conn, user_id, &day.to_string(), today)?;
-            let intake = model_intake_kcal(&summary);
+            let intake = summaries.get(&day.to_string()).and_then(model_intake_kcal);
             days.push(tracker_core::expenditure::Day {
                 day: number,
                 weight_kg: measured.get(&number).copied(),
