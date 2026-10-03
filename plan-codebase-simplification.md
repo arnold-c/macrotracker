@@ -1,17 +1,17 @@
 # Codebase simplification plan
 
-Status: revised execution plan. Phase 0's Rust formatting step is complete
-(revision `mrqoytqk`, "fmt: all rust files"; the backend watcher passed on a
-run started after it). Execution started: Phases 1A–1C are implemented except for AI entry-point
-cleanup (scheduled in Phase 5). Phase 2D is implemented independently;
-Phase 2C is implemented with byte-exact response characterization before
-removing the copies. Phase 6 is complete. Phases 2A–2B are partially
-implemented (request-extension fixtures, weigh-in validation and today
-fallback); Phase 8 table classification and 9A device-zone consolidation are
-also implemented. Their remaining work and other later phases remain open.
-Phase 0 inventory and frontend formatting are implemented; exact watcher
-launch commands remain unconfirmed.
-See the execution record below for validation and tooling constraints.
+Status: implementation checkpoints through Phase 12 are recorded below;
+old review snapshots describe the starting point, not the current layout.
+Feature directories, shared food/draft owners, Settings/Admin views and chart
+interaction ownership are implemented with recorded automated gates.
+Phase 13 is optional and deferred until real-phone testing is available.
+Phase 14 documentation/tooling reconciliation is recorded below; clean
+installation still requires approval. Phase 15 acceptance remains open,
+including embedded web, browser/device and operational validation. Exact
+watcher launch commands remain unconfirmed. Per-phase checkboxes/evidence,
+not this summary, determine completion.
+Initial Rust formatting (`mrqoytqk`, "fmt: all rust files") remains the
+validated baseline; no repeat formatting revision is required.
 
 Purpose: make the codebase as simple and understandable as possible by
 removing duplicated implementation and repeated computation, concentrating
@@ -45,9 +45,12 @@ point; re-check current files before each phase.
   expenditure, not tissue weight. The user no longer needs the trend
   comparison. Keep causal fallback and model correctness tests; do not tune
   the model as part of this cleanup.
-- The user has removed root `.yarnrc.yml`, `package.json`, `package-lock.json`,
-  and `yarn.lock`. Preserve those deletions. JavaScript dependency ownership
-  belongs in `web/`; do not recreate a root package.
+- Preserve removed root `package.json`, `package-lock.json` and `yarn.lock`.
+  JavaScript dependency ownership belongs in `web/`; do not recreate a root
+  package. The original review also recorded root .yarnrc.yml deletion, but
+  the current tracked file is present in the user's sandbox revision
+  `1d29cf72`. It is left unchanged; no root-config cleanup is assumed approved.
+  Root .yarn/ is ignored install-state metadata, not another package.
 - Correct stale documentation, but distinguish original decision history from
   misleading descriptions of the current implementation.
 - A smaller file count is not the objective. A module earns its place when its
@@ -528,7 +531,8 @@ also deserializes directly with the existing handler/db validation intact.
       `import::save` weigh-in existence check.
 - [x] Reporting SQL (macro first-date query, prior-freeze `UPDATE goals`) moved
       to db in Phase 3 (gates recorded below).
-- [ ] Library job SQL moves in Phase 4.
+- [x] Library job SQL moved in Phase 4; owner/state predicates and caller
+      transaction boundaries are covered by the recorded reconstruction gates.
 
 Execution note (2D): `foods::detail_metadata` owns availability filtering;
 `foods::barcodes` retains the existing barcode query. `diary::dates` supplies
@@ -710,21 +714,20 @@ are explicit. Legacy date-summary still uses the one request-context UTC
 fallback; import energy comparison reads totals without consulting a clock.
 The temporary program materializer was also removed after its gate.
 
-Current date policies:
+Implemented date policies (also in `docs/report-date-policy.md`):
 
 | Endpoint | `today` source |
 | --- | --- |
 | `/expenditure`, `/summary/today`, `/diary/macros`, `/diary/balance` | phone (`today` query), UTC fallback |
-| `/weight-trend` | server UTC (`expenditure_history`) |
-| `/targets/{date}` | server UTC (`target_for_day`) |
-| `/check-ins/{date}` | server UTC (`expenditure_history`) via `preceding` |
-| `/programs`, `/programs/{id}` | the `date` parameter itself is treated as today |
-| `/summary/{date}` | server UTC (`summary::for_day`) |
-| `POST /goal` future-start check | server UTC |
+| `/weight-trend`, `/targets/{date}` | optional phone `today`, UTC fallback |
+| `/check-ins/{week}` | explicit `as_of` before `today`; legacy omission uses week boundary |
+| `/programs`, `/programs/{id}` | the `date` parameter itself is treated as today, unchanged |
+| `/summary/{date}` | request-context UTC fallback, unchanged |
+| `POST /goal` future-start check | server UTC, unchanged |
 
-Effects: near midnight outside UTC, the Weight page and Expenditure page can
-show different model histories; in zones ahead of UTC a check-in can exclude
-yesterday's intake because the server still considers it "today".
+The original midnight mismatch between Weight and Expenditure and the
+check-in evidence cutoff was corrected in the approved behavioral revision.
+Remaining legacy UTC policies are documented, not silently changed.
 
 - [ ] Characterize each case with a test using fixed dates.
 - [x] Behavioral revision (approved): accept an optional `today` on
@@ -1548,28 +1551,55 @@ Documentation also changes inline with each phase.
       preserve historical rationale.
 - [x] ADR 0006: administration and payload-log browsing/toggling require
       enabled administrator sessions.
-- [ ] Align Settings versus Administration wording across `CONTEXT.md`,
+- [x] Align Settings versus Administration wording across `CONTEXT.md`,
       `plan.md`, authentication, backups, and AI docs.
-- [ ] Remove trend-comparison instructions; label retained accuracy figures
+- [x] Remove trend-comparison instructions; label retained accuracy figures
       as historical.
-- [ ] Document the date policy table from Phase 3D as implemented.
-- [ ] Update the architecture/path map; document the catalogue command.
-- [ ] Review `plan-ui-redesign.md` and other plans for misleading status
+- [x] Document the date policy table from Phase 3D as implemented.
+- [x] Update the architecture/path map; document the catalogue command.
+- [x] Review `plan-ui-redesign.md` and other plans for misleading status
       claims; mark historical descriptions explicitly.
-- [ ] Review glossary labels; keep pending passkeys, offline work, and
+- [x] Review glossary labels; keep pending passkeys, offline work, and
       calibration limitations.
-- [ ] Record load-bearing policy changes (date policy, workbook staging) as
+- [x] Record load-bearing policy changes (date policy, workbook staging) as
       ADR amendments; file moves alone need no ADR.
-- [ ] Confirm `web/package.json` and `web/yarn.lock` are the sole JS
+- [x] Confirm `web/package.json` and `web/yarn.lock` are the sole JS
       manifest/lockfile; audit build scripts, editor/agent config, and docs for
       root package assumptions. Confirm root `.yarn/` and `node_modules/` are
       local artifacts before proposing cleanup; never delete them blindly.
-- [ ] Ensure `crates/server/build.rs` tracks the frontend inputs actually used
+- [x] Ensure `crates/server/build.rs` tracks the frontend inputs actually used
       (including web-local formatter/config files if relevant); plain Rust
       tests still need no Node.
 - [ ] Validate a clean web install/check/build from `web/` (with approval for
       installation). If blocked by network policy, report that rather than
       claiming validation.
+
+Phase 14 checkpoint: current path/format/storage ownership is recorded in
+`docs/simplification-inventory.md`; date policy in `docs/report-date-policy.md`.
+ADRs 0005/0008 record the approved date/staging semantics. Administration
+wording is corrected in context, plan, auth and backup docs. UI redesign
+findings/status are explicitly historical, not a claim of visual acceptance.
+Passkeys/offline work and model/calibration limitations remain pending.
+
+Cargo now watches web/.yarnrc.yml and starts Corepack inside web/, selecting
+its pinned Yarn instead of global Yarn 1 at the package-less root. It still
+requires existing dependencies and never installs them. Native backend
+`20261003T054427Z-57547` passed after final build-script edits: 35 core,
+82 db, 25 import (15 ignored), 3 CLI, 202 server, doc suites; upstream
+proc-macro-error2 future-compatibility warning remains. Frontend unchanged:
+`20261003T044006Z-75895`, 412 tests, zero diagnostics/static build.
+Rust formatting succeeded; frontend formatter was not rerun (prior denial).
+
+Embedded retry initially encountered shared-target LLVM I/O failure. Isolated
+`cargo test -j 2 --target-dir /tmp/tracker-embedded-web -p tracker-server
+--features web serves_embedded_web_and_rejects_unknown_api_paths` compiled
+dependencies, then failed before testing because the shared web dependency
+tree lacks @rollup/rollup-linux-arm64-gnu. No embedded test ran; clean web
+relink/install needs approval and was not attempted. Prefer isolated Cargo
+targets for sandbox feature checks, not the host watcher's build directory.
+Root JS manifests/locks/node_modules remain absent; existing tracked root
+Yarn platform config and ignored install-state metadata were left untouched.
+No filesystem moves/deletions, installs, live calls or production changes.
 
 ## Phase 15 — Final regression and completion review
 
@@ -1603,8 +1633,10 @@ or an evidence-based reason to keep specific code, and:
   inference per day, and history evidence loads in bounded queries.
 - One `/programs` request per report page load.
 - No `conn.execute`/`query_row`/`prepare` in server feature modules other than
-  the documented exceptions (`restore`, `maintenance`, `auth`).
-- No `use super::*` in server feature modules.
+  the documented format/identity exceptions (`restore`, `maintenance`,
+  `auth`, `personal_export`); synthetic test SQL is not production SQL.
+- No `use super::*` in production server feature modules; local test-module
+  imports remain conventional, not feature dependency bridges.
 - Each wrapper chain in Phase 5 has one entry point per operation; no db
   function takes more than one positional boolean.
 - One OFF nutrient table and normalizer; no CSV re-serialization or temporary

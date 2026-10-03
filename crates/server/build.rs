@@ -10,6 +10,7 @@ fn main() {
         "src",
         "package.json",
         "yarn.lock",
+        ".yarnrc.yml",
         "svelte.config.js",
         "vite.config.ts",
         "tsconfig.json",
@@ -20,12 +21,11 @@ fn main() {
         println!("cargo:rerun-if-changed={}", web.join("static").display());
     }
     if !web.join("node_modules").exists() {
-        panic!("install web dependencies first: corepack yarn --cwd web install");
+        panic!("install web dependencies first: run corepack yarn install from web/");
     }
     let status = Command::new("corepack")
-        .args(["yarn", "--cwd"])
-        .arg(&web)
-        .arg("build")
+        .current_dir(&web)
+        .args(["yarn", "build"])
         .status()
         .expect("corepack is required for the web build");
     assert!(status.success(), "SvelteKit build failed");

@@ -5,7 +5,7 @@ existing data owner's user ID; additional accounts receive generated UUIDv7
 IDs. Each authenticated session selects its own diary, weights, programs,
 profile, Library, imports and exports. No open registration or identity headers
 are accepted. Administrators provision accounts and manage roles/recovery in
-Settings. Ordinary users can send independent food/recipe copies to other
+Administration. Ordinary users can send independent food/recipe copies to other
 enabled accounts (`sharing.md`). Passkeys and permanent personal-data erasure
 remain follow-up work in `../plan-multi-user.md`.
 
@@ -137,7 +137,7 @@ server, not into the frontend build.
 
 ## Administrator account management
 
-**Settings → Administration → Accounts** is available to enabled administrators who
+**Administration → Accounts** is available to enabled administrators who
 have completed temporary-password setup. All mutations require the acting
 administrator's current password and exact browser Origin; permissions, live
 session and the verified password hash are rechecked under a SQLite write
@@ -204,7 +204,7 @@ and any enabled diagnostic logs. Keep those security-sensitive files private.
   The UI also asks for confirmation. Passwords are not trimmed.
 - Changing the password rotates this browser's session and revokes all other
   sessions atomically. Neither diary nor Library history is changed.
-- **Settings → Admin · AI** contains the existing instance-wide AI settings.
+- **Administration → AI** contains the existing instance-wide AI settings.
   Non-admin sessions cannot manage keys, model routing or diagnostic controls;
   authorization is enforced by the API as well as the UI.
 - Logout revokes this session, clears tab drafts and recipe photo drafts, and

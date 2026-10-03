@@ -4,9 +4,14 @@ Goal: move the web app (`web/`, SvelteKit) from a basic Bootstrap-like look
 to a clean, luxury editorial look. Inspirations: Elyse Residence, VineWinner,
 open-source AI tool landing page, DoubleZero, Veggy AI nutrition (Dribbble).
 
-Status: planned, not started. Each numbered step is a small, separate
-revision (structural before behavioural). Check for in-flight edits to
-`diary/+page.svelte` and `AppHeader.svelte` before starting steps 5-6.
+Status: historical proposal, not a current implementation checklist. Fonts,
+editorial tokens, navigation and substantial diary/chart changes now exist;
+this document's findings and suggested implementation mechanisms describe
+the pre-redesign code. Do not rerun it as if unstarted. Current behavior is
+in `CONTEXT.md` and `plan.md`; simplification ownership/validation is tracked
+in `plan-codebase-simplification.md`. Parallax, visual/accessibility polish and
+real-device acceptance must be assessed separately, not inferred complete.
+Current UI owners are under `web/src/lib/{ui,diary,progress,ai}/`.
 
 ## Decisions
 
@@ -19,13 +24,13 @@ revision (structural before behavioural). Check for in-flight edits to
 - **Colour:** replace the current green (`#2c633a`) with a far darker green
   (about `#0f2a1a` for ink and primary, `#1b3d28` for hover). Warm stone
   background, hairline borders, faint green tints for hover. Macro colours
-  are muted and defined once (extend `web/src/lib/report-colors.ts`).
+  are muted and defined once (extend `web/src/lib/progress/report-colors.ts`).
 - **Icons:** `@lucide/svelte`.
 - **No dark mode.**
 - **Dependencies approved:** `@fontsource-variable/*`, `@lucide/svelte`,
   `svelte-dnd-action` (or equivalent) for drag and drop.
 
-## Current state (findings)
+## Historical pre-redesign state (findings)
 
 - Styling is almost all in `web/src/app.css` (about 100 dense one-liner
   rules, global classes). Only `DiaryCalendar.svelte` and
@@ -94,7 +99,7 @@ revision (structural before behavioural). Check for in-flight edits to
     layout variable.
   - `aria-expanded`, `aria-controls`, labelled buttons ("Hide menu" /
     "Show menu").
-- Keep the existing `activeSection` logic (`web/src/lib/navigation`).
+- Keep the existing `activeSection` logic (`web/src/lib/ui/navigation`).
 
 ### 6. Diary redesign (`web/src/routes/diary/+page.svelte`,
 `DiaryCalendar.svelte`)

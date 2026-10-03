@@ -41,7 +41,7 @@ data/                 raw downloads and exports (gitignored)
 
 - **Server**: axum, tokio, serde, rust-embed for the built frontend,
   reqwest for Open Food Facts and AI. Run
-  `corepack yarn --cwd web install` once, then `cargo run-web` builds
+  `corepack yarn install` once from `web/`, then `cargo run-web` builds
   the UI when its sources change, embeds it and serves it on
   `127.0.0.1:3001` using `data/spike.sqlite`. The alias launches the
   built server via `pass-cli run --env-file .env/server.env`; no secret
@@ -64,6 +64,11 @@ data/                 raw downloads and exports (gitignored)
   `docs/authentication.md`; multiple password users and administrators are
   supported, with direct independent Library sharing (`docs/sharing.md`);
   passkeys remain planned.
+- **Frontend ownership**: implementations/tests are colocated under
+  `web/src/lib/{diary,foods,recipes,progress,accounts,ai,data-transfer,ui}/`.
+  Settings routes select feature views; food detail and recipe handoffs have
+  shared owners, and report pages supply programs/visit policy to charts.
+  See `docs/simplification-inventory.md` and `docs/report-date-policy.md`.
 - **Frontend**: SvelteKit, mobile-first; barcode scanning via
   `zxing-wasm` (Safari lacks `BarcodeDetector`); Tauri's barcode
   plugin replaces it in the iOS app.
@@ -228,7 +233,7 @@ configurable):
       through recipe handoff and saving, independent of amount/food edits.
       Each proposal can be replaced
       using the same grouped food search as manual logging, and its selected
-      serving's calories and macros can be expanded for review. Settings
+      serving's calories and macros can be expanded for review. Administration → AI
       accepts multiple keys per provider (OpenAI, OpenRouter, Anthropic, Google Gemini) with an
       optional expiry, active credential and editable model. Task-specific
       provider/model assignments cover label parsing, food classification,
@@ -244,7 +249,7 @@ configurable):
       model attempts, fallback and failure/skip reasons, distinguishing ordinary
       database ranking from classifier choices. Optional bounded, redacted
       request/response payload logs and correlated validation outcomes support
-      debugging. Settings → AI toggles payload logging immediately, with daily
+      debugging. Administration → AI toggles payload logging immediately, with daily
       UTC files, one-hour expiry and 10 MiB session/file limits. Logging starts
       off after every restart; disabling blocks in-flight response logs without
       deleting existing files. Blank/missing parser units explain proposal rejection and are
