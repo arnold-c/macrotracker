@@ -1411,6 +1411,18 @@ handling).
 
 Acceptance: each settings view loads only its own state; no direct `fetch`.
 
+Phase 11 first extraction: `ai/AiCredentials.svelte` owns credential,
+selection/routing and diagnostic UI/state. The route mounts it only for an
+administrator viewing AI; personal/import/export/recovery/settings views no
+longer eagerly request AI metadata even for administrators. Credentials,
+confirmation wording, model checks and mutation reloads are unchanged.
+SSR test covers credential presentation and absence of render-time requests;
+existing administrator navigation and AI routing/logging tests remain green.
+Frontend `20261003T041629Z-55752` passed: 371 tests, zero diagnostics,
+static build. Structural ownership plus planned narrowing of metadata loading;
+other Settings extracts and direct-fetch correction remain next. No formatter
+rerun (prior denial), dependency install or provider calls.
+
 ## Phase 12 — Chart interaction and report policy
 
 Addresses the chart half of R8 and the frontend half of N1.
