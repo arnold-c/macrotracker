@@ -1037,6 +1037,7 @@
         <section
           aria-label={`${group.hour}:00 food entries`}
           class="hour-block"
+          class:empty-hour={group.empty}
           class:drop-target={dropHour === group.hour}
         >
           <div class="hour-label" aria-hidden="true">{group.hour}:00</div>
@@ -1067,14 +1068,17 @@
                 class="label">Select hour</span
               >
             </button>
-            <MacroSummary
-              values={{
-                energy: group.totals[0],
-                protein: group.totals[1],
-                carbohydrate: group.totals[2],
-                fat: group.totals[3],
-              }}
-            />
+            <span class="hour-separator" aria-hidden="true"></span>
+            {#if !group.empty}
+              <MacroSummary
+                values={{
+                  energy: group.totals[0],
+                  protein: group.totals[1],
+                  carbohydrate: group.totals[2],
+                  fat: group.totals[3],
+                }}
+              />
+            {/if}
             <AddMenu
               {date}
               time={`${group.hour}:00`}
@@ -1083,11 +1087,16 @@
               label={`Add items at ${group.hour}:00`}
             />
           </header>
+          <!-- The action measures this list, not the header; empty lists need
+               a real drop rectangle, without placeholder food records. -->
           <ul
+            class="diary-drop-zone"
+            style="min-height: 2.75rem"
             aria-label={`Drag selected foods at ${group.hour}:00`}
             use:dragHandleZone={{
               items: group.items,
               type: 'diary-entry',
+              useCursorForDetection: true,
               flipDurationMs: 150,
               dropTargetStyle: {},
               dragDisabled: transferring || !selected.length,

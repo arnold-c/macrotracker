@@ -31,7 +31,7 @@
 
 <details class="add-menu" class:hour-add={compact}>
   <summary class="icon-action" aria-label={label} title={label}>
-    <Plus size={22} strokeWidth={1.5} aria-hidden="true" />
+    <Plus size={compact ? 16 : 22} strokeWidth={1.5} aria-hidden="true" />
     {#if !compact}<span class="icon-label" data-label="Add">Add</span>{/if}
   </summary>
   <div class="add-options">
@@ -69,6 +69,8 @@
   .hour-add summary {
     color: inherit;
     padding: 0.35rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
   }
   .hour-add .add-options {
     color: var(--ink);
@@ -80,7 +82,7 @@
   }
   @media (max-width: 899.98px) {
     .hour-add {
-      grid-column: 2;
+      grid-column: 3;
       grid-row: 1;
     }
   }

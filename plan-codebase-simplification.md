@@ -1739,8 +1739,14 @@ consistent. New reports/requests are tracked separately from simplification:
 - [x] Scope portable recovery-only imports to tests (production unused-import
       warnings): native watcher `20261003T160548Z-62947` passes including
       204 server tests; changed files predate its start; cargo fmt passes.
-- [ ] Empty-hour drag/drop targets on desktop/mobile; compact mobile hour
-      separators without zero macros, retaining usable add/drop hit areas.
+- [x] Empty-hour drop lists reserve a 44px-equivalent height; hit-testing follows
+      the pointer instead of a tall row's center. Stable logged occupancy avoids
+      zero-macro/header flicker during shadow previews. Mobile hour headers use
+      small time/dashed separator/plus, with no empty macros; add hit areas remain
+      44px-equivalent. Frontend `20261003T162432Z-71154` passes 433 tests,
+      zero diagnostics/static build; changed sources predate start.
+- [ ] Repeat empty-hour drops and edge scrolling on desktop/mobile. Node policy
+      and source/layout guards are not real-browser interaction acceptance.
 - [ ] Separate personal JSON import and own-account backup recovery in Import.
 - [ ] Administrator recovery into another original-owner account, retaining
       recovery identities rather than silently remapping to another owner.

@@ -1070,6 +1070,9 @@ input[type='date'] {
 .hour-block ul {
   margin: 0;
 }
+.hour-separator {
+  display: none;
+}
 .hour-block label {
   cursor: pointer;
 }
@@ -1183,13 +1186,23 @@ form .action.compact-save {
   }
   .hour-block > .hour-header {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-column: 1;
     justify-items: start;
-    padding: 0.65rem 0.75rem;
-    background: #3a3a3a;
-    color: var(--paper);
+    padding: 0.15rem 0;
+    background: transparent;
+    color: var(--ink);
     gap: 0.5rem;
+  }
+  .hour-block.empty-hour {
+    padding-bottom: 0.25rem;
+  }
+  .hour-separator {
+    display: block;
+    grid-row: 1;
+    grid-column: 2;
+    width: 100%;
+    border-top: 1px dashed var(--hairline-strong);
   }
   .diary-page .desktop-selection {
     display: none;
@@ -1199,7 +1212,10 @@ form .action.compact-save {
     width: 100%;
   }
   .hour-header.selected {
-    box-shadow: inset 4px 0 0 var(--paper);
+    box-shadow: inset 3px 0 0 var(--ink);
+  }
+  .hour-header > .hour-select:disabled {
+    opacity: 1;
   }
   .hour-header > .chips {
     grid-row: 2;
@@ -1211,7 +1227,7 @@ form .action.compact-save {
   .hour-header-time {
     display: inline;
     font-family: var(--font-serif);
-    font-size: 2.5rem;
+    font-size: 1.15rem;
     font-weight: 700;
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
@@ -1221,7 +1237,7 @@ form .action.compact-save {
     color: inherit;
   }
   .hour-header :focus-visible {
-    outline-color: var(--paper);
+    outline-color: var(--ink);
   }
   .hour-block .entry.selected {
     box-shadow: none;

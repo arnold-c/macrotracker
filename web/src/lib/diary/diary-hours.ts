@@ -8,7 +8,13 @@ export const hourOf = (entry: DiaryEntry) =>
     timeZone: entry.time_zone,
   }).format(new Date(entry.eaten_at));
 
-export type HourGroup = { hour: string; items: DiaryEntry[]; totals: number[] };
+export type HourGroup = {
+  hour: string;
+  items: DiaryEntry[];
+  totals: number[];
+  // Logged occupancy is stable while drag previews replace items with shadows.
+  readonly empty: boolean;
+};
 
 export interface DiaryHourPreferences {
   diary_show_all_hours: boolean;
@@ -43,6 +49,7 @@ export function diaryHours(
     .map(([hour, items]) => ({
       hour,
       items,
+      empty: items.length === 0,
       totals: diaryNutrients.map((key) =>
         items.reduce(
           (sum, item) => sum + (amount(item.nutrients, key) ?? 0),

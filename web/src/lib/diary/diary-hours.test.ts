@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { DiaryEntry } from '../api';
 import { diaryHours, diaryHourLabel } from './diary-hours';
+import diary from '../../routes/diary/+page.svelte?raw';
 
 const entry = (
   id: string,
@@ -68,6 +69,27 @@ it('never hides logged foods outside the configured empty-hour range', () => {
   expect(hours[0].items).toEqual(entries);
   expect(hours[0].totals[0]).toBe(40);
   expect(diaryHours(entries, false, 7, 8)).toEqual(diaryHours(entries));
+});
+
+it('keeps empty-hour presentation stable when a drag preview inserts a shadow', () => {
+  const moved = entry('moving', '2026-01-02T07:15:00Z');
+  const groups = diaryHours([moved], true, 7, 8);
+  expect(groups.map(({ empty }) => empty)).toEqual([false, true]);
+  groups[1].items = [moved];
+  expect(groups[1].empty).toBe(true);
+  expect(
+    diaryHours([{ ...moved, eaten_at: '2026-01-02T08:00:00Z' }], true, 7, 8)
+      .map(({ empty }) => empty),
+  ).toEqual([true, false]);
+});
+
+it('reserves measurable empty list geometry and hides only empty-hour macro summaries', () => {
+  // Node cannot exercise browser hit-testing. Guard the list's actual size
+  // floor; real desktop/mobile drops remain an acceptance check.
+  expect(diary).toMatch(/<ul\s+class="diary-drop-zone"\s+style="min-height: 2\.75rem"/);
+  expect(diary).toMatch(/\{#if !group\.empty\}\s*<MacroSummary/);
+  // Compact targets follow the pointer, not the center of a tall dragged row.
+  expect(diary).toContain('useCursorForDetection: true');
 });
 
 it('labels noon and midnight without ambiguous AM/PM hours', () => {
