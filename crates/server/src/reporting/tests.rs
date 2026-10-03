@@ -1,7 +1,9 @@
 //! Equivalence and executed-query gates for request-local report batching.
 use super::expenditure_history_at;
-use chrono::NaiveDate;
+use chrono::{Duration, NaiveDate};
 use std::cell::Cell;
+use tracker_core::food::FoodSource;
+use tracker_db::foods;
 use tracker_db::rusqlite::Connection;
 use tracker_db::rusqlite::trace::{TraceEvent, TraceEventCodes};
 
@@ -212,4 +214,94 @@ fn balance_and_daily_report_infer_once_per_request() {
         .is_empty()
     );
     assert_eq!(EVIDENCE_LOADS.with(Cell::get), 0);
+}
+
+#[tokio::test]
+async fn expenditure_requires_ten_paired_days_and_keeps_reference_separate() {
+    let mut conn = tracker_db::open_in_memory().unwrap();
+    conn.execute("INSERT INTO users(id) VALUES ('test')", [])
+        .unwrap();
+    tracker_db::goals::start_program(
+        &mut conn,
+        "test",
+        Some(0.0),
+        None,
+        1.5,
+        0.8,
+        "2026-01-01",
+        tracker_core::expenditure::Prior::new(2000.0, 400.0).unwrap(),
+    )
+    .unwrap();
+    tracker_db::reference_expenditure::save(&conn, "test", "2026-01-15", 9999.0).unwrap();
+    let food_id = foods::insert_food(
+        &conn,
+        &foods::NewFood {
+            source: FoodSource::Custom,
+            source_id: None,
+            name: "Meal".into(),
+            brand: None,
+            aliases: None,
+            nutrients: vec![("energy", 2400.0)],
+            portions: vec![],
+            barcodes: vec![],
+        },
+    )
+    .unwrap()
+    .unwrap();
+    for offset in 0..15 {
+        let day = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap() + Duration::days(offset);
+        let text = day.to_string();
+        let instant = format!("{text}T12:00:00Z");
+        tracker_db::weigh_ins::add(
+            &conn,
+            &tracker_db::weigh_ins::NewWeighIn {
+                user_id: "test",
+                measured_at: &instant,
+                local_date: &text,
+                time_zone: "UTC",
+                kg: 80.0,
+            },
+        )
+        .unwrap();
+        if offset < 14 {
+            tracker_db::diary::add_entry(
+                &mut conn,
+                &tracker_db::diary::NewEntry {
+                    user_id: "test",
+                    food_id: &food_id,
+                    portion_id: foods::GRAMS_100_ID,
+                    quantity: 1.0,
+                    eaten_at: &instant,
+                    local_date: &text,
+                    time_zone: "UTC",
+                },
+            )
+            .unwrap();
+        }
+    }
+    let end = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
+    let points = expenditure_history_at(&conn, "test", end, "2026-01-16").unwrap();
+    assert!(
+        points[..9]
+            .iter()
+            .all(|point| point.kcal == Some(2000.0) && !point.updated)
+    );
+    assert!(points[9].updated);
+    assert!(points[13].kcal.unwrap() > 2000.0 && points[13].kcal.unwrap() < 2400.0);
+    assert_eq!(points[14].intake_kcal, None);
+    assert!(!points[14].updated);
+    assert_eq!(points[14].kcal, points[13].kcal);
+    assert!(points[14].upper80.unwrap() > points[13].upper80.unwrap());
+    assert_eq!(points[14].reference_kcal, Some(9999.0));
+
+    // An explicit complete marker cannot turn an empty day into zero
+    // intake; an incomplete marker excludes even a non-empty day.
+    tracker_db::summary::set_complete(&conn, "test", "2026-01-15", true).unwrap();
+    let marked = expenditure_history_at(&conn, "test", end, "2026-01-16").unwrap();
+    assert_eq!(marked[14].intake_kcal, None);
+    assert_eq!(marked[13].intake_kcal, Some(2400.0));
+    tracker_db::summary::set_complete(&conn, "test", "2026-01-14", false).unwrap();
+    let incomplete = expenditure_history_at(&conn, "test", end, "2026-01-16").unwrap();
+    assert_eq!(incomplete[13].intake_kcal, None);
+    assert_eq!(incomplete[14].intake_kcal, None);
 }

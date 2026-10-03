@@ -366,11 +366,11 @@ fn legacy_goals_with_formula_priors_cached_by_reports_remain_portable() {
         .unwrap();
     let archived = tracker_db::goals::set_goal(&mut source, "alice", -0.1, 1.5, 0.8).unwrap();
     let end = chrono::NaiveDate::from_ymd_opt(2026, 1, 12).unwrap();
-    crate::expenditure_history_at(&source, "alice", end, "2026-01-13").unwrap();
+    crate::reporting::expenditure_history_at(&source, "alice", end, "2026-01-13").unwrap();
     tracker_db::goals::check_in(&source, "alice", "2026-01-05", 2400.0, 70.0).unwrap();
     let active =
         tracker_db::goals::set_percent_goal(&mut source, "alice", -0.25, 1.4, 0.8).unwrap();
-    crate::expenditure_history_at(&source, "alice", end, "2026-01-13").unwrap();
+    crate::reporting::expenditure_history_at(&source, "alice", end, "2026-01-13").unwrap();
     assert_eq!(
         source
             .query_row(

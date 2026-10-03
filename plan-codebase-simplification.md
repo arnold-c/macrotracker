@@ -771,18 +771,18 @@ Acceptance:
 
 Addresses R1 and the rest of N8. Structural.
 
-- [ ] Extract remaining handler groups from `main.rs` into feature modules,
+- [x] Extract remaining handler groups from `main.rs` into feature modules,
       each owning its route registration and transport types: foods
       (search, favorites, barcode, detail, nutrients, usage), diary, weigh-ins,
       profile/preferences, goals/targets, recipes, custom foods.
-- [ ] Leave startup, maintenance dispatch, the `--with-pass-cli` launcher,
+- [x] Leave startup, maintenance dispatch, the `--with-pass-cli` launcher,
       embedded web asset hosting, and route composition in clearly named entry
       modules (`main.rs` plus e.g. `web_assets.rs`).
 - [ ] Move the library-import job state machine SQL from
       `crates/server/src/library.rs` into `tracker-db::library`, which already
       owns `claim`, `fail`, `delete`, and `reviewed` for the same table. The
       server keeps scheduling and AI calls only.
-- [ ] Move `main.rs` tests with their handlers; keep authenticated application
+- [x] Move `main.rs` tests with their handlers; keep authenticated application
       tests.
 - [ ] Introduce a small Rust test fixture module per crate for repeated setup
       (users, foods with nutrients, weigh-ins, programs); there are ~20 copies of
@@ -797,6 +797,24 @@ explicitly from its owner. Application endpoint tests remain at the root
 until the integration-fixture move. Backend `20261003T003446Z-20666`, exit 0.
 An initial extraction boundary was wrong (duplicate definitions); it was
 corrected before this completed gate and is not counted as validation.
+
+Remaining transport moves passed individually: request context
+`20261003T003604Z-21307`, weigh-ins `20261003T003728Z-22138`, settings
+`20261003T003844Z-22922`, recipes `20261003T003947Z-23501`, custom foods
+`20261003T004108Z-24245`, diary `20261003T004225Z-24967`, goals
+`20261003T004401Z-25818`, reporting routes `20261003T004527Z-26572`.
+
+`main.rs` now has 126 lines including its launcher test. `application.rs`
+owns route composition; `web_assets.rs` owns embedded fallback behavior.
+Feature tests move with handlers, multi-feature contracts stay at the
+application boundary, and real auth fixtures still wrap the actual router.
+Root-private report aliases are removed from recovery tests too. Entry
+split backend gate `20261003T004735Z-27670`, exit 0, with no source warnings.
+The uncovered embedded-web test was attempted again in the sandbox and
+timed out after 600 seconds in cold Linux dependency compilation, before
+any test ran. It is still NOT a pass. No runtime suite or real-device gate
+is inferred from this structural move. Library SQL and shared fixtures
+remain the next Phase 4 work.
 
 Acceptance: `main.rs` contains only module declarations, startup, and route
 composition (target: under ~150 lines outside tests). No feature module uses

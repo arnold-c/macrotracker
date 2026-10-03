@@ -104,7 +104,10 @@ pub(crate) fn fixture_router(router: axum::Router<AppState>, owner: Owner) -> ax
 
 #[cfg(test)]
 pub(crate) fn fixture_app(owner: Owner) -> axum::Router {
-    with_fixture_owner(crate::app(AppState::from(owner.clone())), owner)
+    with_fixture_owner(
+        crate::application::app(AppState::from(owner.clone())),
+        owner,
+    )
 }
 
 #[cfg(test)]

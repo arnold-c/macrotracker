@@ -25,28 +25,28 @@ and handlers currently live in `main.rs`.
 | GET /foods/{id} | routes/foods, describe, recipe, custom-food, diary; lib/FoodSearch, IngredientCopy, LibraryFoodView, DiaryRecipeEdit | food_api |
 | GET /foods/usage | lib/food-usage | food_api |
 | GET /favorites; PUT, DELETE /favorites/{id} | lib/FoodSearch | food_api |
-| GET, POST /diary | routes/diary, foods, describe; lib/DiaryQueue | main |
-| PATCH, DELETE /diary/{id} | routes/diary, foods (replacement) | main |
-| POST /diary/transfer | routes/diary | main |
+| GET, POST /diary | routes/diary, foods, describe; lib/DiaryQueue | diary |
+| PATCH, DELETE /diary/{id} | routes/diary, foods (replacement) | diary |
+| POST /diary/transfer | routes/diary | diary |
 | GET, PUT /diary/{id}/recipe | routes/diary; lib/DiaryRecipeEdit | diary_recipes |
-| GET /diary/dates; GET /diary/balance | routes/diary (calendar) | main |
+| GET /diary/dates; GET /diary/balance | routes/diary (calendar) | diary |
 | GET /diary/macros | routes/macros | macro_reports |
-| PUT, DELETE /logged-days/{date} | routes/diary | main |
-| GET, POST /weigh-ins; PUT, DELETE /weigh-ins/{id} | routes/weight, weight/new; lib/NavMenu reads measurements | main |
-| GET /weight-trend | routes/weight; lib/ProgressDashboard | main |
-| GET /expenditure | routes/expenditure, balance; lib/ProgressDashboard | main |
-| GET /summary/today | routes/diary; lib/ProgressDashboard | main |
-| GET /summary/{date} | **No browser caller found**; retain for external callers | main |
-| GET, PUT /profile; GET, PUT /preferences | lib/UserSettings; multiple views read preferences | main |
-| GET, POST /goal | routes/programs/new; lib/NavMenu reads goal | main |
-| GET /goal-prior | routes/programs/new | main |
-| GET /targets/{date} | routes/check-in; lib/NavMenu (apiOptional) | main |
+| PUT, DELETE /logged-days/{date} | routes/diary | diary |
+| GET, POST /weigh-ins; PUT, DELETE /weigh-ins/{id} | routes/weight, weight/new; lib/NavMenu reads measurements | weigh_ins |
+| GET /weight-trend | routes/weight; lib/ProgressDashboard | reporting |
+| GET /expenditure | routes/expenditure, balance; lib/ProgressDashboard | reporting |
+| GET /summary/today | routes/diary; lib/ProgressDashboard | diary |
+| GET /summary/{date} | **No browser caller found**; retain for external callers | diary |
+| GET, PUT /profile; GET, PUT /preferences | lib/UserSettings; multiple views read preferences | user_settings |
+| GET, POST /goal | routes/programs/new; lib/NavMenu reads goal | goals |
+| GET /goal-prior | routes/programs/new | goals |
+| GET /targets/{date} | routes/check-in; lib/NavMenu (apiOptional) | goals |
 | POST /check-ins/{date} | lib/weekly-check-in, shared by route/check-in and ProgramDashboard | check_ins |
 | GET /programs | lib/ProgramList, progress-summary, ProgressDashboard, TimeChart | programs |
 | GET, DELETE /programs/{id}; PUT /programs/{id}/target-weight | lib/ProgramDashboard, DeleteProgram, EditProgramTarget, progress-summary | programs |
-| GET, POST /recipes; GET, PUT /recipes/{id}; PUT /recipes/{id}/reference-url | routes/recipe, describe, diary; lib/LibraryFoodView. **GET /recipes has no current browser caller found** (Library uses /library) | main |
+| GET, POST /recipes; GET, PUT /recipes/{id}; PUT /recipes/{id}/reference-url | routes/recipe, describe, diary; lib/LibraryFoodView. **GET /recipes has no current browser caller found** (Library uses /library) | recipes |
 | POST /recipes/import-url; POST /recipes/import-photo | routes/recipe | recipe_import |
-| GET, POST /custom-foods; PUT /custom-foods/{id} | routes/custom-food; lib/IngredientCopy. **GET /custom-foods has no current browser caller found** | main |
+| GET, POST /custom-foods; PUT /custom-foods/{id} | routes/custom-food; lib/IngredientCopy. **GET /custom-foods has no current browser caller found** | custom_foods |
 | POST /label-scan; POST /label-describe | routes/custom-food | label_scan |
 | GET /library; DELETE /library/foods/{id} | lib/LibrarySection | library |
 | GET, DELETE /library/staging/{id}; POST /library/staging/{id}/retry | lib/library, LibrarySection | library |
@@ -183,3 +183,7 @@ update, targeted embedded validation was attempted with
 cold Linux compilation timed out after 600 seconds without running tests.
 This attempt is not a pass. Subsequent default watcher evidence is recorded
 in the simplification plan's second checkpoint.
+
+Entry points: `main.rs` owns startup/maintenance/launcher only;
+`application.rs` composes feature routes, `application_tests.rs` checks
+multi-feature contracts, and `web_assets.rs` preserves static/API fallback.

@@ -224,7 +224,7 @@ fn failure_after_staged_program_writes_rolls_back_dates_visibility_and_targets()
 fn repaired_intervals_use_the_original_priors_without_a_hidden_version_reset() {
     let mut conn = tracker_db::open_in_memory().unwrap();
     restore_fresh(&mut conn, &reported_backup()).unwrap();
-    let points = crate::expenditure_history_at(
+    let points = crate::reporting::expenditure_history_at(
         &conn,
         "alice",
         chrono::NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(),

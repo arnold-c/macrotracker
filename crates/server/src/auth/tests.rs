@@ -54,7 +54,7 @@ impl Fixture {
             attempts: Default::default(),
             hashing: Arc::new(Semaphore::new(1)),
         };
-        let router = protect(crate::app(app), state.clone());
+        let router = protect(crate::application::app(app), state.clone());
         Self {
             _directory: directory,
             state,
@@ -583,7 +583,10 @@ async fn sessions_survive_reopen_but_expire_and_logout_revokes() {
         .query_row("SELECT token_hash FROM auth_sessions", [], |r| r.get(0))
         .unwrap();
     assert!(!cookie.contains(&stored));
-    let restarted = protect(crate::app(fixture.state.app.clone()), fixture.state.clone());
+    let restarted = protect(
+        crate::application::app(fixture.state.app.clone()),
+        fixture.state.clone(),
+    );
     assert_eq!(
         restarted
             .oneshot(
