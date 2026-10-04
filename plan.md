@@ -724,5 +724,5 @@ week**; support that as well as kg/week.
         - 5 selects 6-month
         - 6 selects 1-year
         - 7 selects all-time
-- [ ] Show empty hours should be mobile/desktop specific
+- [x] Show empty hours should be mobile/desktop specific
 - [ ] The calorie balance plots should show the target deficit/surplus based on the program's goal

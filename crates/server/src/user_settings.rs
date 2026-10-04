@@ -34,18 +34,21 @@ struct PreferencesPayload {
     #[serde(default)]
     diary_show_all_hours: Option<bool>,
     #[serde(default)]
+    diary_show_all_hours_mobile: Option<bool>,
+    #[serde(default)]
     diary_start_hour: Option<u8>,
     #[serde(default)]
     diary_end_hour: Option<u8>,
 }
 
 async fn get_preferences(state: Owner) -> Result<Json<PreferencesPayload>, StatusCode> {
-    let (unit, week_start, diary_show_all_hours, (start_hour, end_hour)) = state
+    let (unit, week_start, diary_show_all_hours, mobile, (start_hour, end_hour)) = state
         .db(move |conn, user_id| {
             Ok((
                 tracker_db::preferences::weight_unit(conn, user_id)?,
                 tracker_db::preferences::week_start(conn, user_id)?,
                 tracker_db::preferences::diary_show_all_hours(conn, user_id)?,
+                tracker_db::preferences::diary_show_all_hours_mobile(conn, user_id)?,
                 tracker_db::preferences::diary_hour_range(conn, user_id)?,
             ))
         })
@@ -60,6 +63,7 @@ async fn get_preferences(state: Owner) -> Result<Json<PreferencesPayload>, Statu
         ),
         week_start: Some(week_start),
         diary_show_all_hours: Some(diary_show_all_hours),
+        diary_show_all_hours_mobile: Some(mobile),
         diary_start_hour: Some(start_hour),
         diary_end_hour: Some(end_hour),
     }))
@@ -98,6 +102,9 @@ async fn put_preferences(
             }
             if let Some(show) = payload.diary_show_all_hours {
                 tracker_db::preferences::set_diary_show_all_hours(&tx, user_id, show)?;
+            }
+            if let Some(show) = payload.diary_show_all_hours_mobile {
+                tracker_db::preferences::set_diary_show_all_hours_mobile(&tx, user_id, show)?;
             }
             if payload.diary_start_hour.is_some() || payload.diary_end_hour.is_some() {
                 let (start, end) = tracker_db::preferences::diary_hour_range(&tx, user_id)?;

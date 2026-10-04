@@ -373,6 +373,9 @@ CREATE TABLE shared_food_copies (
      CHECK (diary_start_hour BETWEEN 0 AND 23);
      ALTER TABLE preferences ADD COLUMN diary_end_hour INTEGER NOT NULL DEFAULT 23
      CHECK (diary_end_hour BETWEEN 0 AND 23);",
+    "ALTER TABLE preferences ADD COLUMN diary_show_all_hours_mobile INTEGER
+     CHECK (diary_show_all_hours_mobile IN (0, 1));
+     UPDATE preferences SET diary_show_all_hours_mobile=diary_show_all_hours;",
 ];
 
 /// Applies every migration newer than the database's `user_version`.

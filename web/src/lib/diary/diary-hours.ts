@@ -50,6 +50,7 @@ export function hourPreview(
 
 export interface DiaryHourPreferences {
   diary_show_all_hours: boolean;
+  diary_show_all_hours_mobile?: boolean;
   diary_start_hour: number;
   diary_end_hour: number;
 }
