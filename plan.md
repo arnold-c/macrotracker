@@ -702,7 +702,7 @@ week**; support that as well as kg/week.
         - The current program's dashboard should have an estimate of the date when you will reach the target based on a projection of the current weight trend's trajectory.
     - The second view should have a list of all programs that open up into their own dashboards
     - Within this main progress page there should be a + icon on right of the page that brings you to the page where you can create a new program
-- [ ] Implement keyboard shortcuts
+- [x] Implement keyboard shortcuts
     - In diary view:
         - A adds with search
         - D adds with ai describe
