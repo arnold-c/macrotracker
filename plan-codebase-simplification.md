@@ -1790,7 +1790,15 @@ consistent. New reports/requests are tracked separately from simplification:
       `20261003T172413Z-95785` passes 207 server tests; frontend
       `20261003T173913Z-1341` passes 440 tests/zero diagnostics/build after
       final diary edits. Both targeted embedded feature tests also pass.
-- [ ] Repeat compact mobile empty-hour drops and visibility persistence after
+- [x] User confirms compact hours/toggle work; incoming mobile drag preview
+      exposed grid stretching: empty header centered itself in the taller
+      shadow-entry row. Pin empty header align-self to start, preserving compact
+      idle/drop geometry, placeholder spacing, occupied-hour behavior and move
+      payloads. Source/layout regression and frontend watcher
+      `20261004T042910Z-98976` pass (440 tests, zero diagnostics/build);
+      both edited files predate start. This is not browser rendering evidence.
+- [ ] Repeat incoming preview alignment on mobile and compact drops; confirm
+      visibility persistence after
       reload/settings navigation; source/layout guards are not browser checks.
 - [x] Last-enabled-administrator demote/disable/delete-access controls are
       disabled with explanations. Pure view policy distinguishes disabled

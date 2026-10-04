@@ -90,6 +90,9 @@ it('reserves measurable empty list geometry and hides only empty-hour macro summ
   expect(diary).toMatch(/\{#if !group\.empty\}\s*<MacroSummary/);
   // Compact targets follow the pointer, not the center of a tall dragged row.
   expect(diary).toContain('useCursorForDetection: true');
+  // The mobile header shares the drop-list grid row: it must not stretch and
+  // center its label in the space reserved for the incoming shadow entry.
+  expect(diary).toContain("style:align-self={group.empty ? 'start' : undefined}");
 });
 
 it('exposes the same persisted empty-hour preference in both diary layouts', () => {

@@ -1075,6 +1075,7 @@
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <header
             class="hour-header"
+            style:align-self={group.empty ? 'start' : undefined}
             class:selected={allSelected(group.items)}
             use:holdItems={{ items: group.items, draggable: false }}
             onclick={(event) => clickHour(event, group.items)}
