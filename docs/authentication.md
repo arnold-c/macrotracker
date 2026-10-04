@@ -5,7 +5,7 @@ existing data owner's user ID; additional accounts receive generated UUIDv7
 IDs. Each authenticated session selects its own diary, weights, programs,
 profile, Library, imports and exports. No open registration or identity headers
 are accepted. Administrators provision accounts and manage roles/recovery in
-Settings. Ordinary users can send independent food/recipe copies to other
+Administration. Ordinary users can send independent food/recipe copies to other
 enabled accounts (`sharing.md`). Passkeys and permanent personal-data erasure
 remain follow-up work in `../plan-multi-user.md`.
 
@@ -137,7 +137,7 @@ server, not into the frontend build.
 
 ## Administrator account management
 
-**Settings → Administration → Accounts** is available to enabled administrators who
+**Administration → Accounts** is available to enabled administrators who
 have completed temporary-password setup. All mutations require the acting
 administrator's current password and exact browser Origin; permissions, live
 session and the verified password hash are rechecked under a SQLite write
@@ -167,8 +167,10 @@ transaction. Password verification shares the instance-wide attempt limit.
   the same username later creates a new owner ID, not access to old records.
 - The **last enabled administrator cannot be demoted, disabled or deleted**. Concurrent
   administrative operations enforce this invariant in the same transaction.
-  You may demote/disable yourself only after another enabled administrator
-  exists; verify their login/password replacement first.
+  You cannot disable or delete access to the account you are signed in to,
+  even when another administrator exists. You may demote yourself only after
+  another enabled administrator exists; verify their login/password replacement
+  first. Other users may be disabled while signed in; their sessions are revoked.
 - Use Disable for reversible revocation. Permanent access deletion cannot
   be reversed through the UI. Personal-data erasure remains separate planned
   work. The original ID need not be renamed to a UUID.
@@ -177,9 +179,14 @@ To migrate your personal records to a new account, export personal JSON, create
 and sign in to the new account, and use **Settings → Import** to copy selected
 records. Verify the result before disabling the original account. This does
 not grant administrator rights; assign those separately. See
-[personal-data.md](personal-data.md). Original-owner recovery JSON restore is
-now administrator-only because it can restore shared catalogue records;
-ordinary users use the separate private-copy personal import instead.
+[personal-data.md](personal-data.md). Every user can restore an original-owner
+JSON backup in **Settings → Import → Restore JSON backup**. Backup owner ID
+must match their authenticated account; catalogue snapshots are matched safely,
+never used to overwrite shared reference data or attach foreign private rows.
+Administrators can choose another original-owner account in **Administration →
+Restore**; preview and apply reauthenticate with the current administrator
+password and recheck role/session inside the recovery transaction. This does
+not restore account access or remap ownership; use personal import for copying.
 
 All accounts use the same origin and shared administrator-managed AI service.
 An administrator sees account metadata, not other users' diaries through the
@@ -204,7 +211,7 @@ and any enabled diagnostic logs. Keep those security-sensitive files private.
   The UI also asks for confirmation. Passwords are not trimmed.
 - Changing the password rotates this browser's session and revokes all other
   sessions atomically. Neither diary nor Library history is changed.
-- **Settings → Admin · AI** contains the existing instance-wide AI settings.
+- **Administration → AI** contains the existing instance-wide AI settings.
   Non-admin sessions cannot manage keys, model routing or diagnostic controls;
   authorization is enforced by the API as well as the UI.
 - Logout revokes this session, clears tab drafts and recipe photo drafts, and

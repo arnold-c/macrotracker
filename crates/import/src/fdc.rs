@@ -438,13 +438,13 @@ mod tests {
     }
 
     /// Spike: imports CNF and all four FDC datasets into
-    /// `data/spike.sqlite`, timing each, then prints searches. Run with
+    /// a temporary database, timing each, then prints searches. Run with
     /// `cargo test --release -p tracker-import spike_all -- --ignored --nocapture`.
     #[test]
     #[ignore = "needs data/cnf and data/fdc/{foundation,sr-legacy,fndds,branded}"]
     fn spike_all() {
         let data = crate::spike::data_dir();
-        let mut conn = crate::spike::fresh_db("spike.sqlite");
+        let (_dir, mut conn) = crate::spike::fresh_db("spike.sqlite");
         let started = std::time::Instant::now();
         println!(
             "cnf: {:?}",
@@ -477,9 +477,9 @@ mod tests {
     }
 
     /// Spike: looks up the user's Canadian barcodes in `data/spike.sqlite`
-    /// (built by `spike_all`).
+    /// (built by the catalogue CLI command).
     #[test]
-    #[ignore = "needs data/spike.sqlite from spike_all"]
+    #[ignore = "needs data/spike.sqlite from the catalogue command"]
     fn spike_barcodes() {
         let conn = tracker_db::open(&crate::spike::data_dir().join("spike.sqlite")).unwrap();
         for scanned in [

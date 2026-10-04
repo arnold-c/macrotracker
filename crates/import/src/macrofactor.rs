@@ -8,6 +8,60 @@ use tracker_db::{
     summary, weigh_ins,
 };
 
+/// Uploaded exports were parsed as .xlsx files before; keep that format
+/// restriction while removing disk plumbing. The cursor borrows bytes.
+pub fn open_xlsx(
+    bytes: &[u8],
+) -> Result<calamine::Sheets<std::io::Cursor<&[u8]>>, calamine::Error> {
+    calamine::Xlsx::new(std::io::Cursor::new(bytes))
+        .map(calamine::Sheets::Xlsx)
+        .map_err(calamine::Error::Xlsx)
+}
+
+/// Category commits remain independent. Dated evidence always precedes goal
+/// binding; hooks preserve CLI versus reviewed-web evidence ordering.
+#[derive(Default)]
+pub struct WorkbookStats {
+    pub profile: bool,
+    pub goal: bool,
+    pub incomplete_days: usize,
+    pub targets: usize,
+    pub reference: usize,
+}
+
+pub fn import_workbook<RS, Before, After>(
+    conn: &mut Connection,
+    workbook: Option<&mut calamine::Sheets<RS>>,
+    user_id: &str,
+    before_metadata: Before,
+    after_metadata: After,
+) -> Result<WorkbookStats, Box<dyn std::error::Error>>
+where
+    RS: std::io::Read + std::io::Seek,
+    Before: FnOnce(
+        &mut Connection,
+        Option<&mut calamine::Sheets<RS>>,
+    ) -> Result<(), Box<dyn std::error::Error>>,
+    After: FnOnce(&mut Connection) -> Result<(), Box<dyn std::error::Error>>,
+{
+    let mut workbook = workbook;
+    let mut stats = WorkbookStats::default();
+    if let Some(opened) = workbook.as_deref_mut() {
+        stats.profile = import_profile(conn, opened, user_id)?;
+    }
+    before_metadata(conn, workbook.as_deref_mut())?;
+    if let Some(opened) = workbook.as_deref_mut() {
+        stats.incomplete_days = import_partial_logging(conn, opened, user_id)?;
+        stats.targets = import_program_targets(conn, opened, user_id)?;
+        stats.reference = import_reference_expenditure(conn, opened, user_id)?;
+    }
+    after_metadata(conn)?;
+    if let Some(opened) = workbook {
+        stats.goal = import_goal(conn, opened, user_id)?;
+    }
+    Ok(stats)
+}
+
 /// A sheet's name, its header row and its number of data rows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SheetSummary {
@@ -41,15 +95,14 @@ pub fn summarise_workbook(path: &Path) -> Result<Vec<SheetSummary>, calamine::Er
 /// Import the profile only when the user has not edited one locally.
 /// The source's "Mostly Sedentary" level seeds the formula with 1.2;
 /// other labels require an explicit mapping rather than a silent guess.
-pub fn import_profile(
+pub fn import_profile<RS: std::io::Read + std::io::Seek>(
     conn: &Connection,
-    path: &Path,
+    workbook: &mut calamine::Sheets<RS>,
     user_id: &str,
 ) -> Result<bool, Box<dyn std::error::Error>> {
     if profile::get(conn, user_id)?.is_some() {
         return Ok(false);
     }
-    let mut workbook = open_workbook_auto(path)?;
     let range = workbook.worksheet_range("User Profile")?;
     let mut rows = range.rows();
     let headers = rows.next().ok_or("missing User Profile headers")?;
@@ -88,15 +141,14 @@ pub fn import_profile(
 
 /// Import the active MacroFactor goal once. Its rate is a positive
 /// magnitude on export; loss is converted to a negative weekly percent.
-pub fn import_goal(
+pub fn import_goal<RS: std::io::Read + std::io::Seek>(
     conn: &mut Connection,
-    path: &Path,
+    workbook: &mut calamine::Sheets<RS>,
     user_id: &str,
 ) -> Result<bool, Box<dyn std::error::Error>> {
     if goals::current(conn, user_id)?.is_some() {
         return Ok(false);
     }
-    let mut workbook = open_workbook_auto(path)?;
     let range = workbook.worksheet_range("Weight Goals")?;
     let mut rows = range.rows();
     let headers = rows.next().ok_or("missing Weight Goals headers")?;
@@ -121,18 +173,20 @@ pub fn import_goal(
         Some("Weight Maintenance") => 0.0,
         _ => return Err("unrecognised weight goal".into()),
     };
-    goals::set_percent_goal(conn, user_id, signed, 1.5, 0.8)?;
+    goals::start_program(
+        conn,
+        &goals::ProgramInput::configuration(user_id, None, Some(signed), 1.5, 0.8),
+    )?;
     Ok(true)
 }
 
 /// Preserve each weekday-specific target from every program update,
 /// without forcing it into this app's single-target-per-week model.
-pub fn import_program_targets(
+pub fn import_program_targets<RS: std::io::Read + std::io::Seek>(
     conn: &mut Connection,
-    path: &Path,
+    workbook: &mut calamine::Sheets<RS>,
     user_id: &str,
 ) -> Result<usize, Box<dyn std::error::Error>> {
-    let mut workbook = open_workbook_auto(path)?;
     let range = workbook.worksheet_range("Nutrition Program Settings")?;
     let mut rows = range.rows();
     let headers = rows
@@ -198,12 +252,11 @@ pub fn import_program_targets(
 /// or time zone for weigh-ins: use noon UTC as a synthetic timestamp and
 /// preserve the workbook date as the authoritative local day. Reimports
 /// skip the same synthetic measurement without merging same-day user data.
-pub fn import_scale_weights(
+pub fn import_scale_weights<RS: std::io::Read + std::io::Seek>(
     conn: &mut Connection,
-    path: &Path,
+    workbook: &mut calamine::Sheets<RS>,
     user_id: &str,
 ) -> Result<usize, Box<dyn std::error::Error>> {
-    let mut workbook = open_workbook_auto(path)?;
     let range = workbook.worksheet_range("Scale Weight")?;
     let mut rows = range.rows();
     let headers = rows.next().ok_or("missing Scale Weight headers")?;
@@ -253,12 +306,11 @@ pub fn import_scale_weights(
 
 /// Preserve explicit partial-logging flags. Only "Yes" means incomplete;
 /// "No" marks a fully logged day even if no entries survive import.
-pub fn import_partial_logging(
+pub fn import_partial_logging<RS: std::io::Read + std::io::Seek>(
     conn: &mut Connection,
-    path: &Path,
+    workbook: &mut calamine::Sheets<RS>,
     user_id: &str,
 ) -> Result<usize, Box<dyn std::error::Error>> {
-    let mut workbook = open_workbook_auto(path)?;
     let range = workbook.worksheet_range("Partial Logging")?;
     let tx = conn.transaction()?;
     let mut incomplete = 0;
@@ -282,12 +334,11 @@ pub fn import_partial_logging(
 
 /// Import the exported daily expenditure for visual comparison only.
 /// It is never used to seed or update the application's inference.
-pub fn import_reference_expenditure(
+pub fn import_reference_expenditure<RS: std::io::Read + std::io::Seek>(
     conn: &mut Connection,
-    path: &Path,
+    workbook: &mut calamine::Sheets<RS>,
     user_id: &str,
 ) -> Result<usize, Box<dyn std::error::Error>> {
-    let mut workbook = open_workbook_auto(path)?;
     let sheet = workbook.worksheet_range("Expenditure")?;
     let tx = conn.transaction()?;
     let mut count = 0;
@@ -306,58 +357,6 @@ pub fn import_reference_expenditure(
     }
     tx.commit()?;
     Ok(count)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct TrendComparison {
-    pub overlapping_days: usize,
-    pub mean_absolute_error_kg: f64,
-}
-
-/// Compare our sparse-weight EWMA against MacroFactor's exported daily
-/// trend on overlapping dates. The methods need not match exactly; this
-/// measures how far apart they are before choosing a smoothing constant.
-pub fn compare_trend(
-    path: &Path,
-    alpha: f64,
-) -> Result<TrendComparison, Box<dyn std::error::Error>> {
-    let mut workbook = open_workbook_auto(path)?;
-    let weights = workbook.worksheet_range("Scale Weight")?;
-    let observations: Vec<_> = weights
-        .rows()
-        .skip(1)
-        .filter_map(|row| {
-            let day = row.first()?.as_date()?;
-            let kg = row.get(1)?.as_f64()?;
-            Some(tracker_core::trend::WeighIn {
-                day: chrono::Datelike::num_days_from_ce(&day),
-                kg,
-            })
-        })
-        .collect();
-    let calculated = tracker_core::trend::trend_weights(&observations, alpha)
-        .ok_or("invalid weigh-ins or smoothing alpha")?;
-    let by_day: std::collections::HashMap<_, _> = calculated
-        .into_iter()
-        .map(|point| (point.day, point.kg))
-        .collect();
-    let reference = workbook.worksheet_range("Weight Trend")?;
-    let errors: Vec<_> = reference
-        .rows()
-        .skip(1)
-        .filter_map(|row| {
-            let day = chrono::Datelike::num_days_from_ce(&row.first()?.as_date()?);
-            let kg = row.get(1)?.as_f64()?;
-            Some((by_day.get(&day)? - kg).abs())
-        })
-        .collect();
-    if errors.is_empty() {
-        return Err("no overlapping trend dates".into());
-    }
-    Ok(TrendComparison {
-        overlapping_days: errors.len(),
-        mean_absolute_error_kg: errors.iter().sum::<f64>() / errors.len() as f64,
-    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -470,11 +469,17 @@ mod tests {
             .map(|entry| entry.path())
             .find(|path| path.extension().is_some_and(|e| e == "xlsx"))
             .unwrap();
-        let mut conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
-        assert_eq!(import_scale_weights(&mut conn, &path, "user").unwrap(), 412);
-        assert_eq!(import_scale_weights(&mut conn, &path, "user").unwrap(), 0);
+        let mut conn = tracker_db::test_support::memory(&["user"]);
+        assert_eq!(
+            import_scale_weights(&mut conn, &mut open_workbook_auto(&path).unwrap(), "user")
+                .unwrap(),
+            412
+        );
+        assert_eq!(
+            import_scale_weights(&mut conn, &mut open_workbook_auto(&path).unwrap(), "user")
+                .unwrap(),
+            0
+        );
         assert_eq!(weigh_ins::list(&conn, "user").unwrap().len(), 412);
     }
 
@@ -488,17 +493,19 @@ mod tests {
             .map(|entry| entry.path())
             .find(|path| path.extension().is_some_and(|e| e == "xlsx"))
             .unwrap();
-        let mut conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
-        assert_eq!(import_partial_logging(&mut conn, &path, "user").unwrap(), 7);
+        let mut conn = tracker_db::test_support::memory(&["user"]);
+        assert_eq!(
+            import_partial_logging(&mut conn, &mut open_workbook_auto(&path).unwrap(), "user")
+                .unwrap(),
+            7
+        );
         assert!(
-            !summary::for_day(&conn, "user", "2024-12-18")
+            !summary::for_day_at(&conn, "user", "2024-12-18", "2024-12-21")
                 .unwrap()
                 .logged
         );
         assert!(
-            summary::for_day(&conn, "user", "2024-12-20")
+            summary::for_day_at(&conn, "user", "2024-12-20", "2024-12-21")
                 .unwrap()
                 .logged
         );
@@ -514,13 +521,21 @@ mod tests {
             .map(|entry| entry.path())
             .find(|path| path.extension().is_some_and(|e| e == "xlsx"))
             .unwrap();
-        let mut conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
-        let imported = import_reference_expenditure(&mut conn, &path, "user").unwrap();
+        let mut conn = tracker_db::test_support::memory(&["user"]);
+        let imported = import_reference_expenditure(
+            &mut conn,
+            &mut open_workbook_auto(&path).unwrap(),
+            "user",
+        )
+        .unwrap();
         assert!(imported > 100);
         assert_eq!(
-            import_reference_expenditure(&mut conn, &path, "user").unwrap(),
+            import_reference_expenditure(
+                &mut conn,
+                &mut open_workbook_auto(&path).unwrap(),
+                "user"
+            )
+            .unwrap(),
             imported
         );
         assert_eq!(
@@ -553,22 +568,6 @@ mod tests {
 
     #[test]
     #[ignore = "needs a local MacroFactor export in data/"]
-    fn compares_trend_with_export() {
-        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let path = std::fs::read_dir(&data)
-            .unwrap()
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .find(|path| path.extension().is_some_and(|e| e == "xlsx"))
-            .unwrap();
-        let comparison = compare_trend(&path, 0.1).unwrap();
-        println!("{comparison:?}");
-        assert!(comparison.overlapping_days > 400);
-        assert!(comparison.mean_absolute_error_kg.is_finite());
-    }
-
-    #[test]
-    #[ignore = "needs a local MacroFactor export in data/"]
     fn imports_profile_once() {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let path = std::fs::read_dir(&data)
@@ -577,11 +576,9 @@ mod tests {
             .map(|entry| entry.path())
             .find(|path| path.extension().is_some_and(|e| e == "xlsx"))
             .unwrap();
-        let conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
-        assert!(import_profile(&conn, &path, "user").unwrap());
-        assert!(!import_profile(&conn, &path, "user").unwrap());
+        let conn = tracker_db::test_support::memory(&["user"]);
+        assert!(import_profile(&conn, &mut open_workbook_auto(&path).unwrap(), "user").unwrap());
+        assert!(!import_profile(&conn, &mut open_workbook_auto(&path).unwrap(), "user").unwrap());
     }
 
     #[test]
@@ -594,10 +591,8 @@ mod tests {
             .map(|entry| entry.path())
             .find(|path| path.extension().is_some_and(|e| e == "xlsx"))
             .unwrap();
-        let mut conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
-        assert!(import_goal(&mut conn, &path, "user").unwrap());
+        let mut conn = tracker_db::test_support::memory(&["user"]);
+        assert!(import_goal(&mut conn, &mut open_workbook_auto(&path).unwrap(), "user").unwrap());
         assert_eq!(
             goals::current(&conn, "user")
                 .unwrap()
@@ -605,7 +600,7 @@ mod tests {
                 .rate_percent_week,
             Some(-0.5)
         );
-        assert!(!import_goal(&mut conn, &path, "user").unwrap());
+        assert!(!import_goal(&mut conn, &mut open_workbook_auto(&path).unwrap(), "user").unwrap());
     }
 
     #[test]
@@ -618,11 +613,10 @@ mod tests {
             .map(|entry| entry.path())
             .find(|path| path.extension().is_some_and(|e| e == "xlsx"))
             .unwrap();
-        let mut conn = tracker_db::open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
-            .unwrap();
+        let mut conn = tracker_db::test_support::memory(&["user"]);
         assert_eq!(
-            import_program_targets(&mut conn, &path, "user").unwrap(),
+            import_program_targets(&mut conn, &mut open_workbook_auto(&path).unwrap(), "user")
+                .unwrap(),
             525
         );
         let count: i64 = conn
@@ -632,7 +626,8 @@ mod tests {
             .unwrap();
         assert_eq!(count, 525);
         assert_eq!(
-            import_program_targets(&mut conn, &path, "user").unwrap(),
+            import_program_targets(&mut conn, &mut open_workbook_auto(&path).unwrap(), "user")
+                .unwrap(),
             525
         );
     }

@@ -34,10 +34,14 @@ pub fn set_weight_unit(conn: &Connection, user_id: &str, unit: WeightUnit) -> Re
 }
 
 pub fn week_start(conn: &Connection, user_id: &str) -> Result<String> {
-    Ok(conn.query_row(
-        "SELECT week_start FROM preferences WHERE user_id=?1 AND deleted_at IS NULL",
-        [user_id], |row| row.get(0),
-    ).optional()?.unwrap_or_else(|| "monday".into()))
+    Ok(conn
+        .query_row(
+            "SELECT week_start FROM preferences WHERE user_id=?1 AND deleted_at IS NULL",
+            [user_id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .unwrap_or_else(|| "monday".into()))
 }
 
 pub fn set_week_start(conn: &Connection, user_id: &str, start: &str) -> Result<()> {
@@ -54,10 +58,14 @@ pub fn set_week_start(conn: &Connection, user_id: &str, start: &str) -> Result<(
 }
 
 pub fn diary_show_all_hours(conn: &Connection, user_id: &str) -> Result<bool> {
-    Ok(conn.query_row(
-        "SELECT diary_show_all_hours FROM preferences WHERE user_id=?1 AND deleted_at IS NULL",
-        [user_id], |row| row.get(0),
-    ).optional()?.unwrap_or(false))
+    Ok(conn
+        .query_row(
+            "SELECT diary_show_all_hours FROM preferences WHERE user_id=?1 AND deleted_at IS NULL",
+            [user_id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .unwrap_or(false))
 }
 
 pub fn set_diary_show_all_hours(conn: &Connection, user_id: &str, show: bool) -> Result<()> {
@@ -99,7 +107,8 @@ mod tests {
     #[test]
     fn diary_range_defaults_validates_and_preserves_preferences() {
         let conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user'), ('other')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user'), ('other')", [])
+            .unwrap();
         assert_eq!(diary_hour_range(&conn, "user").unwrap(), (0, 23));
         set_weight_unit(&conn, "user", WeightUnit::Pound).unwrap();
         set_week_start(&conn, "user", "sunday").unwrap();
@@ -119,7 +128,8 @@ mod tests {
     #[test]
     fn all_hours_defaults_off_and_preserves_other_preferences() {
         let conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user'), ('other')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user'), ('other')", [])
+            .unwrap();
         assert!(!diary_show_all_hours(&conn, "user").unwrap());
         set_weight_unit(&conn, "user", WeightUnit::Pound).unwrap();
         set_week_start(&conn, "user", "sunday").unwrap();
@@ -137,7 +147,8 @@ mod tests {
     #[test]
     fn week_start_defaults_and_preserves_weight_unit() {
         let conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
+            .unwrap();
         assert_eq!(week_start(&conn, "user").unwrap(), "monday");
         set_weight_unit(&conn, "user", WeightUnit::Pound).unwrap();
         set_week_start(&conn, "user", "sunday").unwrap();

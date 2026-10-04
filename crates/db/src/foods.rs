@@ -298,7 +298,9 @@ pub fn set_favorite(
     food_id: &str,
     favorite: bool,
 ) -> Result<bool> {
-    if !available_to(conn, user_id, food_id)? { return Ok(false); }
+    if !available_to(conn, user_id, food_id)? {
+        return Ok(false);
+    }
     if favorite {
         conn.execute(
             "INSERT OR IGNORE INTO favorite_foods(user_id,food_id) VALUES (?1,?2)",
@@ -324,50 +326,42 @@ pub struct SearchGroups {
 /// Search each group independently so a large branded catalogue cannot
 /// consume the result budget intended for generic foods. Older FDC rows
 /// without dataset provenance fall back to brand/barcode classification.
-pub fn search_groups(
-    conn: &Connection,
-    user_id: &str,
-    input: &str,
-    limit_per_group: usize,
-) -> Result<SearchGroups> {
-    search_groups_filtered(conn, user_id, input, limit_per_group, &[])
+#[derive(Clone, Copy, Debug)]
+pub struct SearchQuery<'a> {
+    pub user_id: &'a str,
+    pub input: &'a str,
+    pub limit_per_group: usize,
+    pub sources: &'a [&'a str],
+    pub minute: Option<u16>,
+    pub complete_macros: bool,
 }
 
-/// Filter before applying each group's result limit.
-pub fn search_groups_filtered(
-    conn: &Connection,
-    user_id: &str,
-    input: &str,
-    limit_per_group: usize,
-    sources: &[&str],
-) -> Result<SearchGroups> {
-    search_groups_at_time(conn, user_id, input, limit_per_group, sources, None)
+impl<'a> SearchQuery<'a> {
+    /// Repair/describe searches allow incomplete foods by default. Logging
+    /// callers opt into all four known core macros, including explicit zeros.
+    pub fn new(user_id: &'a str, input: &'a str, limit_per_group: usize) -> Self {
+        Self {
+            user_id,
+            input,
+            limit_per_group,
+            sources: &[],
+            minute: None,
+            complete_macros: false,
+        }
+    }
 }
 
-/// Prefer repeated uses within two hours of the requested local clock time,
-/// then overall frequency and recency. Apply ranking before result limits.
-pub fn search_groups_at_time(
-    conn: &Connection,
-    user_id: &str,
-    input: &str,
-    limit_per_group: usize,
-    sources: &[&str],
-    minute: Option<u16>,
-) -> Result<SearchGroups> {
-    search_groups_for_logging(conn, user_id, input, limit_per_group, sources, minute, false)
-}
-
-/// Logging candidates must contain all four core macros, including explicit zeros.
-/// Filter before ranking/limits; Library repair searches can still include incomplete foods.
-pub fn search_groups_for_logging(
-    conn: &Connection,
-    user_id: &str,
-    input: &str,
-    limit_per_group: usize,
-    sources: &[&str],
-    minute: Option<u16>,
-    complete_macros: bool,
-) -> Result<SearchGroups> {
+/// Filter before group limits; rank favorites, nearby clock-time uses and
+/// overall history before lexical relevance. No policy is hidden in wrappers.
+pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<SearchGroups> {
+    let SearchQuery {
+        user_id,
+        input,
+        limit_per_group,
+        sources,
+        minute,
+        complete_macros,
+    } = *search;
     let Some(query) = fts_query(input) else {
         return Ok(SearchGroups::default());
     };
@@ -417,7 +411,16 @@ pub fn search_groups_for_logging(
         (2, &mut groups.branded),
     ] {
         let rows = stmt.query_map(
-            params![query, category, first, limit_per_group, user_id, filter, time_counts, complete_macros],
+            params![
+                query,
+                category,
+                first,
+                limit_per_group,
+                user_id,
+                filter,
+                time_counts,
+                complete_macros
+            ],
             |row| {
                 Ok(FoodSummary {
                     id: row.get(0)?,
@@ -477,6 +480,60 @@ pub fn barcode_matches_for_user(
 }
 
 /// A food's live portions, in their stored order.
+/// Stored detail metadata visible to this owner, or a reference catalogue.
+#[derive(Debug, PartialEq)]
+pub struct DetailMetadata {
+    pub name: String,
+    pub brand: Option<String>,
+    pub portion_reference: Option<String>,
+}
+
+/// A reconstruction ingredient must be visible in Library (not a hidden
+/// export snapshot), live, and shared catalogue or owned by the requester.
+pub fn library_ingredient_available(conn: &Connection, user_id: &str, id: &str) -> Result<bool> {
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM foods WHERE id=?1 AND (user_id IS NULL OR user_id=?2) AND deleted_at IS NULL AND library_hidden=0)",
+        params![id,user_id], |row|row.get(0))
+}
+
+/// Read the classifier's exact projection; missing/inaccessible IDs keep
+/// QueryReturnedNoRows so the caller preserves its existing 400 mapping.
+pub fn summary_for_owner(conn: &Connection, user_id: &str, id: &str) -> Result<FoodSummary> {
+    conn.query_row("SELECT id,name,brand,source FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2)",
+        params![id,user_id], |row|Ok(FoodSummary { id:row.get(0)?, name:row.get(1)?, brand:row.get(2)?, source:row.get(3)? }))
+}
+
+/// Serving lookup deliberately returns None for unavailable IDs (HTTP 404).
+pub fn name_and_brand_for_owner(
+    conn: &Connection,
+    user_id: &str,
+    id: &str,
+) -> Result<Option<(String, Option<String>)>> {
+    conn.query_row("SELECT name,brand FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2)",
+        params![id,user_id], |row|Ok((row.get(0)?,row.get(1)?))).optional()
+}
+
+pub fn detail_metadata(
+    conn: &Connection,
+    user_id: &str,
+    food_id: &str,
+) -> Result<Option<DetailMetadata>> {
+    conn.query_row(
+        "SELECT name,brand,portion_reference FROM foods WHERE id=?1 AND deleted_at IS NULL AND (user_id IS NULL OR user_id=?2)",
+        params![food_id, user_id],
+        |row| Ok(DetailMetadata {
+            name: row.get(0)?,
+            brand: row.get(1)?,
+            portion_reference: row.get(2)?,
+        }),
+    ).optional()
+}
+
+pub fn barcodes(conn: &Connection, food_id: &str) -> Result<Vec<String>> {
+    conn.prepare_cached("SELECT gtin FROM barcodes WHERE food_id=?1")?
+        .query_map([food_id], |row| row.get(0))?
+        .collect()
+}
+
 pub fn portions(conn: &Connection, food_id: &str) -> Result<Vec<Portion>> {
     conn.prepare_cached(
         "SELECT id, name, grams, is_label_serving FROM portions
@@ -496,11 +553,17 @@ pub fn portions(conn: &Connection, food_id: &str) -> Result<Vec<Portion>> {
 /// Choose the most recently logged portion, then label serving, then
 /// a household portion, then a volume, finally virtual 1 g.
 pub fn default_portion(conn: &Connection, user_id: &str, food_id: &str) -> Result<Option<Portion>> {
-    let last_id = crate::diary::last_used(conn, user_id, food_id)?.map(|usage| usage.portion_id);
+    let last_id =
+        crate::diary::last_used(conn, &crate::diary::UsageQuery::latest(user_id, food_id))?
+            .map(|usage| usage.portion_id);
     default_portion_for_usage(conn, food_id, last_id.as_deref())
 }
 
-pub fn default_portion_for_usage(conn: &Connection, food_id: &str, last_id: Option<&str>) -> Result<Option<Portion>> {
+pub fn default_portion_for_usage(
+    conn: &Connection,
+    food_id: &str,
+    last_id: Option<&str>,
+) -> Result<Option<Portion>> {
     let mut available = portions(conn, food_id)?;
     available.push(Portion {
         id: GRAMS_1_ID.into(),
@@ -579,21 +642,145 @@ mod tests {
     }
 
     #[test]
+    fn proposal_food_reads_preserve_projection_visibility_and_missing_outcomes() {
+        let conn = crate::test_support::memory(&["owner", "other"]);
+        conn.execute_batch(
+            "INSERT INTO foods(id,user_id,source,name,brand,library_hidden,deleted_at) VALUES
+            ('shared',NULL,'cnf','Shared',NULL,0,NULL),
+            ('owned','owner','custom','Owned','Brand',0,NULL),
+            ('hidden','owner','import','Hidden',NULL,1,NULL),
+            ('deleted','owner','custom','Deleted',NULL,0,'gone');",
+        )
+        .unwrap();
+        for (user, id, name, brand) in [
+            ("other", "shared", "Shared", None),
+            ("owner", "owned", "Owned", Some("Brand")),
+            ("owner", "hidden", "Hidden", None),
+        ] {
+            let summary = summary_for_owner(&conn, user, id).unwrap();
+            assert_eq!(summary.id, id);
+            assert_eq!(summary.name, name);
+            assert_eq!(summary.brand.as_deref(), brand);
+            assert_eq!(
+                name_and_brand_for_owner(&conn, user, id).unwrap(),
+                Some((name.into(), brand.map(str::to_string)))
+            );
+        }
+        for (user, id) in [
+            ("other", "owned"),
+            ("other", "hidden"),
+            ("owner", "deleted"),
+            ("owner", "missing"),
+        ] {
+            assert!(matches!(
+                summary_for_owner(&conn, user, id),
+                Err(rusqlite::Error::QueryReturnedNoRows)
+            ));
+            assert_eq!(name_and_brand_for_owner(&conn, user, id).unwrap(), None);
+        }
+    }
+
+    #[test]
+    fn detail_metadata_preserves_reference_and_owner_visibility() {
+        let conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('owner'), ('other')", [])
+            .unwrap();
+        let id = insert_food(&conn, &banana()).unwrap().unwrap();
+        assert_eq!(barcodes(&conn, &id).unwrap(), vec!["00000000000017"]);
+        assert_eq!(
+            detail_metadata(&conn, "other", &id).unwrap().unwrap().name,
+            "Banana, raw"
+        );
+        conn.execute(
+            "UPDATE foods SET user_id='owner', portion_reference='{}' WHERE id=?1",
+            [&id],
+        )
+        .unwrap();
+        assert!(detail_metadata(&conn, "other", &id).unwrap().is_none());
+        assert_eq!(
+            detail_metadata(&conn, "owner", &id)
+                .unwrap()
+                .unwrap()
+                .portion_reference
+                .as_deref(),
+            Some("{}")
+        );
+        conn.execute("UPDATE foods SET deleted_at='now' WHERE id=?1", [&id])
+            .unwrap();
+        assert!(detail_metadata(&conn, "owner", &id).unwrap().is_none());
+        assert!(
+            detail_metadata(&conn, "owner", "missing")
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn search_query_defaults_preserve_repair_capabilities() {
+        let query = SearchQuery::new("owner", "banana", 5);
+        assert_eq!(query.user_id, "owner");
+        assert_eq!(query.input, "banana");
+        assert_eq!(query.limit_per_group, 5);
+        assert!(query.sources.is_empty());
+        assert_eq!(query.minute, None);
+        assert!(!query.complete_macros);
+    }
+
+    #[test]
     fn logging_search_requires_explicit_core_macros_before_limits() {
         let conn = open_in_memory().unwrap();
         let incomplete = insert_food(&conn, &banana()).unwrap().unwrap();
         let mut complete = banana();
         complete.source_id = Some("2".into());
         complete.name = "Banana complete".into();
-        complete.nutrients = vec![("energy", 89.0), ("protein", 1.0), ("carbohydrate", 22.0), ("fat", 0.0)];
+        complete.nutrients = vec![
+            ("energy", 89.0),
+            ("protein", 1.0),
+            ("carbohydrate", 22.0),
+            ("fat", 0.0),
+        ];
         let complete_id = insert_food(&conn, &complete).unwrap().unwrap();
-        let found = search_groups_for_logging(&conn, "user", "banana", 1, &[], None, true).unwrap();
+        let found = search_groups(
+            &conn,
+            &SearchQuery {
+                sources: &[],
+                minute: None,
+                complete_macros: true,
+                ..SearchQuery::new("user", "banana", 1)
+            },
+        )
+        .unwrap();
         assert_eq!(found.common.len(), 1);
         assert_eq!(found.common[0].id, complete_id);
-        let repair = search_groups_at_time(&conn, "user", "banana", 20, &[], None).unwrap();
+        let repair = search_groups(
+            &conn,
+            &SearchQuery {
+                sources: &[],
+                minute: None,
+                ..SearchQuery::new("user", "banana", 20)
+            },
+        )
+        .unwrap();
         assert!(repair.common.iter().any(|food| food.id == incomplete));
-        conn.execute("DELETE FROM food_nutrients WHERE food_id=?1 AND nutrient_key='fat'", [&complete_id]).unwrap();
-        assert!(search_groups_for_logging(&conn, "user", "banana", 20, &[], None, true).unwrap().common.is_empty());
+        conn.execute(
+            "DELETE FROM food_nutrients WHERE food_id=?1 AND nutrient_key='fat'",
+            [&complete_id],
+        )
+        .unwrap();
+        assert!(
+            search_groups(
+                &conn,
+                &SearchQuery {
+                    sources: &[],
+                    minute: None,
+                    complete_macros: true,
+                    ..SearchQuery::new("user", "banana", 20)
+                }
+            )
+            .unwrap()
+            .common
+            .is_empty()
+        );
     }
 
     #[test]
@@ -606,26 +793,30 @@ mod tests {
         insert_food(&conn, &product).unwrap();
         let own = crate::custom_foods::create(
             &mut conn,
-            "a",
-            &crate::custom_foods::CustomFood {
-                name: "Corrected banana",
-                brand: None,
-                nutrients: &[],
-                portions: &[],
-                barcodes: &["00000000000017"],
-            },
+            &crate::custom_foods::CreateCustomFood::new(
+                "a",
+                &crate::custom_foods::CustomFood {
+                    name: "Corrected banana",
+                    brand: None,
+                    nutrients: &[],
+                    portions: &[],
+                    barcodes: &["00000000000017"],
+                },
+            ),
         )
         .unwrap();
         crate::custom_foods::create(
             &mut conn,
-            "b",
-            &crate::custom_foods::CustomFood {
-                name: "Other user's banana",
-                brand: None,
-                nutrients: &[],
-                portions: &[],
-                barcodes: &["00000000000017"],
-            },
+            &crate::custom_foods::CreateCustomFood::new(
+                "b",
+                &crate::custom_foods::CustomFood {
+                    name: "Other user's banana",
+                    brand: None,
+                    nutrients: &[],
+                    portions: &[],
+                    barcodes: &["00000000000017"],
+                },
+            ),
         )
         .unwrap();
         let found = barcode_matches_for_user(&conn, "a", "00000000000017").unwrap();
@@ -701,11 +892,11 @@ mod tests {
         food.barcodes.clear();
         let id = insert_food(&conn, &food).unwrap().unwrap();
         set_catalogue(&conn, &id, true).unwrap();
-        let groups = search_groups(&conn, "user", "banana", 10).unwrap();
+        let groups = search_groups(&conn, &SearchQuery::new("user", "banana", 10)).unwrap();
         assert_eq!(groups.branded.len(), 1);
         assert!(groups.common.is_empty());
         set_catalogue(&conn, &id, false).unwrap();
-        let groups = search_groups(&conn, "user", "banana", 10).unwrap();
+        let groups = search_groups(&conn, &SearchQuery::new("user", "banana", 10)).unwrap();
         assert_eq!(groups.common.len(), 1);
     }
 
@@ -776,7 +967,7 @@ mod tests {
             )
             .unwrap();
         }
-        let found = search_groups(&conn, "user", "banana", 2).unwrap();
+        let found = search_groups(&conn, &SearchQuery::new("user", "banana", 2)).unwrap();
         assert_eq!(found.common.len(), 1);
         assert_eq!(found.common[0].name, "Banana, raw");
         assert_eq!(found.branded.len(), 2);
@@ -810,11 +1001,17 @@ mod tests {
         .unwrap();
         assert!(set_favorite(&conn, "user", &a, true).unwrap());
         assert_eq!(
-            search_groups(&conn, "user", "banana", 1).unwrap().common[0].id,
+            search_groups(&conn, &SearchQuery::new("user", "banana", 1))
+                .unwrap()
+                .common[0]
+                .id,
             a
         );
         assert_eq!(
-            search_groups(&conn, "other", "banana", 1).unwrap().common[0].id,
+            search_groups(&conn, &SearchQuery::new("other", "banana", 1))
+                .unwrap()
+                .common[0]
+                .id,
             b
         );
         assert_eq!(favorite_ids(&conn, "user").unwrap(), vec![a.clone()]);
@@ -825,24 +1022,63 @@ mod tests {
     #[test]
     fn meal_time_ranks_before_frequency_and_before_limit() {
         let conn = open_in_memory().unwrap();
-        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other')").unwrap();
-        let morning = insert_food(&conn, &NewFood { source_id: Some("morning".into()), ..banana() }).unwrap().unwrap();
-        let evening = insert_food(&conn, &NewFood { source_id: Some("evening".into()), ..banana() }).unwrap().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other')")
+            .unwrap();
+        let morning = insert_food(
+            &conn,
+            &NewFood {
+                source_id: Some("morning".into()),
+                ..banana()
+            },
+        )
+        .unwrap()
+        .unwrap();
+        let evening = insert_food(
+            &conn,
+            &NewFood {
+                source_id: Some("evening".into()),
+                ..banana()
+            },
+        )
+        .unwrap()
+        .unwrap();
         for (id, food, user, time, deleted) in [
             ("m", &morning, "user", "2026-01-01T13:00:00Z", None),
             ("e1", &evening, "user", "2026-01-01T23:00:00Z", None),
             ("e2", &evening, "user", "2026-01-02T23:00:00Z", None),
             ("other", &evening, "other", "2026-01-02T13:00:00Z", None),
-            ("deleted", &evening, "user", "2026-01-02T13:00:00Z", Some("deleted")),
+            (
+                "deleted",
+                &evening,
+                "user",
+                "2026-01-02T13:00:00Z",
+                Some("deleted"),
+            ),
         ] {
             conn.execute("INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone,deleted_at) VALUES (?1,?2,?3,1,100,?4,'2026-01-01','America/Toronto',?5)", params![id,user,food,time,deleted]).unwrap();
         }
-        let first = |minute| search_groups_at_time(&conn, "user", "banana", 1, &[], minute).unwrap().common[0].id.clone();
+        let first = |minute| {
+            search_groups(
+                &conn,
+                &SearchQuery {
+                    sources: &[],
+                    minute: minute,
+                    ..SearchQuery::new("user", "banana", 1)
+                },
+            )
+            .unwrap()
+            .common[0]
+                .id
+                .clone()
+        };
         assert_eq!(first(Some(8 * 60)), morning);
         assert_eq!(first(Some(18 * 60)), evening);
         assert_eq!(first(None), evening);
         assert_eq!(crate::diary::clock_distance(23 * 60 + 30, 30), 60);
-        assert_eq!(crate::diary::local_minute("2026-07-01T12:00:00Z", "America/Toronto"), Some(480));
+        assert_eq!(
+            crate::diary::local_minute("2026-07-01T12:00:00Z", "America/Toronto"),
+            Some(480)
+        );
         assert_eq!(crate::diary::clock_minute("24:00"), None);
     }
 
@@ -870,7 +1106,14 @@ mod tests {
             },
         )
         .unwrap();
-        let found = search_groups_filtered(&conn, "user", "banana", 1, &["cnf"]).unwrap();
+        let found = search_groups(
+            &conn,
+            &SearchQuery {
+                sources: &["cnf"],
+                ..SearchQuery::new("user", "banana", 1)
+            },
+        )
+        .unwrap();
         assert_eq!(found.common.len(), 1);
         assert_eq!(found.common[0].source, "cnf");
     }
@@ -893,7 +1136,7 @@ mod tests {
         .unwrap();
         conn.execute("INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
             VALUES ('entry','user',?1,1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC')", [&second]).unwrap();
-        let found = search_groups(&conn, "user", "banana", 2).unwrap();
+        let found = search_groups(&conn, &SearchQuery::new("user", "banana", 2)).unwrap();
         assert_eq!(found.common[0].id, second);
         assert_eq!(found.common[1].id, first);
     }

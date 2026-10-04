@@ -12,7 +12,7 @@ pub struct NewWeighIn<'a> {
     pub kg: f64,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, serde::Serialize)]
 pub struct WeighIn {
     pub id: String,
     pub measured_at: String,
@@ -62,6 +62,21 @@ pub fn list(conn: &Connection, user_id: &str) -> Result<Vec<WeighIn>> {
     .collect()
 }
 
+/// Repeat-import identity includes owner, timestamp and the recorded zone.
+/// Deliberately includes tombstones, as the original import check did.
+pub fn exists_at(
+    conn: &Connection,
+    user_id: &str,
+    measured_at: &str,
+    time_zone: &str,
+) -> Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM weigh_ins WHERE user_id=?1 AND measured_at=?2 AND time_zone=?3)",
+        params![user_id, measured_at, time_zone],
+        |row| row.get(0),
+    )
+}
+
 pub fn update(conn: &Connection, id: &str, weigh_in: &NewWeighIn<'_>) -> Result<bool> {
     if !weigh_in.kg.is_finite()
         || weigh_in.kg <= 0.0
@@ -98,13 +113,10 @@ pub fn delete(conn: &Connection, user_id: &str, id: &str) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::open_in_memory;
 
     #[test]
     fn saves_local_day_and_only_deletes_own_measurement() {
-        let conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('a'), ('b')", [])
-            .unwrap();
+        let conn = crate::test_support::memory(&["a", "b"]);
         let new = NewWeighIn {
             user_id: "a",
             measured_at: "2026-01-01T04:30:00Z",
@@ -115,8 +127,12 @@ mod tests {
         let id = add(&conn, &new).unwrap();
         assert_eq!(list(&conn, "a").unwrap()[0].local_date, "2025-12-31");
         assert!(list(&conn, "b").unwrap().is_empty());
+        assert!(exists_at(&conn, "a", new.measured_at, new.time_zone).unwrap());
+        assert!(!exists_at(&conn, "b", new.measured_at, new.time_zone).unwrap());
+        assert!(!exists_at(&conn, "a", new.measured_at, "UTC").unwrap());
         assert!(!delete(&conn, "b", &id).unwrap());
         assert!(delete(&conn, "a", &id).unwrap());
+        assert!(exists_at(&conn, "a", new.measured_at, new.time_zone).unwrap());
         assert!(!delete(&conn, "a", &id).unwrap());
         assert!(list(&conn, "a").unwrap().is_empty());
         assert!(

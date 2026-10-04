@@ -1,7 +1,6 @@
 //! SQLite storage shared by the server and the importers.
 
 pub mod custom_foods;
-pub mod library;
 pub mod diary;
 pub mod diary_recipes;
 #[cfg(test)]
@@ -9,6 +8,7 @@ mod diary_recipes_tests;
 pub mod foods;
 pub mod goals;
 pub mod historical_targets;
+pub mod library;
 pub mod preferences;
 pub mod profile;
 #[doc(hidden)]
@@ -17,8 +17,10 @@ pub mod programs;
 pub mod recipes;
 pub mod reference_expenditure;
 mod schema;
-pub mod summary;
 pub mod sharing;
+pub mod summary;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 pub mod weigh_ins;
 
 pub use rusqlite;
@@ -41,6 +43,13 @@ pub fn open_existing(path: &Path) -> Result<Connection> {
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     conn.pragma_update(None, "foreign_keys", true)?;
     Ok(conn)
+}
+
+/// Whether a database has an owner, even one without recorded activity.
+/// All personal records reference users; retaining inactive owners makes the
+/// catalogue-import safety check conservative rather than category-dependent.
+pub fn has_personal_data(conn: &Connection) -> Result<bool> {
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM users)", [], |row| row.get(0))
 }
 
 /// Opens a fresh in-memory database, for tests.

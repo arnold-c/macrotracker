@@ -81,6 +81,8 @@ to 32 levels. Protect JSON files as sensitive, unencrypted health information.
 Importing another account's data does not delete or disable that account.
 Account creation/administration is a separate feature in **Admin · Accounts**;
 account roles and credentials never come from this file. Original-owner web
-recovery is administrator-only; personal import is available to ordinary users.
+recovery is available to every user in **Settings → Import → Restore JSON
+backup**, separately from personal import. Recovery requires the backup\'s
+original owner ID to match the signed-in account; it never remaps ownership.
 Test the import into a
 rehearsal instance first and preserve a backup before choosing replacements.

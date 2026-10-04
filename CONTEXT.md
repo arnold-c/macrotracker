@@ -335,7 +335,7 @@ macro targets weekly.
   when it is using ordinary database ranking instead of a classifier choice.
 - **Temporary AI payload log** — an opt-in, time- and size-limited server log
   of request/response bodies and correlated validation outcomes for diagnosis.
-  Controlled by a server-wide administrator-only Settings toggle, off after
+  Controlled by an administrator-only Administration → AI toggle, off after
   every restart.
   Daily files use UTC dates and separate hashed owner filenames, attributed
   from verified sessions or background job ownership (including spawned

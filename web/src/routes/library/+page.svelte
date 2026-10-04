@@ -1,22 +1,38 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import AppHeader from '$lib/AppHeader.svelte';
+  import AppHeader from '$lib/ui/AppHeader.svelte';
   import { api } from '$lib/api';
-  import type { Food } from '$lib/food-search';
-  import { categories, attentionCount, type StagedItem } from '$lib/library';
+  import type { Food } from '$lib/foods/food-search';
+  import { categories, attentionCount, type StagedItem } from '$lib/foods/library';
 
-  const paths = { recipe: '/library/recipes', custom: '/library/custom', import: '/library/imported' };
+  const paths = {
+    recipe: '/library/recipes',
+    custom: '/library/custom',
+    import: '/library/imported',
+  };
   let foods = $state<Food[]>([]);
   let staging = $state<StagedItem[]>([]);
   let error = $state('');
   let loaded = $state(false);
-  const total = $derived(categories.reduce((sum, c) => sum + attentionCount(staging, c.source), 0));
-  const queued = $derived(staging.filter((item) => item.state === 'pending' || item.state === 'running').length);
+  const total = $derived(
+    categories.reduce((sum, c) => sum + attentionCount(staging, c.source), 0),
+  );
+  const queued = $derived(
+    staging.filter(
+      (item) => item.state === 'pending' || item.state === 'running',
+    ).length,
+  );
   async function load() {
     try {
-      const result = await api<{ foods: Food[]; staging: StagedItem[] }>('/library');
-      foods = result.foods; staging = result.staging; loaded = true;
-    } catch (cause) { error = cause instanceof Error ? cause.message : 'Could not load library'; }
+      const result = await api<{ foods: Food[]; staging: StagedItem[] }>(
+        '/library',
+      );
+      foods = result.foods;
+      staging = result.staging;
+      loaded = true;
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Could not load library';
+    }
   }
   onMount(() => {
     void load();
@@ -24,32 +40,79 @@
     return () => clearInterval(timer);
   });
 </script>
+
 <svelte:head><title>Library · Fitness Tracker</title></svelte:head>
 <main>
   <AppHeader title="Library" />
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if total > 0}
     <section class="attention" aria-label="Import attention summary">
-      <h2>{total} imported item{total === 1 ? '' : 's'} need{total === 1 ? 's' : ''} attention</h2>
-      <ul>{#each categories as category}{#if attentionCount(staging, category.source) > 0}
-        <li><a href={paths[category.source]}>{category.label}: {attentionCount(staging, category.source)} need attention</a></li>
-      {/if}{/each}</ul>
+      <h2>
+        {total} imported item{total === 1 ? '' : 's'} need{total === 1
+          ? 's'
+          : ''} attention
+      </h2>
+      <ul>
+        {#each categories as category}{#if attentionCount(staging, category.source) > 0}
+            <li>
+              <a href={paths[category.source]}
+                >{category.label}: {attentionCount(staging, category.source)} need
+                attention</a
+              >
+            </li>
+          {/if}{/each}
+      </ul>
     </section>
   {/if}
-  {#if queued > 0}<p role="status">{queued} recipe{queued === 1 ? '' : 's'} queued or processing in the background.</p>{/if}
+  {#if queued > 0}<p role="status">
+      {queued} recipe{queued === 1 ? '' : 's'} queued or processing in the background.
+    </p>{/if}
   {#if !loaded}<p>Loading library…</p>{/if}
-  <ul class="categories">{#each categories as category}
-    <li class="card"><a href={paths[category.source]}><strong>{category.label}</strong></a>
-      <span>{foods.filter((food) => food.source === category.source).length} items</span>
-      {#if attentionCount(staging, category.source) > 0}<span class="badge">{attentionCount(staging, category.source)} need attention</span>{/if}
-    </li>
-  {/each}</ul>
-  <p><a href="/settings/import">Import / repair from a MacroFactor workbook</a>. Re-import matches uniquely named foods belonging to you and preserves diary snapshots.</p>
+  <ul class="categories">
+    {#each categories as category}
+      <li class="card">
+        <a href={paths[category.source]}><strong>{category.label}</strong></a>
+        <span
+          >{foods.filter((food) => food.source === category.source).length} items</span
+        >
+        {#if attentionCount(staging, category.source) > 0}<span class="badge"
+            >{attentionCount(staging, category.source)} need attention</span
+          >{/if}
+      </li>
+    {/each}
+  </ul>
+  <p>
+    <a href="/settings/import">Import / repair from a MacroFactor workbook</a>.
+    Re-import matches uniquely named foods belonging to you and preserves diary
+    snapshots.
+  </p>
 </main>
+
 <style>
-  .attention { border: 2px solid #d9730d; background: #fff1e0; padding: 1rem; margin-bottom: 1.5rem; }
-  .attention h2 { color: #8a3f00; margin-top: 0; }
-  .categories { list-style: none; padding: 0; }
-  .categories li { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
-  .badge { background: #d9730d; color: #fff; padding: .15rem .5rem; font-size: .85rem; }
+  .attention {
+    border: 2px solid #d9730d;
+    background: #fff1e0;
+    padding: 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .attention h2 {
+    color: #8a3f00;
+    margin-top: 0;
+  }
+  .categories {
+    list-style: none;
+    padding: 0;
+  }
+  .categories li {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .badge {
+    background: #d9730d;
+    color: #fff;
+    padding: 0.15rem 0.5rem;
+    font-size: 0.85rem;
+  }
 </style>

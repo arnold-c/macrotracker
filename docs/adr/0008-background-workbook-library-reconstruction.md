@@ -58,6 +58,19 @@ and cancels its staging work. Existing diary entries and nutrition snapshots
 are preserved. The same editor supports user-owned `import` foods without
 turning them into custom foods merely because they were edited.
 
+## Browser upload retention (implementation amendment)
+
+Browser preview/confirmation shares the importer's borrowed workbook readers
+and category ordering with the CLI. Preview returns a short-lived,
+owner/database-scoped workbook ID rather than serializing bytes through the
+browser. Confirmation leases the retained upload; overlap is rejected and
+sequential retries retain existing identity/tombstone rules. Restart or expiry
+requires uploading again. This ephemeral memory is distinct from the durable
+Library reconstruction queue above, and category commits remain independent.
+The raw-workbook confirmation contract was intentionally replaced with this
+ID contract; resource limits and retry/expiry details are documented in
+[MacroFactor import review](../macrofactor-import.md).
+
 ## Consequences
 
 - Batch import no longer waits for every provider call or every recipe review.

@@ -25,107 +25,79 @@ pub fn current(conn: &Connection, user_id: &str) -> Result<Option<Goal>> {
             started_on: row.get(5)?, prior_mean: row.get(6)?, prior_sd: row.get(7)?, target_weight_kg: row.get(8)? })).optional()
 }
 
-/// Start a new goal without erasing old targets' references to prior goals.
-pub fn set_goal(
-    conn: &mut Connection,
-    user_id: &str,
-    rate_kg_week: f64,
-    protein_g_kg: f64,
-    fat_g_kg: f64,
-) -> Result<String> {
-    set_goal_with_rate(
-        conn,
+#[derive(Clone, Copy)]
+pub enum ProgramStart<'a> {
+    /// Undated configuration binds to earliest recorded coverage, if present.
+    RecordedCoverage,
+    /// A confirmed chronological boundary freezes a fresh prior and closes
+    /// the preceding program. Neither clock nor coverage chooses this date.
+    Confirmed {
+        started_on: &'a str,
+        prior: tracker_core::expenditure::Prior,
+        target_weight_kg: Option<f64>,
+    },
+}
+
+#[derive(Clone, Copy)]
+pub struct ProgramInput<'a> {
+    pub user_id: &'a str,
+    pub rate_kg_week: Option<f64>,
+    pub rate_percent_week: Option<f64>,
+    pub protein_g_kg: f64,
+    pub fat_g_kg: f64,
+    pub start: ProgramStart<'a>,
+}
+
+impl<'a> ProgramInput<'a> {
+    pub fn configuration(
+        user_id: &'a str,
+        rate_kg_week: Option<f64>,
+        rate_percent_week: Option<f64>,
+        protein_g_kg: f64,
+        fat_g_kg: f64,
+    ) -> Self {
+        Self {
+            user_id,
+            rate_kg_week,
+            rate_percent_week,
+            protein_g_kg,
+            fat_g_kg,
+            start: ProgramStart::RecordedCoverage,
+        }
+    }
+}
+
+/// One operation with explicit configuration-versus-boundary policy. Preserve
+/// canonical stored intervals, historical priors, identity and saved targets.
+pub fn start_program(conn: &mut Connection, input: &ProgramInput<'_>) -> Result<String> {
+    let ProgramInput {
         user_id,
         rate_kg_week,
-        None,
-        protein_g_kg,
-        fat_g_kg,
-        None,
-        None,
-        None,
-    )
-}
-
-/// A signed percentage of trend body weight each week (loss is negative).
-pub fn set_percent_goal(
-    conn: &mut Connection,
-    user_id: &str,
-    rate_percent_week: f64,
-    protein_g_kg: f64,
-    fat_g_kg: f64,
-) -> Result<String> {
-    set_goal_with_rate(
-        conn,
-        user_id,
-        0.0,
-        Some(rate_percent_week),
-        protein_g_kg,
-        fat_g_kg,
-        None,
-        None,
-        None,
-    )
-}
-
-/// A new user-confirmed program replaces the active goal, with a fresh
-/// normal prior and an explicit local start date. Earlier evidence is ignored.
-pub fn start_program(
-    conn: &mut Connection,
-    user_id: &str,
-    rate_kg_week: Option<f64>,
-    rate_percent_week: Option<f64>,
-    protein_g_kg: f64,
-    fat_g_kg: f64,
-    started_on: &str,
-    prior: tracker_core::expenditure::Prior,
-) -> Result<String> {
-    start_program_with_target(conn, user_id, rate_kg_week, rate_percent_week,
-        protein_g_kg, fat_g_kg, started_on, prior, None)
-}
-
-/// Start a program with an optional absolute target, in canonical kilograms.
-pub fn start_program_with_target(
-    conn: &mut Connection,
-    user_id: &str,
-    rate_kg_week: Option<f64>,
-    rate_percent_week: Option<f64>,
-    protein_g_kg: f64,
-    fat_g_kg: f64,
-    started_on: &str,
-    prior: tracker_core::expenditure::Prior,
-    target_weight_kg: Option<f64>,
-) -> Result<String> {
-    if rate_kg_week.is_some() == rate_percent_week.is_some()
-        || chrono::NaiveDate::parse_from_str(started_on, "%Y-%m-%d").is_err()
-        || started_on <= "0001-01-01"
-        || tracker_core::expenditure::Prior::new(prior.mean, prior.sd).is_none()
-    {
-        return Err(Error::InvalidParameterName("program".into()));
-    }
-    set_goal_with_rate(
-        conn,
-        user_id,
-        rate_kg_week.unwrap_or(0.0),
         rate_percent_week,
         protein_g_kg,
         fat_g_kg,
-        Some(started_on),
-        Some(prior),
-        target_weight_kg,
-    )
-}
-
-fn set_goal_with_rate(
-    conn: &mut Connection,
-    user_id: &str,
-    rate_kg_week: f64,
-    rate_percent_week: Option<f64>,
-    protein_g_kg: f64,
-    fat_g_kg: f64,
-    started_on: Option<&str>,
-    prior: Option<tracker_core::expenditure::Prior>,
-    target_weight_kg: Option<f64>,
-) -> Result<String> {
+        start,
+    } = *input;
+    if rate_kg_week.is_some() == rate_percent_week.is_some() {
+        return Err(Error::InvalidParameterName("program".into()));
+    }
+    let (started_on, prior, target_weight_kg) = match start {
+        ProgramStart::RecordedCoverage => (None, None, None),
+        ProgramStart::Confirmed {
+            started_on,
+            prior,
+            target_weight_kg,
+        } => {
+            if chrono::NaiveDate::parse_from_str(started_on, "%Y-%m-%d").is_err()
+                || started_on <= "0001-01-01"
+                || tracker_core::expenditure::Prior::new(prior.mean, prior.sd).is_none()
+            {
+                return Err(Error::InvalidParameterName("program".into()));
+            }
+            (Some(started_on), Some(prior), target_weight_kg)
+        }
+    };
+    let rate_kg_week = rate_kg_week.unwrap_or(0.0);
     if [rate_kg_week, protein_g_kg, fat_g_kg]
         .iter()
         .any(|v| !v.is_finite())
@@ -139,20 +111,31 @@ fn set_goal_with_rate(
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let previous = current(&tx, user_id)?;
     if let Some(start) = started_on {
-        if previous.as_ref().and_then(|g| g.started_on.as_deref()).is_some_and(|date| date >= start) {
-            return Err(Error::InvalidParameterName("New program must start after the current program's start date".into()));
+        if previous
+            .as_ref()
+            .and_then(|g| g.started_on.as_deref())
+            .is_some_and(|date| date >= start)
+        {
+            return Err(Error::InvalidParameterName(
+                "New program must start after the current program's start date".into(),
+            ));
         }
-        tx.execute("UPDATE goals SET ended_on=date(?2,'-1 day'),
+        tx.execute(
+            "UPDATE goals SET ended_on=date(?2,'-1 day'),
             updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
             WHERE user_id=?1 AND superseded=0 AND deleted_at IS NULL
-              AND ended_on IS NULL AND started_on IS NOT NULL", params![user_id,start])?;
+              AND ended_on IS NULL AND started_on IS NOT NULL",
+            params![user_id, start],
+        )?;
     }
     // A configuration replacement retains identity and saved targets without
     // pretending the superseded version occupied a backwards/zero-day interval.
-    tx.execute("UPDATE goals SET superseded=1,started_on=NULL,ended_on=NULL,
+    tx.execute(
+        "UPDATE goals SET superseded=1,started_on=NULL,ended_on=NULL,
         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
         WHERE user_id=?1 AND superseded=0 AND deleted_at IS NULL AND ended_on IS NULL",
-        [user_id])?;
+        [user_id],
+    )?;
     let coverage = crate::programs::first_recorded_day(&tx, user_id)?;
     let started_on = started_on.or(coverage.as_deref());
     let id = Uuid::now_v7().to_string();
@@ -175,27 +158,46 @@ pub struct WeeklyTarget {
 
 /// Compute and persist a historical week-boundary check-in. Repeating it
 /// updates only this program's target, preserving other programs/weeks.
-pub fn check_in(
-    conn: &Connection,
-    user_id: &str,
-    monday: &str,
-    expenditure_kcal: f64,
-    trend_kg: f64,
-) -> Result<WeeklyTarget> {
-    check_in_at(conn, user_id, monday, monday, expenditure_kcal, trend_kg)
+#[derive(Clone, Copy)]
+pub struct CheckInInput<'a> {
+    pub user_id: &'a str,
+    pub week_start: &'a str,
+    pub as_of: &'a str,
+    pub expenditure_kcal: f64,
+    pub trend_kg: f64,
 }
 
-/// A current-week check-in uses the program active on the calculation date,
-/// even when it began after the calendar week boundary.
-pub fn check_in_at(
-    conn: &Connection,
-    user_id: &str,
-    week_start: &str,
-    as_of: &str,
-    expenditure_kcal: f64,
-    trend_kg: f64,
-) -> Result<WeeklyTarget> {
-    let goal = crate::programs::for_date(conn, user_id, as_of)?.and_then(|p| p.goal).ok_or(Error::QueryReturnedNoRows)?;
+impl<'a> CheckInInput<'a> {
+    /// Historical confirmation uses the week boundary; current-week callers
+    /// name their calculation date explicitly without borrowing later evidence.
+    pub fn boundary(
+        user_id: &'a str,
+        week_start: &'a str,
+        expenditure_kcal: f64,
+        trend_kg: f64,
+    ) -> Self {
+        Self {
+            user_id,
+            week_start,
+            as_of: week_start,
+            expenditure_kcal,
+            trend_kg,
+        }
+    }
+}
+
+/// Select the program on the calculation date, even after the week boundary.
+pub fn check_in(conn: &Connection, input: &CheckInInput<'_>) -> Result<WeeklyTarget> {
+    let CheckInInput {
+        user_id,
+        week_start,
+        as_of,
+        expenditure_kcal,
+        trend_kg,
+    } = *input;
+    let goal = crate::programs::for_date(conn, user_id, as_of)?
+        .and_then(|p| p.goal)
+        .ok_or(Error::QueryReturnedNoRows)?;
     let rate_kg_week = goal
         .rate_percent_week
         .map_or(goal.rate_kg_week, |percent| trend_kg * percent / 100.0);
@@ -240,11 +242,21 @@ pub fn for_week(conn: &Connection, user_id: &str, monday: &str) -> Result<Option
 }
 
 /// Return only the requested program's confirmed target for this week.
-pub fn for_program_week(conn: &Connection, user_id: &str, goal_id: &str, week_start: &str) -> Result<Option<WeeklyTarget>> {
+pub fn for_program_week(
+    conn: &Connection,
+    user_id: &str,
+    goal_id: &str,
+    week_start: &str,
+) -> Result<Option<WeeklyTarget>> {
     find_week_target(conn, user_id, week_start, Some(goal_id))
 }
 
-fn find_week_target(conn: &Connection, user_id: &str, week_start: &str, goal_id: Option<&str>) -> Result<Option<WeeklyTarget>> {
+fn find_week_target(
+    conn: &Connection,
+    user_id: &str,
+    week_start: &str,
+    goal_id: Option<&str>,
+) -> Result<Option<WeeklyTarget>> {
     conn.query_row(
         "SELECT week_start,calories,protein_g,fat_g,carbohydrate_g,fibre_g FROM targets
         WHERE user_id=?1 AND week_start=?2 AND (?3 IS NULL OR goal_id=?3) AND deleted_at IS NULL
@@ -272,21 +284,63 @@ mod tests {
     #[test]
     fn program_targets_are_validated_and_preserved_in_history() {
         let mut conn = open_in_memory().unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
+            .unwrap();
         let prior = tracker_core::expenditure::Prior::new(2400.0, 480.0).unwrap();
         for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-            assert!(start_program_with_target(&mut conn, "user", Some(-0.5), None,
-                1.5, 0.8, "2026-01-01", prior, Some(invalid)).is_err());
+            assert!(
+                start_program(
+                    &mut conn,
+                    &ProgramInput {
+                        start: ProgramStart::Confirmed {
+                            started_on: "2026-01-01",
+                            prior: prior,
+                            target_weight_kg: Some(invalid)
+                        },
+                        ..ProgramInput::configuration("user", Some(-0.5), None, 1.5, 0.8)
+                    }
+                )
+                .is_err()
+            );
             assert!(current(&conn, "user").unwrap().is_none());
         }
-        start_program_with_target(&mut conn, "user", Some(-0.5), None,
-            1.5, 0.8, "2026-01-01", prior, Some(70.0)).unwrap();
-        assert_eq!(current(&conn, "user").unwrap().unwrap().target_weight_kg, Some(70.0));
-        start_program_with_target(&mut conn, "user", Some(0.0), None,
-            1.5, 0.8, "2026-02-01", prior, Some(72.0)).unwrap();
+        start_program(
+            &mut conn,
+            &ProgramInput {
+                start: ProgramStart::Confirmed {
+                    started_on: "2026-01-01",
+                    prior: prior,
+                    target_weight_kg: Some(70.0),
+                },
+                ..ProgramInput::configuration("user", Some(-0.5), None, 1.5, 0.8)
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            current(&conn, "user").unwrap().unwrap().target_weight_kg,
+            Some(70.0)
+        );
+        start_program(
+            &mut conn,
+            &ProgramInput {
+                start: ProgramStart::Confirmed {
+                    started_on: "2026-02-01",
+                    prior: prior,
+                    target_weight_kg: Some(72.0),
+                },
+                ..ProgramInput::configuration("user", Some(0.0), None, 1.5, 0.8)
+            },
+        )
+        .unwrap();
         let history = crate::programs::timeline(&conn, "user", "2026-02-02").unwrap();
-        assert_eq!(history[0].goal.as_ref().unwrap().target_weight_kg, Some(70.0));
-        assert_eq!(history[1].goal.as_ref().unwrap().target_weight_kg, Some(72.0));
+        assert_eq!(
+            history[0].goal.as_ref().unwrap().target_weight_kg,
+            Some(70.0)
+        );
+        assert_eq!(
+            history[1].goal.as_ref().unwrap().target_weight_kg,
+            Some(72.0)
+        );
     }
 
     #[test]
@@ -294,22 +348,49 @@ mod tests {
         let mut conn = open_in_memory().unwrap();
         conn.execute("INSERT INTO users(id) VALUES ('user')", [])
             .unwrap();
-        conn.execute("INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)
-            VALUES ('first','user','2026-01-01T12:00:00Z','2026-01-01','UTC',80)", []).unwrap();
-        let first_id = set_goal(&mut conn, "user", -0.5, 1.5, 0.8).unwrap();
-        let first = check_in(&conn, "user", "2026-01-05", 2500.0, 80.0).unwrap();
+        conn.execute(
+            "INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)
+            VALUES ('first','user','2026-01-01T12:00:00Z','2026-01-01','UTC',80)",
+            [],
+        )
+        .unwrap();
+        let first_id = start_program(
+            &mut conn,
+            &ProgramInput::configuration("user", Some(-0.5), None, 1.5, 0.8),
+        )
+        .unwrap();
+        let first = check_in(
+            &conn,
+            &CheckInInput::boundary("user", "2026-01-05", 2500.0, 80.0),
+        )
+        .unwrap();
         assert_eq!(first.calories, 1950.0);
-        set_goal(&mut conn, "user", 0.0, 1.5, 0.8).unwrap();
+        start_program(
+            &mut conn,
+            &ProgramInput::configuration("user", Some(0.0), None, 1.5, 0.8),
+        )
+        .unwrap();
         assert_ne!(current(&conn, "user").unwrap().unwrap().id, first_id);
         assert_eq!(for_week(&conn, "user", "2026-01-05").unwrap(), Some(first));
         assert_eq!(
-            check_in(&conn, "user", "2026-01-12", 2500.0, 80.0)
-                .unwrap()
-                .calories,
+            check_in(
+                &conn,
+                &CheckInInput::boundary("user", "2026-01-12", 2500.0, 80.0)
+            )
+            .unwrap()
+            .calories,
             2500.0
         );
-        set_percent_goal(&mut conn, "user", -0.5, 1.5, 0.8).unwrap();
-        let percentage = check_in(&conn, "user", "2026-01-19", 2500.0, 80.0).unwrap();
+        start_program(
+            &mut conn,
+            &ProgramInput::configuration("user", None, Some(-0.5), 1.5, 0.8),
+        )
+        .unwrap();
+        let percentage = check_in(
+            &conn,
+            &CheckInInput::boundary("user", "2026-01-19", 2500.0, 80.0),
+        )
+        .unwrap();
         assert_eq!(percentage.calories, 2060.0);
         assert_eq!(
             current(&conn, "user").unwrap().unwrap().rate_percent_week,

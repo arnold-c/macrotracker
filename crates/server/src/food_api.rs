@@ -1,0 +1,492 @@
+//! Catalogue search, barcode lookup, favorites, detail and usage transport.
+use crate::request_context::no_content_or_not_found;
+use crate::{AppState, Owner, off};
+use axum::{
+    Json, Router,
+    extract::{Path, Query},
+    http::StatusCode,
+    routing::get,
+};
+use serde::{Deserialize, Serialize};
+use tracker_db::foods;
+
+#[derive(Clone, Serialize)]
+pub(crate) struct Food {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) brand: Option<String>,
+    pub(crate) source: String,
+}
+
+impl From<foods::FoodSummary> for Food {
+    fn from(food: foods::FoodSummary) -> Self {
+        let name = display_name(&food.name, &food.source);
+        Self {
+            id: food.id,
+            name,
+            brand: food.brand,
+            source: food.source,
+        }
+    }
+}
+
+/// Leave canonical names untouched; only format uppercase USDA display text.
+fn display_name(name: &str, source: &str) -> String {
+    if source != "usda"
+        || !name.chars().any(char::is_alphabetic)
+        || !name
+            .chars()
+            .filter(|c| c.is_alphabetic())
+            .all(|c| c.is_uppercase())
+    {
+        return name.into();
+    }
+    let mut start = true;
+    let mut formatted = String::new();
+    for c in name.chars() {
+        if c.is_alphabetic() {
+            if start {
+                formatted.extend(c.to_uppercase());
+            } else {
+                formatted.extend(c.to_lowercase());
+            }
+            start = false;
+        } else {
+            formatted.push(c);
+            if c.is_whitespace() || matches!(c, ',' | '-' | '/' | '(') {
+                start = true;
+            }
+        }
+    }
+    formatted
+}
+
+#[derive(Serialize)]
+struct SearchResponse {
+    custom: Vec<Food>,
+    common: Vec<Food>,
+    branded: Vec<Food>,
+}
+
+#[derive(Deserialize)]
+struct SearchParams {
+    q: String,
+    limit: Option<usize>,
+    sources: Option<String>,
+    time: Option<String>,
+    complete_macros: Option<bool>,
+}
+
+async fn search(
+    state: Owner,
+    Query(params): Query<SearchParams>,
+) -> Result<Json<SearchResponse>, StatusCode> {
+    let minute = params
+        .time
+        .as_deref()
+        .map(|time| tracker_db::diary::clock_minute(time).ok_or(StatusCode::BAD_REQUEST))
+        .transpose()?;
+    let limit = params.limit.unwrap_or(20).clamp(1, 50);
+    let sources = params
+        .sources
+        .unwrap_or_else(|| "usda,cnf,off,custom,recipe,import".into());
+    let selected: Vec<_> = sources.split(',').filter(|s| !s.is_empty()).collect();
+    if selected
+        .iter()
+        .any(|source| !["custom", "recipe", "import", "usda", "cnf", "off"].contains(source))
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let found = state
+        .db(move |conn, user_id| {
+            let mut groups = foods::SearchGroups::default();
+            for source in sources.split(',').filter(|s| !s.is_empty()) {
+                let found = foods::search_groups(
+                    conn,
+                    &foods::SearchQuery {
+                        sources: &[source],
+                        minute: minute,
+                        complete_macros: params.complete_macros.unwrap_or(false),
+                        ..foods::SearchQuery::new(user_id, &params.q, limit)
+                    },
+                )?;
+                groups.custom.extend(found.custom);
+                groups.common.extend(found.common);
+                groups.branded.extend(found.branded);
+            }
+            Ok(groups)
+        })
+        .await?;
+    Ok(Json(SearchResponse {
+        custom: found.custom.into_iter().map(Food::from).collect(),
+        common: found.common.into_iter().map(Food::from).collect(),
+        branded: found.branded.into_iter().map(Food::from).collect(),
+    }))
+}
+
+async fn list_favorites(state: Owner) -> Result<Json<Vec<String>>, StatusCode> {
+    Ok(Json(
+        state
+            .db(move |conn, user_id| foods::favorite_ids(conn, user_id))
+            .await?,
+    ))
+}
+
+async fn add_favorite(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
+    favorite(state, id, true).await
+}
+async fn remove_favorite(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
+    favorite(state, id, false).await
+}
+async fn favorite(state: Owner, id: String, value: bool) -> Result<StatusCode, StatusCode> {
+    no_content_or_not_found(
+        state
+            .db(move |conn, user_id| foods::set_favorite(conn, user_id, &id, value))
+            .await?,
+    )
+}
+
+async fn barcode(state: Owner, Path(code): Path<String>) -> Result<Json<Vec<Food>>, StatusCode> {
+    let base_url = std::env::var("TRACKER_OFF_BASE_URL")
+        .unwrap_or_else(|_| "https://world.openfoodfacts.org/api/v2/product".into());
+    barcode_with_source(state, code, &base_url).await
+}
+
+async fn barcode_with_source(
+    state: Owner,
+    code: String,
+    base_url: &str,
+) -> Result<Json<Vec<Food>>, StatusCode> {
+    let candidates = tracker_core::barcode::lookup_candidates(&code);
+    if candidates.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let local_candidates = candidates.clone();
+    let found = state
+        .clone()
+        .db(move |conn, user_id| {
+            let mut result = Vec::new();
+            for candidate in local_candidates {
+                for food in foods::barcode_matches_for_user(conn, user_id, &candidate)? {
+                    if !result
+                        .iter()
+                        .any(|existing: &foods::FoodSummary| existing.id == food.id)
+                    {
+                        result.push(food);
+                    }
+                }
+            }
+            result.sort_by_key(|food| match food.source.as_str() {
+                "custom" => 0,
+                "off" => 1,
+                _ => 2,
+            });
+            Ok(result)
+        })
+        .await?;
+    if !found.is_empty() {
+        return Ok(Json(found.into_iter().map(Food::from).collect()));
+    }
+    let scanned: String = code.chars().filter(char::is_ascii_digit).collect();
+    let Some(product) = off::lookup(&scanned, base_url)
+        .await
+        .map_err(|_| StatusCode::BAD_GATEWAY)?
+    else {
+        return Ok(Json(vec![]));
+    };
+    if !product
+        .barcodes
+        .iter()
+        .any(|gtin| candidates.contains(gtin))
+    {
+        return Ok(Json(vec![]));
+    }
+    let found = state
+        .db(move |conn, user_id| {
+            let gtin = &product.barcodes[0];
+            let inserted = foods::insert_food(conn, &product)?;
+            if let Some(id) = inserted {
+                Ok(vec![foods::FoodSummary {
+                    id,
+                    name: product.name,
+                    brand: product.brand,
+                    source: product.source.as_str().into(),
+                }])
+            } else {
+                foods::barcode_matches_for_user(conn, user_id, gtin)
+            }
+        })
+        .await?;
+    Ok(Json(found.into_iter().map(Food::from).collect()))
+}
+
+#[derive(Serialize)]
+struct Portion {
+    id: String,
+    name: String,
+    grams: f64,
+    is_label_serving: bool,
+}
+
+#[derive(Serialize)]
+struct NutrientDefinition {
+    key: &'static str,
+    name: &'static str,
+    unit: &'static str,
+}
+
+async fn nutrient_definitions() -> Json<Vec<NutrientDefinition>> {
+    Json(
+        tracker_core::nutrients::NUTRIENTS
+            .iter()
+            .map(|n| NutrientDefinition {
+                key: n.key,
+                name: n.name,
+                unit: n.unit.symbol(),
+            })
+            .collect(),
+    )
+}
+
+#[derive(Serialize)]
+struct NutrientAmount {
+    key: String,
+    amount_per_100g: f64,
+}
+
+#[derive(Serialize)]
+struct FoodDetail {
+    portion_reference: Option<tracker_db::custom_foods::PortionReference>,
+    name: String,
+    brand: Option<String>,
+    barcodes: Vec<String>,
+    portions: Vec<Portion>,
+    default_portion_id: String,
+    default_quantity: f64,
+    nutrients: Vec<NutrientAmount>,
+}
+
+#[derive(Deserialize)]
+struct FoodDetailParams {
+    time: Option<String>,
+}
+
+async fn food_detail(
+    state: Owner,
+    Path(id): Path<String>,
+    Query(params): Query<FoodDetailParams>,
+) -> Result<Json<FoodDetail>, StatusCode> {
+    let minute = params
+        .time
+        .as_deref()
+        .map(|time| tracker_db::diary::clock_minute(time).ok_or(StatusCode::BAD_REQUEST))
+        .transpose()?;
+    let detail = state
+        .db(move |conn, user_id| {
+            let Some(foods::DetailMetadata {
+                name,
+                brand,
+                portion_reference: reference,
+            }) = foods::detail_metadata(conn, user_id, &id)?
+            else {
+                return Ok(None);
+            };
+            let portion_reference = reference
+                .as_deref()
+                .map(serde_json::from_str)
+                .transpose()
+                .map_err(|_| tracker_db::rusqlite::Error::InvalidQuery)?;
+            let mut portions: Vec<_> = foods::portions(conn, &id)?
+                .into_iter()
+                .map(|p| Portion {
+                    id: p.id,
+                    name: p.name,
+                    grams: p.grams,
+                    is_label_serving: p.is_label_serving,
+                })
+                .collect();
+            portions.push(Portion {
+                id: foods::GRAMS_1_ID.into(),
+                name: "1 g".into(),
+                grams: 1.0,
+                is_label_serving: false,
+            });
+            portions.push(Portion {
+                id: foods::OUNCES_1_ID.into(),
+                name: "1 oz".into(),
+                grams: tracker_core::units::FoodUnit::Ounce
+                    .to_grams(1.0, None)
+                    .unwrap(),
+                is_label_serving: false,
+            });
+            portions.push(Portion {
+                id: foods::GRAMS_100_ID.into(),
+                name: "100 g".into(),
+                grams: 100.0,
+                is_label_serving: false,
+            });
+            let nutrients = foods::nutrients(conn, &id)?
+                .into_iter()
+                .map(|(key, amount_per_100g)| NutrientAmount {
+                    key,
+                    amount_per_100g,
+                })
+                .collect();
+            let usage = tracker_db::diary::last_used(
+                conn,
+                &tracker_db::diary::UsageQuery {
+                    minute: minute,
+                    ..tracker_db::diary::UsageQuery::latest(user_id, &id)
+                },
+            )?;
+            let default_portion_id = foods::default_portion_for_usage(
+                conn,
+                &id,
+                usage.as_ref().map(|usage| usage.portion_id.as_str()),
+            )?
+            .map_or_else(|| foods::GRAMS_1_ID.into(), |p| p.id);
+            let default_quantity = usage
+                .filter(|usage| usage.portion_id == default_portion_id)
+                .map_or(
+                    if default_portion_id == foods::GRAMS_1_ID {
+                        100.0
+                    } else {
+                        1.0
+                    },
+                    |usage| usage.quantity,
+                );
+            let barcodes = foods::barcodes(conn, &id)?;
+            Ok(Some(FoodDetail {
+                portion_reference,
+                name,
+                brand,
+                barcodes,
+                portions,
+                default_portion_id,
+                default_quantity,
+                nutrients,
+            }))
+        })
+        .await?;
+    detail.map(Json).ok_or(StatusCode::NOT_FOUND)
+}
+
+/// Reject client dates that disagree with the timestamp and IANA zone.
+/// The local date is fixed at entry time and never reinterpreted later.
+#[derive(Deserialize)]
+struct UsageParams {
+    ids: String,
+}
+
+async fn food_usage(
+    state: Owner,
+    Query(params): Query<UsageParams>,
+) -> Result<Json<std::collections::BTreeMap<String, Option<tracker_db::diary::LastUsed>>>, StatusCode>
+{
+    let ids: Vec<String> = params.ids.split(',').map(str::to_owned).collect();
+    if ids.len() > 500 || ids.iter().any(|id| id.is_empty() || id.len() > 100) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok(Json(
+        state
+            .db(move |conn, user_id| {
+                ids.into_iter()
+                    .map(|id| {
+                        tracker_db::diary::last_used(
+                            conn,
+                            &tracker_db::diary::UsageQuery::latest(user_id, &id),
+                        )
+                        .map(|usage| (id, usage))
+                    })
+                    .collect()
+            })
+            .await?,
+    ))
+}
+
+pub(crate) fn route() -> Router<AppState> {
+    Router::new()
+        .route("/api/v1/nutrients", get(nutrient_definitions))
+        .route("/api/v1/foods/search", get(search))
+        .route("/api/v1/favorites", get(list_favorites))
+        .route(
+            "/api/v1/favorites/{id}",
+            axum::routing::put(add_favorite).delete(remove_favorite),
+        )
+        .route("/api/v1/foods/barcode/{code}", get(barcode))
+        .route("/api/v1/foods/{id}", get(food_detail))
+        .route("/api/v1/foods/usage", get(food_usage))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{barcode_with_source, display_name, nutrient_definitions};
+    use crate::Owner;
+    use axum::{Json, Router, routing::get};
+    use std::sync::Arc;
+    #[test]
+    fn formats_only_uppercase_usda_names_for_display() {
+        assert_eq!(
+            display_name("EGG, CHICKEN, RAW", "usda"),
+            "Egg, Chicken, Raw"
+        );
+        assert_eq!(display_name("SOURDOUGH-BREAD", "usda"), "Sourdough-Bread");
+        assert_eq!(
+            display_name("Kellogg's Corn Flakes", "off"),
+            "Kellogg's Corn Flakes"
+        );
+        assert_eq!(display_name("iPhone BAR", "usda"), "iPhone BAR");
+    }
+    #[tokio::test]
+    async fn barcode_miss_is_cached_from_open_food_facts() {
+        let dir = tempfile::tempdir().unwrap();
+        let database = dir.path().join("tracker.sqlite");
+        tracker_db::open(&database).unwrap();
+        let state = Owner {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        };
+        let remote = Router::new().route(
+            "/api/v2/product/06407014.json",
+            get(|| async {
+                Json(serde_json::json!({"status":1,"product":{
+                    "code":"06407014","product_name":"All-Bran Buds","brands":"Kellogg's",
+                    "serving_size":"1 serving (30 g)","serving_quantity":30,
+                    "nutriments":{"energy-kcal_100g":250,"sodium_100g":0.2}
+                }}))
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/api/v2/product", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, remote).await.unwrap() });
+        let result = barcode_with_source(state.clone(), "06407014".into(), &base)
+            .await
+            .unwrap()
+            .0;
+        assert_eq!(result[0].name, "All-Bran Buds");
+        server.abort();
+        let cached = barcode_with_source(state, "06407014".into(), &base)
+            .await
+            .unwrap()
+            .0;
+        assert_eq!(
+            cached[0].id, result[0].id,
+            "second lookup must not use the network"
+        );
+    }
+    #[tokio::test]
+    async fn exposes_label_nutrient_units() {
+        let response = nutrient_definitions().await.0;
+        assert!(
+            response
+                .iter()
+                .any(|n| n.key == "energy" && n.unit == "kcal")
+        );
+        assert!(response.iter().any(|n| n.key == "sodium" && n.unit == "mg"));
+        assert!(
+            response
+                .iter()
+                .any(|n| n.key == "vitamin_d" && n.unit == "µg")
+        );
+    }
+}

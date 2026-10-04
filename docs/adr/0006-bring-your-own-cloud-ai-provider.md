@@ -14,6 +14,20 @@ with later Library staging review and exported nutrition preserved (ADR
 [0008](0008-background-workbook-library-reconstruction.md)). Local models
 were considered and deferred.
 
+## Administration and session authorization (implementation amendment)
+
+AI credentials, model routing and diagnostic payload logs are instance-wide
+administrative capabilities. Managing credentials/routing, enabling or
+browsing payload logs, and downloading their contents require a verified
+session for an enabled administrator account. Trusted-network access or the
+bootstrap owner ID alone grants no request identity or administrative access.
+Ordinary users may use the configured AI features and review redacted attempt
+reports, but cannot manage keys or read diagnostic payload logs. Personal
+Settings and Administration are separate navigation areas; references to AI
+settings below mean **Administration → AI**. This supersedes the original
+single-user trusted-network administration assumption, not provider behavior.
+See [authentication](../authentication.md) for account/session policy.
+
 The initial text-describe implementation supports these four providers
 with server-side catalogue matching after the model splits the text.
 Settings accepts multiple credentials per provider. The active credential
@@ -65,7 +79,7 @@ references to missing tokens stop startup rather than guessing a provider.
 ## Web-backed serving-size lookup
 
 `serving_lookup` is a separate opt-in task, not `recipe_url`. Assign an
-OpenRouter generative model in Settings → AI, reusing an existing token.
+OpenRouter generative model in Administration → AI, reusing an existing token.
 Unlike ordinary requests, this task explicitly enables the
 [web plugin](https://openrouter.ai/docs/guides/features/plugins/web-search)
 with `engine: exa` and at most three results. No separate search key or
@@ -167,17 +181,23 @@ No prompts, responses or secret values are included in those metadata records.
 A credential's last-used timestamp records an attempt, not success.
 
 To temporarily inspect **request and response payloads for every AI task**,
-use **Settings → AI → AI debug logging → Enable detailed AI payload logging**.
+use **Administration → AI → AI debug logging → Enable detailed AI payload logging**.
 The server-wide toggle applies immediately without a restart. It is deliberately
 held in memory, separate from credentials and database preferences: logging is
-always off after a restart, even if `TRACKER_AI_DEBUG_LOG` is set. Anyone with
-access to this trusted-network server can control it, as with AI credentials.
+always off after a restart, even if `TRACKER_AI_DEBUG_LOG` is set. Only an
+enabled administrator's verified session can control it or browse/download
+payload logs, as with AI credentials. Ordinary users cannot access these
+administrative endpoints.
 
 The default base path is `.env/ai-debug.jsonl`. The optional non-secret launch
 setting `TRACKER_AI_DEBUG_LOG` overrides that base path; it **no longer enables
 logging**. Each UTC date gets a separate file, for example
-`.env/ai-debug-2026-09-30.jsonl`. Multiple sessions on a date append to the same
-file. Midnight switches files on the next write without resetting the session
+`.env/ai-debug-2026-09-30.jsonl` for unscoped setup calls. Authenticated calls
+use a separate hashed owner path, e.g.
+`.env/ai-debug-user-<owner-hash>-2026-09-30.jsonl`. Ownership comes from verified
+sessions or background-job ownership, including spawned classifier decisions.
+Owner IDs are never interpolated directly into paths. Multiple sessions for
+the same owner on a date append to that owner's file. Midnight switches files on the next write without resetting the session
 expiry or byte budget. A call crossing midnight can have its request and
 response in different daily files, correlated by the same `call_id`.
 

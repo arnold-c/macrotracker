@@ -1,15 +1,13 @@
 //! Text description is parsed by a cloud model; food matches are resolved
 //! locally. Model output is never trusted as a food ID or written to storage.
-use crate::request_context::OwnerState as State;
+use crate::food_api::Food;
 use axum::{Json, http::StatusCode};
 use serde::{Deserialize, Serialize};
 use tracker_db::foods;
 
 use crate::{
-    AppState, Food,
-    ai,
+    Owner, ai,
     food_classifier::{Recommendation, Status as ClassifierStatus},
-    with_db,
 };
 
 #[derive(Deserialize)]
@@ -47,13 +45,25 @@ pub struct Proposal {
 const INSTRUCTIONS: &str = "Split the described food into separate ingredients eaten. Return only JSON {\"items\":[{\"search\":string,\"amount\":number,\"unit\":string,\"source_text\":string}]}. Every item needs a specific food name, a positive numeric amount, a NON-EMPTY unit, and the EXACT original ingredient text including its amount copied verbatim into source_text. For comma-, semicolon- or newline-separated ingredient lists, copy each whole ingredient entry into source_text and return one item per entry in order. You may correct spelling in search, NEVER in source_text. Preserve explicit units such as g, oz, slice, tbsp and cup, even without a space between number and unit: 150g means 150 g, NOT 1 piece or 1 serving. For counted foods without a stated size use piece; do not guess large or medium. Only when the amount is unspecified use 1 serving. Never use an empty unit. Do not invent foods, weights or sizes. Examples: 150g foccacia, 70g fried mortadella -> {\"items\":[{\"search\":\"focaccia\",\"amount\":150,\"unit\":\"g\",\"source_text\":\"150g foccacia\"},{\"search\":\"fried mortadella\",\"amount\":70,\"unit\":\"g\",\"source_text\":\"70g fried mortadella\"}]}. two eggs and a slice of sourdough bread -> {\"items\":[{\"search\":\"egg\",\"amount\":2,\"unit\":\"piece\",\"source_text\":\"two eggs\"},{\"search\":\"sourdough bread\",\"amount\":1,\"unit\":\"slice\",\"source_text\":\"a slice of sourdough bread\"}]}. No explanations.";
 
 fn validate(result: &ModelResult) -> Result<(), &'static str> {
-    if result.items.is_empty() || result.items.len() > 20 { return Err("invalid_item_count"); }
+    if result.items.is_empty() || result.items.len() > 20 {
+        return Err("invalid_item_count");
+    }
     for item in &result.items {
-        if item.search.trim().is_empty() { return Err("empty_search"); }
-        if item.search.len() > 120 { return Err("search_too_long"); }
-        if !item.amount.is_finite() || item.amount <= 0.0 || item.amount > 10000.0 { return Err("invalid_amount"); }
-        if item.unit.trim().is_empty() { return Err("empty_unit"); }
-        if item.unit.len() > 40 { return Err("unit_too_long"); }
+        if item.search.trim().is_empty() {
+            return Err("empty_search");
+        }
+        if item.search.len() > 120 {
+            return Err("search_too_long");
+        }
+        if !item.amount.is_finite() || item.amount <= 0.0 || item.amount > 10000.0 {
+            return Err("invalid_amount");
+        }
+        if item.unit.trim().is_empty() {
+            return Err("empty_unit");
+        }
+        if item.unit.len() > 40 {
+            return Err("unit_too_long");
+        }
     }
     Ok(())
 }
@@ -79,21 +89,39 @@ fn validate_input(result: &ModelResult, text: &str) -> Result<(), &'static str> 
     validate(result)?;
     for item in &result.items {
         let source = item.source_text.trim();
-        if source.is_empty() { return Err("missing_source_text"); }
-        if !text.contains(source) { return Err("source_text_not_in_input"); }
+        if source.is_empty() {
+            return Err("missing_source_text");
+        }
+        if !text.contains(source) {
+            return Err("source_text_not_in_input");
+        }
         if let Some(grams) = stated_grams(source) {
-            if !grams.is_finite() || grams <= 0.0 || grams > 10000.0 { return Err("invalid_source_mass"); }
+            if !grams.is_finite() || grams <= 0.0 || grams > 10000.0 {
+                return Err("invalid_source_mass");
+            }
         }
     }
     // For an unambiguous mass list, never accept omitted, merged, duplicated,
     // truncated or reordered source entries. This also grounds corrected names
     // in the right weight instead of relying on model-supplied amounts.
-    let sources: Vec<_> = text.split([',', ';', '\n']).map(str::trim).filter(|s| !s.is_empty()).collect();
+    let sources: Vec<_> = text
+        .split([',', ';', '\n'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
     let mass_list = sources.iter().all(|source| {
         let lower = source.to_ascii_lowercase();
-        stated_grams(source).is_some() && ![" and ", " with ", " plus ", " & "].iter().any(|separator| lower.contains(separator))
+        stated_grams(source).is_some()
+            && ![" and ", " with ", " plus ", " & "]
+                .iter()
+                .any(|separator| lower.contains(separator))
     });
-    if mass_list && !sources.iter().copied().eq(result.items.iter().map(|item| item.source_text.trim())) {
+    if mass_list
+        && !sources
+            .iter()
+            .copied()
+            .eq(result.items.iter().map(|item| item.source_text.trim()))
+    {
         return Err("source_items_mismatch");
     }
     Ok(())
@@ -120,104 +148,150 @@ type DescribeError = (StatusCode, Json<FailureBody>);
 fn parsing_error(code: StatusCode, trace: ai::RequestTrace) -> DescribeError {
     let message = if code == StatusCode::SERVICE_UNAVAILABLE {
         "No usable AI credential for text parsing. Check Settings → AI. No catalogue matching or food decisions ran."
-    } else if trace.attempts.iter().any(|attempt| attempt.reason == Some("timeout")) {
+    } else if trace
+        .attempts
+        .iter()
+        .any(|attempt| attempt.reason == Some("timeout"))
+    {
         "Text parsing timed out before a complete response was received. Try a faster parser or configure a fallback in Settings → AI. No catalogue matching or food decisions ran."
     } else {
         "Text parsing did not return a valid food list. Inspect the attempts below and check the parser model in Settings → AI. No catalogue matching or food decisions ran."
     };
-    (code, Json(FailureBody { message, parsing: Some(trace) }))
+    (
+        code,
+        Json(FailureBody {
+            message,
+            parsing: Some(trace),
+        }),
+    )
 }
 
 #[cfg(test)]
 use crate::ai_key::{Active, Provider};
 
-#[cfg(test)]
-async fn parse(text: &str, active: &Active, url: &str) -> Result<ModelResult, StatusCode> {
-    ai::complete(INSTRUCTIONS, text, None, active, url).await
-}
-
 pub async fn describe(
-    State(state): State<AppState>,
+    state: Owner,
     Json(request): Json<Request>,
 ) -> Result<Json<Vec<Proposal>>, DescribeError> {
     let text = request.text.trim();
     if text.is_empty() || text.len() > 2000 {
-        return Err((StatusCode::BAD_REQUEST, Json(FailureBody {
-            message: "Enter a non-empty, short food description.", parsing: None,
-        })));
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(FailureBody {
+                message: "Enter a non-empty, short food description.",
+                parsing: None,
+            }),
+        ));
     }
     proposals(state, text).await.map(Json)
 }
 
 /// Shared parser, catalogue matching, classifier and fallback for workbook jobs.
-pub async fn proposals(state: AppState, text: &str) -> Result<Vec<Proposal>, DescribeError> {
-    let parsed = ai::request_checked("describe", INSTRUCTIONS, text, None, |result| validate_input(result, text)).await;
-    let result = preserve_stated_masses(parsed.result.map_err(|code| parsing_error(code, parsed.trace.clone()))?);
+pub async fn proposals(state: Owner, text: &str) -> Result<Vec<Proposal>, DescribeError> {
+    let parsed = ai::request(
+        "describe",
+        ai::RequestInput::Text {
+            prompt: INSTRUCTIONS,
+            text: text,
+            image: None,
+        },
+        |result| validate_input(result, text),
+    )
+    .await;
+    let result = preserve_stated_masses(
+        parsed
+            .result
+            .map_err(|code| parsing_error(code, parsed.trace.clone()))?,
+    );
     let mut proposals = match_items(state, result, |state, query, candidates| async move {
         crate::food_classifier::recommend(state, &query, &candidates).await
-    }).await.map_err(|code| (code, Json(FailureBody {
-        message: "Could not finish catalogue matching. No diary entries were saved.", parsing: Some(parsed.trace.clone()),
-    })))?;
-    for proposal in &mut proposals { proposal.parsing = Some(parsed.trace.clone()); }
+    })
+    .await
+    .map_err(|code| {
+        (
+            code,
+            Json(FailureBody {
+                message: "Could not finish catalogue matching. No diary entries were saved.",
+                parsing: Some(parsed.trace.clone()),
+            }),
+        )
+    })?;
+    for proposal in &mut proposals {
+        proposal.parsing = Some(parsed.trace.clone());
+    }
     Ok(proposals)
 }
 
 /// Each parsed item gets its own database candidate list and independent
 /// classifier decision. Only ranking changes; stated amounts are preserved.
 async fn match_items<Fut>(
-    state: AppState,
+    state: Owner,
     result: ModelResult,
-    mut recommend: impl FnMut(AppState, String, Vec<Food>) -> Fut,
+    mut recommend: impl FnMut(Owner, String, Vec<Food>) -> Fut,
 ) -> Result<Vec<Proposal>, StatusCode>
 where
     Fut: std::future::Future<Output = Result<Recommendation, StatusCode>> + Send + 'static,
 {
-    let user_id = state.user_id.clone();
-    let mut proposals: Vec<Proposal> = with_db(state.clone(), move |conn| {
-        result
-            .items
-            .into_iter()
-            .map(|item| {
-                let groups = foods::search_groups(conn, &user_id, &item.search, 5)?;
-                let matches = groups
-                    .custom
-                    .into_iter()
-                    .chain(groups.common)
-                    .chain(groups.branded)
-                    .map(Food::from)
-                    .collect();
-                Ok(Proposal {
-                    search: item.search,
-                    amount: item.amount,
-                    unit: item.unit,
-                    source_grams: stated_grams(&item.source_text),
-                    source_text: item.source_text,
-                    matches,
-                    classifier: Recommendation::skipped(ClassifierStatus::NoCandidates),
-                    parsing: None,
+    let mut proposals: Vec<Proposal> = state
+        .clone()
+        .db(move |conn, user_id| {
+            result
+                .items
+                .into_iter()
+                .map(|item| {
+                    let groups = foods::search_groups(
+                        conn,
+                        &foods::SearchQuery::new(user_id, &item.search, 5),
+                    )?;
+                    let matches = groups
+                        .custom
+                        .into_iter()
+                        .chain(groups.common)
+                        .chain(groups.branded)
+                        .map(Food::from)
+                        .collect();
+                    Ok(Proposal {
+                        search: item.search,
+                        amount: item.amount,
+                        unit: item.unit,
+                        source_grams: stated_grams(&item.source_text),
+                        source_text: item.source_text,
+                        matches,
+                        classifier: Recommendation::skipped(ClassifierStatus::NoCandidates),
+                        parsing: None,
+                    })
                 })
-            })
-            .collect()
-    })
-    .await?;
+                .collect()
+        })
+        .await?;
     // Keep independent item decisions, but do not add all their latencies.
     // Limit in-flight decisions to avoid flooding a provider with 20 requests.
     let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(3));
     let mut decisions = tokio::task::JoinSet::new();
     for (index, proposal) in proposals.iter().enumerate() {
-        if proposal.matches.is_empty() { continue; }
-        let future = recommend(state.clone(), proposal.search.clone(), proposal.matches.clone());
+        if proposal.matches.is_empty() {
+            continue;
+        }
+        let future = recommend(
+            state.clone(),
+            proposal.search.clone(),
+            proposal.matches.clone(),
+        );
         let semaphore = semaphore.clone();
         let user = state.user_id.to_string();
         decisions.spawn(crate::ai_debug::USER.scope(user, async move {
-            let _permit = semaphore.acquire_owned().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            let _permit = semaphore
+                .acquire_owned()
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
             Ok::<_, StatusCode>((index, future.await))
         }));
     }
     while let Some(decision) = decisions.join_next().await {
         let (index, result) = decision.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)??;
         let proposal = &mut proposals[index];
-        let mut recommendation = result.unwrap_or_else(|_| Recommendation::skipped(ClassifierStatus::Failed));
+        let mut recommendation =
+            result.unwrap_or_else(|_| Recommendation::skipped(ClassifierStatus::Failed));
         if let Some(id) = &recommendation.food_id {
             if let Some(index) = proposal.matches.iter().position(|food| food.id == *id) {
                 let food = proposal.matches.remove(index);
@@ -243,90 +317,199 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
-        conn.execute("INSERT INTO users(id) VALUES ('user')", []).unwrap();
-        let food = |name: &str| foods::insert_food(&conn, &foods::NewFood {
-            source: tracker_core::food::FoodSource::Cnf, source_id: Some(name.into()),
-            name: name.into(), brand: None, aliases: None, nutrients: vec![], portions: vec![], barcodes: vec![],
-        }).unwrap().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
+            .unwrap();
+        let food = |name: &str| {
+            foods::insert_food(
+                &conn,
+                &foods::NewFood {
+                    source: tracker_core::food::FoodSource::Cnf,
+                    source_id: Some(name.into()),
+                    name: name.into(),
+                    brand: None,
+                    aliases: None,
+                    nutrients: vec![],
+                    portions: vec![],
+                    barcodes: vec![],
+                },
+            )
+            .unwrap()
+            .unwrap()
+        };
         let egg_raw = food("Egg raw");
         let egg_boiled = food("Egg boiled");
         let banana_raw = food("Banana raw");
         let banana_dried = food("Banana dried");
-        let state = AppState { database: Arc::new(database), user_id: "user".into() };
-        let parsed = || ModelResult { items: vec![
-            ModelItem { search: "egg".into(), amount: 2.0, unit: "large".into(), source_text: "two large eggs".into() },
-            ModelItem { search: "banana".into(), amount: 175.0, unit: "g".into(), source_text: "175g banana".into() },
-            ModelItem { search: "nonexistent".into(), amount: 1.0, unit: "serving".into(), source_text: "nonexistent".into() },
-        ] };
+        let state = Owner {
+            database: Arc::new(database),
+            user_id: "user".into(),
+        };
+        let parsed = || ModelResult {
+            items: vec![
+                ModelItem {
+                    search: "egg".into(),
+                    amount: 2.0,
+                    unit: "large".into(),
+                    source_text: "two large eggs".into(),
+                },
+                ModelItem {
+                    search: "banana".into(),
+                    amount: 175.0,
+                    unit: "g".into(),
+                    source_text: "175g banana".into(),
+                },
+                ModelItem {
+                    search: "nonexistent".into(),
+                    amount: 1.0,
+                    unit: "serving".into(),
+                    source_text: "nonexistent".into(),
+                },
+            ],
+        };
         let seen = Arc::new(Mutex::new(vec![]));
         let calls = seen.clone();
         let chosen_egg = egg_boiled.clone();
         let chosen_banana = banana_dried.clone();
         let proposals = match_items(state.clone(), parsed(), move |_, query, candidates| {
-            let chosen = if query == "egg" { chosen_egg.clone() } else { chosen_banana.clone() };
+            let chosen = if query == "egg" {
+                chosen_egg.clone()
+            } else {
+                chosen_banana.clone()
+            };
             // The decision model receives only that food's catalogue options.
             assert_eq!(candidates.len(), 2);
-            assert!(candidates.iter().all(|food| food.name.to_lowercase().contains(&query)));
+            assert!(
+                candidates
+                    .iter()
+                    .all(|food| food.name.to_lowercase().contains(&query))
+            );
             assert!(candidates.iter().any(|food| food.id == chosen));
             calls.lock().unwrap().push(query);
-            async move { Ok(Recommendation { food_id: Some(chosen), status: ClassifierStatus::Recommended, trace: None }) }
-        }).await.unwrap();
+            async move {
+                Ok(Recommendation {
+                    food_id: Some(chosen),
+                    status: ClassifierStatus::Recommended,
+                    trace: None,
+                })
+            }
+        })
+        .await
+        .unwrap();
         assert_eq!(*seen.lock().unwrap(), ["egg", "banana"]);
         assert_eq!(proposals[0].matches[0].id, egg_boiled);
         assert_eq!(proposals[1].matches[0].id, banana_dried);
-        assert_eq!((proposals[0].amount, proposals[0].unit.as_str()), (2.0, "large"));
-        assert_eq!((proposals[1].amount, proposals[1].unit.as_str()), (175.0, "g"));
+        assert_eq!(
+            (proposals[0].amount, proposals[0].unit.as_str()),
+            (2.0, "large")
+        );
+        assert_eq!(
+            (proposals[1].amount, proposals[1].unit.as_str()),
+            (175.0, "g")
+        );
         assert_eq!(proposals[1].source_text, "175g banana");
         assert_eq!(proposals[1].source_grams, Some(175.0));
         assert_eq!(proposals[0].source_text, "two large eggs");
         assert_eq!(proposals[0].source_grams, None);
         assert!(proposals[2].matches.is_empty());
-        assert_eq!(proposals[0].classifier.status, ClassifierStatus::Recommended);
-        assert_eq!(proposals[2].classifier.status, ClassifierStatus::NoCandidates);
-        for decision in [Err(StatusCode::BAD_GATEWAY), Ok(Recommendation::skipped(ClassifierStatus::Abstained)),
-            Ok(Recommendation { food_id: Some("invented-id".into()), status: ClassifierStatus::Recommended, trace: None })] {
+        assert_eq!(
+            proposals[0].classifier.status,
+            ClassifierStatus::Recommended
+        );
+        assert_eq!(
+            proposals[2].classifier.status,
+            ClassifierStatus::NoCandidates
+        );
+        for decision in [
+            Err(StatusCode::BAD_GATEWAY),
+            Ok(Recommendation::skipped(ClassifierStatus::Abstained)),
+            Ok(Recommendation {
+                food_id: Some("invented-id".into()),
+                status: ClassifierStatus::Recommended,
+                trace: None,
+            }),
+        ] {
             let proposals = match_items(state.clone(), parsed(), move |_, _, _| {
                 let decision = decision.clone();
                 async move { decision }
-            }).await.unwrap();
+            })
+            .await
+            .unwrap();
             assert_eq!(proposals[0].matches[0].id, egg_raw);
             assert_eq!(proposals[1].matches[0].id, banana_raw);
         }
-        assert_eq!(conn.query_row("SELECT count(*) FROM log_entries", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+        assert_eq!(
+            conn.query_row("SELECT count(*) FROM log_entries", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
     }
 
     #[tokio::test]
     async fn item_decisions_overlap_but_are_bounded_and_keep_original_order() {
-        use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
         let conn = tracker_db::open(&database).unwrap();
         conn.execute_batch("INSERT INTO users(id) VALUES ('user'); INSERT INTO foods(id,source,name) VALUES ('egg','cnf','Egg');").unwrap();
-        let state = AppState { database: Arc::new(database), user_id: "user".into() };
+        let state = Owner {
+            database: Arc::new(database),
+            user_id: "user".into(),
+        };
         let current = Arc::new(AtomicUsize::new(0));
         let peak = Arc::new(AtomicUsize::new(0));
         let tracked = current.clone();
         let high = peak.clone();
         let mut next = 0;
-        let proposals = match_items(state, ModelResult { items: (1..=7).map(|number| ModelItem {
-            search: "egg".into(), amount: number as f64, unit: "large".into(), source_text: format!("{number} large eggs"),
-        }).collect() }, move |_, _, _| {
-            let current = tracked.clone();
-            let peak = high.clone();
-            next += 1;
-            let delay = if next % 3 == 1 { 30 } else { 5 };
-            async move {
-                let active = current.fetch_add(1, Ordering::SeqCst) + 1;
-                peak.fetch_max(active, Ordering::SeqCst);
-                tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
-                current.fetch_sub(1, Ordering::SeqCst);
-                Ok(Recommendation { food_id: Some("egg".into()), status: ClassifierStatus::Recommended, trace: None })
-            }
-        }).await.unwrap();
+        let proposals = match_items(
+            state,
+            ModelResult {
+                items: (1..=7)
+                    .map(|number| ModelItem {
+                        search: "egg".into(),
+                        amount: number as f64,
+                        unit: "large".into(),
+                        source_text: format!("{number} large eggs"),
+                    })
+                    .collect(),
+            },
+            move |_, _, _| {
+                let current = tracked.clone();
+                let peak = high.clone();
+                next += 1;
+                let delay = if next % 3 == 1 { 30 } else { 5 };
+                async move {
+                    let active = current.fetch_add(1, Ordering::SeqCst) + 1;
+                    peak.fetch_max(active, Ordering::SeqCst);
+                    tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+                    current.fetch_sub(1, Ordering::SeqCst);
+                    Ok(Recommendation {
+                        food_id: Some("egg".into()),
+                        status: ClassifierStatus::Recommended,
+                        trace: None,
+                    })
+                }
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(peak.load(Ordering::SeqCst), 3);
         assert_eq!(current.load(Ordering::SeqCst), 0);
-        assert_eq!(proposals.iter().map(|proposal| proposal.amount).collect::<Vec<_>>(), [1., 2., 3., 4., 5., 6., 7.]);
-        assert!(proposals.iter().all(|proposal| proposal.classifier.status == ClassifierStatus::Recommended));
+        assert_eq!(
+            proposals
+                .iter()
+                .map(|proposal| proposal.amount)
+                .collect::<Vec<_>>(),
+            [1., 2., 3., 4., 5., 6., 7.]
+        );
+        assert!(
+            proposals
+                .iter()
+                .all(|proposal| proposal.classifier.status == ClassifierStatus::Recommended)
+        );
     }
 
     #[test]
@@ -336,13 +519,21 @@ mod tests {
             {"search":"sourdough bread", "amount":1, "unit":""},
             {"search":"butter", "amount":15, "unit":"g"},
             {"search":"ketchup", "amount":1, "unit":"tbsp"},
-        ]})).unwrap();
+        ]}))
+        .unwrap();
         assert_eq!(validate(&result), Err("empty_unit"));
         result.items[0].unit = "piece".into();
         assert_eq!(validate(&result), Err("empty_unit"));
         result.items[1].unit = "slice".into();
         assert_eq!(validate(&result), Ok(()));
-        assert_eq!(result.items.iter().map(|item| item.amount).collect::<Vec<_>>(), [2., 1., 15., 1.]);
+        assert_eq!(
+            result
+                .items
+                .iter()
+                .map(|item| item.amount)
+                .collect::<Vec<_>>(),
+            [2., 1., 15., 1.]
+        );
         result.items[0].unit = " \n ".into();
         assert_eq!(validate(&result), Err("empty_unit"));
         result.items[0].unit = "piece".into();
@@ -350,17 +541,25 @@ mod tests {
         assert_eq!(validate(&result), Err("invalid_amount"));
         let missing: ModelResult = serde_json::from_value(serde_json::json!({"items":[
             {"search":"egg", "amount":2}
-        ]})).unwrap();
+        ]}))
+        .unwrap();
         assert_eq!(validate(&missing), Err("empty_unit"));
     }
 
     const MASS_DESCRIPTION: &str = "150g foccacia, 70g fried mortadella, 10g dijon, 10g homemade mayonnaise, 20g arugula, 40g provolone";
 
     fn wrong_mass_proposal() -> ModelResult {
-        ModelResult { items: MASS_DESCRIPTION.split(", ").map(|source| ModelItem {
-            search: source.split_once(' ').unwrap().1.into(),
-            amount: 1.0, unit: "piece".into(), source_text: source.into(),
-        }).collect() }
+        ModelResult {
+            items: MASS_DESCRIPTION
+                .split(", ")
+                .map(|source| ModelItem {
+                    search: source.split_once(' ').unwrap().1.into(),
+                    amount: 1.0,
+                    unit: "piece".into(),
+                    source_text: source.into(),
+                })
+                .collect(),
+        }
     }
 
     #[test]
@@ -370,7 +569,14 @@ mod tests {
         result.items[0].search = "focaccia".into();
         assert_eq!(validate_input(&result, MASS_DESCRIPTION), Ok(()));
         let result = preserve_stated_masses(result);
-        assert_eq!(result.items.iter().map(|item| item.amount).collect::<Vec<_>>(), [150., 70., 10., 10., 20., 40.]);
+        assert_eq!(
+            result
+                .items
+                .iter()
+                .map(|item| item.amount)
+                .collect::<Vec<_>>(),
+            [150., 70., 10., 10., 20., 40.]
+        );
         assert!(result.items.iter().all(|item| item.unit == "g"));
         assert_eq!(result.items[0].source_text, "150g foccacia");
         assert_eq!(result.items[0].search, "focaccia");
@@ -380,53 +586,102 @@ mod tests {
     fn mass_sources_must_cover_the_original_list_exactly() {
         let mut result = wrong_mass_proposal();
         result.items[0].source_text.clear();
-        assert_eq!(validate_input(&result, MASS_DESCRIPTION), Err("missing_source_text"));
+        assert_eq!(
+            validate_input(&result, MASS_DESCRIPTION),
+            Err("missing_source_text")
+        );
         result.items[0].source_text = "150g focaccia".into();
-        assert_eq!(validate_input(&result, MASS_DESCRIPTION), Err("source_text_not_in_input"));
+        assert_eq!(
+            validate_input(&result, MASS_DESCRIPTION),
+            Err("source_text_not_in_input")
+        );
         result.items[0].source_text = "foccacia".into();
-        assert_eq!(validate_input(&result, MASS_DESCRIPTION), Err("source_items_mismatch"));
+        assert_eq!(
+            validate_input(&result, MASS_DESCRIPTION),
+            Err("source_items_mismatch")
+        );
         let mut result = wrong_mass_proposal();
         result.items.pop();
-        assert_eq!(validate_input(&result, MASS_DESCRIPTION), Err("source_items_mismatch"));
+        assert_eq!(
+            validate_input(&result, MASS_DESCRIPTION),
+            Err("source_items_mismatch")
+        );
         let mut result = wrong_mass_proposal();
         result.items.swap(0, 1);
-        assert_eq!(validate_input(&result, MASS_DESCRIPTION), Err("source_items_mismatch"));
+        assert_eq!(
+            validate_input(&result, MASS_DESCRIPTION),
+            Err("source_items_mismatch")
+        );
         let mut result = wrong_mass_proposal();
         result.items[1].source_text = result.items[0].source_text.clone();
-        assert_eq!(validate_input(&result, MASS_DESCRIPTION), Err("source_items_mismatch"));
+        assert_eq!(
+            validate_input(&result, MASS_DESCRIPTION),
+            Err("source_items_mismatch")
+        );
     }
 
     #[test]
     fn explicit_mass_units_are_scaled_without_guessing_household_weights() {
-        for (source, grams) in [("150g bread", 150.), ("70 G mortadella", 70.),
-            ("10 grams dijon", 10.), (".5kg flour", 500.), ("2 ounces cheese", 56.69904625),
-            ("1 lb meat", 453.59237)] {
+        for (source, grams) in [
+            ("150g bread", 150.),
+            ("70 G mortadella", 70.),
+            ("10 grams dijon", 10.),
+            (".5kg flour", 500.),
+            ("2 ounces cheese", 56.69904625),
+            ("1 lb meat", 453.59237),
+        ] {
             assert_eq!(stated_grams(source), Some(grams));
         }
-        for source in ["2 eggs", "1 piece bread", "10ml dijon", "150g", "150garlic cloves", "bread (150g)"] {
+        for source in [
+            "2 eggs",
+            "1 piece bread",
+            "10ml dijon",
+            "150g",
+            "150garlic cloves",
+            "bread (150g)",
+        ] {
             assert_eq!(stated_grams(source), None);
         }
         let result: ModelResult = serde_json::from_value(serde_json::json!({"items":[
             {"search":"egg","amount":2,"unit":"piece","source_text":"two eggs"},
             {"search":"bread","amount":1,"unit":"slice","source_text":"a slice of bread"}
-        ]})).unwrap();
-        assert_eq!(validate_input(&result, "two eggs and a slice of bread"), Ok(()));
+        ]}))
+        .unwrap();
+        assert_eq!(
+            validate_input(&result, "two eggs and a slice of bread"),
+            Ok(())
+        );
         let result = preserve_stated_masses(result);
-        assert_eq!((result.items[0].amount, result.items[0].unit.as_str()), (2., "piece"));
+        assert_eq!(
+            (result.items[0].amount, result.items[0].unit.as_str()),
+            (2., "piece")
+        );
         let prose: ModelResult = serde_json::from_value(serde_json::json!({"items":[
             {"search":"rice","amount":1,"unit":"piece","source_text":"150g rice"},
             {"search":"chicken","amount":1,"unit":"piece","source_text":"100g chicken"}
-        ]})).unwrap();
+        ]}))
+        .unwrap();
         assert_eq!(validate_input(&prose, "150g rice and 100g chicken"), Ok(()));
         let prose = preserve_stated_masses(prose);
-        assert_eq!(prose.items.iter().map(|item| item.amount).collect::<Vec<_>>(), [150., 100.]);
+        assert_eq!(
+            prose
+                .items
+                .iter()
+                .map(|item| item.amount)
+                .collect::<Vec<_>>(),
+            [150., 100.]
+        );
         let result = wrong_mass_proposal();
         let text = MASS_DESCRIPTION.replace(", ", ";\n");
         assert_eq!(validate_input(&result, &text), Ok(()));
         let invalid: ModelResult = serde_json::from_value(serde_json::json!({"items":[
             {"search":"bread","amount":1,"unit":"g","source_text":"0g bread"}
-        ]})).unwrap();
-        assert_eq!(validate_input(&invalid, "0g bread"), Err("invalid_source_mass"));
+        ]}))
+        .unwrap();
+        assert_eq!(
+            validate_input(&invalid, "0g bread"),
+            Err("invalid_source_mass")
+        );
     }
 
     #[tokio::test]
@@ -439,18 +694,44 @@ mod tests {
         }));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
-        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
         let attempt = |model: &str, fallback| PlannedAttempt {
-            selection: ModelSelection { provider: Provider::Openrouter, model: model.into() },
-            credential: Some(Active { id: "parser".into(), provider: Provider::Openrouter, secret: "secret".into(), model: model.into() }),
+            selection: ModelSelection {
+                provider: Provider::Openrouter,
+                model: model.into(),
+            },
+            credential: Some(Active {
+                id: "parser".into(),
+                provider: Provider::Openrouter,
+                secret: "secret".into(),
+                model: model.into(),
+            }),
             fallback,
         };
-        let result = ai::request_checked_with("describe", vec![attempt("bad_source", false), attempt("backup", true)],
-            INSTRUCTIONS, "150g foccacia", |result| validate_input(result, "150g foccacia"), |_| url.clone()).await;
-        assert_eq!(result.trace.attempts[0].validation_error, Some("source_items_mismatch"));
+        let result = ai::fixtures::execute(
+            "describe",
+            vec![attempt("bad_source", false), attempt("backup", true)],
+            ai::RequestInput::Text {
+                prompt: INSTRUCTIONS,
+                text: "150g foccacia",
+                image: None,
+            },
+            |result| validate_input(result, "150g foccacia"),
+            |_| url.clone(),
+        )
+        .await;
+        assert_eq!(
+            result.trace.attempts[0].validation_error,
+            Some("source_items_mismatch")
+        );
         assert_eq!(result.trace.attempts[1].outcome, "succeeded");
         let result = preserve_stated_masses(result.result.unwrap());
-        assert_eq!((result.items[0].amount, result.items[0].unit.as_str()), (150., "g"));
+        assert_eq!(
+            (result.items[0].amount, result.items[0].unit.as_str()),
+            (150., "g")
+        );
         server.abort();
     }
 
@@ -476,30 +757,79 @@ mod tests {
         }));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
-        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
         let attempt = |model: &str, fallback: bool| PlannedAttempt {
-            selection: ModelSelection { provider: Provider::Openrouter, model: model.into() },
-            credential: Some(Active { id: "parser".into(), provider: Provider::Openrouter, secret: "secret".into(), model: model.into() }),
+            selection: ModelSelection {
+                provider: Provider::Openrouter,
+                model: model.into(),
+            },
+            credential: Some(Active {
+                id: "parser".into(),
+                provider: Provider::Openrouter,
+                secret: "secret".into(),
+                model: model.into(),
+            }),
             fallback,
         };
-        let result: ai::TracedResult<ModelResult> = ai::request_checked_with("describe",
-            vec![attempt("missing_unit", false), attempt("backup", true)], INSTRUCTIONS, "two eggs and a slice of sourdough bread",
-            validate, |_| url.clone()).await;
+        let result: ai::TracedResult<ModelResult> = ai::fixtures::execute(
+            "describe",
+            vec![attempt("missing_unit", false), attempt("backup", true)],
+            ai::RequestInput::Text {
+                prompt: INSTRUCTIONS,
+                text: "two eggs and a slice of sourdough bread",
+                image: None,
+            },
+            validate,
+            |_| url.clone(),
+        )
+        .await;
         assert_eq!(*calls.lock().unwrap(), ["missing_unit", "backup"]);
         assert_eq!(result.result.unwrap().items[0].amount, 2.0);
         assert_eq!(result.trace.attempts[0].reason, Some("invalid_proposal"));
-        assert_eq!(result.trace.attempts[0].validation_error, Some("empty_unit"));
+        assert_eq!(
+            result.trace.attempts[0].validation_error,
+            Some("empty_unit")
+        );
         let report = serde_json::to_value(&result.trace).unwrap();
         assert_eq!(report["attempts"][0]["http_status"], 200);
         assert_eq!(report["attempts"][1]["outcome"], "succeeded");
-        let result = ai::request_checked_with("describe", vec![attempt("missing_unit", false)],
-            INSTRUCTIONS, "two eggs", validate, |_| url.clone()).await;
+        let result = ai::fixtures::execute(
+            "describe",
+            vec![attempt("missing_unit", false)],
+            ai::RequestInput::Text {
+                prompt: INSTRUCTIONS,
+                text: "two eggs",
+                image: None,
+            },
+            validate,
+            |_| url.clone(),
+        )
+        .await;
         let (_, Json(failure)) = parsing_error(result.result.err().unwrap(), result.trace);
-        assert!(failure.message.contains("No catalogue matching or food decisions ran"));
-        assert_eq!(failure.parsing.unwrap().attempts[0].validation_error, Some("empty_unit"));
+        assert!(
+            failure
+                .message
+                .contains("No catalogue matching or food decisions ran")
+        );
+        assert_eq!(
+            failure.parsing.unwrap().attempts[0].validation_error,
+            Some("empty_unit")
+        );
         calls.lock().unwrap().clear();
-        let result = ai::request_checked_with("describe", vec![attempt("valid_primary", false), attempt("backup", true)],
-            INSTRUCTIONS, "two eggs", validate, |_| url.clone()).await;
+        let result = ai::fixtures::execute(
+            "describe",
+            vec![attempt("valid_primary", false), attempt("backup", true)],
+            ai::RequestInput::Text {
+                prompt: INSTRUCTIONS,
+                text: "two eggs",
+                image: None,
+            },
+            validate,
+            |_| url.clone(),
+        )
+        .await;
         assert!(result.result.is_ok());
         assert_eq!(*calls.lock().unwrap(), ["valid_primary"]);
         server.abort();
@@ -531,7 +861,20 @@ mod tests {
                 provider,
                 ..active.clone()
             };
-            let result = parse("two bananas", &active, &url).await.unwrap();
+            let result = ai::fixtures::execute::<ModelResult>(
+                "test",
+                ai::fixtures::plan(vec![active.clone()]),
+                ai::RequestInput::Text {
+                    prompt: INSTRUCTIONS,
+                    text: "two bananas",
+                    image: None,
+                },
+                |_| Ok(()),
+                |_| url.clone(),
+            )
+            .await
+            .result
+            .unwrap();
             assert_eq!(result.items[0].search, "banana");
             assert_eq!(result.items[0].amount, 2.0);
         }
@@ -573,9 +916,20 @@ mod tests {
                 secret: "test-secret".into(),
                 model: "test".into(),
             };
-            let result = parse("an egg", &active, &format!("{url}/{path}"))
-                .await
-                .unwrap();
+            let result = ai::fixtures::execute::<ModelResult>(
+                "test",
+                ai::fixtures::plan(vec![active.clone()]),
+                ai::RequestInput::Text {
+                    prompt: INSTRUCTIONS,
+                    text: "an egg",
+                    image: None,
+                },
+                |_| Ok(()),
+                |_| format!("{url}/{path}"),
+            )
+            .await
+            .result
+            .unwrap();
             assert_eq!(result.items[0].search, "egg");
         }
     }

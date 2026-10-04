@@ -84,52 +84,55 @@ fn from_grams(unit: NutrientUnit) -> f64 {
     }
 }
 
-/// Column indices resolved from the header row.
+/// Registry metadata is invariant across products; resolve it once instead
+/// of searching the registry for each nutrient of every streamed row.
+static NUTRIENT_FIELDS: std::sync::LazyLock<Vec<(&'static str, &'static str, f64)>> =
+    std::sync::LazyLock::new(|| {
+        NUTRIENT_COLUMNS
+            .iter()
+            .map(|(column, key)| {
+                let nutrient = nutrients::by_key(key).expect("registry key");
+                (*column, nutrient.key, from_grams(nutrient.unit))
+            })
+            .collect()
+    });
+
+/// Header indices are resolved once; normalization reads fields without
+/// constructing a JSON object (or copying any field) for each streamed row.
 struct Columns {
-    code: usize,
-    name: usize,
-    brands: usize,
+    indices: HashMap<String, usize>,
     countries: usize,
-    serving_size: usize,
-    serving_quantity: usize,
-    kcal: usize,
-    kj: usize,
-    energy: usize,
-    nutrients: Vec<(usize, &'static str, f64)>,
 }
 
 impl Columns {
     fn resolve(headers: &ByteRecord) -> Result<Self, Error> {
-        let index: HashMap<&[u8], usize> =
-            headers.iter().enumerate().map(|(i, h)| (h, i)).collect();
-        let find = |name: &str| {
-            index
-                .get(name.as_bytes())
-                .copied()
-                .ok_or_else(|| Error::from(format!("OFF export has no `{name}` column")))
-        };
-        let nutrients = NUTRIENT_COLUMNS
+        let indices: HashMap<String, usize> = headers
             .iter()
-            .filter_map(|(column, key)| {
-                let nutrient = nutrients::by_key(key).expect("registry key");
-                Some((
-                    *index.get(column.as_bytes())?,
-                    nutrient.key,
-                    from_grams(nutrient.unit),
-                ))
+            .enumerate()
+            .filter_map(|(index, header)| {
+                std::str::from_utf8(header)
+                    .ok()
+                    .map(|header| (header.to_owned(), index))
             })
             .collect();
+        for name in [
+            "code",
+            "product_name",
+            "brands",
+            "countries_tags",
+            "serving_size",
+            "serving_quantity",
+            "energy-kcal_100g",
+            "energy-kj_100g",
+            "energy_100g",
+        ] {
+            if !indices.contains_key(name) {
+                return Err(format!("OFF export has no `{name}` column").into());
+            }
+        }
         Ok(Self {
-            code: find("code")?,
-            name: find("product_name")?,
-            brands: find("brands")?,
-            countries: find("countries_tags")?,
-            serving_size: find("serving_size")?,
-            serving_quantity: find("serving_quantity")?,
-            kcal: find("energy-kcal_100g")?,
-            kj: find("energy-kj_100g")?,
-            energy: find("energy_100g")?,
-            nutrients,
+            countries: indices["countries_tags"],
+            indices,
         })
     }
 }
@@ -143,10 +146,7 @@ fn text(record: &ByteRecord, index: usize) -> &str {
 }
 
 fn number(record: &ByteRecord, index: usize) -> Option<f64> {
-    text(record, index)
-        .parse()
-        .ok()
-        .filter(|n: &f64| n.is_finite())
+    text(record, index).parse().ok()
 }
 
 /// Opens the export, transparently decompressing `.gz`.
@@ -197,33 +197,81 @@ pub fn import(
 
 /// Converts one row, or `None` if it is unusable.
 fn product(record: &ByteRecord, columns: &Columns) -> Option<NewFood> {
-    let code = text(record, columns.code);
+    normalize_product(
+        |key| Some(text(record, *columns.indices.get(key)?)),
+        |key| number(record, *columns.indices.get(key)?),
+        ServingNames::Csv,
+    )
+}
+
+/// Existing transports have different unnamed-serving display conventions.
+/// This affects only labels, never serving mass or nutrient interpretation.
+#[derive(Clone, Copy)]
+pub enum ServingNames {
+    Csv,
+    Http,
+}
+
+/// Normalize OFF fields independently of transport. Unknown nutrients remain
+/// absent, energy must be plausible, and volume alone never implies mass.
+pub fn normalize_product<'a>(
+    text: impl Fn(&str) -> Option<&'a str>,
+    number: impl Fn(&str) -> Option<f64>,
+    names: ServingNames,
+) -> Option<NewFood> {
+    let finite = |key: &str| number(key).filter(|n| n.is_finite());
+    let code = text("code")?;
     let gtin = stored_gtin(code)?;
-    let name = text(record, columns.name);
+    let name = text("product_name")?.trim();
     if name.is_empty() {
         return None;
     }
-    let kcal =
-        energy_kcal(record, columns).filter(|kcal| (0.0..=MAX_KCAL_PER_100G).contains(kcal))?;
+    let kcal = finite("energy-kcal_100g")
+        .or_else(|| finite("energy-kj_100g").map(|kj| kj / KJ_PER_KCAL))
+        .or_else(|| finite("energy_100g").map(|kj| kj / KJ_PER_KCAL))
+        .filter(|kcal| (0.0..=MAX_KCAL_PER_100G).contains(kcal))?;
     let nutrients = std::iter::once(("energy", kcal))
-        .chain(columns.nutrients.iter().filter_map(|(index, key, factor)| {
-            number(record, *index)
-                .filter(|grams| (0.0..=100.0).contains(grams))
-                .map(|grams| (*key, grams * factor))
+        .chain(NUTRIENT_FIELDS.iter().filter_map(|(column, key, factor)| {
+            let grams = finite(column).filter(|grams| (0.0..=100.0).contains(grams))?;
+            Some((*key, grams * factor))
         }))
         .collect();
-    let brand = text(record, columns.brands)
-        .split(',')
-        .next()
-        .map(str::trim);
+    let brand = text("brands")
+        .and_then(|brand| brand.split(',').next())
+        .map(str::trim)
+        .filter(|brand| !brand.is_empty())
+        .map(str::to_owned);
+    let serving = text("serving_size").unwrap_or("").trim();
+    let portions = finite("serving_quantity")
+        .filter(|grams| *grams > 0.0 && !tracker_core::portions::mentions_millilitres(serving))
+        .map(|grams| {
+            let unnamed = serving.is_empty()
+                || serving.parse::<f64>().is_ok()
+                || (matches!(names, ServingNames::Http) && serving.ends_with(" g"));
+            let name = if unnamed {
+                match names {
+                    ServingNames::Csv => "1 serving".into(),
+                    ServingNames::Http => format!("1 serving ({grams} g)"),
+                }
+            } else {
+                serving.into()
+            };
+            NewPortion {
+                name,
+                grams,
+                is_label_serving: true,
+            }
+        })
+        .into_iter()
+        .collect();
     Some(NewFood {
         source: FoodSource::OpenFoodFacts,
-        source_id: Some(code.to_string()),
-        name: name.to_string(),
-        brand: brand.filter(|b| !b.is_empty()).map(str::to_string),
+        source_id: Some(code.into()),
+        name: name.into(),
+        brand,
         aliases: None,
         nutrients,
-        portions: label_serving(record, columns).into_iter().collect(),
+        portions,
         barcodes: vec![gtin],
     })
 }
@@ -234,32 +282,6 @@ fn stored_gtin(code: &str) -> Option<String> {
     barcode::normalize(code).or_else(|| {
         (code.len() == 8 && code.bytes().all(|b| b.is_ascii_digit()))
             .then(|| format!("{code:0>14}"))
-    })
-}
-
-fn energy_kcal(record: &ByteRecord, columns: &Columns) -> Option<f64> {
-    number(record, columns.kcal)
-        .or_else(|| number(record, columns.kj).map(|kj| kj / KJ_PER_KCAL))
-        .or_else(|| number(record, columns.energy).map(|kj| kj / KJ_PER_KCAL))
-}
-
-/// The label serving; `serving_quantity` can also be mL, which cannot be
-/// converted to mass without this product's density.
-fn label_serving(record: &ByteRecord, columns: &Columns) -> Option<NewPortion> {
-    let grams = number(record, columns.serving_quantity).filter(|g| *g > 0.0)?;
-    let text = text(record, columns.serving_size);
-    if tracker_core::portions::mentions_millilitres(text) {
-        return None;
-    }
-    let name = if text.is_empty() || text.parse::<f64>().is_ok() {
-        "1 serving".to_string()
-    } else {
-        text.to_string()
-    };
-    Some(NewPortion {
-        name,
-        grams,
-        is_label_serving: true,
     })
 }
 
@@ -290,6 +312,84 @@ mod tests {
             .into_iter()
             .find(|(k, _)| k == key)
             .map(|(_, amount)| amount)
+    }
+
+    #[test]
+    fn normalization_rejects_implausible_energy_and_preserves_missing_values() {
+        let normalize = |fields: &[(&str, f64)]| {
+            normalize_product(
+                |key| match key {
+                    "code" => Some("06407014"),
+                    "product_name" => Some("Food"),
+                    _ => None,
+                },
+                |key| {
+                    fields
+                        .iter()
+                        .find(|(field, _)| *field == key)
+                        .map(|(_, value)| *value)
+                },
+                ServingNames::Csv,
+            )
+        };
+        assert!(normalize(&[]).is_none());
+        for value in [-1.0, 951.0, f64::INFINITY, f64::NAN] {
+            assert!(normalize(&[("energy-kcal_100g", value)]).is_none());
+        }
+        let food = normalize(&[
+            ("energy-kcal_100g", 0.0),
+            ("fat_100g", 0.0),
+            ("proteins_100g", -1.0),
+            ("sodium_100g", f64::NAN),
+            ("serving_quantity", f64::INFINITY),
+        ])
+        .unwrap();
+        assert_eq!(food.nutrients, [("energy", 0.0), ("fat", 0.0)]);
+        assert!(food.portions.is_empty());
+        assert_eq!(food.barcodes, ["00000006407014"]);
+        assert_eq!(
+            normalize(&[("energy_100g", 418.4)]).unwrap().nutrients,
+            [("energy", 418.4 / KJ_PER_KCAL)]
+        );
+        assert_eq!(
+            normalize(&[("energy-kcal_100g", 100.0), ("energy-kj_100g", 836.8)])
+                .unwrap()
+                .nutrients,
+            [("energy", 100.0)]
+        );
+    }
+
+    #[test]
+    fn serving_names_preserve_transport_policy_without_changing_mass() {
+        for (text, csv, http) in [
+            ("", "1 serving", "1 serving (30 g)"),
+            ("30", "1 serving", "1 serving (30 g)"),
+            ("30 g", "30 g", "1 serving (30 g)"),
+            ("1 cup (30 g)", "1 cup (30 g)", "1 cup (30 g)"),
+        ] {
+            let normalize = |names| {
+                normalize_product(
+                    |key| match key {
+                        "code" => Some("06407014"),
+                        "product_name" => Some("Food"),
+                        "serving_size" => Some(text),
+                        _ => None,
+                    },
+                    |key| match key {
+                        "energy-kcal_100g" => Some(100.0),
+                        "serving_quantity" => Some(30.0),
+                        _ => None,
+                    },
+                    names,
+                )
+                .unwrap()
+            };
+            let csv_food = normalize(ServingNames::Csv);
+            let http_food = normalize(ServingNames::Http);
+            assert_eq!(csv_food.portions[0].name, csv);
+            assert_eq!(http_food.portions[0].name, http);
+            assert_eq!(csv_food.portions[0].grams, http_food.portions[0].grams);
+        }
     }
 
     #[test]
@@ -344,14 +444,14 @@ mod tests {
         assert_eq!(lookups[0].name, "All-Bran Buds");
     }
 
-    /// Spike: imports the real export into `data/spike.sqlite` (built by
-    /// `spike_all`), then looks up the user's barcodes. Run with
+    /// Spike: imports the real export into a temporary database,
+    /// then looks up the user's barcodes. Run with
     /// `cargo test --release -p tracker-import spike_off -- --ignored --nocapture`.
     #[test]
-    #[ignore = "needs data/off/en.openfoodfacts.org.products.csv[.gz] and data/spike.sqlite"]
+    #[ignore = "needs data/off/en.openfoodfacts.org.products.csv[.gz]"]
     fn spike_off() {
         let data = crate::spike::data_dir();
-        let mut conn = tracker_db::open(&data.join("spike.sqlite")).unwrap();
+        let (_dir, mut conn) = crate::spike::fresh_db("spike-off.sqlite");
         let csv = data.join("off/en.openfoodfacts.org.products.csv");
         let path = if csv.exists() {
             csv

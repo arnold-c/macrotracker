@@ -46,7 +46,7 @@ and test a new backup after updating; old files cannot gain missing data.
 Replace these example paths and `single-user` with your actual paths and
 **existing data owner's ID**, not their login username. For the original
 owner this is the bootstrap `TRACKER_USER_ID`; additional accounts have UUIDs
-shown in **Settings → Admin · Accounts** or the backup's `user_id`. Schedule
+shown in **Administration → Accounts** or the backup's `user_id`. Schedule
 separate commands/folders for each owner's personal JSON:
 
 ```sh
@@ -132,9 +132,18 @@ runs. An installed cron line alone is not proof that backups are running.
 
 ## Recover when the original instance is broken
 
-If the current app still works, use **Settings → Restore** to preview a JSON
+If the current app still works, use **Settings → Import → Restore JSON backup**
+(available to every user) to preview a JSON
 backup and choose how to resolve conflicts. Browser restore preserves your
 current credentials and merges data; it is not a password-reset operation.
+
+Administrators can use **Administration → Restore** to choose another account
+and restore that account's original-owner backup. Preview and confirmation
+both require the current administrator password and recheck the live role/
+session under the recovery write transaction. Changing the target clears the
+review and conflict choices. Backup owner ID must match the selected account;
+use portable import for cross-owner copying instead. Recovery never restores
+credentials, sessions, permissions or AI configuration, nor creates accounts.
 
 For total database loss, local recovery needs neither login nor a working
 HTTP server:

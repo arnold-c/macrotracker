@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ProgressDashboard from '$lib/ProgressDashboard.svelte';
+  import ProgressDashboard from '$lib/progress/ProgressDashboard.svelte';
 </script>
 
 <ProgressDashboard />

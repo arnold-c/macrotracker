@@ -1,5 +1,6 @@
 //! Importers for external food and history data.
 
+pub mod catalogue;
 pub mod cnf;
 pub mod fdc;
 pub mod macrofactor;
@@ -21,13 +22,12 @@ pub(crate) mod spike {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
     }
 
-    /// Opens `data/<name>`, deleting any previous copy first.
-    pub fn fresh_db(name: &str) -> Connection {
-        let db = data_dir().join(name);
-        for suffix in ["", "-wal", "-shm"] {
-            let _ = std::fs::remove_file(format!("{}{suffix}", db.display()));
-        }
-        tracker_db::open(&db).unwrap()
+    /// Opens an isolated temporary database. Keep the directory alive while
+    /// using the connection; never write spike output into the input data dir.
+    pub fn fresh_db(name: &str) -> (tempfile::TempDir, Connection) {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = tracker_db::open(&dir.path().join(name)).unwrap();
+        (dir, conn)
     }
 
     /// Prints the top matches for each query with their portions.

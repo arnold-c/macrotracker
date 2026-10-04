@@ -33,9 +33,12 @@ pub fn derive_profile(
         });
     }
     for key in ["fibre", "sugars"] {
-        let amount = ingredients.iter().map(|ingredient|
-            ingredient.profile.get(key).copied().unwrap_or(0.0) * ingredient.grams / 100.0
-        ).sum();
+        let amount = ingredients
+            .iter()
+            .map(|ingredient| {
+                ingredient.profile.get(key).copied().unwrap_or(0.0) * ingredient.grams / 100.0
+            })
+            .sum();
         total.insert(key.into(), amount);
     }
     let scale = 100.0 / cooked_grams;
@@ -89,10 +92,20 @@ mod tests {
     fn optional_macros_sum_reported_amounts_and_default_missing_to_zero() {
         let a = NutrientProfile::from([("fibre".into(), 5.0)]);
         let b = NutrientProfile::from([("sugars".into(), 10.0)]);
-        let profile = derive_profile(&[
-            Ingredient { profile: &a, grams: 200.0 },
-            Ingredient { profile: &b, grams: 100.0 },
-        ], 250.0).unwrap();
+        let profile = derive_profile(
+            &[
+                Ingredient {
+                    profile: &a,
+                    grams: 200.0,
+                },
+                Ingredient {
+                    profile: &b,
+                    grams: 100.0,
+                },
+            ],
+            250.0,
+        )
+        .unwrap();
         assert_eq!(profile.get("fibre"), Some(&4.0));
         assert_eq!(profile.get("sugars"), Some(&4.0));
         assert!(!profile.contains_key("energy"));

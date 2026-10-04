@@ -1,12 +1,9 @@
 //! Import proposals only: catalogue matching is read-only and the user enters
 //! cooked yield and reviews every ingredient before creating a recipe.
-use crate::{AppState, Food, ai, with_db, request_context::OwnerState as State};
-use axum::{
-    Json, Router,
-    extract::DefaultBodyLimit,
-    http::StatusCode,
-    routing::post,
-};
+use crate::AppState;
+use crate::food_api::Food;
+use crate::{Owner, ai};
+use axum::{Json, Router, extract::DefaultBodyLimit, http::StatusCode, routing::post};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use tracker_db::foods;
@@ -61,37 +58,40 @@ fn validate(recipe: &ModelRecipe) -> Result<(), StatusCode> {
     Ok(())
 }
 
-async fn match_recipe(state: AppState, recipe: ModelRecipe) -> Result<Json<Proposal>, StatusCode> {
+async fn match_recipe(state: Owner, recipe: ModelRecipe) -> Result<Json<Proposal>, StatusCode> {
     validate(&recipe)?;
-    let user_id = state.user_id.clone();
-    let proposal = with_db(state, move |conn| {
-        let ingredients = recipe
-            .ingredients
-            .into_iter()
-            .map(|item| {
-                let groups = foods::search_groups(conn, &user_id, &item.search, 5)?;
-                let matches = groups
-                    .custom
-                    .into_iter()
-                    .chain(groups.common)
-                    .chain(groups.branded)
-                    .map(Food::from)
-                    .collect();
-                Ok(IngredientProposal {
-                    text: item.text,
-                    search: item.search,
-                    grams: item.grams,
-                    matches,
+    let proposal = state
+        .db(move |conn, user_id| {
+            let ingredients = recipe
+                .ingredients
+                .into_iter()
+                .map(|item| {
+                    let groups = foods::search_groups(
+                        conn,
+                        &foods::SearchQuery::new(user_id, &item.search, 5),
+                    )?;
+                    let matches = groups
+                        .custom
+                        .into_iter()
+                        .chain(groups.common)
+                        .chain(groups.branded)
+                        .map(Food::from)
+                        .collect();
+                    Ok(IngredientProposal {
+                        text: item.text,
+                        search: item.search,
+                        grams: item.grams,
+                        matches,
+                    })
                 })
+                .collect::<tracker_db::rusqlite::Result<Vec<_>>>()?;
+            Ok(Proposal {
+                name: recipe.name,
+                servings: recipe.servings,
+                ingredients,
             })
-            .collect::<tracker_db::rusqlite::Result<Vec<_>>>()?;
-        Ok(Proposal {
-            name: recipe.name,
-            servings: recipe.servings,
-            ingredients,
         })
-    })
-    .await?;
+        .await?;
     Ok(Json(proposal))
 }
 
@@ -279,7 +279,7 @@ async fn fetch_page(raw: &str) -> Result<String, StatusCode> {
 }
 
 pub async fn from_url(
-    State(state): State<AppState>,
+    state: Owner,
     Json(request): Json<UrlRequest>,
 ) -> Result<Json<Proposal>, StatusCode> {
     let html = fetch_page(&request.url).await?;
@@ -293,11 +293,22 @@ pub async fn from_url(
         .replace_all(&html, " ");
     let plain = stripped.split_whitespace().collect::<Vec<_>>().join(" ");
     let recipe = ai::request(
-        "recipe_url", PROMPT,
-        &plain.chars().take(30000).collect::<String>(),
-        None,
-        |recipe| validate(recipe).is_ok(),
-    ).await?;
+        "recipe_url",
+        ai::RequestInput::Text {
+            prompt: PROMPT,
+            text: &plain.chars().take(30000).collect::<String>(),
+            image: None,
+        },
+        |value| {
+            if (|recipe| validate(recipe).is_ok())(value) {
+                Ok(())
+            } else {
+                Err("invalid_proposal")
+            }
+        },
+    )
+    .await
+    .result?;
     match_recipe(state, recipe).await
 }
 
@@ -311,16 +322,27 @@ pub struct PhotoRequest {
 }
 
 pub async fn from_photo(
-    State(state): State<AppState>,
+    state: Owner,
     Json(request): Json<PhotoRequest>,
 ) -> Result<Json<Proposal>, StatusCode> {
     ai::image_parts(&request.image)?;
     let recipe = ai::request(
-        "recipe_photo", PROMPT,
-        "Read this single cookbook recipe page.",
-        Some(&request.image),
-        |recipe| validate(recipe).is_ok(),
-    ).await?;
+        "recipe_photo",
+        ai::RequestInput::Text {
+            prompt: PROMPT,
+            text: "Read this single cookbook recipe page.",
+            image: Some(&request.image),
+        },
+        |value| {
+            if (|recipe| validate(recipe).is_ok())(value) {
+                Ok(())
+            } else {
+                Err("invalid_proposal")
+            }
+        },
+    )
+    .await
+    .result?;
     match_recipe(state, recipe).await
 }
 

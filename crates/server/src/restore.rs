@@ -11,16 +11,12 @@
 //! source and source id), because re-importing MacroFactor data creates rows
 //! with fresh ids. Ids of matched rows are remapped for their child rows.
 
+use crate::AppState;
 mod portable;
 mod program_history;
 
-use crate::{AppState, request_context::OwnerState as State};
-use axum::{
-    Json, Router,
-    extract::DefaultBodyLimit,
-    http::StatusCode,
-    routing::post,
-};
+use crate::Owner;
+use axum::{Json, Router, extract::DefaultBodyLimit, http::StatusCode, routing::post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -30,7 +26,7 @@ use tracker_db::rusqlite::{
 
 // Diary entries snapshot ~55 nutrient rows each, so years of history reach
 // hundreds of thousands of rows and tens of megabytes of JSON.
-const MAX_BACKUP: usize = 512 * 1024 * 1024;
+pub(crate) const MAX_BACKUP: usize = 512 * 1024 * 1024;
 const MAX_ROWS: usize = 5_000_000;
 /// Conflicts beyond this are counted but not listed; use a bulk choice.
 const MAX_LISTED_CONFLICTS: usize = 500;
@@ -130,7 +126,13 @@ const SPECS: &[Spec] = &[
         false,
         &[("food_id", "foods"), ("original_recipe_food_id", "foods")],
     ),
-    spec("library_imports", &["id"], &["user_id", "category", "name"], false, &[("food_id", "foods")]),
+    spec(
+        "library_imports",
+        &["id"],
+        &["user_id", "category", "name"],
+        false,
+        &[("food_id", "foods")],
+    ),
     spec(
         "recipe_ingredients",
         &["id"],
@@ -160,22 +162,20 @@ const SPECS: &[Spec] = &[
         &[("entry_id", "log_entries")],
     ),
 ];
-const USER_TABLES: &[&str] = &[
-    "preferences",
-    "default_program_priors",
-    "profiles",
-    "weigh_ins",
-    "logged_days",
-    "goals",
-    "targets",
-    "historical_targets",
-    "reference_expenditure",
-    "favorite_foods",
-    "foods",
-    "recipes",
-    "library_imports",
-    "log_entries",
-];
+use crate::personal_data::OWNER_TABLES;
+
+#[cfg(test)]
+#[test]
+fn recovery_specs_cover_all_classified_personal_tables_without_instance_tables() {
+    let expected: BTreeSet<&str> = OWNER_TABLES
+        .iter()
+        .chain(crate::personal_data::FOOD_CHILDREN)
+        .copied()
+        .chain(["recipe_ingredients", "log_nutrients"])
+        .collect();
+    let actual: BTreeSet<&str> = SPECS.iter().map(|spec| spec.table).collect();
+    assert_eq!(actual, expected);
+}
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -185,7 +185,7 @@ enum Choice {
 }
 
 #[derive(Deserialize, Default)]
-struct Resolutions {
+pub(crate) struct Resolutions {
     /// Applies to every conflict without an entry in `choices`.
     default: Option<Choice>,
     #[serde(default)]
@@ -220,7 +220,7 @@ struct Conflict {
 }
 
 #[derive(Serialize, Default)]
-struct Report {
+pub(crate) struct Report {
     tables: BTreeMap<&'static str, TableStats>,
     conflicts: Vec<Conflict>,
     conflict_total: usize,
@@ -229,7 +229,7 @@ struct Report {
 
 impl Report {
     /// Rows written (or, for a preview, that would be written).
-    fn changed(&self) -> usize {
+    pub(crate) fn changed(&self) -> usize {
         self.tables.values().map(|t| t.new + t.replaced).sum()
     }
 }
@@ -280,10 +280,23 @@ fn validate(conn: &Connection, backup: &Value, user_id: &str) -> Result<(), Stri
     {
         return Err("Unexpected backup tables".into());
     }
-    let backed_up_foods: BTreeSet<_> = rows(tables, "foods")?.iter()
-        .filter_map(|food| food.get("id").and_then(Value::as_str)).collect();
-    let parent_ids: BTreeMap<&str, BTreeSet<&str>> = SPECS.iter().filter(|s| s.pk == ["id"])
-        .map(|s| rows(tables, s.table).map(|rs| (s.table, rs.iter().filter_map(|r| r.get("id").and_then(Value::as_str)).collect())))
+    let backed_up_foods: BTreeSet<_> = rows(tables, "foods")?
+        .iter()
+        .filter_map(|food| food.get("id").and_then(Value::as_str))
+        .collect();
+    let parent_ids: BTreeMap<&str, BTreeSet<&str>> = SPECS
+        .iter()
+        .filter(|s| s.pk == ["id"])
+        .map(|s| {
+            rows(tables, s.table).map(|rs| {
+                (
+                    s.table,
+                    rs.iter()
+                        .filter_map(|r| r.get("id").and_then(Value::as_str))
+                        .collect(),
+                )
+            })
+        })
         .collect::<Result<_, _>>()?;
     let mut count = 0;
     for spec in SPECS {
@@ -308,25 +321,42 @@ fn validate(conn: &Connection, backup: &Value, user_id: &str) -> Result<(), Stri
             if object.keys().collect::<BTreeSet<_>>() != columns.iter().collect::<BTreeSet<_>>() {
                 return Err(format!("Backup schema mismatch in {table}"));
             }
-            let shared_food = table == "foods" && object.get("user_id").is_some_and(Value::is_null)
-                && matches!(object.get("source").and_then(Value::as_str), Some("cnf" | "usda" | "off"));
-            if USER_TABLES.contains(&table) && !shared_food
+            let shared_food = table == "foods"
+                && object.get("user_id").is_some_and(Value::is_null)
+                && matches!(
+                    object.get("source").and_then(Value::as_str),
+                    Some("cnf" | "usda" | "off")
+                );
+            if OWNER_TABLES.contains(&table)
+                && !shared_food
                 && object.get("user_id").and_then(Value::as_str) != Some(user_id)
             {
                 return Err(format!("Unexpected owner in {table}"));
             }
             if matches!(table, "food_nutrients" | "portions" | "barcodes")
-                && !object.get("food_id").and_then(Value::as_str).is_some_and(|id| backed_up_foods.contains(id)) {
+                && !object
+                    .get("food_id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| backed_up_foods.contains(id))
+            {
                 return Err(format!("Missing backed-up food for {table}"));
             }
-            if spec.pk == ["id"] && !object.get("id").and_then(Value::as_str).is_some_and(|id| !id.is_empty()) {
+            if spec.pk == ["id"]
+                && !object
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| !id.is_empty())
+            {
                 return Err(format!("Missing text ID in {table}"));
             }
             for (column, parent) in spec.fks {
                 if let Some(id) = object.get(*column).and_then(Value::as_str) {
                     if !parent_ids.get(parent).is_some_and(|ids| ids.contains(id))
-                        && !authorized_reference(conn, parent, id, user_id)? {
-                        return Err(format!("Missing or unauthorized {parent} dependency in {table}"));
+                        && !authorized_reference(conn, parent, id, user_id)?
+                    {
+                        return Err(format!(
+                            "Missing or unauthorized {parent} dependency in {table}"
+                        ));
                     }
                 }
             }
@@ -343,16 +373,26 @@ fn validate(conn: &Connection, backup: &Value, user_id: &str) -> Result<(), Stri
 
 /// Old recovery files may omit shared catalogue rows. Existing references
 /// must still belong to this owner or the shared catalogue, never another user.
-fn authorized_reference(conn: &Connection, parent: &str, id: &str, owner: &str) -> Result<bool, String> {
+fn authorized_reference(
+    conn: &Connection,
+    parent: &str,
+    id: &str,
+    owner: &str,
+) -> Result<bool, String> {
     let sql = match parent {
-        "foods" => "SELECT EXISTS(SELECT 1 FROM foods WHERE id=?1 AND (user_id IS NULL OR user_id=?2))",
-        "portions" => "SELECT EXISTS(SELECT 1 FROM portions p JOIN foods f ON f.id=p.food_id WHERE p.id=?1 AND (f.user_id IS NULL OR f.user_id=?2))",
+        "foods" => {
+            "SELECT EXISTS(SELECT 1 FROM foods WHERE id=?1 AND (user_id IS NULL OR user_id=?2))"
+        }
+        "portions" => {
+            "SELECT EXISTS(SELECT 1 FROM portions p JOIN foods f ON f.id=p.food_id WHERE p.id=?1 AND (f.user_id IS NULL OR f.user_id=?2))"
+        }
         "recipes" => "SELECT EXISTS(SELECT 1 FROM recipes WHERE id=?1 AND user_id=?2)",
         "goals" => "SELECT EXISTS(SELECT 1 FROM goals WHERE id=?1 AND user_id=?2)",
         "log_entries" => "SELECT EXISTS(SELECT 1 FROM log_entries WHERE id=?1 AND user_id=?2)",
         _ => return Err("Unsupported dependency".into()),
     };
-    conn.query_row(sql, tracker_db::rusqlite::params![id,owner], |r| r.get(0)).map_err(|e| e.to_string())
+    conn.query_row(sql, tracker_db::rusqlite::params![id, owner], |r| r.get(0))
+        .map_err(|e| e.to_string())
 }
 
 fn sql_value(value: &Value) -> Result<SqlValue, String> {
@@ -419,7 +459,7 @@ fn lookup(
         .query(params_from_iter(values))
         .map_err(|e| e.to_string())?;
     match found.next().map_err(|e| e.to_string())? {
-        Some(row) => crate::import::row_to_object(row, &names)
+        Some(row) => crate::personal_export::row_to_object(row, &names)
             .map(Some)
             .map_err(|e| e.to_string()),
         None => Ok(None),
@@ -445,19 +485,34 @@ fn find(
     };
     if spec.table == "goals" {
         if row.get("superseded").and_then(Value::as_i64) == Some(1)
-            || row.get("deleted_at").is_some_and(|v| !v.is_null()) {
+            || row.get("deleted_at").is_some_and(|v| !v.is_null())
+        {
             return lookup(conn, spec.table, spec.pk, row);
         }
         if !undated_configuration(row) {
-            if let Some(existing) = lookup(conn, spec.table,
-                &["user_id", "started_on", "deleted_at"], row)? {
+            if let Some(existing) = lookup(
+                conn,
+                spec.table,
+                &["user_id", "started_on", "deleted_at"],
+                row,
+            )? {
                 return Ok(Some(existing));
             }
         } else {
             // Only a pending configuration has a singleton null-date key.
             // Superseded versions above always retain their primary identity.
-            if let Some(existing) = lookup(conn, spec.table,
-                &["user_id", "started_on", "ended_on", "deleted_at", "superseded"], row)? {
+            if let Some(existing) = lookup(
+                conn,
+                spec.table,
+                &[
+                    "user_id",
+                    "started_on",
+                    "ended_on",
+                    "deleted_at",
+                    "superseded",
+                ],
+                row,
+            )? {
                 return Ok(Some(existing));
             }
         }
@@ -557,11 +612,21 @@ fn label(spec: &Spec, row: &Map<String, Value>) -> String {
 }
 
 /// Child catalogue tables have no user_id; ownership comes from their food.
-fn row_ownership(conn: &Connection, spec: &Spec, row: &Map<String, Value>, user_id: &str)
-    -> Result<(bool, bool), String> {
+fn row_ownership(
+    conn: &Connection,
+    spec: &Spec,
+    row: &Map<String, Value>,
+    user_id: &str,
+) -> Result<(bool, bool), String> {
     if matches!(spec.table, "food_nutrients" | "portions" | "barcodes") {
-        let food_id = row.get("food_id").and_then(Value::as_str).ok_or("Missing food ID")?;
-        let owner: Option<String> = conn.query_row("SELECT user_id FROM foods WHERE id=?1", [food_id], |r| r.get(0))
+        let food_id = row
+            .get("food_id")
+            .and_then(Value::as_str)
+            .ok_or("Missing food ID")?;
+        let owner: Option<String> = conn
+            .query_row("SELECT user_id FROM foods WHERE id=?1", [food_id], |r| {
+                r.get(0)
+            })
             .map_err(|e| e.to_string())?;
         return Ok((owner.as_deref() == Some(user_id), owner.is_none()));
     }
@@ -571,8 +636,16 @@ fn row_ownership(conn: &Connection, spec: &Spec, row: &Map<String, Value>, user_
         _ => None,
     };
     if let Some((table, column)) = private_parent {
-        let id = row.get(column).and_then(Value::as_str).ok_or("Missing parent ID")?;
-        let owner: String = conn.query_row(&format!("SELECT user_id FROM {table} WHERE id=?1"), [id], |r| r.get(0))
+        let id = row
+            .get(column)
+            .and_then(Value::as_str)
+            .ok_or("Missing parent ID")?;
+        let owner: String = conn
+            .query_row(
+                &format!("SELECT user_id FROM {table} WHERE id=?1"),
+                [id],
+                |r| r.get(0),
+            )
             .map_err(|e| e.to_string())?;
         return Ok((owner == user_id, false));
     }
@@ -631,8 +704,11 @@ fn process(
                 None => {
                     stats.new += 1;
                     if apply {
-                        if spec.table == "goals" { goal_writes.push((incoming.clone(), None)); }
-                        else { insert(conn, spec.table, &incoming)?; }
+                        if spec.table == "goals" {
+                            goal_writes.push((incoming.clone(), None));
+                        } else {
+                            insert(conn, spec.table, &incoming)?;
+                        }
                     }
                 }
                 Some(existing) => {
@@ -642,7 +718,9 @@ fn process(
                     // Shared catalogue matches remain valid references, even
                     // when a newer catalogue differs. They cannot be replaced.
                     let same_parent = existing.get("food_id") == incoming.get("food_id");
-                    let incoming_shared = incoming.get("user_id").map_or(shared && same_parent, Value::is_null);
+                    let incoming_shared = incoming
+                        .get("user_id")
+                        .map_or(shared && same_parent, Value::is_null);
                     map_id(if owned || (shared && incoming_shared && same_parent) {
                         existing
                             .get("id")
@@ -668,9 +746,13 @@ fn process(
                         if apply {
                             if spec.table == "goals" {
                                 let mut planned = incoming.clone();
-                                planned.entry("deleted_at").or_insert_with(|| existing.get("deleted_at").cloned().unwrap_or(Value::Null));
+                                planned.entry("deleted_at").or_insert_with(|| {
+                                    existing.get("deleted_at").cloned().unwrap_or(Value::Null)
+                                });
                                 goal_writes.push((planned, Some(existing.clone())));
-                            } else { replace(conn, spec, &incoming, &existing)?; }
+                            } else {
+                                replace(conn, spec, &incoming, &existing)?;
+                            }
                         }
                     } else {
                         stats.kept += 1;
@@ -682,8 +764,16 @@ fn process(
                             id,
                             table: spec.table,
                             replaceable: owned,
-                            differing: if !owned && !shared { vec!["ownership".into()] } else { differing },
-                            existing: if !owned && !shared { Map::new() } else { existing },
+                            differing: if !owned && !shared {
+                                vec!["ownership".into()]
+                            } else {
+                                differing
+                            },
+                            existing: if !owned && !shared {
+                                Map::new()
+                            } else {
+                                existing
+                            },
                             incoming,
                         },
                     );
@@ -696,8 +786,11 @@ fn process(
         // any failed write rolls everything back, including child references.
         for (_, existing) in &goal_writes {
             if let Some(existing) = existing {
-                conn.execute("UPDATE goals SET deleted_at='restore-staging' WHERE id=?1 AND user_id=?2",
-                    tracker_db::rusqlite::params![existing["id"].as_str(),user_id]).map_err(|e| e.to_string())?;
+                conn.execute(
+                    "UPDATE goals SET deleted_at='restore-staging' WHERE id=?1 AND user_id=?2",
+                    tracker_db::rusqlite::params![existing["id"].as_str(), user_id],
+                )
+                .map_err(|e| e.to_string())?;
             }
         }
         for (incoming, existing) in goal_writes {
@@ -728,33 +821,75 @@ fn with_additive_defaults(backup: &Value) -> Value {
         if let Some(foods) = tables.get_mut("foods").and_then(Value::as_array_mut) {
             for food in foods {
                 if let Some(food) = food.as_object_mut() {
-                    let hidden = food.get("source").and_then(Value::as_str)==Some("import")
+                    let hidden = food.get("source").and_then(Value::as_str) == Some("import")
                         && food.get("source_id").is_some_and(Value::is_null)
-                        && food.get("name").and_then(Value::as_str).is_some_and(|name| name.starts_with("Exported nutrient snapshot:"));
-                    food.entry("library_hidden").or_insert(Value::from(i64::from(hidden)));
+                        && food
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .is_some_and(|name| name.starts_with("Exported nutrient snapshot:"));
+                    food.entry("library_hidden")
+                        .or_insert(Value::from(i64::from(hidden)));
                     food.entry("portion_reference").or_insert(Value::Null);
                 }
             }
         }
-        let snapshots: BTreeSet<String> = tables.get("foods").and_then(Value::as_array).into_iter().flatten()
-            .filter(|food| food.get("library_hidden").and_then(Value::as_i64)==Some(1))
-            .filter_map(|food| food.get("id").and_then(Value::as_str).map(str::to_owned)).collect();
-        let exported_recipes: BTreeSet<String> = tables.get("recipe_ingredients").and_then(Value::as_array).into_iter().flatten()
-            .filter(|item| item.get("deleted_at").is_some_and(Value::is_null)
-                && item.get("food_id").and_then(Value::as_str).is_some_and(|id| snapshots.contains(id)))
-            .filter_map(|item| item.get("recipe_id").and_then(Value::as_str).map(str::to_owned)).collect();
+        let snapshots: BTreeSet<String> = tables
+            .get("foods")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|food| food.get("library_hidden").and_then(Value::as_i64) == Some(1))
+            .filter_map(|food| food.get("id").and_then(Value::as_str).map(str::to_owned))
+            .collect();
+        let exported_recipes: BTreeSet<String> = tables
+            .get("recipe_ingredients")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|item| {
+                item.get("deleted_at").is_some_and(Value::is_null)
+                    && item
+                        .get("food_id")
+                        .and_then(Value::as_str)
+                        .is_some_and(|id| snapshots.contains(id))
+            })
+            .filter_map(|item| {
+                item.get("recipe_id")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            })
+            .collect();
         if let Some(recipes) = tables.get_mut("recipes").and_then(Value::as_array_mut) {
             for recipe in recipes {
                 if let Some(recipe) = recipe.as_object_mut() {
-                    let basis = if recipe.get("id").and_then(Value::as_str).is_some_and(|id| exported_recipes.contains(id)) { "exported" } else { "ingredients" };
-                    recipe.entry("nutrition_basis").or_insert(Value::from(basis));
-                    for column in ["item_label", "item_count", "import_source", "reference_url", "original_recipe_food_id"] {
+                    let basis = if recipe
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .is_some_and(|id| exported_recipes.contains(id))
+                    {
+                        "exported"
+                    } else {
+                        "ingredients"
+                    };
+                    recipe
+                        .entry("nutrition_basis")
+                        .or_insert(Value::from(basis));
+                    for column in [
+                        "item_label",
+                        "item_count",
+                        "import_source",
+                        "reference_url",
+                        "original_recipe_food_id",
+                    ] {
                         recipe.entry(column).or_insert(Value::Null);
                     }
                 }
             }
         }
-        if let Some(ingredients) = tables.get_mut("recipe_ingredients").and_then(Value::as_array_mut) {
+        if let Some(ingredients) = tables
+            .get_mut("recipe_ingredients")
+            .and_then(Value::as_array_mut)
+        {
             for ingredient in ingredients {
                 if let Some(ingredient) = ingredient.as_object_mut() {
                     ingredient.entry("source_text").or_insert(Value::from(""));
@@ -762,9 +897,12 @@ fn with_additive_defaults(backup: &Value) -> Value {
                 }
             }
         }
-        if let Some(imports) = tables.get_mut("library_imports").and_then(Value::as_array_mut) {
+        if let Some(imports) = tables
+            .get_mut("library_imports")
+            .and_then(Value::as_array_mut)
+        {
             for item in imports {
-                if item.get("state").and_then(Value::as_str)==Some("running") {
+                if item.get("state").and_then(Value::as_str) == Some("running") {
                     item["state"] = Value::from("pending");
                 }
             }
@@ -804,26 +942,70 @@ fn restore(
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|e| e.to_string())?;
-    let check = process(&tx, user_id, tables, resolutions, false)?;
+    let report = reviewed_merge(&tx, user_id, tables, resolutions)?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(report)
+}
+
+/// Reuse the recovery engine under the caller's authorization transaction.
+pub(crate) fn preview_in_transaction(
+    tx: &tracker_db::rusqlite::Transaction<'_>,
+    user: &str,
+    backup: &Value,
+) -> Result<Report, String> {
+    let backup = recovery_backup(backup);
+    validate(tx, &backup, user)?;
+    let tables = backup["tables"].as_object().ok_or("Missing tables")?;
+    process(tx, user, tables, &Resolutions::default(), false)
+}
+
+/// The caller owns commit/rollback and must propagate merge failures. This
+/// engine never commits an authorization transaction or swallows its errors.
+pub(crate) fn restore_in_transaction(
+    tx: &tracker_db::rusqlite::Transaction<'_>,
+    user: &str,
+    backup: &Value,
+    resolutions: &Resolutions,
+) -> Result<Report, String> {
+    let backup = recovery_backup(backup);
+    validate(tx, &backup, user)?;
+    let tables = backup["tables"].as_object().ok_or("Missing tables")?;
+    reviewed_merge(tx, user, tables, resolutions)
+}
+
+fn reviewed_merge(
+    tx: &tracker_db::rusqlite::Transaction<'_>,
+    user: &str,
+    tables: &Map<String, Value>,
+    resolutions: &Resolutions,
+) -> Result<Report, String> {
+    let check = process(tx, user, tables, resolutions, false)?;
     if check.unresolved > 0 {
         return Err(format!(
             "{} conflicts still need a decision",
             check.unresolved
         ));
     }
-    let report = process(&tx, user_id, tables, resolutions, true)?;
-    tx.commit().map_err(|e| e.to_string())?;
-    Ok(report)
+    process(tx, user, tables, resolutions, true)
 }
 
 /// Disaster recovery only: populate an empty database with the original owner.
 /// Normal web restore continues to require an already-existing account.
 pub(super) fn restore_fresh(conn: &mut Connection, backup: &Value) -> Result<String, String> {
-    let user_id = backup.get("user_id").and_then(Value::as_str)
-        .filter(|id| !id.is_empty()).ok_or("Backup has no user ID")?.to_owned();
-    let users: i64 = conn.query_row("SELECT count(*) FROM users", [], |r| r.get(0)).map_err(|e| e.to_string())?;
-    if users != 0 { return Err("Disaster restore requires an empty database".into()); }
-    conn.execute("INSERT INTO users(id) VALUES (?1)", [&user_id]).map_err(|e| e.to_string())?;
+    let user_id = backup
+        .get("user_id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .ok_or("Backup has no user ID")?
+        .to_owned();
+    let users: i64 = conn
+        .query_row("SELECT count(*) FROM users", [], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    if users != 0 {
+        return Err("Disaster restore requires an empty database".into());
+    }
+    conn.execute("INSERT INTO users(id) VALUES (?1)", [&user_id])
+        .map_err(|e| e.to_string())?;
     restore(conn, &user_id, backup, &Resolutions::default())?;
     Ok(user_id)
 }
@@ -831,7 +1013,7 @@ pub(super) fn restore_fresh(conn: &mut Connection, backup: &Value) -> Result<Str
 type ApiError = (StatusCode, String);
 
 async fn blocking<T: Send + 'static>(
-    state: AppState,
+    state: Owner,
     work: impl FnOnce(&mut Connection, &str) -> Result<T, String> + Send + 'static,
 ) -> Result<T, ApiError> {
     tokio::task::spawn_blocking(move || {
@@ -844,7 +1026,7 @@ async fn blocking<T: Send + 'static>(
 }
 
 async fn preview_handler(
-    State(state): State<AppState>,
+    state: Owner,
     Json(request): Json<PreviewRequest>,
 ) -> Result<Json<Report>, ApiError> {
     blocking(state, move |conn, user| {
@@ -855,7 +1037,7 @@ async fn preview_handler(
 }
 
 async fn restore_handler(
-    State(state): State<AppState>,
+    state: Owner,
     Json(request): Json<RestoreRequest>,
 ) -> Result<Json<RestoreResult>, ApiError> {
     if request.confirmation != "RESTORE" {

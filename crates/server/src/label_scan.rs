@@ -1,11 +1,7 @@
 //! Extract a Nutrition Facts draft; only the existing reviewed custom-food API saves it.
-use crate::{AppState, ai, request_context::OwnerState as State};
-use axum::{
-    Json, Router,
-    extract::DefaultBodyLimit,
-    http::StatusCode,
-    routing::post,
-};
+use crate::AppState;
+use crate::{Owner, ai};
+use axum::{Json, Router, extract::DefaultBodyLimit, http::StatusCode, routing::post};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -60,19 +56,26 @@ fn nutrient_keys() -> String {
         .join(", ")
 }
 
-pub async fn scan(
-    State(_state): State<AppState>,
-    Json(request): Json<Request>,
-) -> Result<Json<Draft>, StatusCode> {
+pub async fn scan(_state: Owner, Json(request): Json<Request>) -> Result<Json<Draft>, StatusCode> {
     ai::image_parts(&request.image)?;
     let keys = nutrient_keys();
     let draft: Draft = ai::request(
-        "label_scan", PROMPT,
-        &format!("Allowed nutrient keys and units: {keys}"),
-        Some(&request.image),
-        |draft| validate(draft).is_ok(),
+        "label_scan",
+        ai::RequestInput::Text {
+            prompt: PROMPT,
+            text: &format!("Allowed nutrient keys and units: {keys}"),
+            image: Some(&request.image),
+        },
+        |value| {
+            if (|draft| validate(draft).is_ok())(value) {
+                Ok(())
+            } else {
+                Err("invalid_proposal")
+            }
+        },
     )
-    .await?;
+    .await
+    .result?;
     Ok(Json(draft))
 }
 
@@ -96,22 +99,34 @@ fn validate_text(text: &str) -> Result<(), StatusCode> {
 }
 
 async fn describe_label(
-    State(_state): State<AppState>,
+    _state: Owner,
     Json(request): Json<TextRequest>,
 ) -> Result<Json<NutrientDraft>, StatusCode> {
     validate_text(&request.text)?;
     let draft = ai::request(
         "label_scan",
-        TEXT_PROMPT,
-        &format!(
-            "Allowed nutrient keys and units: {}\nLabel transcript:\n{}",
-            nutrient_keys(),
-            request.text.trim()
-        ),
-        None,
-        |draft: &NutrientDraft| valid_nutrients(&draft.nutrients) && !draft.nutrients.is_empty(),
+        ai::RequestInput::Text {
+            prompt: TEXT_PROMPT,
+            text: &format!(
+                "Allowed nutrient keys and units: {}\nLabel transcript:\n{}",
+                nutrient_keys(),
+                request.text.trim()
+            ),
+            image: None,
+        },
+        |value| {
+            if (|draft: &NutrientDraft| {
+                valid_nutrients(&draft.nutrients) && !draft.nutrients.is_empty()
+            })(value)
+            {
+                Ok(())
+            } else {
+                Err("invalid_proposal")
+            }
+        },
     )
-    .await?;
+    .await
+    .result?;
     Ok(Json(draft))
 }
 
@@ -137,8 +152,11 @@ mod tests {
         ]);
         assert!(valid_nutrients(&valid));
         for (key, value) in [
-            ("fiction", 1.0), ("energy", -1.0), ("protein", f64::NAN),
-            ("fat", f64::INFINITY), ("sodium", 1_000_001.0),
+            ("fiction", 1.0),
+            ("energy", -1.0),
+            ("protein", f64::NAN),
+            ("fat", f64::INFINITY),
+            ("sodium", 1_000_001.0),
         ] {
             assert!(!valid_nutrients(&BTreeMap::from([(key.into(), value)])));
         }
@@ -149,18 +167,33 @@ mod tests {
         use axum::body::{Body, to_bytes};
         use axum::http::Request;
         use tower::ServiceExt;
-        let router = route().with_state(AppState {
-            database: std::path::PathBuf::from("unused.sqlite").into(),
-            user_id: "user".into(),
-        });
+        let router = crate::request_context::fixture_router(
+            route(),
+            Owner {
+                database: std::path::PathBuf::from("unused.sqlite").into(),
+                user_id: "user".into(),
+            },
+        );
         for text in [" ".to_owned(), "a".repeat(10_001)] {
-            let response = router.clone().oneshot(
-                Request::builder().method("POST").uri("/api/v1/label-describe")
-                    .header("content-type", "application/json")
-                    .body(Body::from(serde_json::json!({"text":text}).to_string())).unwrap()
-            ).await.unwrap();
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/api/v1/label-describe")
+                        .header("content-type", "application/json")
+                        .body(Body::from(serde_json::json!({"text":text}).to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
             assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-            assert!(to_bytes(response.into_body(),1000).await.unwrap().is_empty());
+            assert!(
+                to_bytes(response.into_body(), 1000)
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
         }
     }
 

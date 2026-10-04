@@ -2,7 +2,7 @@
 
 use rusqlite::{Connection, Error, OptionalExtension, Result, params};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Profile {
     pub formula_sex: String,
     pub birth_date: String,

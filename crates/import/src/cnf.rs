@@ -239,13 +239,13 @@ mod tests {
         );
     }
 
-    /// Spike: imports the real CNF into `data/spike.sqlite` and prints
+    /// Spike: imports the real CNF into a temporary database and prints
     /// searches. Run with
     /// `cargo test -p tracker-import spike_cnf -- --ignored --nocapture`.
     #[test]
     #[ignore = "needs the CNF CSVs extracted into data/cnf/"]
     fn spike_cnf() {
-        let mut conn = crate::spike::fresh_db("spike-cnf.sqlite");
+        let (_dir, mut conn) = crate::spike::fresh_db("spike-cnf.sqlite");
         let dir = crate::spike::data_dir().join("cnf");
         println!("{:?}", import(&mut conn, &dir).unwrap());
         crate::spike::print_searches(
