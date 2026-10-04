@@ -19,6 +19,9 @@
   import AddMenu from '$lib/ui/AddMenu.svelte';
   import {
     diaryHours,
+    isEmptyHour,
+    hourPreview,
+    isShadowEntry,
     hourOf,
     type HourGroup,
     type DiaryHourPreferences,
@@ -249,8 +252,11 @@
       suppressEntryClickUntil = Date.now() + 800;
     }
     dropHour = hour;
-    const group = groups.find((g) => g.hour === hour);
-    if (group) group.items = event.detail.items;
+    groups = groups.map((group) =>
+      group.hour === hour
+        ? hourPreview(group, event.detail.items, event.detail.info.trigger)
+        : group,
+    );
   }
   async function finalizeDrop(
     hour: string,
@@ -263,7 +269,10 @@
       return;
     }
     const group = groups.find((g) => g.hour === hour);
-    if (group) group.items = event.detail.items;
+    if (group) {
+      group.items = event.detail.items;
+      group.previewOutside = false;
+    }
     const moved = event.detail.items.find(
       (item) => item.id === event.detail.info.id,
     );
@@ -1064,10 +1073,11 @@
         </p>
       {/if}
       {#each groups as group (group.hour)}
+        {@const emptyHour = isEmptyHour(group)}
         <section
           aria-label={`${group.hour}:00 food entries`}
           class="hour-block"
-          class:empty-hour={group.empty}
+          class:empty-hour={emptyHour}
           class:drop-target={dropHour === group.hour}
         >
           <div class="hour-label" aria-hidden="true">{group.hour}:00</div>
@@ -1075,7 +1085,7 @@
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <header
             class="hour-header"
-            style:align-self={group.empty ? 'start' : undefined}
+            style:align-self={emptyHour ? 'start' : undefined}
             class:selected={allSelected(group.items)}
             use:holdItems={{ items: group.items, draggable: false }}
             onclick={(event) => clickHour(event, group.items)}
@@ -1100,7 +1110,7 @@
               >
             </button>
             <span class="hour-separator" aria-hidden="true"></span>
-            {#if !group.empty}
+            {#if !emptyHour}
               <MacroSummary
                 values={{
                   energy: group.totals[0],
@@ -1129,6 +1139,10 @@
               type: 'diary-entry',
               useCursorForDetection: true,
               flipDurationMs: 150,
+              // A fallback shadow stays in the DOM for outside-drop recovery,
+              // but is hidden while away: do not morph/animate to that hidden row.
+              morphDisabled: group.previewOutside,
+              dropAnimationDisabled: group.previewOutside,
               dropTargetStyle: {},
               dragDisabled: transferring || !selected.length,
               delayTouchStart: selectionHoldMs,
@@ -1141,6 +1155,7 @@
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
               <li
                 class="entry"
+                class:away-shadow={group.previewOutside && isShadowEntry(entry)}
                 data-entry-id={entry.id}
                 class:selected={selected.includes(entry.id)}
                 aria-label={entry.food_name}

@@ -1070,6 +1070,16 @@ input[type='date'] {
 .hour-block ul {
   margin: 0;
 }
+/* DnD locks the origin's inline min-height until release. Once it is empty,
+   let it compact immediately while retaining a real, usable drop rectangle. */
+.hour-block.empty-hour > .diary-drop-zone {
+  min-height: 2.75rem !important;
+}
+/* Retain the library's fallback item identity for outside-drop recovery, not
+   its reserved space. Incoming and in-hour shadows keep their normal layout. */
+.hour-block .entry.away-shadow {
+  display: none;
+}
 .hour-separator {
   display: none;
 }

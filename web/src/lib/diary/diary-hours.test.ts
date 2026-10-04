@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest';
+import { SHADOW_ITEM_MARKER_PROPERTY_NAME, TRIGGERS } from 'svelte-dnd-action';
 import type { DiaryEntry } from '../api';
-import { diaryHours, diaryHourLabel } from './diary-hours';
+import {
+  diaryHours,
+  diaryHourLabel,
+  isEmptyHour,
+  isShadowEntry,
+  hourPreview,
+} from './diary-hours';
 import diary from '../../routes/diary/+page.svelte?raw';
 
 const entry = (
@@ -83,16 +90,74 @@ it('keeps empty-hour presentation stable when a drag preview inserts a shadow', 
   ).toEqual([true, false]);
 });
 
+it('collapses the source only after its drag preview leaves and expands on return', () => {
+  const moved = entry('moving', '2026-01-02T07:15:00Z');
+  let source = diaryHours([moved])[0];
+  const shadow = { ...moved, [SHADOW_ITEM_MARKER_PROPERTY_NAME]: true };
+  const loggedItems = source.items;
+  // Selection alone does not replace items.
+  expect(isEmptyHour(source)).toBe(false);
+  for (const trigger of [TRIGGERS.DRAG_STARTED, TRIGGERS.DRAGGED_OVER_INDEX]) {
+    source = hourPreview(source, [shadow], trigger);
+    expect(isEmptyHour(source)).toBe(false);
+    expect(source.previewOutside).toBe(false);
+  }
+  expect(loggedItems).toEqual([moved]); // Preview updates never mutate saved rows.
+  for (const trigger of [TRIGGERS.DRAGGED_ENTERED_ANOTHER, TRIGGERS.DRAGGED_LEFT]) {
+    source = hourPreview(source, [], trigger);
+    expect(isEmptyHour(source)).toBe(true);
+  }
+  expect(source.empty).toBe(false); // Saved occupancy has not changed.
+  source = hourPreview(source, [shadow], TRIGGERS.DRAGGED_ENTERED);
+  expect(isEmptyHour(source)).toBe(false);
+  expect(source.previewOutside).toBe(false);
+});
+
+it('does not retain fallback shadow space outside all zones or discard real entries', () => {
+  const moved = entry('moving', '2026-01-02T07:15:00Z');
+  const remaining = entry('remaining', '2026-01-02T07:30:00Z');
+  const shadow = { ...moved, [SHADOW_ITEM_MARKER_PROPERTY_NAME]: true };
+  let source = diaryHours([moved])[0];
+  source = hourPreview(source, [shadow], TRIGGERS.DRAGGED_LEFT_ALL);
+  expect(source.items).toEqual([shadow]); // Retained for the library's finalize.
+  expect(source.previewOutside && isShadowEntry(source.items[0])).toBe(true);
+  expect(isEmptyHour(source)).toBe(true);
+  source = hourPreview(source, [remaining, shadow], TRIGGERS.DRAGGED_LEFT_ALL);
+  expect(source.items).toEqual([remaining, shadow]);
+  expect(isShadowEntry(remaining)).toBe(false);
+  expect(isEmptyHour(source)).toBe(false);
+  // Outside-drop finalize restores the real item; cancel rebuilds saved entries.
+  source.items = [moved];
+  source.previewOutside = false;
+  expect(isEmptyHour(source)).toBe(false);
+  expect(isEmptyHour(diaryHours([moved])[0])).toBe(false);
+  const target = hourPreview(
+    diaryHours([], true, 8, 8)[0],
+    [shadow],
+    TRIGGERS.DRAGGED_ENTERED,
+  );
+  expect(target.items).toEqual([shadow]);
+  expect(target.previewOutside).toBe(false);
+  expect(isEmptyHour(target)).toBe(true);
+});
+
 it('reserves measurable empty list geometry and hides only empty-hour macro summaries', () => {
   // Node cannot exercise browser hit-testing. Guard the list's actual size
   // floor; real desktop/mobile drops remain an acceptance check.
   expect(diary).toMatch(/<ul\s+class="diary-drop-zone"\s+style="min-height: 2\.75rem"/);
-  expect(diary).toMatch(/\{#if !group\.empty\}\s*<MacroSummary/);
+  expect(diary).toMatch(/\{#if !emptyHour\}\s*<MacroSummary/);
   // Compact targets follow the pointer, not the center of a tall dragged row.
   expect(diary).toContain('useCursorForDetection: true');
   // The mobile header shares the drop-list grid row: it must not stretch and
   // center its label in the space reserved for the incoming shadow entry.
-  expect(diary).toContain("style:align-self={group.empty ? 'start' : undefined}");
+  expect(diary).toContain("style:align-self={emptyHour ? 'start' : undefined}");
+  expect(diary).toContain('{@const emptyHour = isEmptyHour(group)}');
+  expect(diary).toContain('class:empty-hour={emptyHour}');
+  expect(diary).toContain('hourPreview(group, event.detail.items, event.detail.info.trigger)');
+  expect(diary).toContain('class:away-shadow={group.previewOutside && isShadowEntry(entry)}');
+  expect(diary).toContain('morphDisabled: group.previewOutside');
+  expect(diary).toContain('dropAnimationDisabled: group.previewOutside');
+  expect(diary).toContain('group.previewOutside = false');
 });
 
 it('exposes the same persisted empty-hour preference in both diary layouts', () => {

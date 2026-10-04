@@ -1,3 +1,4 @@
+import { SHADOW_ITEM_MARKER_PROPERTY_NAME, TRIGGERS } from 'svelte-dnd-action';
 import { amount, type DiaryEntry } from '../api';
 import { diaryNutrients } from './diary-totals';
 
@@ -12,9 +13,40 @@ export type HourGroup = {
   hour: string;
   items: DiaryEntry[];
   totals: number[];
-  // Logged occupancy is stable while drag previews replace items with shadows.
+  // Logged occupancy stays stable; presentation also considers preview items.
   readonly empty: boolean;
+  previewOutside?: boolean;
 };
+
+// An occupied hour remains expanded while its shadow is still inside, but
+// collapses as soon as that preview leaves. Originally empty targets stay
+// compact even while a shadow reserves insertion space.
+export const isShadowEntry = (item: DiaryEntry) =>
+  !!(item as DiaryEntry & { [SHADOW_ITEM_MARKER_PROPERTY_NAME]?: boolean })[
+    SHADOW_ITEM_MARKER_PROPERTY_NAME
+  ];
+
+export const isEmptyHour = (group: HourGroup) =>
+  group.empty ||
+  !group.items.some((item) => !group.previewOutside || !isShadowEntry(item));
+
+export function hourPreview(
+  group: HourGroup,
+  items: DiaryEntry[],
+  trigger: string,
+): HourGroup {
+  // Keep the library's fallback shadow for outside-drop restoration, but do
+  // not let it reserve origin space while the pointer is actually outside.
+  return {
+    ...group,
+    items,
+    previewOutside: [
+      TRIGGERS.DRAGGED_ENTERED_ANOTHER,
+      TRIGGERS.DRAGGED_LEFT,
+      TRIGGERS.DRAGGED_LEFT_ALL,
+    ].some((left) => left === trigger),
+  };
+}
 
 export interface DiaryHourPreferences {
   diary_show_all_hours: boolean;

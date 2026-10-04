@@ -1797,8 +1797,21 @@ consistent. New reports/requests are tracked separately from simplification:
       payloads. Source/layout regression and frontend watcher
       `20261004T042910Z-98976` pass (440 tests, zero diagnostics/build);
       both edited files predate start. This is not browser rendering evidence.
-- [ ] Repeat incoming preview alignment on mobile and compact drops; confirm
-      visibility persistence after
+- [x] Source-hour drag compaction follows preview occupancy and actual zone
+      leave/re-entry, not selection or the initial stationary shadow. Hide a
+      fallback shadow's reserved space only while outside; retain its identity
+      for outside-drop recovery, and skip morph/settle to that hidden node.
+      Empty zones override the library's origin min-height lock with the same
+      2.75rem drop floor. Remaining real foods keep their hour expanded; returning
+      expands it again. Incoming empty-hour header alignment stays intact.
+      Tests cover hold/in-hour previews, leave/re-entry, fallback identity,
+      remaining foods, restoration/reset policy and immutable saved rows.
+      Frontend watcher `20261004T051724Z-16281` passes 442 tests, zero
+      diagnostics and static build after all four edited source/test files.
+      Browser boundary/re-entry/settle acceptance remains open.
+- [ ] Repeat source collapse after boundary exit, stationary hold/in-hour
+      movement, re-entry, outside release/cancel and incoming preview alignment
+      on mobile. Confirm compact drops and visibility persistence after
       reload/settings navigation; source/layout guards are not browser checks.
 - [x] Last-enabled-administrator demote/disable/delete-access controls are
       disabled with explanations. Pure view policy distinguishes disabled
