@@ -48,6 +48,32 @@ async fn accounts(State(state): State<AuthState>) -> Result<Json<Vec<Account>>, 
         .map_err(server_error)
 }
 
+fn enabled_administrators(tx: &Transaction<'_>) -> tracker_db::rusqlite::Result<i64> {
+    tx.query_row(
+        "SELECT count(*) FROM auth_accounts WHERE is_admin=1 AND disabled=0",
+        [],
+        |row| row.get(0),
+    )
+}
+fn last_administrator() -> AuthError {
+    conflict(
+        "last_admin",
+        "Cannot demote, disable or delete access to the last enabled administrator.",
+    )
+}
+fn require_other_account(tx: &Transaction<'_>, actor: &str, target: &str) -> Result<(), AuthError> {
+    if actor != target {
+        return Ok(());
+    }
+    if enabled_administrators(tx)? == 1 {
+        return Err(last_administrator());
+    }
+    Err(conflict(
+        "current_account",
+        "Cannot disable or delete access to the account you are signed in to.",
+    ))
+}
+
 pub(super) async fn mutate<T: Send + 'static, E>(
     state: AuthState,
     actor: Session,
@@ -73,9 +99,9 @@ where
             params![actor.user_id,hash,actor.token_hash,chrono::Utc::now().timestamp()], |r| r.get(0))?;
         if !allowed { return Err(AuthError(StatusCode::FORBIDDEN, "admin_required", "Administrator verification required.").into()); }
         let result = action(&tx)?;
-        let administrators: i64 = tx.query_row("SELECT count(*) FROM auth_accounts WHERE is_admin=1 AND disabled=0", [], |r| r.get(0))?;
+        let administrators = enabled_administrators(&tx)?;
         if administrators == 0 {
-            return Err(conflict("last_admin", "Cannot disable or demote the last enabled administrator.").into());
+            return Err(last_administrator().into());
         }
         tx.commit()?;
         Ok(result)
@@ -146,7 +172,9 @@ async fn status(
     Path(user): Path<String>,
     Json(input): Json<Status>,
 ) -> Result<StatusCode, AuthError> {
+    let actor_id = actor.user_id.clone();
     mutate(state, actor, input.current_password, move |tx| {
+        if input.disabled { require_other_account(tx, &actor_id, &user)?; }
         if tx.execute("UPDATE auth_accounts SET disabled=?1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=?2", params![input.disabled,user])? != 1 {
             return Err(AuthError(StatusCode::NOT_FOUND, "account_missing", "Account not found."));
         }
@@ -230,7 +258,9 @@ async fn delete_access(
     Path(user): Path<String>,
     Json(input): Json<Authorize>,
 ) -> Result<StatusCode, AuthError> {
+    let actor_id = actor.user_id.clone();
     mutate(state, actor, input.current_password, move |tx| {
+        require_other_account(tx, &actor_id, &user)?;
         tx.execute("DELETE FROM auth_sessions WHERE user_id=?1", [&user])?;
         if tx.execute("DELETE FROM auth_accounts WHERE user_id=?1", [&user])? != 1 {
             return Err(AuthError(

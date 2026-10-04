@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import { authentication } from './auth';
-import AdminAccounts, { isLastEnabledAdministrator } from './AdminAccounts.svelte';
+import AdminAccounts, { isLastEnabledAdministrator, accountAccessBlockReason } from './AdminAccounts.svelte';
 import type { ManagedAccount } from './auth';
 import SettingsTabs from '../ui/SettingsTabs.svelte';
 import AdminTabs from './AdminTabs.svelte';
@@ -52,6 +52,18 @@ it('protects the last enabled administrator while allowing ordinary account acti
   expect(isLastEnabledAdministrator(admin, [admin, secondAdmin])).toBe(false);
   expect(isLastEnabledAdministrator(ordinary, [admin, ordinary])).toBe(false);
   expect(isLastEnabledAdministrator(disabledAdmin, [admin, disabledAdmin])).toBe(false);
+});
+it('blocks self removal even with another administrator, not other signed-in accounts', () => {
+  const self: ManagedAccount = {
+    user_id: 'self', username: 'self', is_admin: true,
+    disabled: false, must_change_password: false,
+  };
+  const other = { ...self, user_id: 'other' };
+  expect(accountAccessBlockReason(self, [self, other], 'self'))
+    .toContain('signed in to');
+  expect(accountAccessBlockReason(other, [self, other], 'self')).toBeUndefined();
+  expect(accountAccessBlockReason(self, [self], 'self')).toContain('another enabled administrator');
+  expect(isLastEnabledAdministrator(self, [self, other])).toBe(false);
 });
 it('makes reauthentication and non-destructive disable semantics explicit', () => {
   const { body } = render(AdminAccounts);

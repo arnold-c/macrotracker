@@ -1822,9 +1822,18 @@ consistent. New reports/requests are tracked separately from simplification:
       backend `20261003T175037Z-6292` passes 207 server tests/default suites,
       both after final relevant source/test edits. No active-session policy
       change is assumed pending clarification.
-- [ ] Clarify “active account” restriction: current acting account versus any
-      unexpired session. Last-enabled-admin protection already exists under the
-      authorization transaction; UI must also communicate unavailable actions.
+- [x] User clarified “active” means the account performing administration,
+      not every account with a valid login. UI and verified-server transaction
+      now refuse self-disable and self-access deletion even with a second admin.
+      Last-enabled-admin precedence/invariant remains; self-demotion is allowed
+      only when another enabled admin exists. Other signed-in users remain
+      disableable, with sessions revoked. No personal records are erased.
+      Real-auth regression verifies two-admin self-removal refusals preserve
+      account/data/roles/sessions and another user's disable still revokes login.
+      Backend `20261004T054014Z-24633` passes 208 server tests/default suites;
+      frontend `20261004T054130Z-25095` passes 443 tests/zero diagnostics/build,
+      both started after final relevant source/test mtimes. Browser control
+      verification remains a manual acceptance check.
 
 ## Measurable completion criteria
 

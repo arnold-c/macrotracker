@@ -167,8 +167,10 @@ transaction. Password verification shares the instance-wide attempt limit.
   the same username later creates a new owner ID, not access to old records.
 - The **last enabled administrator cannot be demoted, disabled or deleted**. Concurrent
   administrative operations enforce this invariant in the same transaction.
-  You may demote/disable yourself only after another enabled administrator
-  exists; verify their login/password replacement first.
+  You cannot disable or delete access to the account you are signed in to,
+  even when another administrator exists. You may demote yourself only after
+  another enabled administrator exists; verify their login/password replacement
+  first. Other users may be disabled while signed in; their sessions are revoked.
 - Use Disable for reversible revocation. Permanent access deletion cannot
   be reversed through the UI. Personal-data erasure remains separate planned
   work. The original ID need not be renamed to a UUID.

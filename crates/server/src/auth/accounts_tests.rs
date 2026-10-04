@@ -704,3 +704,112 @@ async fn administrative_mutations_require_origin_current_password_and_strict_fie
         2
     );
 }
+
+#[tokio::test]
+async fn administrators_cannot_remove_their_current_account_when_another_admin_exists() {
+    let fixture = Fixture::new(false);
+    let (actor, _) = fixture.login().await;
+    let other = provision(&fixture, &actor, "remaining-admin", true).await;
+    fixture
+        .conn()
+        .execute(
+            "UPDATE auth_accounts SET must_change_password=0 WHERE user_id=?1",
+            [&other],
+        )
+        .unwrap();
+    let other_cookie = login_as(&fixture, "remaining-admin", TEMPORARY).await;
+    let before = crate::personal_export::backup(&fixture.conn(), "legacy").unwrap();
+    for (suffix, body) in [
+        (
+            "status",
+            serde_json::json!({"current_password":PASSWORD,"disabled":true}),
+        ),
+        (
+            "delete-access",
+            serde_json::json!({"current_password":PASSWORD}),
+        ),
+    ] {
+        let response = fixture
+            .request(
+                "POST",
+                &format!("/api/v1/admin/accounts/legacy/{suffix}"),
+                Some(&actor),
+                Some(ORIGIN),
+                body,
+            )
+            .await;
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert_eq!(json(response).await["code"], "current_account");
+    }
+    assert_eq!(
+        crate::personal_export::backup(&fixture.conn(), "legacy").unwrap(),
+        before
+    );
+    assert_eq!(
+        fixture
+            .conn()
+            .query_row(
+                "SELECT count(*) FROM auth_accounts WHERE is_admin=1 AND disabled=0",
+                [],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+        2
+    );
+    for cookie in [&actor, &other_cookie] {
+        assert_eq!(
+            fixture
+                .request(
+                    "GET",
+                    "/api/v1/admin/accounts",
+                    Some(cookie),
+                    None,
+                    Value::Null
+                )
+                .await
+                .status(),
+            StatusCode::OK
+        );
+    }
+
+    // The rule is about the actor, not everyone with an unexpired session.
+    assert_eq!(
+        fixture
+            .request(
+                "POST",
+                &format!("/api/v1/admin/accounts/{other}/status"),
+                Some(&actor),
+                Some(ORIGIN),
+                serde_json::json!({"current_password":PASSWORD,"disabled":true})
+            )
+            .await
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        fixture
+            .request(
+                "GET",
+                "/api/v1/auth/session",
+                Some(&other_cookie),
+                None,
+                Value::Null
+            )
+            .await
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        fixture
+            .request(
+                "GET",
+                "/api/v1/admin/accounts",
+                Some(&actor),
+                None,
+                Value::Null
+            )
+            .await
+            .status(),
+        StatusCode::OK
+    );
+}

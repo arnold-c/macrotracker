@@ -9,6 +9,18 @@
     return target.is_admin && !target.disabled &&
       accounts.filter((account) => account.is_admin && !account.disabled).length === 1;
   }
+  export function accountAccessBlockReason(
+    target: ManagedAccount,
+    accounts: ManagedAccount[],
+    actorId: string | undefined,
+  ): string | undefined {
+    if (isLastEnabledAdministrator(target, accounts)) {
+      return 'Add another enabled administrator before removing access';
+    }
+    if (target.user_id === actorId) {
+      return 'You cannot disable or delete access to the account you are signed in to';
+    }
+  }
 </script>
 
 <script lang="ts">
@@ -86,6 +98,7 @@
     );
   }
   function setStatus(account: Account) {
+    if (!account.disabled && accountAccessBlockReason(account, accounts, $authentication.account?.user_id)) return;
     if (
       !confirm(
         `${account.disabled ? 'Enable' : 'Disable'} ${account.username}? Disabling revokes all sessions but preserves personal records.`,
@@ -99,6 +112,7 @@
     );
   }
   function deleteAccess(account: Account) {
+    if (accountAccessBlockReason(account, accounts, $authentication.account?.user_id)) return;
     if (
       !confirm(
         `Permanently delete sign-in access for ${account.username}? Sessions and credentials will be removed. Personal records are retained, but cannot be accessed by this account again. Export first if needed.`,
@@ -168,7 +182,9 @@
     Multiple users can be administrators. Personal diaries and Library remain
     separate; administrator access does not switch you into another user's data.
     The last enabled administrator cannot be demoted, disabled or have access deleted.
-    The server rechecks permissions when each action is submitted.
+    You cannot disable or delete access to the account you are signed in to,
+    even when another administrator exists. Sign in as another administrator
+    to remove this account’s access. The server rechecks these rules.
   </p>
   <p>
     Disabling preserves records and prevents sign-in. Delete access permanently
@@ -220,8 +236,8 @@
               >
               <button
                 class="quiet"
-                disabled={busy || isLastEnabledAdministrator(account, accounts)}
-                title={isLastEnabledAdministrator(account, accounts) ? 'Add another enabled administrator before disabling this account' : undefined}
+                disabled={busy || (!account.disabled && !!accountAccessBlockReason(account, accounts, $authentication.account?.user_id))}
+                title={!account.disabled ? accountAccessBlockReason(account, accounts, $authentication.account?.user_id) : undefined}
                 onclick={() => setStatus(account)}
                 >{account.disabled
                   ? 'Enable account'
@@ -242,8 +258,8 @@
               >
               <button
                 class="quiet"
-                disabled={busy || isLastEnabledAdministrator(account, accounts)}
-                title={isLastEnabledAdministrator(account, accounts) ? 'Add another enabled administrator before deleting access' : undefined}
+                disabled={busy || !!accountAccessBlockReason(account, accounts, $authentication.account?.user_id)}
+                title={accountAccessBlockReason(account, accounts, $authentication.account?.user_id)}
                 onclick={() => deleteAccess(account)}
                 >Delete access permanently</button
               >
