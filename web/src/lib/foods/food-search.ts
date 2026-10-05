@@ -19,10 +19,11 @@ export function searchGroupFoods(
   used: readonly string[],
   favorites: readonly string[],
   recommendation: string | null,
+  hidden: readonly string[] = [],
 ): Food[] {
   const foods = [...results.custom, ...results.common, ...results.branded].filter(
     (food) => {
-      if (!enabled.includes(food.source)) return false;
+      if (!enabled.includes(food.source) || hidden.includes(food.id)) return false;
       if (used.includes(food.id)) return group === 'used';
       if (food.id === recommendation) return group === 'recommended';
       if (favorites.includes(food.id)) return group === 'favorites';

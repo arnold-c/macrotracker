@@ -11,6 +11,12 @@ const used = ['custom', 'common', 'branded'];
 const ids = (foods: ReturnType<typeof searchGroupFoods>) => foods.map((food) => food.id);
 
 describe('search groups', () => {
+  it('hides suggestions in every group even when used, favourite or recommended', () => {
+    for (const group of ['used', 'recommended', 'favorites', ...sources]) {
+      expect(searchGroupFoods(results, group, sources, used, used, 'custom', used)).toEqual([]);
+    }
+    expect(ids(searchGroupFoods(results, 'cnf', sources, [], [], null, ['custom']))).toEqual(['common']);
+  });
   it('promotes diary foods across sources without duplicates', () => {
     const groups = ['used', 'recommended', 'favorites', ...sources];
     expect(groups.map((group) => ids(searchGroupFoods(results, group, sources,

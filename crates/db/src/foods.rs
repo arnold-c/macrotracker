@@ -315,6 +315,34 @@ pub fn set_favorite(
     Ok(true)
 }
 
+/// Search exclusions do not change catalogue visibility or diary history.
+pub fn hidden_search_ids(conn: &Connection, user_id: &str) -> Result<Vec<String>> {
+    conn.prepare_cached(
+        "SELECT food_id FROM hidden_search_foods WHERE user_id=?1 ORDER BY food_id",
+    )?
+    .query_map([user_id], |row| row.get(0))?
+    .collect()
+}
+
+pub fn hide_search_food(conn: &Connection, user_id: &str, food_id: &str) -> Result<bool> {
+    if !available_to(conn, user_id, food_id)? {
+        return Ok(false);
+    }
+    conn.execute(
+        "INSERT OR IGNORE INTO hidden_search_foods(user_id,food_id) VALUES (?1,?2)",
+        params![user_id, food_id],
+    )?;
+    Ok(true)
+}
+
+pub fn restore_search_foods(conn: &Connection, user_id: &str) -> Result<()> {
+    conn.execute(
+        "DELETE FROM hidden_search_foods WHERE user_id=?1",
+        [user_id],
+    )?;
+    Ok(())
+}
+
 /// Search results split into custom, common and branded foods.
 #[derive(Debug, Default, PartialEq)]
 pub struct SearchGroups {
@@ -388,6 +416,7 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
          LEFT JOIN json_each(?7) time_history ON time_history.key=f.id
          LEFT JOIN favorite_foods favorite ON favorite.food_id=f.id AND favorite.user_id=?5
          WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL AND f.library_hidden=0 AND (f.user_id IS NULL OR f.user_id=?5)
+           AND NOT EXISTS (SELECT 1 FROM hidden_search_foods hidden WHERE hidden.user_id=?5 AND hidden.food_id=f.id)
            AND (?6 = '' OR instr(',' || ?6 || ',', ',' || f.source || ',') > 0)
            AND (?8 = 0 OR (SELECT count(DISTINCT nutrient_key) FROM food_nutrients
                 WHERE food_id=f.id AND nutrient_key IN ('energy','protein','carbohydrate','fat')
@@ -986,6 +1015,55 @@ mod tests {
         assert_eq!(found.common[0].name, "Banana, raw");
         assert_eq!(found.branded.len(), 2);
         assert!(found.custom.is_empty());
+    }
+
+    #[test]
+    fn search_exclusions_are_owner_scoped_reversible_and_filter_before_limits() {
+        let conn = open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other')")
+            .unwrap();
+        let a = insert_food(&conn, &banana()).unwrap().unwrap();
+        let b = insert_food(
+            &conn,
+            &NewFood {
+                source_id: Some("second-banana".into()),
+                name: "Banana alternative".into(),
+                ..banana()
+            },
+        )
+        .unwrap()
+        .unwrap();
+        set_favorite(&conn, "user", &a, true).unwrap();
+        assert!(hide_search_food(&conn, "user", &a).unwrap());
+        assert!(hide_search_food(&conn, "user", &a).unwrap());
+        assert!(!hide_search_food(&conn, "user", "missing").unwrap());
+        assert_eq!(hidden_search_ids(&conn, "user").unwrap(), vec![a.clone()]);
+        assert_eq!(
+            search_groups(&conn, &SearchQuery::new("user", "banana", 1))
+                .unwrap()
+                .common[0]
+                .id,
+            b
+        );
+        assert_eq!(
+            search_groups(&conn, &SearchQuery::new("other", "banana", 1))
+                .unwrap()
+                .common[0]
+                .id,
+            a
+        );
+        assert!(available_to(&conn, "user", &a).unwrap());
+        assert_eq!(favorite_ids(&conn, "user").unwrap(), vec![a.clone()]);
+        restore_search_foods(&conn, "other").unwrap();
+        assert_eq!(hidden_search_ids(&conn, "user").unwrap(), vec![a.clone()]);
+        restore_search_foods(&conn, "user").unwrap();
+        assert_eq!(
+            search_groups(&conn, &SearchQuery::new("user", "banana", 1))
+                .unwrap()
+                .common[0]
+                .id,
+            a
+        );
     }
 
     #[test]

@@ -127,6 +127,29 @@ async fn search(
     }))
 }
 
+async fn list_hidden_search_foods(state: Owner) -> Result<Json<Vec<String>>, StatusCode> {
+    Ok(Json(
+        state
+            .db(move |conn, user_id| foods::hidden_search_ids(conn, user_id))
+            .await?,
+    ))
+}
+
+async fn hide_search_food(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
+    no_content_or_not_found(
+        state
+            .db(move |conn, user_id| foods::hide_search_food(conn, user_id, &id))
+            .await?,
+    )
+}
+
+async fn restore_search_foods(state: Owner) -> Result<StatusCode, StatusCode> {
+    state
+        .db(move |conn, user_id| foods::restore_search_foods(conn, user_id))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn list_favorites(state: Owner) -> Result<Json<Vec<String>>, StatusCode> {
     Ok(Json(
         state
@@ -411,6 +434,14 @@ pub(crate) fn route() -> Router<AppState> {
     Router::new()
         .route("/api/v1/nutrients", get(nutrient_definitions))
         .route("/api/v1/foods/search", get(search))
+        .route(
+            "/api/v1/foods/search/hidden",
+            get(list_hidden_search_foods).delete(restore_search_foods),
+        )
+        .route(
+            "/api/v1/foods/search/hidden/{id}",
+            axum::routing::put(hide_search_food),
+        )
         .route("/api/v1/favorites", get(list_favorites))
         .route(
             "/api/v1/favorites/{id}",

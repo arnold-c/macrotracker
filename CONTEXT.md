@@ -289,6 +289,12 @@ macro targets weekly.
   time uses its recorded IANA zone (including DST), wrapping at midnight.
   Manual logging supplies the meal time; other searches use the browser's
   current local clock. Without time context, existing frequency ranking stays.
+- **Hidden search suggestion** — a per-account food exclusion saved on the
+  server. The circled X beneath a search result's star hides it from name
+  searches (including AI catalogue matching); Restore hidden suggestions clears
+  that account's exclusions. This does not delete foods, favourites or diary
+  history, and barcode matches remain available. Exclusions are included in
+  backups and the Library category of personal exports/imports.
 - **Last used** — the latest non-deleted diary entry for a food and the
   current user, ordered by eaten timestamp rather than insertion time.
   Displayed in that entry's recorded local date and time zone. Recipe

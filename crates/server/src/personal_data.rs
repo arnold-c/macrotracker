@@ -16,6 +16,7 @@ pub(crate) const OWNER_TABLES: &[&str] = &[
     "historical_targets",
     "reference_expenditure",
     "favorite_foods",
+    "hidden_search_foods",
     "recipes",
     "library_imports",
     "log_entries",
@@ -29,6 +30,7 @@ pub(crate) const FOOD_CHILDREN: &[&str] = &["food_nutrients", "portions", "barco
 pub(crate) const RESET_SQL: &[&str] = &[
     "DELETE FROM library_imports WHERE user_id=?1",
     "DELETE FROM favorite_foods WHERE user_id=?1",
+    "DELETE FROM hidden_search_foods WHERE user_id=?1",
     "DELETE FROM log_entries WHERE user_id=?1",
     "DELETE FROM recipe_ingredients WHERE recipe_id IN (SELECT id FROM recipes WHERE user_id=?1)",
     "DELETE FROM recipes WHERE user_id=?1",

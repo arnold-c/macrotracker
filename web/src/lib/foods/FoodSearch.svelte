@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { CircleX } from '@lucide/svelte';
   import { json } from '$lib/api';
   import { onDestroy, onMount } from 'svelte';
   import {
@@ -44,6 +45,8 @@
   let order = $state<Source[]>([...sources]);
   let enabled = $state<Source[]>([...sources]);
   let favorites = $state<string[]>([]);
+  let hidden = $state<string[]>([]);
+  let updatingHidden = $state(false);
   const used = $derived(
     Object.entries(results?.usage ?? {})
       .filter(([, [count]]) => count > 0)
@@ -92,6 +95,11 @@
           (classifierEnabled = !!status.routing.tasks.food_classifier),
       )
       .catch(() => {});
+    api<string[]>('/foods/search/hidden')
+      .then((ids) => (hidden = ids))
+      .catch(() => {
+        error = 'Could not load hidden suggestions';
+      });
     api<string[]>('/favorites')
       .then((ids) => (favorites = ids))
       .catch(() => {
@@ -110,6 +118,24 @@
       if (query.trim()) search();
     } catch {
       error = 'Could not update favourite';
+    }
+  }
+  async function updateHidden(food?: Food) {
+    if (updatingHidden) return;
+    updatingHidden = true;
+    try {
+      await api<void>(
+        food
+          ? `/foods/search/hidden/${encodeURIComponent(food.id)}`
+          : '/foods/search/hidden',
+        { method: food ? 'PUT' : 'DELETE' },
+      );
+      hidden = food ? [...new Set([...hidden, food.id])] : [];
+      if (query.trim()) search();
+    } catch {
+      error = food ? 'Could not hide suggestion' : 'Could not restore suggestions';
+    } finally {
+      updatingHidden = false;
     }
   }
   function toggle(source: Source) {
@@ -219,6 +245,15 @@
       {/each}
     </ul>
   </details>
+  {#if hidden.length}
+    <button
+      type="button"
+      class="quiet"
+      disabled={updatingHidden}
+      onclick={() => updateHidden()}
+      >Restore hidden suggestions ({hidden.length})</button
+    >
+  {/if}
 {/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if showResults && results}
@@ -240,7 +275,7 @@
   {#each barcode ? ['barcode'] : ['used', ...(recommendation ? ['recommended'] : []), 'favorites', ...order] as group}
     {@const foods = barcode
       ? [...results.custom, ...results.common, ...results.branded]
-      : searchGroupFoods(results, group, enabled, used, favorites, recommendation)}
+      : searchGroupFoods(results, group, enabled, used, favorites, recommendation, hidden)}
     {#if foods.length}
       <section>
         <h2>
@@ -281,14 +316,27 @@
                   {:else}<small>Loading nutrition…</small>{/if}
                 {/if}
               </button>
-              <button
-                type="button"
-                class="quiet"
-                aria-label={`${favorites.includes(food.id) ? 'Remove' : 'Add'} ${food.name} ${favorites.includes(food.id) ? 'from' : 'to'} favourites`}
-                aria-pressed={favorites.includes(food.id)}
-                onclick={() => toggleFavorite(food)}
-                >{favorites.includes(food.id) ? '★' : '☆'}</button
-              >
+              <div class="food-search-actions">
+                <button
+                  type="button"
+                  class="quiet"
+                  aria-label={`${favorites.includes(food.id) ? 'Remove' : 'Add'} ${food.name} ${favorites.includes(food.id) ? 'from' : 'to'} favourites`}
+                  aria-pressed={favorites.includes(food.id)}
+                  onclick={() => toggleFavorite(food)}
+                  >{favorites.includes(food.id) ? '★' : '☆'}</button
+                >
+                {#if !barcode}
+                  <button
+                    type="button"
+                    class="quiet"
+                    disabled={updatingHidden}
+                    aria-label={`Hide ${food.name} from search suggestions`}
+                    title="Hide from search suggestions"
+                    onclick={() => updateHidden(food)}
+                    ><CircleX size={22} aria-hidden="true" /></button
+                  >
+                {/if}
+              </div>
             </li>
           {/each}
         </ul>
@@ -305,6 +353,17 @@
 {/if}
 
 <style>
+  .food-search-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .food-search-actions button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    display: grid;
+    place-items: center;
+  }
   .source-order li {
     display: flex;
     align-items: center;

@@ -20,6 +20,7 @@ mod tests;
 const BACKUP_FOODS: &str = "SELECT id FROM foods WHERE user_id=?1
     UNION SELECT food_id FROM log_entries WHERE user_id=?1
     UNION SELECT food_id FROM favorite_foods WHERE user_id=?1
+    UNION SELECT food_id FROM hidden_search_foods WHERE user_id=?1
     UNION SELECT i.food_id FROM recipe_ingredients i JOIN recipes r ON r.id=i.recipe_id WHERE r.user_id=?1
     UNION SELECT food_id FROM library_imports WHERE user_id=?1";
 use crate::personal_data::{FOOD_CHILDREN, OWNER_TABLES, RESET_SQL};

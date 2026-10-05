@@ -116,8 +116,10 @@ fn prepare(
     };
     foods.extend(library_roots.iter().cloned());
     if selected("library") {
-        for favorite in rows(tables, "favorite_foods")? {
-            foods.insert(text(favorite, "food_id")?.to_owned());
+        for table in ["favorite_foods", "hidden_search_foods"] {
+            for row in rows(tables, table)? {
+                foods.insert(text(row, "food_id")?.to_owned());
+            }
         }
     }
     let mut recipes = BTreeSet::new();
@@ -200,7 +202,7 @@ fn prepare(
                 "food_nutrients" | "portions" | "barcodes" => foods.contains(text(row, "food_id")?),
                 "recipes" => recipes.contains(text(row, "id")?),
                 "recipe_ingredients" => recipes.contains(text(row, "recipe_id")?),
-                "favorite_foods" => selected("library"),
+                "favorite_foods" | "hidden_search_foods" => selected("library"),
                 "weigh_ins" => selected("weights") && live(row),
                 "goals"
                 | "targets"

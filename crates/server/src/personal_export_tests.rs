@@ -5,6 +5,36 @@ use axum::{
 };
 use tower::ServiceExt;
 
+#[test]
+fn hidden_search_preferences_bundle_dependencies_and_reset_only_the_owner() {
+    let conn = tracker_db::open_in_memory().unwrap();
+    conn.execute_batch(
+        "INSERT INTO users(id) VALUES ('test'), ('other');
+         INSERT INTO foods(id,source,name) VALUES ('reference','cnf','Banana');
+         INSERT INTO hidden_search_foods(user_id,food_id)
+         VALUES ('test','reference'),('other','reference');",
+    )
+    .unwrap();
+    let exported = backup(&conn, "test").unwrap();
+    assert_eq!(exported["tables"]["foods"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        exported["tables"]["hidden_search_foods"],
+        serde_json::json!([{"user_id":"test", "food_id":"reference"}])
+    );
+    for sql in RESET_SQL {
+        conn.execute(sql, ["test"]).unwrap();
+    }
+    assert!(
+        tracker_db::foods::hidden_search_ids(&conn, "test")
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        tracker_db::foods::hidden_search_ids(&conn, "other").unwrap(),
+        vec!["reference"]
+    );
+}
+
 #[tokio::test]
 async fn csv_backup_contains_user_rows_and_empty_table_headers() {
     use std::io::Read;
