@@ -14,6 +14,16 @@ export function filterLibraryFoods<T extends Pick<Food, 'name' | 'brand'>>(
     return terms.every((term) => text.includes(term));
   });
 }
+/** Keep ignored definitions accessible without cluttering the active list. */
+export function partitionLibraryFoods<T extends { hidden_from_search: boolean }>(
+  foods: T[],
+): { active: T[]; ignored: T[] } {
+  return {
+    active: foods.filter((food) => !food.hidden_from_search),
+    ignored: foods.filter((food) => food.hidden_from_search),
+  };
+}
+
 export type BulkAction = 'convert' | 'delete' | 'hide';
 
 export function bulkActionConfirmation(action: BulkAction, count: number): string {

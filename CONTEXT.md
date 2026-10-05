@@ -173,11 +173,15 @@ macro targets weekly.
   only), **Delete selected**, or **Ignore in future searches**. Sharing remains
   available for custom foods and recipes. Actions require confirmation and
   apply atomically to the signed-in owner's selection; stale or inaccessible
-  items abort the whole batch. Ignored foods remain in Library, with a visible
-  status, and keep barcode matches and history. Each item's box also has the
+  items abort the whole batch. Ignored foods move out of the main Library list
+  into a collapsed-by-default **Ignored items** section above import attention,
+  with only the section's outer box styled in blue, like the attention panel's
+  layout. Expanding it shows normal-coloured food cards, usage information,
+  selection and edit/delete controls. Name/brand
+  filtering applies to both sections; counts distinguish active and ignored
+  items. Ignored foods keep barcode matches and history. Each item's box also has the
   food-search **Circle X** icon with an **Ignore** label for one-click ignore,
-  independent of checkbox
-  selection; it is disabled for already ignored items. **Restore hidden
+  independent of checkbox selection; it is disabled for already ignored items. **Restore hidden
   suggestions** in food search clears the same per-account exclusions.
   Conversion changes the existing food's source to `custom`, moving it out of
   Imported foods and import-filtered search without making a duplicate. It

@@ -53,7 +53,7 @@ describe('library bulk actions', () => {
 describe('per-item search exclusion', () => {
   it('uses the food-search Circle X inside each item without needing selection', () => {
     expect(source).toContain("import { CircleX } from '@lucide/svelte'");
-    const rows = source.split('{#each filteredFoods as food (food.id)}')[1];
+    const rows = source.split('{#each items as food (food.id)}')[1];
     expect(rows).toContain('<CircleX size={22} aria-hidden="true" />');
     expect(rows).toContain(
       '<span class="icon-label" data-label="Ignore">Ignore</span>',
@@ -84,6 +84,36 @@ describe('per-item search exclusion', () => {
     expect(action).not.toContain('selected');
     expect(action).not.toContain('confirm(');
     expect(action).toContain('Restore hidden suggestions');
+  });
+});
+
+describe('folded ignored section', () => {
+  it('starts folded at the top, displays counts, and renders the same item controls', () => {
+    expect(source).toContain('<details class="ignored-items">');
+    expect(source).not.toContain('<details class="ignored-items" open');
+    const section = source
+      .split('<details class="ignored-items">')[1]
+      .split('</details>')[0];
+    expect(section).toContain('Ignored items ({groups.ignored.length})');
+    expect(section).toContain('{filteredIgnoredFoods.length} matching');
+    expect(section).toContain("foodList(filteredIgnoredFoods, 'ignored-foods')");
+    expect(source).toContain("foodList(filteredFoods, 'library-foods')");
+    expect(source.indexOf('<details class="ignored-items">')).toBeLessThan(
+      source.indexOf('<details class="attention">'),
+    );
+  });
+
+  it('styles only the folded box blue and keeps ignored foods out of main-list counts and search results', () => {
+    expect(source).toContain('partitionLibraryFoods(foods)');
+    expect(source).toContain('filterLibraryFoods(groups.active, query)');
+    expect(source).toContain('filterLibraryFoods(groups.ignored, query)');
+    expect(source).toContain('<li class="card">');
+    expect(source).not.toContain('class:ignored-food');
+    expect(source).not.toContain('.ignored-food {');
+    expect(source).toContain('border-color: #3976b8;');
+    expect(source).toContain('background: #f0f6ff;');
+    expect(source).toContain('{category.label} ({groups.active.length})');
+    expect(source).toContain('are in Ignored items above');
   });
 });
 

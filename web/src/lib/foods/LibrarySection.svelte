@@ -20,6 +20,7 @@
     attentionCount,
     editLink,
     filterLibraryFoods,
+    partitionLibraryFoods,
     stagedRow,
     toggleLibraryView,
     bulkActionConfirmation,
@@ -53,7 +54,9 @@
   let expandedIds = $state<string[]>([]);
   let selected = $state<string[]>([]);
   const shareItems = $derived(libraryShareItems(foods, selected));
-  const filteredFoods = $derived(filterLibraryFoods(foods, query));
+  const groups = $derived(partitionLibraryFoods(foods));
+  const filteredFoods = $derived(filterLibraryFoods(groups.active, query));
+  const filteredIgnoredFoods = $derived(filterLibraryFoods(groups.ignored, query));
   const mine = $derived(staging.filter((item) => item.category === source));
   const attention = $derived(attentionCount(staging, source));
 
@@ -163,6 +166,89 @@
   }
 </script>
 
+{#snippet foodList(items: LibraryFood[], listId: string)}
+  <ul id={listId}>
+    {#each items as food (food.id)}
+      <li class="card">
+        <div class="library-item-header">
+          <div class="library-item-title">
+            <label class="item-select"
+              ><input
+                type="checkbox"
+                value={food.id}
+                bind:group={selected}
+                disabled={busy}
+                aria-label={`Select ${food.name}`}
+              /> Select</label
+            >
+            <div class="library-name-and-summary">
+              <button
+                type="button"
+                class="library-view-toggle"
+                aria-expanded={expandedIds.includes(food.id)}
+                aria-controls={`library-view-${food.id}`}
+                onclick={() =>
+                  (expandedIds = toggleLibraryView(expandedIds, food.id))}
+                >{food.name}</button
+              >
+              <div
+                class="library-serving"
+                aria-label={`${food.serving.label}, ${Number(food.serving.grams.toFixed(1))} g`}
+              >
+                <small
+                  >{food.serving.label} · {Number(
+                    food.serving.grams.toFixed(1),
+                  )} g</small
+                >
+                <MacroSummary values={food.serving.nutrients} />
+              </div>
+            </div>
+            {food.brand || ''}
+            <small class="library-usage">{libraryUsageLabel(food)}</small>
+            {#if food.hidden_from_search}<small class="library-usage"
+                >Ignored in future searches</small
+              >{/if}
+          </div>
+          <div class="library-item-actions">
+            <EditDeleteAction
+              kind="edit"
+              ariaLabel={`Edit ${food.name}`}
+              href={editLink(food)}
+            />
+            <button
+              type="button"
+              class="icon-action"
+              disabled={busy || food.hidden_from_search}
+              aria-label={`Ignore ${food.name} in future searches`}
+              title={food.hidden_from_search
+                ? 'Already ignored in future searches'
+                : 'Ignore in future searches'}
+              onclick={() => ignore(food)}
+            >
+              <CircleX size={22} aria-hidden="true" />
+              <span class="icon-label" data-label="Ignore">Ignore</span>
+            </button>
+          </div>
+          <EditDeleteAction
+            kind="delete"
+            label="Delete"
+            ariaLabel={`Delete ${food.name}`}
+            danger
+            disabled={busy}
+            onclick={() => remove(food)}
+          />
+        </div>
+        <div
+          id={`library-view-${food.id}`}
+          hidden={!expandedIds.includes(food.id)}
+        >
+          {#if expandedIds.includes(food.id)}<LibraryFoodView {food} />{/if}
+        </div>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
 <svelte:head
   ><title>{category.label} · Library · Fitness Tracker</title></svelte:head
 >
@@ -214,7 +300,7 @@
       type="search"
       bind:value={query}
       placeholder="Filter by name or brand…"
-      aria-controls="library-foods"
+      aria-controls="library-foods ignored-foods"
     />
   </label>
   <p><a href="/library">Back to library</a></p>
@@ -232,6 +318,18 @@
     </p>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if groups.ignored.length}
+    <details class="ignored-items">
+      <summary>
+        Ignored items ({groups.ignored.length})
+        {#if query.trim()} · {filteredIgnoredFoods.length} matching{/if}
+      </summary>
+      {#if !filteredIgnoredFoods.length}
+        <p>No ignored items match “{query.trim()}”.</p>
+      {/if}
+      {@render foodList(filteredIgnoredFoods, 'ignored-foods')}
+    </details>
+  {/if}
   {#if attention > 0 || mine.length}
     <details class="attention">
       <summary>
@@ -315,7 +413,7 @@
   {/if}
   {#if !loaded}<p>Loading…</p>{/if}
   <section>
-    <h2>All {category.label.toLowerCase()} ({foods.length})</h2>
+    <h2>{category.label} ({groups.active.length})</h2>
     {#if category.create}<p>
         <a href={category.create}
           >Create {source === 'recipe' ? 'recipe' : 'custom food'}</a
@@ -324,92 +422,14 @@
     {#if loaded}
       <p role="status">
         {#if !foods.length}No {category.label.toLowerCase()} yet.
+        {:else if !groups.active.length}All {category.label.toLowerCase()} are in Ignored items above.
         {:else if !filteredFoods.length}No {category.label.toLowerCase()} match “{query.trim()}”.
-        {:else if query.trim()}Showing {filteredFoods.length} of {foods.length}
+        {:else if query.trim()}Showing {filteredFoods.length} of {groups.active.length}
           {category.label.toLowerCase()}.
         {/if}
       </p>
     {/if}
-    <ul id="library-foods">
-      {#each filteredFoods as food (food.id)}
-        <li class="card">
-          <div class="library-item-header">
-            <div class="library-item-title">
-              <label class="item-select"
-                ><input
-                  type="checkbox"
-                  value={food.id}
-                  bind:group={selected}
-                  disabled={busy}
-                  aria-label={`Select ${food.name}`}
-                /> Select</label
-              >
-              <div class="library-name-and-summary">
-                <button
-                  type="button"
-                  class="library-view-toggle"
-                  aria-expanded={expandedIds.includes(food.id)}
-                  aria-controls={`library-view-${food.id}`}
-                  onclick={() =>
-                    (expandedIds = toggleLibraryView(expandedIds, food.id))}
-                  >{food.name}</button
-                >
-                <div
-                  class="library-serving"
-                  aria-label={`${food.serving.label}, ${Number(food.serving.grams.toFixed(1))} g`}
-                >
-                  <small
-                    >{food.serving.label} · {Number(
-                      food.serving.grams.toFixed(1),
-                    )} g</small
-                  >
-                  <MacroSummary values={food.serving.nutrients} />
-                </div>
-              </div>
-              {food.brand || ''}
-              <small class="library-usage">{libraryUsageLabel(food)}</small>
-              {#if food.hidden_from_search}<small class="library-usage"
-                  >Ignored in future searches</small
-                >{/if}
-            </div>
-            <div class="library-item-actions">
-              <EditDeleteAction
-                kind="edit"
-                ariaLabel={`Edit ${food.name}`}
-                href={editLink(food)}
-              />
-              <button
-                type="button"
-                class="icon-action"
-                disabled={busy || food.hidden_from_search}
-                aria-label={`Ignore ${food.name} in future searches`}
-                title={food.hidden_from_search
-                  ? 'Already ignored in future searches'
-                  : 'Ignore in future searches'}
-                onclick={() => ignore(food)}
-              >
-                <CircleX size={22} aria-hidden="true" />
-                <span class="icon-label" data-label="Ignore">Ignore</span>
-              </button>
-            </div>
-            <EditDeleteAction
-              kind="delete"
-              label="Delete"
-              ariaLabel={`Delete ${food.name}`}
-              danger
-              disabled={busy}
-              onclick={() => remove(food)}
-            />
-          </div>
-          <div
-            id={`library-view-${food.id}`}
-            hidden={!expandedIds.includes(food.id)}
-          >
-            {#if expandedIds.includes(food.id)}<LibraryFoodView {food} />{/if}
-          </div>
-        </li>
-      {/each}
-    </ul>
+    {@render foodList(filteredFoods, 'library-foods')}
   </section>
 </main>
 
@@ -532,18 +552,33 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  .attention {
-    border: 2px solid #d9730d;
-    background: #fff1e0;
+  .attention,
+  .ignored-items {
+    border: 2px solid;
     padding: 1rem;
     margin-bottom: 1.5rem;
   }
-  .attention summary {
-    color: #8a3f00;
+  .attention {
+    border-color: #d9730d;
+    background: #fff1e0;
+  }
+  .ignored-items {
+    border-color: #3976b8;
+    background: #f0f6ff;
+  }
+  .attention summary,
+  .ignored-items summary {
     font-weight: 600;
     cursor: pointer;
   }
-  .attention[open] summary {
+  .attention summary {
+    color: #8a3f00;
+  }
+  .ignored-items summary {
+    color: #194c80;
+  }
+  .attention[open] summary,
+  .ignored-items[open] summary {
     margin-bottom: 1rem;
   }
 </style>
