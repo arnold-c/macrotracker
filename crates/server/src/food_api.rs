@@ -66,6 +66,7 @@ struct SearchResponse {
     custom: Vec<Food>,
     common: Vec<Food>,
     branded: Vec<Food>,
+    usage: std::collections::HashMap<String, (u64, u64, Option<String>)>,
 }
 
 #[derive(Deserialize)]
@@ -113,6 +114,7 @@ async fn search(
                 groups.custom.extend(found.custom);
                 groups.common.extend(found.common);
                 groups.branded.extend(found.branded);
+                groups.usage.extend(found.usage);
             }
             Ok(groups)
         })
@@ -121,6 +123,7 @@ async fn search(
         custom: found.custom.into_iter().map(Food::from).collect(),
         common: found.common.into_iter().map(Food::from).collect(),
         branded: found.branded.into_iter().map(Food::from).collect(),
+        usage: found.usage,
     }))
 }
 

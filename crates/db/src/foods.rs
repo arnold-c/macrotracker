@@ -321,6 +321,8 @@ pub struct SearchGroups {
     pub custom: Vec<FoodSummary>,
     pub common: Vec<FoodSummary>,
     pub branded: Vec<FoodSummary>,
+    /// Total uses, nearby clock-time uses, and latest use for returned matches.
+    pub usage: std::collections::HashMap<String, (u64, u64, Option<String>)>,
 }
 
 /// Search each group independently so a large branded catalogue cannot
@@ -377,7 +379,8 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
         .to_lowercase();
     let mut groups = SearchGroups::default();
     let mut stmt = conn.prepare_cached(
-        "SELECT f.id, f.name, f.brand, f.source
+        "SELECT f.id, f.name, f.brand, f.source,
+                COALESCE(history.uses, 0), COALESCE(time_history.value, 0), history.last_used
          FROM foods_fts JOIN foods f ON f.seq = foods_fts.rowid
          LEFT JOIN (SELECT food_id, count(*) AS uses, max(eaten_at) AS last_used
                     FROM log_entries WHERE user_id = ?5 AND deleted_at IS NULL
@@ -422,15 +425,26 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
                 complete_macros
             ],
             |row| {
-                Ok(FoodSummary {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    brand: row.get(2)?,
-                    source: row.get(3)?,
-                })
+                Ok((
+                    FoodSummary {
+                        id: row.get(0)?,
+                        name: row.get(1)?,
+                        brand: row.get(2)?,
+                        source: row.get(3)?,
+                    },
+                    (
+                        row.get::<_, u64>(4)?,
+                        row.get::<_, u64>(5)?,
+                        row.get::<_, Option<String>>(6)?,
+                    ),
+                ))
             },
         )?;
-        destination.extend(rows.collect::<Result<Vec<_>>>()?);
+        for row in rows {
+            let (food, usage) = row?;
+            groups.usage.insert(food.id.clone(), usage);
+            destination.push(food);
+        }
     }
     Ok(groups)
 }
@@ -1074,6 +1088,22 @@ mod tests {
         assert_eq!(first(Some(8 * 60)), morning);
         assert_eq!(first(Some(18 * 60)), evening);
         assert_eq!(first(None), evening);
+        let ranked = search_groups(
+            &conn,
+            &SearchQuery {
+                minute: Some(8 * 60),
+                ..SearchQuery::new("user", "banana", 20)
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            ranked.usage[&morning],
+            (1, 1, Some("2026-01-01T13:00:00Z".into()))
+        );
+        assert_eq!(
+            ranked.usage[&evening],
+            (2, 0, Some("2026-01-02T23:00:00Z".into()))
+        );
         assert_eq!(crate::diary::clock_distance(23 * 60 + 30, 30), 60);
         assert_eq!(
             crate::diary::local_minute("2026-07-01T12:00:00Z", "America/Toronto"),

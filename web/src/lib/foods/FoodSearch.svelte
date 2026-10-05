@@ -12,7 +12,7 @@
   import { api } from '../api';
   import { loadFoodDetail } from './food-detail';
   import { mainMacroDisplay } from './nutrition';
-  import type { Food, Results } from './food-search';
+  import { searchGroupFoods, type Food, type Results } from './food-search';
   import LastUsed from './LastUsed.svelte';
   import { foodTimeQuery } from './food-time';
   import AiTrace from '../ai/AiTrace.svelte';
@@ -44,6 +44,11 @@
   let order = $state<Source[]>([...sources]);
   let enabled = $state<Source[]>([...sources]);
   let favorites = $state<string[]>([]);
+  const used = $derived(
+    Object.entries(results?.usage ?? {})
+      .filter(([, [count]]) => count > 0)
+      .map(([id]) => id),
+  );
   let showMacros = $state(true);
   let classifierEnabled = $state(false);
   let classifying = $state(false);
@@ -232,28 +237,17 @@
       trace={classifierReport.trace}
       label="Food decision"
     />{/if}
-  {#each barcode ? ['barcode'] : [...(recommendation ? ['recommended'] : []), 'favorites', ...order] as group}
+  {#each barcode ? ['barcode'] : ['used', ...(recommendation ? ['recommended'] : []), 'favorites', ...order] as group}
     {@const foods = barcode
       ? [...results.custom, ...results.common, ...results.branded]
-      : [...results.custom, ...results.common, ...results.branded].filter(
-          (food) =>
-            group === 'recommended'
-              ? food.id === recommendation &&
-                enabled.includes(food.source as Source)
-              : group === 'favorites'
-                ? food.id !== recommendation &&
-                  favorites.includes(food.id) &&
-                  enabled.includes(food.source as Source)
-                : food.id !== recommendation &&
-                  food.source === group &&
-                  enabled.includes(group as Source) &&
-                  !favorites.includes(food.id),
-        )}
+      : searchGroupFoods(results, group, enabled, used, favorites, recommendation)}
     {#if foods.length}
       <section>
         <h2>
           {barcode
             ? 'Barcode matches'
+            : group === 'used'
+              ? 'Previously logged'
             : group === 'recommended'
               ? 'AI recommended'
               : group === 'favorites'
