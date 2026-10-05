@@ -166,7 +166,29 @@ macro targets weekly.
   or historical logs.
 - **Library** — user-owned recipes, custom foods and reconstructed
   imported foods, not editable reference catalogues. Workbook rows belong
-  to `recipe` or `custom`; diary-only reconstructions remain `import`.
+  to `recipe` or `custom`; diary-only reconstructions remain `import` until
+  explicitly converted. In Library → Imported foods, tap a name to view
+  nutrition and servings. Checkboxes in every Library list select items for
+  a floating, sticky action bar at the top: **Convert to custom foods** (imports
+  only), **Delete selected**, or **Ignore in future searches**. Sharing remains
+  available for custom foods and recipes. Actions require confirmation and
+  apply atomically to the signed-in owner's selection; stale or inaccessible
+  items abort the whole batch. Ignored foods remain in Library, with a visible
+  status, and keep barcode matches and history. Each item's box also has the
+  food-search **Circle X** icon with an **Ignore** label for one-click ignore,
+  independent of checkbox
+  selection; it is disabled for already ignored items. **Restore hidden
+  suggestions** in food search clears the same per-account exclusions.
+  Conversion changes the existing food's source to `custom`, moving it out of
+  Imported foods and import-filtered search without making a duplicate. It
+  preserves identity, import metadata, nutrition, portions, barcodes, favourites,
+  recipe references and historical diary snapshots. Subsequent corrections use
+  the normal custom-food editor; conversion itself does not recalculate history.
+  **Edit** on an imported food uses that same editor. Successfully saving changes
+  also promotes it to `custom` atomically, with the same identity and import
+  metadata. Opening or cancelling the editor, failed validation and failed saves
+  leave it imported. The editor's existing history-update choice still controls
+  whether edited nutrition is applied to past entries.
   Internal exported nutrient snapshots are hidden from Library and search.
   Edit/Delete/Remove controls across the app share the diary's pencil/trash
   icon-over-small-label layout, including queue, recipe, import, weight,
@@ -181,7 +203,11 @@ macro targets weekly.
   fat chips for one recipe serving (cooked yield divided by servings) or
   the primary labelled food portion. This overview ignores last-used diary
   quantities. Foods without a stored serving use an explicitly labelled
-  100 g overview; missing main macros remain unknown.
+  100 g overview; missing main macros remain unknown. Every item shows its
+  diary-use count and last-used date (or **Never logged**). Counts include live
+  imported diary entries, but exclude deleted entries, recipe membership and
+  other users' logs. The latest eaten timestamp supplies its recorded local
+  date, not the browser's current time zone or insertion order.
 - **Import staging** — durable workbook rows needing correction or
   review, with attention totals by category visible on the Library page.
   Missing mass, ambiguous names, AI failures and automatically reconstructed

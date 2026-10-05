@@ -24,17 +24,25 @@ struct LibraryFood {
     #[serde(flatten)]
     food: Food,
     serving: library::ServingSummary,
+    #[serde(flatten)]
+    usage: library::UsageSummary,
+    hidden_from_search: bool,
 }
 
 async fn list(state: Owner) -> Result<Json<Library>, StatusCode> {
     state
         .db(move |conn, user| {
+            let mut usage = library::usage_summaries(conn, user)?;
+            let hidden: std::collections::HashSet<_> =
+                foods::hidden_search_ids(conn, user)?.into_iter().collect();
             Ok(Json(Library {
                 foods: library::foods(conn, user)?
                     .into_iter()
                     .map(|food| {
                         let serving = library::serving_summary(conn, &food)?;
                         Ok(LibraryFood {
+                            usage: usage.remove(&food.id).unwrap_or_default(),
+                            hidden_from_search: hidden.contains(&food.id),
                             food: Food::from(food),
                             serving,
                         })
@@ -52,6 +60,31 @@ async fn delete(state: Owner, Path(id): Path<String>) -> Result<StatusCode, Stat
             .await?,
     )
 }
+async fn convert_to_custom(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
+    no_content_or_not_found(
+        state
+            .db(move |conn, user| library::convert_to_custom(conn, user, &id))
+            .await?,
+    )
+}
+
+#[derive(Deserialize)]
+struct BulkRequest {
+    ids: Vec<String>,
+    action: library::BulkAction,
+}
+
+async fn bulk_action(
+    state: Owner,
+    Json(request): Json<BulkRequest>,
+) -> Result<StatusCode, StatusCode> {
+    no_content_or_not_found(
+        state
+            .db(move |conn, user| library::bulk_action(conn, user, &request.ids, request.action))
+            .await?,
+    )
+}
+
 #[derive(Deserialize)]
 struct Retry {
     grams: Option<f64>,
@@ -154,7 +187,12 @@ async fn import_reference(
 pub fn route() -> Router<AppState> {
     Router::new()
         .route("/api/v1/library", get(list))
+        .route("/api/v1/library/foods/bulk", post(bulk_action))
         .route("/api/v1/library/foods/{id}", axum::routing::delete(delete))
+        .route(
+            "/api/v1/library/foods/{id}/convert-to-custom",
+            post(convert_to_custom),
+        )
         .route("/api/v1/library/staging/{id}/retry", post(retry))
         .route("/api/v1/library/staging/{id}", get(staged).delete(dismiss))
         .route("/api/v1/library/foods/{id}/import", get(import_reference))
@@ -494,6 +532,167 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn bulk_api_updates_selected_foods_and_lists_usage_and_search_exclusions() {
+        let (_dir, database, conn) = crate::fixtures::database(&["user", "other"]);
+        conn.execute_batch("INSERT INTO foods(id,user_id,source,name) VALUES
+            ('a','user','import','Bread'),('b','user','import','Butter'),('foreign','other','import','Foreign');
+            INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone) VALUES
+            ('entry','user','a',1,100,'2026-01-03T01:00:00Z','2026-01-02','America/Toronto');").unwrap();
+        let router = crate::request_context::fixture_app(crate::Owner {
+            database: database.into(),
+            user_id: "user".into(),
+        });
+        for (payload, expected) in [
+            (
+                serde_json::json!({"ids":[],"action":"hide"}),
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                serde_json::json!({"ids":["a","foreign"],"action":"delete"}),
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                serde_json::json!({"ids":["a","b"],"action":"hide"}),
+                StatusCode::NO_CONTENT,
+            ),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/api/v1/library/foods/bulk")
+                        .header("content-type", "application/json")
+                        .body(Body::from(payload.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected);
+        }
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/library")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let result: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 100000).await.unwrap()).unwrap();
+        let listed = result["foods"].as_array().unwrap();
+        assert_eq!(listed.len(), 2);
+        let used = listed.iter().find(|f| f["id"] == "a").unwrap();
+        assert_eq!(used["usage_count"], 1);
+        assert_eq!(used["last_used_date"], "2026-01-02");
+        assert_eq!(used["hidden_from_search"], true);
+        let unused = listed.iter().find(|f| f["id"] == "b").unwrap();
+        assert_eq!(unused["usage_count"], 0);
+        assert!(unused["last_used_date"].is_null());
+        assert_eq!(unused["hidden_from_search"], true);
+        for action in ["convert", "delete"] {
+            let payload = serde_json::json!({"ids":["a","b"],"action":action});
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/api/v1/library/foods/bulk")
+                        .header("content-type", "application/json")
+                        .body(Body::from(payload.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            if action == "convert" {
+                assert!(
+                    library::foods(&conn, "user")
+                        .unwrap()
+                        .iter()
+                        .all(|f| f.source == "custom")
+                );
+                assert_eq!(
+                    library::usage_summaries(&conn, "user").unwrap()["a"].usage_count,
+                    1
+                );
+            }
+        }
+        assert!(library::foods(&conn, "user").unwrap().is_empty());
+        assert_eq!(library::foods(&conn, "other").unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn imported_food_conversion_is_owner_scoped_and_visible_as_custom() {
+        let (_dir, database, conn) = crate::fixtures::database(&["user", "other"]);
+        conn.execute_batch(
+            "INSERT INTO foods(id,user_id,source,name,library_hidden,deleted_at) VALUES
+            ('mine','user','import','Bread',0,NULL),
+            ('theirs','other','import','Bread',0,NULL),
+            ('hidden','user','import','Snapshot',1,NULL),
+            ('deleted','user','import','Deleted',0,'gone'),
+            ('reference',NULL,'cnf','Reference',0,NULL);",
+        )
+        .unwrap();
+        let router = crate::request_context::fixture_app(crate::Owner {
+            database: database.into(),
+            user_id: "user".into(),
+        });
+        for (id, expected) in [
+            ("theirs", StatusCode::NOT_FOUND),
+            ("hidden", StatusCode::NOT_FOUND),
+            ("deleted", StatusCode::NOT_FOUND),
+            ("reference", StatusCode::NOT_FOUND),
+            ("missing", StatusCode::NOT_FOUND),
+            ("mine", StatusCode::NO_CONTENT),
+            ("mine", StatusCode::NOT_FOUND),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri(format!("/api/v1/library/foods/{id}/convert-to-custom"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected, "{id}");
+        }
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/library")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let result: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 100000).await.unwrap()).unwrap();
+        assert_eq!(result["foods"].as_array().unwrap().len(), 1);
+        assert_eq!(result["foods"][0]["id"], "mine");
+        assert_eq!(result["foods"][0]["source"], "custom");
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/custom-foods")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let result: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 100000).await.unwrap()).unwrap();
+        assert_eq!(result[0]["id"], "mine");
+        assert_eq!(result[0]["source"], "custom");
+    }
+
+    #[tokio::test]
     async fn library_api_lists_only_user_foods_and_stages_corrections_and_deletion() {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("tracker.sqlite");
@@ -561,7 +760,7 @@ mod tests {
             conn.query_row("SELECT source FROM foods WHERE id='mine'", [], |r| r
                 .get::<_, String>(0))
                 .unwrap(),
-            "import"
+            "custom"
         );
         let response = router
             .clone()
@@ -581,6 +780,18 @@ mod tests {
             .iter()
             .find(|food| food["id"] == "mine")
             .unwrap();
+        assert_eq!(mine["source"], "custom");
+        assert!(
+            result["foods"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|food| food["source"] != "import")
+        );
+        assert_eq!(
+            tracker_db::custom_foods::list(&conn, "user").unwrap()[0].id,
+            "mine"
+        );
         assert_eq!(mine["serving"]["grams"], 100.0);
         assert_eq!(mine["serving"]["nutrients"]["energy"], 200.0);
         assert!(mine["serving"]["nutrients"]["fat"].is_null());

@@ -19,6 +19,89 @@ pub fn foods(conn: &Connection, user: &str) -> Result<Vec<FoodSummary>> {
         .query_map([user], |r| Ok(FoodSummary { id:r.get(0)?, name:r.get(1)?, brand:r.get(2)?, source:r.get(3)? }))?.collect()
 }
 
+/// Promote a visible, owned diary import in place. Keep its import identity,
+/// portions, dependencies and historical snapshots; this only changes source.
+pub fn convert_to_custom(conn: &Connection, user: &str, id: &str) -> Result<bool> {
+    Ok(conn.execute(
+        "UPDATE foods SET source='custom',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         WHERE id=?1 AND user_id=?2 AND source='import' AND library_hidden=0 AND deleted_at IS NULL",
+        params![id, user],
+    )? > 0)
+}
+
+#[derive(Clone, Default, Serialize)]
+pub struct UsageSummary {
+    pub usage_count: u64,
+    pub last_used_date: Option<String>,
+}
+
+/// Diary use, not recipe membership. The latest entry supplies its recorded
+/// local date; deleted entries and other owners never contribute.
+pub fn usage_summaries(
+    conn: &Connection,
+    user: &str,
+) -> Result<std::collections::HashMap<String, UsageSummary>> {
+    conn.prepare_cached(
+        "WITH usage AS (
+            SELECT e.food_id,e.local_date,
+                count(*) OVER (PARTITION BY e.food_id) AS uses,
+                row_number() OVER (PARTITION BY e.food_id ORDER BY e.eaten_at DESC,e.id DESC) AS latest
+            FROM log_entries e JOIN foods f ON f.id=e.food_id
+            WHERE e.user_id=?1 AND e.deleted_at IS NULL AND f.user_id=?1
+                AND f.source IN ('custom','recipe','import') AND f.library_hidden=0 AND f.deleted_at IS NULL
+        ) SELECT food_id,uses,local_date FROM usage WHERE latest=1",
+    )?
+    .query_map([user], |row| Ok((row.get(0)?, UsageSummary {
+        usage_count: row.get(1)?, last_used_date: row.get(2)?,
+    })))?
+    .collect()
+}
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BulkAction {
+    Convert,
+    Delete,
+    Hide,
+}
+
+/// All-or-nothing changes: stale/inaccessible selections must not partially
+/// change the remaining foods. Reuse the single-food history-preserving actions.
+pub fn bulk_action(
+    conn: &mut Connection,
+    user: &str,
+    ids: &[String],
+    action: BulkAction,
+) -> Result<bool> {
+    if ids.is_empty() {
+        return Err(rusqlite::Error::InvalidParameterName(
+            "Select at least one food".into(),
+        ));
+    }
+    let tx = conn.transaction()?;
+    let ids: std::collections::BTreeSet<_> = ids.iter().collect();
+    for id in ids {
+        let available: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM foods WHERE id=?1 AND user_id=?2
+                AND source IN ('custom','recipe','import') AND library_hidden=0 AND deleted_at IS NULL)",
+            params![id, user], |row| row.get(0),
+        )?;
+        if !available {
+            return Ok(false);
+        }
+        let changed = match action {
+            BulkAction::Convert => convert_to_custom(&tx, user, id)?,
+            BulkAction::Delete => delete_in_transaction(&tx, user, id)?,
+            BulkAction::Hide => crate::foods::hide_search_food(&tx, user, id)?,
+        };
+        if !changed {
+            return Ok(false);
+        }
+    }
+    tx.commit()?;
+    Ok(true)
+}
+
 #[derive(Serialize)]
 pub struct ServingSummary {
     pub label: String,
@@ -242,19 +325,24 @@ pub fn fail(conn: &Connection, user: &str, id: &str, error: &str) -> Result<()> 
 
 pub fn delete(conn: &mut Connection, user: &str, id: &str) -> Result<bool> {
     let tx = conn.transaction()?;
-    let changed = tx.execute("UPDATE foods SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2 AND source IN ('custom','recipe','import') AND library_hidden=0 AND deleted_at IS NULL", params![id,user])?;
+    let changed = delete_in_transaction(&tx, user, id)?;
+    tx.commit()?;
+    Ok(changed)
+}
+
+fn delete_in_transaction(conn: &Connection, user: &str, id: &str) -> Result<bool> {
+    let changed = conn.execute("UPDATE foods SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2 AND source IN ('custom','recipe','import') AND library_hidden=0 AND deleted_at IS NULL", params![id,user])?;
     if changed > 0 {
-        tx.execute("UPDATE recipes SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE food_id=?1 AND user_id=?2", params![id,user])?;
-        tx.execute(
+        conn.execute("UPDATE recipes SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE food_id=?1 AND user_id=?2", params![id,user])?;
+        conn.execute(
             "UPDATE library_imports SET state='dismissed' WHERE food_id=?1 AND user_id=?2",
             params![id, user],
         )?;
-        tx.execute(
+        conn.execute(
             "DELETE FROM favorite_foods WHERE food_id=?1 AND user_id=?2",
             params![id, user],
         )?;
     }
-    tx.commit()?;
     Ok(changed > 0)
 }
 
@@ -264,6 +352,294 @@ mod tests {
         claim_any, custom_reference, dismiss_staged, dismiss_superseded, enqueue_retry, foods,
         resume_interrupted, serving_summary,
     };
+
+    #[test]
+    fn usage_counts_only_live_owned_diary_entries_and_uses_the_latest_recorded_date() {
+        let conn = crate::open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('owner'),('other');
+            INSERT INTO foods(id,user_id,source,name) VALUES ('food','owner','import','Bread'),('unused','owner','custom','Unused'),('foreign','other','custom','Foreign');
+            INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone,deleted_at) VALUES
+                ('first','owner','food',1,100,'2026-01-03T15:00:00Z','2026-01-04','Pacific/Kiritimati',NULL),
+                ('latest','owner','food',1,100,'2026-01-03T20:00:00Z','2026-01-03','America/Toronto',NULL),
+                ('older-inserted-last','owner','food',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC',NULL),
+                ('deleted','owner','food',1,100,'2026-02-01T12:00:00Z','2026-02-01','UTC','gone'),
+                ('other-use','other','food',1,100,'2026-03-01T12:00:00Z','2026-03-01','UTC',NULL),
+                ('foreign-use','other','foreign',1,100,'2026-03-01T12:00:00Z','2026-03-01','UTC',NULL);").unwrap();
+        let usage = super::usage_summaries(&conn, "owner").unwrap();
+        assert_eq!(usage.len(), 1);
+        assert_eq!(usage["food"].usage_count, 3);
+        assert_eq!(usage["food"].last_used_date.as_deref(), Some("2026-01-03"));
+        assert!(!usage.contains_key("unused"));
+        assert!(super::convert_to_custom(&conn, "owner", "food").unwrap());
+        assert_eq!(
+            super::usage_summaries(&conn, "owner").unwrap()["food"].usage_count,
+            3
+        );
+    }
+
+    #[test]
+    fn bulk_actions_are_atomic_owned_and_preserve_diary_snapshots() {
+        use super::{BulkAction, bulk_action};
+        let mut conn = crate::open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('owner'),('other');
+            INSERT INTO foods(id,user_id,source,name,library_hidden,deleted_at) VALUES
+                ('a','owner','import','Bread',0,NULL),('b','owner','import','Butter',0,NULL),
+                ('recipe','owner','recipe','Toast',0,NULL),('z-foreign','other','import','Foreign',0,NULL),
+                ('z-hidden','owner','import','Snapshot',1,NULL),('z-deleted','owner','import','Deleted',0,'gone');
+            INSERT INTO recipes(id,user_id,food_id,cooked_grams,servings) VALUES ('recipe','owner','recipe',100,1);
+            INSERT INTO library_imports(id,user_id,food_id,category,name,payload,state) VALUES ('stage','owner','recipe','recipe','Toast','{}','needs_review');
+            INSERT INTO favorite_foods(user_id,food_id) VALUES ('owner','a');
+            INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone) VALUES ('entry','owner','a',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC');
+            INSERT INTO log_nutrients(entry_id,nutrient_key,amount) VALUES ('entry','energy',123);").unwrap();
+        let ids = |values: &[&str]| {
+            values
+                .iter()
+                .map(|id| (*id).to_string())
+                .collect::<Vec<_>>()
+        };
+        for action in [BulkAction::Convert, BulkAction::Delete, BulkAction::Hide] {
+            assert!(bulk_action(&mut conn, "owner", &[], action).is_err());
+            for invalid in ["z-foreign", "z-hidden", "z-deleted", "z-missing"] {
+                assert!(!bulk_action(&mut conn, "owner", &ids(&["a", invalid]), action).unwrap());
+                assert_eq!(foods(&conn, "owner").unwrap().len(), 3);
+                assert_eq!(
+                    foods(&conn, "owner")
+                        .unwrap()
+                        .iter()
+                        .find(|f| f.id == "a")
+                        .unwrap()
+                        .source,
+                    "import"
+                );
+                assert!(
+                    crate::foods::hidden_search_ids(&conn, "owner")
+                        .unwrap()
+                        .is_empty()
+                );
+                assert_eq!(
+                    crate::foods::favorite_ids(&conn, "owner").unwrap(),
+                    vec!["a"]
+                );
+            }
+        }
+        assert!(
+            !bulk_action(
+                &mut conn,
+                "owner",
+                &ids(&["a", "recipe"]),
+                BulkAction::Convert
+            )
+            .unwrap()
+        );
+        assert!(
+            bulk_action(
+                &mut conn,
+                "owner",
+                &ids(&["a", "b", "a"]),
+                BulkAction::Convert
+            )
+            .unwrap()
+        );
+        assert!(
+            foods(&conn, "owner")
+                .unwrap()
+                .iter()
+                .all(|f| f.source != "import")
+        );
+        let all = ids(&["a", "b", "recipe"]);
+        assert!(bulk_action(&mut conn, "owner", &all, BulkAction::Hide).unwrap());
+        assert!(bulk_action(&mut conn, "owner", &all, BulkAction::Hide).unwrap());
+        assert_eq!(
+            crate::foods::hidden_search_ids(&conn, "owner").unwrap(),
+            all
+        );
+        assert_eq!(foods(&conn, "owner").unwrap().len(), 3);
+        assert!(
+            crate::foods::search_groups(
+                &conn,
+                &crate::foods::SearchQuery::new("owner", "Bread", 10)
+            )
+            .unwrap()
+            .custom
+            .is_empty()
+        );
+        assert_eq!(
+            crate::foods::favorite_ids(&conn, "owner").unwrap(),
+            vec!["a"]
+        );
+        assert_eq!(
+            super::usage_summaries(&conn, "owner").unwrap()["a"].usage_count,
+            1
+        );
+        crate::foods::restore_search_foods(&conn, "owner").unwrap();
+        assert_eq!(
+            crate::foods::search_groups(
+                &conn,
+                &crate::foods::SearchQuery::new("owner", "Bread", 10)
+            )
+            .unwrap()
+            .custom
+            .len(),
+            1
+        );
+        assert!(bulk_action(&mut conn, "owner", &all, BulkAction::Delete).unwrap());
+        assert!(foods(&conn, "owner").unwrap().is_empty());
+        assert!(
+            crate::foods::favorite_ids(&conn, "owner")
+                .unwrap()
+                .is_empty()
+        );
+        assert!(super::imports(&conn, "owner").unwrap().is_empty());
+        assert!(
+            conn.query_row(
+                "SELECT deleted_at IS NOT NULL FROM recipes WHERE id='recipe'",
+                [],
+                |r| r.get::<_, bool>(0)
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT grams FROM log_entries WHERE id='entry' AND deleted_at IS NULL",
+                [],
+                |r| r.get::<_, f64>(0)
+            )
+            .unwrap(),
+            100.0
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT amount FROM log_nutrients WHERE entry_id='entry'",
+                [],
+                |r| r.get::<_, f64>(0)
+            )
+            .unwrap(),
+            123.0
+        );
+    }
+
+    #[test]
+    fn conversion_moves_imports_in_place_without_changing_history_or_dependencies() {
+        let conn = crate::open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('owner'),('other');
+            INSERT INTO foods(id,user_id,source,source_id,name,brand,aliases,updated_at) VALUES
+                ('food','owner','import','owner:bread','Bread','Bakery','Loaf','2026-01-01');
+            INSERT INTO food_nutrients(food_id,nutrient_key,amount_per_100g) VALUES ('food','energy',250);
+            INSERT INTO portions(id,food_id,name,grams,is_label_serving) VALUES ('slice','food','1 slice',40,1);
+            INSERT INTO barcodes(food_id,gtin) VALUES ('food','00027000612323');
+            INSERT INTO favorite_foods(user_id,food_id) VALUES ('owner','food');
+            INSERT INTO log_entries(id,user_id,food_id,portion_id,quantity,grams,eaten_at,local_date,time_zone)
+                VALUES ('entry','owner','food','slice',2,80,'2026-01-01T12:00:00Z','2026-01-01','UTC');
+            INSERT INTO log_nutrients(entry_id,nutrient_key,amount) VALUES ('entry','energy',123);
+            INSERT INTO foods(id,user_id,source,name) VALUES ('recipe','owner','recipe','Toast');
+            INSERT INTO recipes(id,user_id,food_id,cooked_grams,servings) VALUES ('recipe','owner','recipe',40,1);
+            INSERT INTO recipe_ingredients(id,recipe_id,food_id,grams,position) VALUES ('ingredient','recipe','food',40,0);").unwrap();
+        assert!(!super::convert_to_custom(&conn, "other", "food").unwrap());
+        assert!(super::convert_to_custom(&conn, "owner", "food").unwrap());
+        assert!(!super::convert_to_custom(&conn, "owner", "food").unwrap());
+        let saved: (String, String, String, String, String, bool) = conn.query_row(
+            "SELECT source,source_id,name,brand,aliases,updated_at <> '2026-01-01' FROM foods WHERE id='food'",
+            [], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)),
+        ).unwrap();
+        assert_eq!(
+            saved,
+            (
+                "custom".into(),
+                "owner:bread".into(),
+                "Bread".into(),
+                "Bakery".into(),
+                "Loaf".into(),
+                true
+            )
+        );
+        assert!(
+            foods(&conn, "owner")
+                .unwrap()
+                .iter()
+                .all(|f| f.source != "import")
+        );
+        assert_eq!(
+            crate::custom_foods::list(&conn, "owner").unwrap()[0].id,
+            "food"
+        );
+        assert_eq!(
+            crate::foods::nutrients(&conn, "food").unwrap(),
+            vec![("energy".into(), 250.0)]
+        );
+        let portion = crate::foods::portions(&conn, "food").unwrap().remove(0);
+        assert_eq!(
+            (portion.id.as_str(), portion.grams, portion.is_label_serving),
+            ("slice", 40.0, true)
+        );
+        assert_eq!(
+            crate::foods::foods_by_barcode(&conn, "00027000612323").unwrap()[0].id,
+            "food"
+        );
+        for (table, column, id) in [
+            ("favorite_foods", "food_id", "food"),
+            ("recipe_ingredients", "food_id", "food"),
+            ("log_entries", "portion_id", "slice"),
+        ] {
+            assert_eq!(
+                conn.query_row(
+                    &format!("SELECT count(*) FROM {table} WHERE {column}=?1"),
+                    [id],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+                1
+            );
+        }
+        let snapshot: f64 = conn
+            .query_row(
+                "SELECT amount FROM log_nutrients WHERE entry_id='entry' AND nutrient_key='energy'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(snapshot, 123.0);
+        for (sources, count) in [(&["import"][..], 0), (&["custom"][..], 1)] {
+            let result = crate::foods::search_groups(
+                &conn,
+                &crate::foods::SearchQuery {
+                    sources,
+                    ..crate::foods::SearchQuery::new("owner", "Bread", 10)
+                },
+            )
+            .unwrap();
+            assert_eq!(result.custom.len(), count);
+        }
+    }
+
+    #[test]
+    fn conversion_rejects_non_import_deleted_hidden_and_foreign_foods() {
+        let conn = crate::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO users(id) VALUES ('owner'),('other');
+            INSERT INTO foods(id,user_id,source,name,library_hidden,deleted_at) VALUES
+                ('hidden','owner','import','Snapshot',1,NULL),
+                ('deleted','owner','import','Deleted',0,'gone'),
+                ('foreign','other','import','Foreign',0,NULL),
+                ('custom','owner','custom','Custom',0,NULL),
+                ('recipe','owner','recipe','Recipe',0,NULL),
+                ('reference',NULL,'cnf','Catalogue',0,NULL);",
+        )
+        .unwrap();
+        for id in [
+            "hidden",
+            "deleted",
+            "foreign",
+            "custom",
+            "recipe",
+            "reference",
+            "missing",
+        ] {
+            assert!(
+                !super::convert_to_custom(&conn, "owner", id).unwrap(),
+                "{id}"
+            );
+        }
+    }
 
     #[test]
     fn reconstruction_queries_are_owned_and_do_not_commit_callers_transaction() {

@@ -210,6 +210,14 @@ configurable):
       plotted as zero).
 
 ### 4. Custom foods and label scan
+- [x] View diary-imported foods in Library and explicitly convert them in
+      place to custom foods, removing the import source while preserving
+      nutrition, servings, dependencies and diary history. Library checkboxes
+      expose sticky bulk convert/delete/ignore actions; every item displays
+      diary-use count and last-used local date. A per-item Circle X also
+      ignores that food without requiring selection, with an Ignore label.
+      Saving imported-food edits also promotes the existing item to custom;
+      cancelling or failed saves do not change its source.
 - [x] Custom food form (all registry label fields, measured serving and
       equivalent portions, optional barcode; per-serving nutrients scaled
       using measured g/oz mass). Serving and equivalents each have only an

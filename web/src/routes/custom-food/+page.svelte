@@ -734,6 +734,10 @@
     {/if}
     {#if editId}<section class="card">
         <p>
+          Saving an imported food moves it to Custom foods and out of the import
+          search source. Opening this editor without saving leaves it imported.
+        </p>
+        <p>
           <strong>History warning:</strong> changing this food can recalculate previously
           logged nutrients and all affected expenditure estimates. Prior named servings
           with the same name use the revised serving weight; direct gram logs stay

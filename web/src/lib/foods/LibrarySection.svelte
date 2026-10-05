@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { CircleX } from '@lucide/svelte';
   import {
     writeRecipeDraft,
     writeDescribedIngredients,
@@ -21,6 +22,9 @@
     filterLibraryFoods,
     stagedRow,
     toggleLibraryView,
+    bulkActionConfirmation,
+    libraryUsageLabel,
+    type BulkAction,
     type StagedItem,
     type StagedRow,
   } from '$lib/foods/library';
@@ -28,6 +32,9 @@
   let { source }: { source: 'recipe' | 'custom' | 'import' } = $props();
   const category = $derived(categories.find((c) => c.source === source)!);
   type LibraryFood = Food & {
+    usage_count: number;
+    last_used_date: string | null;
+    hidden_from_search: boolean;
     serving: {
       label: string;
       grams: number;
@@ -38,6 +45,8 @@
   let staging = $state<StagedItem[]>([]);
   let rows = $state<Record<string, StagedRow>>({});
   let error = $state('');
+  let actionNotice = $state('');
+  let converted = $state(false);
   let loaded = $state(false);
   let busy = $state(false);
   let query = $state('');
@@ -84,9 +93,11 @@
           : {}),
       });
       await load();
+      return true;
     } catch (cause) {
       error =
         cause instanceof Error ? cause.message : 'Could not update library';
+      return false;
     } finally {
       busy = false;
     }
@@ -111,6 +122,36 @@
     writeDescribedIngredients([]);
     await goto(useAi ? '/describe?recipe=1&auto=1' : '/recipe');
   }
+  async function applyBulkAction(action: BulkAction) {
+    if (busy || !selected.length) return;
+    const ids = [...selected];
+    if (!confirm(bulkActionConfirmation(action, ids.length))) return;
+    actionNotice = '';
+    converted = false;
+    if (await change('/library/foods/bulk', 'POST', { ids, action })) {
+      selected = [];
+      converted = action === 'convert';
+      const result =
+        action === 'convert'
+          ? 'converted to custom foods'
+          : action === 'delete'
+            ? 'deleted from the library'
+            : 'ignored in future searches';
+      actionNotice = `${ids.length} ${ids.length === 1 ? 'item' : 'items'} ${result}.`;
+    }
+  }
+  async function ignore(food: LibraryFood) {
+    if (busy || food.hidden_from_search) return;
+    actionNotice = '';
+    converted = false;
+    if (
+      await change(
+        `/foods/search/hidden/${encodeURIComponent(food.id)}`,
+        'PUT',
+      )
+    )
+      actionNotice = `${food.name} ignored in future searches. Restore hidden suggestions in food search to undo this.`;
+  }
   async function remove(food: Food) {
     if (
       !confirm(
@@ -127,6 +168,46 @@
 >
 <main>
   <AppHeader title={category.label} />
+  {#if selected.length}
+    <div
+      class="selection-actions"
+      role="toolbar"
+      aria-label="Selected library items"
+    >
+      <strong role="status">{selected.length} selected</strong>
+      {#if source === 'import'}
+        <button
+          type="button"
+          disabled={busy}
+          onclick={() => applyBulkAction('convert')}
+          >Convert to custom foods</button
+        >
+      {/if}
+      <EditDeleteAction
+        kind="delete"
+        label="Delete selected"
+        ariaLabel="Delete selected library items"
+        danger
+        disabled={busy}
+        onclick={() => applyBulkAction('delete')}
+      />
+      <button
+        type="button"
+        class="quiet"
+        disabled={busy}
+        onclick={() => applyBulkAction('hide')}
+        >Ignore in future searches</button
+      >
+      {#if shareItems.length}<ShareItems items={shareItems} disabled={busy} />{/if}
+      <button
+        type="button"
+        class="quiet"
+        disabled={busy}
+        onclick={() => (selected = [])}
+        >Unselect all</button
+      >
+    </div>
+  {/if}
   <label class="library-search"
     >Search {category.label.toLowerCase()}
     <input
@@ -137,6 +218,19 @@
     />
   </label>
   <p><a href="/library">Back to library</a></p>
+  {#if source === 'import'}
+    <p>
+      Tap a food's name to view its nutrition and servings. Select items with
+      their checkboxes, then use the floating actions to convert them to custom
+      foods, delete them, or ignore them in future searches.
+    </p>
+  {/if}
+  {#if actionNotice}
+    <p role="status">
+      {actionNotice}
+      {#if converted}<a href="/library/custom">View Custom foods</a>{/if}
+    </p>
+  {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if attention > 0 || mine.length}
     <details class="attention">
@@ -236,30 +330,20 @@
         {/if}
       </p>
     {/if}
-    {#if shareItems.length}
-      <div class="share-actions">
-        <strong>{shareItems.length} selected</strong>
-        <ShareItems items={shareItems} disabled={busy} />
-        <button type="button" class="quiet" onclick={() => (selected = [])}
-          >Unselect all</button
-        >
-      </div>
-    {/if}
     <ul id="library-foods">
       {#each filteredFoods as food (food.id)}
         <li class="card">
           <div class="library-item-header">
             <div class="library-item-title">
-              {#if source === 'custom' || source === 'recipe'}
-                <label class="share-select"
-                  ><input
-                    type="checkbox"
-                    value={food.id}
-                    bind:group={selected}
-                    aria-label={`Select ${food.name} for sharing`}
-                  /> Select</label
-                >
-              {/if}
+              <label class="item-select"
+                ><input
+                  type="checkbox"
+                  value={food.id}
+                  bind:group={selected}
+                  disabled={busy}
+                  aria-label={`Select ${food.name}`}
+                /> Select</label
+              >
               <div class="library-name-and-summary">
                 <button
                   type="button"
@@ -283,12 +367,31 @@
                 </div>
               </div>
               {food.brand || ''}
+              <small class="library-usage">{libraryUsageLabel(food)}</small>
+              {#if food.hidden_from_search}<small class="library-usage"
+                  >Ignored in future searches</small
+                >{/if}
             </div>
-            <EditDeleteAction
-              kind="edit"
-              ariaLabel={`Edit ${food.name}`}
-              href={editLink(food)}
-            />
+            <div class="library-item-actions">
+              <EditDeleteAction
+                kind="edit"
+                ariaLabel={`Edit ${food.name}`}
+                href={editLink(food)}
+              />
+              <button
+                type="button"
+                class="icon-action"
+                disabled={busy || food.hidden_from_search}
+                aria-label={`Ignore ${food.name} in future searches`}
+                title={food.hidden_from_search
+                  ? 'Already ignored in future searches'
+                  : 'Ignore in future searches'}
+                onclick={() => ignore(food)}
+              >
+                <CircleX size={22} aria-hidden="true" />
+                <span class="icon-label" data-label="Ignore">Ignore</span>
+              </button>
+            </div>
             <EditDeleteAction
               kind="delete"
               label="Delete"
@@ -311,14 +414,29 @@
 </main>
 
 <style>
-  .share-actions {
+  .selection-actions {
+    position: sticky;
+    top: 0;
+    z-index: 20;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 1rem;
+    gap: 0.5rem 1rem;
     margin: 1rem 0;
+    padding: 0.75rem;
+    background: var(--paper);
+    border: 1px solid var(--ink);
+    box-shadow: 0 4px 12px #0002;
   }
-  .share-select {
+  .selection-actions button {
+    margin: 0;
+  }
+  .library-usage {
+    display: block;
+    color: var(--ink-soft);
+    margin-top: 0.25rem;
+  }
+  .item-select {
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -339,6 +457,12 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 0.75rem;
+  }
+  .library-item-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
   }
   .library-item-title {
     min-width: 0;
