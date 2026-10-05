@@ -220,6 +220,8 @@ configurable):
       cancelling or failed saves do not change its source. Ignored foods move
       into a collapsed blue Ignored items section above the main list, retaining
       their details and actions; search filters both active and ignored items.
+      Undo Ignore uses a circled backwards arrow and restores individual or
+      selected ignored foods without clearing unrelated search exclusions.
 - [x] Custom food form (all registry label fields, measured serving and
       equivalent portions, optional barcode; per-serving nutrients scaled
       using measured g/oz mass). Serving and equivalents each have only an

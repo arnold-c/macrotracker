@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { render } from 'svelte/server';
+import SearchVisibilityAction from './SearchVisibilityAction.svelte';
 import source from './LibrarySection.svelte?raw';
 import editor from '../../routes/custom-food/+page.svelte?raw';
 import { bulkActionConfirmation, libraryUsageLabel } from './library';
@@ -23,11 +25,13 @@ describe('library bulk actions', () => {
   it('confirms a stable selection and clears it only on successful atomic changes', () => {
     const action = source
       .split('async function applyBulkAction')[1]
-      .split('async function ignore')[0];
+      .split('async function toggleIgnore')[0];
     expect(action).toContain('if (busy || !selected.length) return');
-    expect(action).toContain('const ids = [...selected]');
+    expect(action).toMatch(
+      /const ids =\s*action === 'restore' \? \[\.\.\.selectedIgnoredIds\] : \[\.\.\.selected\]/,
+    );
     expect(action).toContain(
-      'if (!confirm(bulkActionConfirmation(action, ids.length))) return',
+      'if (!ids.length || !confirm(bulkActionConfirmation(action, ids.length))) return',
     );
     expect(action).toContain(
       "if (await change('/library/foods/bulk', 'POST', { ids, action })) {",
@@ -51,39 +55,68 @@ describe('library bulk actions', () => {
 });
 
 describe('per-item search exclusion', () => {
-  it('uses the food-search Circle X inside each item without needing selection', () => {
-    expect(source).toContain("import { CircleX } from '@lucide/svelte'");
-    const rows = source.split('{#each items as food (food.id)}')[1];
-    expect(rows).toContain('<CircleX size={22} aria-hidden="true" />');
-    expect(rows).toContain(
-      '<span class="icon-label" data-label="Ignore">Ignore</span>',
-    );
-    expect(rows).toMatch(
-      /class="icon-action"[\s\S]*?onclick=\{\(\) => ignore\(food\)\}[\s\S]*?<CircleX[\s\S]*?data-label="Ignore"/,
-    );
-    expect(rows).toContain(
-      'aria-label={`Ignore ${food.name} in future searches`}',
-    );
-    expect(rows).toContain('onclick={() => ignore(food)}');
-    expect(rows).toContain('disabled={busy || food.hidden_from_search}');
-    expect(rows).toContain('Already ignored in future searches');
+  const props = { foodName: 'Bread', onclick: () => {} };
+  it('shows Ignore under a Circle X for active foods', () => {
+    const { body } = render(SearchVisibilityAction, {
+      props: { ...props, ignored: false },
+    });
+    expect(body).toContain('aria-label="Ignore Bread in future searches"');
+    expect(body).toContain('data-label="Ignore"');
+    expect(body).toContain('lucide-circle-x');
+    expect(body).not.toContain('Undo Ignore');
+    expect(body).not.toContain('disabled');
   });
 
-  it('ignores only the clicked food, retains selection, and reports success after saving', () => {
+  it('shows an undo arrow inside a circle and Undo Ignore for ignored foods', () => {
+    const { body } = render(SearchVisibilityAction, {
+      props: { ...props, ignored: true },
+    });
+    expect(body).toContain('aria-label="Undo Ignore Bread"');
+    expect(body).toContain('data-label="Undo Ignore"');
+    expect(body).toContain('undo-ignore-icon');
+    expect(body).toContain('<circle');
+    expect(body).toContain('undo-arrow');
+    expect(body).toContain('width="14"');
+    expect(body).not.toContain('lucide-circle-x');
+    expect(body).not.toContain('disabled');
+  });
+
+  it('disables both actions only while a change is in flight', () => {
+    for (const ignored of [true, false])
+      expect(
+        render(SearchVisibilityAction, {
+          props: { ...props, ignored, disabled: true },
+        }).body,
+      ).toContain('disabled');
+    expect(source).toContain('ignored={food.hidden_from_search}');
+    expect(source).toContain('onclick={() => toggleIgnore(food)}');
+  });
+
+  it('uses a food-scoped delete to undo ignoring without clearing selection or other exclusions', () => {
     const action = source
-      .split('async function ignore')[1]
+      .split('async function toggleIgnore')[1]
       .split('async function remove')[0];
-    expect(action).toContain('if (busy || food.hidden_from_search) return');
+    expect(action).toContain('if (busy) return');
+    expect(action).toContain('const restoring = food.hidden_from_search');
     expect(action).toContain(
       '/foods/search/hidden/${encodeURIComponent(food.id)}',
     );
-    expect(action).toContain("'PUT'");
-    expect(action).toMatch(
-      /if \([\s\S]*await change\([\s\S]*\)\s*actionNotice =/,
-    );
+    expect(action).toContain("restoring ? 'DELETE' : 'PUT'");
     expect(action).not.toContain('selected');
     expect(action).not.toContain('confirm(');
-    expect(action).toContain('Restore hidden suggestions');
+    expect(action).toContain('restored to the main list and future searches');
+  });
+
+  it('offers bulk undo only for selected ignored items', () => {
+    expect(source).toContain('{#if selectedIgnoredIds.length}');
+    expect(source).toContain(
+      'food.hidden_from_search && selected.includes(food.id)',
+    );
+    expect(source).toContain("applyBulkAction('restore')");
+    expect(bulkActionConfirmation('restore', 2)).toContain('2 selected items');
+    expect(bulkActionConfirmation('restore', 2)).toContain(
+      'Other ignored foods will remain ignored',
+    );
   });
 });
 

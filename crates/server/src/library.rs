@@ -592,7 +592,7 @@ mod tests {
         assert_eq!(unused["usage_count"], 0);
         assert!(unused["last_used_date"].is_null());
         assert_eq!(unused["hidden_from_search"], true);
-        for action in ["convert", "delete"] {
+        for action in ["restore", "convert", "delete"] {
             let payload = serde_json::json!({"ids":["a","b"],"action":action});
             let response = router
                 .clone()
@@ -607,6 +607,10 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            if action == "restore" {
+                assert!(foods::hidden_search_ids(&conn, "user").unwrap().is_empty());
+                assert_eq!(library::foods(&conn, "user").unwrap().len(), 2);
+            }
             if action == "convert" {
                 assert!(
                     library::foods(&conn, "user")

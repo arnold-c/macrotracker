@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CircleX } from '@lucide/svelte';
+  import SearchVisibilityAction from './SearchVisibilityAction.svelte';
   import {
     writeRecipeDraft,
     writeDescribedIngredients,
@@ -54,6 +54,11 @@
   let expandedIds = $state<string[]>([]);
   let selected = $state<string[]>([]);
   const shareItems = $derived(libraryShareItems(foods, selected));
+  const selectedIgnoredIds = $derived(
+    foods
+      .filter((food) => food.hidden_from_search && selected.includes(food.id))
+      .map((food) => food.id),
+  );
   const groups = $derived(partitionLibraryFoods(foods));
   const filteredFoods = $derived(filterLibraryFoods(groups.active, query));
   const filteredIgnoredFoods = $derived(filterLibraryFoods(groups.ignored, query));
@@ -127,8 +132,9 @@
   }
   async function applyBulkAction(action: BulkAction) {
     if (busy || !selected.length) return;
-    const ids = [...selected];
-    if (!confirm(bulkActionConfirmation(action, ids.length))) return;
+    const ids =
+      action === 'restore' ? [...selectedIgnoredIds] : [...selected];
+    if (!ids.length || !confirm(bulkActionConfirmation(action, ids.length))) return;
     actionNotice = '';
     converted = false;
     if (await change('/library/foods/bulk', 'POST', { ids, action })) {
@@ -139,21 +145,26 @@
           ? 'converted to custom foods'
           : action === 'delete'
             ? 'deleted from the library'
-            : 'ignored in future searches';
+            : action === 'restore'
+              ? 'restored to the main list and future searches'
+              : 'ignored in future searches';
       actionNotice = `${ids.length} ${ids.length === 1 ? 'item' : 'items'} ${result}.`;
     }
   }
-  async function ignore(food: LibraryFood) {
-    if (busy || food.hidden_from_search) return;
+  async function toggleIgnore(food: LibraryFood) {
+    if (busy) return;
+    const restoring = food.hidden_from_search;
     actionNotice = '';
     converted = false;
     if (
       await change(
         `/foods/search/hidden/${encodeURIComponent(food.id)}`,
-        'PUT',
+        restoring ? 'DELETE' : 'PUT',
       )
     )
-      actionNotice = `${food.name} ignored in future searches. Restore hidden suggestions in food search to undo this.`;
+      actionNotice = restoring
+        ? `${food.name} restored to the main list and future searches.`
+        : `${food.name} ignored in future searches. Use Undo Ignore in Ignored items to restore it.`;
   }
   async function remove(food: Food) {
     if (
@@ -215,19 +226,12 @@
               ariaLabel={`Edit ${food.name}`}
               href={editLink(food)}
             />
-            <button
-              type="button"
-              class="icon-action"
-              disabled={busy || food.hidden_from_search}
-              aria-label={`Ignore ${food.name} in future searches`}
-              title={food.hidden_from_search
-                ? 'Already ignored in future searches'
-                : 'Ignore in future searches'}
-              onclick={() => ignore(food)}
-            >
-              <CircleX size={22} aria-hidden="true" />
-              <span class="icon-label" data-label="Ignore">Ignore</span>
-            </button>
+            <SearchVisibilityAction
+              foodName={food.name}
+              ignored={food.hidden_from_search}
+              disabled={busy}
+              onclick={() => toggleIgnore(food)}
+            />
           </div>
           <EditDeleteAction
             kind="delete"
@@ -284,6 +288,14 @@
         onclick={() => applyBulkAction('hide')}
         >Ignore in future searches</button
       >
+      {#if selectedIgnoredIds.length}
+        <SearchVisibilityAction
+          foodName="selected ignored items"
+          ignored
+          disabled={busy}
+          onclick={() => applyBulkAction('restore')}
+        />
+      {/if}
       {#if shareItems.length}<ShareItems items={shareItems} disabled={busy} />{/if}
       <button
         type="button"

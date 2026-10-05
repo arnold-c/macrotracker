@@ -181,8 +181,13 @@ macro targets weekly.
   filtering applies to both sections; counts distinguish active and ignored
   items. Ignored foods keep barcode matches and history. Each item's box also has the
   food-search **Circle X** icon with an **Ignore** label for one-click ignore,
-  independent of checkbox selection; it is disabled for already ignored items. **Restore hidden
-  suggestions** in food search clears the same per-account exclusions.
+  independent of checkbox selection. Ignored items replace that control with
+  a circled backwards undo arrow and **Undo Ignore**. It restores only that
+  item to the main list and future searches; the selection bar also offers
+  **Undo Ignore** for selected ignored items, leaving other exclusions intact.
+  These actions preserve food identity, nutrition and diary history.
+  **Restore hidden suggestions** in food search still clears all the account's
+  exclusions at once.
   Conversion changes the existing food's source to `custom`, moving it out of
   Imported foods and import-filtered search without making a duplicate. It
   preserves identity, import metadata, nutrition, portions, barcodes, favourites,

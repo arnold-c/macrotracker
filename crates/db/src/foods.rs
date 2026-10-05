@@ -335,6 +335,18 @@ pub fn hide_search_food(conn: &Connection, user_id: &str, food_id: &str) -> Resu
     Ok(true)
 }
 
+/// Restore just this owner's exclusion; unrelated exclusions stay intact.
+pub fn restore_search_food(conn: &Connection, user_id: &str, food_id: &str) -> Result<bool> {
+    if !available_to(conn, user_id, food_id)? {
+        return Ok(false);
+    }
+    conn.execute(
+        "DELETE FROM hidden_search_foods WHERE user_id=?1 AND food_id=?2",
+        params![user_id, food_id],
+    )?;
+    Ok(true)
+}
+
 pub fn restore_search_foods(conn: &Connection, user_id: &str) -> Result<()> {
     conn.execute(
         "DELETE FROM hidden_search_foods WHERE user_id=?1",
@@ -1064,6 +1076,32 @@ mod tests {
                 .id,
             a
         );
+    }
+
+    #[test]
+    fn restoring_one_search_exclusion_leaves_other_foods_and_owners_untouched() {
+        let conn = open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other');
+            INSERT INTO foods(id,user_id,source,name,deleted_at) VALUES
+                ('a',NULL,'cnf','Public food',NULL),('b','user','custom','Private food',NULL),
+                ('foreign','other','custom','Other food',NULL),('deleted','user','custom','Deleted','gone');
+            INSERT INTO hidden_search_foods(user_id,food_id) VALUES
+                ('user','a'),('user','b'),('other','a'),('other','foreign'),('user','deleted');").unwrap();
+        assert!(!restore_search_food(&conn, "user", "foreign").unwrap());
+        assert!(!restore_search_food(&conn, "user", "deleted").unwrap());
+        assert!(!restore_search_food(&conn, "user", "missing").unwrap());
+        assert!(restore_search_food(&conn, "user", "a").unwrap());
+        assert!(restore_search_food(&conn, "user", "a").unwrap());
+        assert_eq!(
+            hidden_search_ids(&conn, "user").unwrap(),
+            vec!["b", "deleted"]
+        );
+        assert_eq!(
+            hidden_search_ids(&conn, "other").unwrap(),
+            vec!["a", "foreign"]
+        );
+        assert!(restore_search_food(&conn, "user", "b").unwrap());
+        assert_eq!(hidden_search_ids(&conn, "user").unwrap(), vec!["deleted"]);
     }
 
     #[test]

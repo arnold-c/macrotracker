@@ -63,6 +63,7 @@ pub enum BulkAction {
     Convert,
     Delete,
     Hide,
+    Restore,
 }
 
 /// All-or-nothing changes: stale/inaccessible selections must not partially
@@ -93,6 +94,7 @@ pub fn bulk_action(
             BulkAction::Convert => convert_to_custom(&tx, user, id)?,
             BulkAction::Delete => delete_in_transaction(&tx, user, id)?,
             BulkAction::Hide => crate::foods::hide_search_food(&tx, user, id)?,
+            BulkAction::Restore => crate::foods::restore_search_food(&tx, user, id)?,
         };
         if !changed {
             return Ok(false);
@@ -463,6 +465,33 @@ mod tests {
             .custom
             .is_empty()
         );
+        assert_eq!(
+            crate::foods::favorite_ids(&conn, "owner").unwrap(),
+            vec!["a"]
+        );
+        assert_eq!(
+            super::usage_summaries(&conn, "owner").unwrap()["a"].usage_count,
+            1
+        );
+        assert!(
+            !bulk_action(
+                &mut conn,
+                "owner",
+                &ids(&["a", "z-foreign"]),
+                BulkAction::Restore
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            crate::foods::hidden_search_ids(&conn, "owner").unwrap(),
+            all
+        );
+        assert!(bulk_action(&mut conn, "owner", &ids(&["a", "b"]), BulkAction::Restore).unwrap());
+        assert_eq!(
+            crate::foods::hidden_search_ids(&conn, "owner").unwrap(),
+            vec!["recipe"]
+        );
+        assert_eq!(foods(&conn, "owner").unwrap().len(), 3);
         assert_eq!(
             crate::foods::favorite_ids(&conn, "owner").unwrap(),
             vec!["a"]
