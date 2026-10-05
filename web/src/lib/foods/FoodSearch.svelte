@@ -131,7 +131,9 @@
         { method: food ? 'PUT' : 'DELETE' },
       );
       hidden = food ? [...new Set([...hidden, food.id])] : [];
-      if (query.trim()) search();
+      // Hiding updates the existing groups in place; only restoration needs
+      // a new search to retrieve foods excluded by the server.
+      if (!food && query.trim()) search();
     } catch {
       error = food ? 'Could not hide suggestion' : 'Could not restore suggestions';
     } finally {
@@ -158,7 +160,10 @@
     if (!results || classifying) return;
     const current = request;
     const ids = [...results.custom, ...results.common, ...results.branded]
-      .filter((food) => enabled.includes(food.source as Source))
+      .filter(
+        (food) =>
+          enabled.includes(food.source as Source) && !hidden.includes(food.id),
+      )
       .map((food) => food.id);
     classifying = true;
     classifierMessage = '';
@@ -343,7 +348,7 @@
       </section>
     {/if}
   {/each}
-  {#if (!results.custom.length && !results.common.length && !results.branded.length) || (!barcode && !enabled.length)}
+  {#if ![...results.custom, ...results.common, ...results.branded].some((food) => barcode || (enabled.includes(food.source as Source) && !hidden.includes(food.id)))}
     <p>
       {barcode
         ? 'No barcode match. Try a name search or create a custom food.'
