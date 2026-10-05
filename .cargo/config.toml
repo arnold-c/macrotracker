@@ -1,3 +1,5 @@
 [alias]
 run-dev = "run -p tracker-server --features web -- --with-pass-cli"
 run-prod = "run --release -p tracker-server --features web -- --with-pass-cli"
+build-prod = "build --release -p tracker-server --features web"
+

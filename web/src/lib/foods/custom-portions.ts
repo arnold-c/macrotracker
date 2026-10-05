@@ -21,6 +21,32 @@ export function portionName(quantity: number, label: string): string {
   return `${quantity} ${label.trim()}`;
 }
 
+/** Singularise common count labels without changing already singular words. */
+function singleItemLabel(label: string): string {
+  return label
+    .trim()
+    .replace(/\b(people|children|feet|teeth)\b$/i, (word) => {
+      const singular: Record<string, string> = {
+        people: 'person',
+        children: 'child',
+        feet: 'foot',
+        teeth: 'tooth',
+      };
+      return singular[word.toLowerCase()];
+    })
+    .replace(/\b([^\s]+)s\b$/i, (plural, stem: string) => {
+      if (/(?:ss|us|is|series|species)$/i.test(plural)) return plural;
+      if (/(?:ches|shes|xes|zzes|sses)$/i.test(plural))
+        return plural.slice(0, -2);
+      if (
+        /[^aeiou]ies$/i.test(plural) &&
+        !/(?:cookies|brownies|pies|movies|smoothies)$/i.test(plural)
+      )
+        return `${plural.slice(0, -3)}y`;
+      return stem;
+    });
+}
+
 function massInGrams(measure: MeasureInput): number | undefined {
   const unit = measure.label.trim().toLowerCase();
   if (unit === 'g') return measure.quantity;
@@ -98,6 +124,30 @@ export function buildPortions(
       grams,
       is_label_serving: index === 0,
     }));
+  for (const measure of measures) {
+    if (
+      measure.quantity <= 1 ||
+      massInGrams(measure) !== undefined ||
+      volumeInMl(measure) !== undefined
+    )
+      continue;
+    const name = portionName(1, singleItemLabel(measure.label));
+    const weight = grams / measure.quantity;
+    if (!Number.isFinite(weight) || weight <= 0)
+      throw new Error('Invalid derived weight.');
+    const existing = portions.find(
+      (portion) => portion.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (existing) {
+      if (
+        Math.abs(existing.grams - weight) >
+        Math.max(existing.grams, weight) * 0.001
+      )
+        throw new Error(`Conflicting single-item measure: ${name}`);
+      continue;
+    }
+    portions.push({ name, grams: weight, is_label_serving: false });
+  }
   if (volumes.length) {
     const density = grams / volumes[0];
     for (const { label, ml } of METRIC_VOLUMES_ML) {
