@@ -728,3 +728,6 @@ week**; support that as well as kg/week.
 - [x] The calorie balance plots should show the target deficit/surplus based on the program's goal
 - [x] When a food has been used in the diary it should appear at the top of the whole search list - not just at the top of its source
     - Previously logged matches rank by favourites, usage near the chosen meal time, total usage frequency, then recency.
+- [x] The add food to a particular time feature is working on desktop, but not on mobile
+    - The options appear, but there isn't a way to click on any of them to trigger the addition
+    - Raise the open hour menu's header above subsequent empty-hour headers so its links receive taps.

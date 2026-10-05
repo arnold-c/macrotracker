@@ -1214,6 +1214,12 @@ form .action.compact-save {
     position: relative;
     z-index: 1;
   }
+  /* Later empty-hour headers must not intercept taps on an open menu.
+     Raise its parent stacking context, not just the menu itself. */
+  .hour-block > .hour-header:has(.hour-add[open]) {
+    position: relative;
+    z-index: 11;
+  }
   .hour-block.empty-hour > ul {
     grid-row: 1;
   }
