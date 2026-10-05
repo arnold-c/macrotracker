@@ -85,7 +85,11 @@ macro targets weekly.
   canonical basis; everything else is derived.
 - **Portion** — a named, human-friendly amount of a food with a gram
   weight: "1 medium", "1 slice", "1 scoop", "1 cup", "1 serving (label)".
-  Grams, ounces and millilitres are portions too.
+  Grams, ounces and millilitres are portions too. Custom servings and
+  equivalent measures with multiple countable items also derive a single-item
+  portion: 19 chips = 50 g yields 1 chip = 50/19 g. The original label serving
+  remains the nutrient-entry basis and default; logging 20 of the single-item
+  portion scales every known nutrient by 20/19 without rounding its mass.
 - **Serving-size lookup** — an explicit recipe action that researches a missing
   mass/volume equivalence and creates a custom copy with unchanged nutrition per
   100 g. A separate, opt-in `serving_lookup` AI task uses OpenRouter's real web

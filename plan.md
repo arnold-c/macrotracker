@@ -226,7 +226,10 @@ configurable):
       equivalent portions, optional barcode; per-serving nutrients scaled
       using measured g/oz mass). Serving and equivalents each have only an
       amount and a unit/label (with custom labels); all equivalents describe
-      the same serving. Paired mass and volume amounts yield metric
+      the same serving. Multiple-item custom labels also derive a single-item
+      diary portion (19 chips = 50 g → 1 chip = 50/19 g), keeping the original
+      serving and proportional nutrition for arbitrary item counts.
+      Paired mass and volume amounts yield metric
       tsp/tbsp/cup/mL portions without assuming liquid density. Existing barcode matches can seed a corrected food,
       which becomes the user's preferred future scan match.
 - [x] Label scan → reviewed custom food → barcode attached (photo draft in

@@ -632,6 +632,11 @@
           onChange={updateServingLabel}
         />
       </div>
+      <p>
+        For multiple items, enter their count and label (for example, 19 chips)
+        and an equivalent weight (50 g). Saving also adds a single-item portion
+        (1 chip), so you can log any number of items with proportionate nutrition.
+      </p>
       <h3>Equivalent measures</h3>
       <p>
         Each row describes <strong>the same amount of food</strong> as the serving
