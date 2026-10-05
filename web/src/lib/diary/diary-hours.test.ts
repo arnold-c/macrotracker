@@ -160,10 +160,11 @@ it('reserves measurable empty list geometry and hides only empty-hour macro summ
   expect(diary).toContain('group.previewOutside = false');
 });
 
-it('exposes the same persisted empty-hour preference in both diary layouts', () => {
+it('persists empty-hour preferences independently in each diary layout', () => {
   expect(diary).toContain('aria-pressed={showAllHours}');
   expect(diary).toContain('aria-controls="diary-timeline"');
-  expect(diary).toContain("json({ diary_show_all_hours: next })");
+  expect(diary).toContain("{ diary_show_all_hours_mobile: next } : { diary_show_all_hours: next }");
+  expect(diary).toContain('mobileLayout ? mobileHours : desktopHours');
   expect(diary).toContain("showAllHours ? 'Hide empty hours' : 'Show empty hours'");
   // Readiness and an in-flight move/save prevent overwriting an initial load or
   // rebuilding the timeline during a held drag. Failures keep the prior value.

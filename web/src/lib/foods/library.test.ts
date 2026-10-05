@@ -3,6 +3,7 @@ import {
   attentionCount,
   editLink,
   filterLibraryFoods,
+  partitionLibraryFoods,
   stagedMass,
   type StagedItem,
 } from './library';
@@ -27,6 +28,58 @@ describe('library search', () => {
   });
   it('returns no results for an unmatched query', () => {
     expect(filterLibraryFoods(foods, 'pasta')).toEqual([]);
+  });
+});
+
+describe('ignored library items', () => {
+  const foods = [
+    {
+      id: 'bread', name: 'Bread', brand: null,
+      hidden_from_search: false, usage_count: 3,
+    },
+    {
+      id: 'soup', name: 'Soup', brand: 'Acme',
+      hidden_from_search: true, usage_count: 7,
+    },
+    {
+      id: 'yogurt', name: 'Yogurt', brand: 'Acme',
+      hidden_from_search: false, usage_count: 0,
+    },
+    {
+      id: 'butter', name: 'Butter', brand: null,
+      hidden_from_search: true, usage_count: 1,
+    },
+  ];
+
+  it('separates ignored items once while retaining their order and metadata', () => {
+    const groups = partitionLibraryFoods(foods);
+    expect(groups.active).toEqual([foods[0], foods[2]]);
+    expect(groups.ignored).toEqual([foods[1], foods[3]]);
+    expect(groups.ignored[0]).toBe(foods[1]);
+    expect(foods).toHaveLength(4);
+    expect(partitionLibraryFoods([])).toEqual({ active: [], ignored: [] });
+  });
+
+  it('moves freshly ignored items out of the main list and restored items back', () => {
+    const ignored = foods.map((food) => ({ ...food, hidden_from_search: true }));
+    expect(partitionLibraryFoods(ignored)).toEqual({ active: [], ignored });
+    const restored = ignored.map((food) => ({
+      ...food,
+      hidden_from_search: false,
+    }));
+    expect(partitionLibraryFoods(restored)).toEqual({
+      active: restored,
+      ignored: [],
+    });
+  });
+
+  it('filters names and brands in both sections without mixing ignored items into active results', () => {
+    const groups = partitionLibraryFoods(foods);
+    expect(filterLibraryFoods(groups.active, 'acme')).toEqual([foods[2]]);
+    expect(filterLibraryFoods(groups.ignored, 'acme')).toEqual([foods[1]]);
+    expect(filterLibraryFoods(groups.active, 'soup')).toEqual([]);
+    expect(filterLibraryFoods(groups.ignored, 'soup')).toEqual([foods[1]]);
+    expect(filterLibraryFoods(groups.ignored, 'missing')).toEqual([]);
   });
 });
 

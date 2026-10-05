@@ -34,9 +34,8 @@ it('keeps separate portable, recovery and CSV export formats', () => {
   expect(body).toContain('/api/v1/data/personal/export');
   expect(body).toContain('/api/v1/data/export');
   expect(body).toContain('/api/v1/data/export/csv');
-  expect(body).toContain('fitness-tracker-personal-data.json');
-  expect(body).toContain('fitness-tracker-backup.json');
-  expect(body).toContain('fitness-tracker-csv-backup.zip');
+  // The server supplies the dated filename through Content-Disposition.
+  expect(body.match(/ download(?:[\s=>])/g)).toHaveLength(3);
 });
 it('never performs destructive reset on render', () => {
   const fetch = vi.fn();

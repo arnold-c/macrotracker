@@ -241,10 +241,10 @@ async fn export_account(
     .await?;
     Ok((
         [
-            (header::CONTENT_TYPE, "application/json"),
+            (header::CONTENT_TYPE, "application/json".to_string()),
             (
                 header::CONTENT_DISPOSITION,
-                "attachment; filename=fitness-tracker-user-backup.json",
+                crate::personal_export::export_disposition("fitness-tracker-user-backup.json"),
             ),
         ],
         Json(data),

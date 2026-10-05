@@ -2,6 +2,28 @@ import { expect, it } from 'vitest';
 import source from './AddMenu.svelte?raw';
 import diary from '../../routes/diary/+page.svelte?raw';
 import nav from './NavMenu.svelte?raw';
+// The browser project's types omit Node; Vitest provides this test-only API.
+// @ts-expect-error Node type declarations are not installed in this project.
+import { readFileSync } from 'node:fs';
+
+const styles = readFileSync(new URL('../../app.css', import.meta.url), 'utf8');
+
+it('raises the open mobile hour menu above later empty-hour headers', () => {
+  const mobile = styles.slice(
+    styles.indexOf('@media (max-width: 899.98px) {', styles.indexOf('.diary-page')),
+  );
+  const header = mobile.match(
+    /\.hour-block\.empty-hour > \.hour-header\s*\{([^}]+)\}/,
+  )?.[1];
+  const openHeader = mobile.match(
+    /\.hour-block > \.hour-header:has\(\.hour-add\[open\]\)\s*\{([^}]+)\}/,
+  )?.[1];
+  expect(openHeader).toContain('position: relative');
+  const zIndex = (rule: string | undefined) =>
+    Number(rule?.match(/z-index:\s*(\d+)/)?.[1]);
+  expect(zIndex(openHeader)).toBeGreaterThan(zIndex(header));
+  expect(source).toContain('class:hour-add={compact}');
+});
 
 it('uses the food-only menu in hour headers, leaving the main Add menu unrestricted', () => {
   expect(diary).toMatch(/<AddMenu[^>]*\bfoodOnly\b/);

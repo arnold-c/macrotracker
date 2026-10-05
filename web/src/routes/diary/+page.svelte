@@ -160,7 +160,10 @@
   let destinationTime = $state('');
   let timeChosen = false;
   let transferring = $state(false);
-  let showAllHours = $state(false);
+  let mobileHours = $state(false);
+  let desktopHours = $state(false);
+  let mobileLayout = $state(false);
+  const showAllHours = $derived(mobileLayout ? mobileHours : desktopHours);
   let hourPreferencesReady = $state(false);
   let savingHours = $state(false);
   async function toggleEmptyHours() {
@@ -168,12 +171,14 @@
     savingHours = true;
     error = '';
     const next = !showAllHours;
+    const mobile = mobileLayout;
     try {
       await api<void>('/preferences', {
         method: 'PUT',
-        ...json({ diary_show_all_hours: next }),
+        ...json(mobile ? { diary_show_all_hours_mobile: next } : { diary_show_all_hours: next }),
       });
-      showAllHours = next;
+      if (mobile) mobileHours = next;
+      else desktopHours = next;
     } catch (cause) {
       error = cause instanceof Error ? cause.message : 'Could not save diary display preference';
     } finally {
@@ -606,6 +611,10 @@
     void load(day);
   }
   onMount(() => {
+    const viewport = matchMedia('(max-width: 899.98px)');
+    const updateLayout = () => { mobileLayout = viewport.matches; };
+    updateLayout();
+    viewport.addEventListener('change', updateLayout);
     updateOverview();
     selectDay(
       new URLSearchParams(window.location.search).get('date') ||
@@ -614,7 +623,8 @@
     void api<DiaryHourPreferences & { week_start: WeekStart }>('/preferences')
       .then((preferences) => {
         weekStart = preferences.week_start;
-        showAllHours = preferences.diary_show_all_hours;
+        desktopHours = preferences.diary_show_all_hours;
+        mobileHours = preferences.diary_show_all_hours_mobile ?? desktopHours;
         startHour = preferences.diary_start_hour;
         endHour = preferences.diary_end_hour;
         hourPreferencesReady = true;
@@ -622,6 +632,7 @@
       .catch(() => {
         error = 'Could not load week preferences';
       });
+    return () => viewport.removeEventListener('change', updateLayout);
   });
 
   async function edit(entry: DiaryEntry) {

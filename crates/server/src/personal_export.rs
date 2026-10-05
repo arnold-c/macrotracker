@@ -20,6 +20,7 @@ mod tests;
 const BACKUP_FOODS: &str = "SELECT id FROM foods WHERE user_id=?1
     UNION SELECT food_id FROM log_entries WHERE user_id=?1
     UNION SELECT food_id FROM favorite_foods WHERE user_id=?1
+    UNION SELECT food_id FROM hidden_search_foods WHERE user_id=?1
     UNION SELECT i.food_id FROM recipe_ingredients i JOIN recipes r ON r.id=i.recipe_id WHERE r.user_id=?1
     UNION SELECT food_id FROM library_imports WHERE user_id=?1";
 use crate::personal_data::{FOOD_CHILDREN, OWNER_TABLES, RESET_SQL};
@@ -154,6 +155,24 @@ fn csv_backup(conn: &Connection, user_id: &str) -> Result<Vec<u8>, String> {
         .map_err(|e| e.to_string())
 }
 
+pub(crate) fn export_disposition(filename: &str) -> String {
+    format!(
+        "attachment; filename={}_{}",
+        chrono::Utc::now().format("%Y-%m-%d_%H-%M-%SZ"),
+        filename
+    )
+}
+
+#[test]
+fn export_filename_starts_with_utc_timestamp() {
+    let disposition = export_disposition("fitness-tracker-backup.json");
+    let filename = disposition.strip_prefix("attachment; filename=").unwrap();
+    let timestamp = filename
+        .strip_suffix("_fitness-tracker-backup.json")
+        .unwrap();
+    assert!(chrono::NaiveDateTime::parse_from_str(timestamp, "%Y-%m-%d_%H-%M-%SZ").is_ok());
+}
+
 async fn export_csv(state: Owner) -> Result<impl IntoResponse, StatusCode> {
     let archive = state
         .db(move |conn, user_id| {
@@ -162,10 +181,10 @@ async fn export_csv(state: Owner) -> Result<impl IntoResponse, StatusCode> {
         .await?;
     Ok((
         [
-            (header::CONTENT_TYPE, "application/zip"),
+            (header::CONTENT_TYPE, "application/zip".to_string()),
             (
                 header::CONTENT_DISPOSITION,
-                "attachment; filename=fitness-tracker-csv-backup.zip",
+                export_disposition("fitness-tracker-csv-backup.zip"),
             ),
         ],
         archive,
@@ -180,10 +199,10 @@ async fn export(state: Owner) -> Result<impl IntoResponse, StatusCode> {
         .await?;
     Ok((
         [
-            (header::CONTENT_TYPE, "application/json"),
+            (header::CONTENT_TYPE, "application/json".to_string()),
             (
                 header::CONTENT_DISPOSITION,
-                "attachment; filename=fitness-tracker-backup.json",
+                export_disposition("fitness-tracker-backup.json"),
             ),
         ],
         Json(data),

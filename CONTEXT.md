@@ -166,7 +166,38 @@ macro targets weekly.
   or historical logs.
 - **Library** — user-owned recipes, custom foods and reconstructed
   imported foods, not editable reference catalogues. Workbook rows belong
-  to `recipe` or `custom`; diary-only reconstructions remain `import`.
+  to `recipe` or `custom`; diary-only reconstructions remain `import` until
+  explicitly converted. In Library → Imported foods, tap a name to view
+  nutrition and servings. Checkboxes in every Library list select items for
+  a floating, sticky action bar at the top: **Convert to custom foods** (imports
+  only), **Delete selected**, or **Ignore in future searches**. Sharing remains
+  available for custom foods and recipes. Actions require confirmation and
+  apply atomically to the signed-in owner's selection; stale or inaccessible
+  items abort the whole batch. Ignored foods move out of the main Library list
+  into a collapsed-by-default **Ignored items** section above import attention,
+  with only the section's outer box styled in blue, like the attention panel's
+  layout. Expanding it shows normal-coloured food cards, usage information,
+  selection and edit/delete controls. Name/brand
+  filtering applies to both sections; counts distinguish active and ignored
+  items. Ignored foods keep barcode matches and history. Each item's box also has the
+  food-search **Circle X** icon with an **Ignore** label for one-click ignore,
+  independent of checkbox selection. Ignored items replace that control with
+  a circled backwards undo arrow and **Undo Ignore**. It restores only that
+  item to the main list and future searches; the selection bar also offers
+  **Undo Ignore** for selected ignored items, leaving other exclusions intact.
+  These actions preserve food identity, nutrition and diary history.
+  **Restore hidden suggestions** in food search still clears all the account's
+  exclusions at once.
+  Conversion changes the existing food's source to `custom`, moving it out of
+  Imported foods and import-filtered search without making a duplicate. It
+  preserves identity, import metadata, nutrition, portions, barcodes, favourites,
+  recipe references and historical diary snapshots. Subsequent corrections use
+  the normal custom-food editor; conversion itself does not recalculate history.
+  **Edit** on an imported food uses that same editor. Successfully saving changes
+  also promotes it to `custom` atomically, with the same identity and import
+  metadata. Opening or cancelling the editor, failed validation and failed saves
+  leave it imported. The editor's existing history-update choice still controls
+  whether edited nutrition is applied to past entries.
   Internal exported nutrient snapshots are hidden from Library and search.
   Edit/Delete/Remove controls across the app share the diary's pencil/trash
   icon-over-small-label layout, including queue, recipe, import, weight,
@@ -181,7 +212,11 @@ macro targets weekly.
   fat chips for one recipe serving (cooked yield divided by servings) or
   the primary labelled food portion. This overview ignores last-used diary
   quantities. Foods without a stored serving use an explicitly labelled
-  100 g overview; missing main macros remain unknown.
+  100 g overview; missing main macros remain unknown. Every item shows its
+  diary-use count and last-used date (or **Never logged**). Counts include live
+  imported diary entries, but exclude deleted entries, recipe membership and
+  other users' logs. The latest eaten timestamp supplies its recorded local
+  date, not the browser's current time zone or insertion order.
 - **Import staging** — durable workbook rows needing correction or
   review, with attention totals by category visible on the Library page.
   Missing mass, ambiguous names, AI failures and automatically reconstructed
@@ -289,6 +324,12 @@ macro targets weekly.
   time uses its recorded IANA zone (including DST), wrapping at midnight.
   Manual logging supplies the meal time; other searches use the browser's
   current local clock. Without time context, existing frequency ranking stays.
+- **Hidden search suggestion** — a per-account food exclusion saved on the
+  server. The circled X beneath a search result's star hides it from name
+  searches (including AI catalogue matching); Restore hidden suggestions clears
+  that account's exclusions. This does not delete foods, favourites or diary
+  history, and barcode matches remain available. Exclusions are included in
+  backups and the Library category of personal exports/imports.
 - **Last used** — the latest non-deleted diary entry for a food and the
   current user, ordered by eaten timestamp rather than insertion time.
   Displayed in that entry's recorded local date and time zone. Recipe

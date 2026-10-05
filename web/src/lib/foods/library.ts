@@ -14,6 +14,37 @@ export function filterLibraryFoods<T extends Pick<Food, 'name' | 'brand'>>(
     return terms.every((term) => text.includes(term));
   });
 }
+/** Keep ignored definitions accessible without cluttering the active list. */
+export function partitionLibraryFoods<T extends { hidden_from_search: boolean }>(
+  foods: T[],
+): { active: T[]; ignored: T[] } {
+  return {
+    active: foods.filter((food) => !food.hidden_from_search),
+    ignored: foods.filter((food) => food.hidden_from_search),
+  };
+}
+
+export type BulkAction = 'convert' | 'delete' | 'hide' | 'restore';
+
+export function bulkActionConfirmation(action: BulkAction, count: number): string {
+  const items = `${count} selected ${count === 1 ? 'item' : 'items'}`;
+  if (action === 'convert')
+    return `Convert ${items} to custom foods? They will move out of Imported foods and the import search source. Nutrition, servings and diary history will be preserved.`;
+  if (action === 'delete')
+    return `Delete ${items} from your library and future searches? Existing diary entries and nutrition snapshots will be preserved.`;
+  if (action === 'restore')
+    return `Undo Ignore for ${items}? They will return to the main list and future name searches. Other ignored foods will remain ignored.`;
+  return `Ignore ${items} in future name searches? They will stay in your library, and diary history and barcode matches will be preserved. Restore hidden suggestions in food search to undo this.`;
+}
+
+export function libraryUsageLabel(food: {
+  usage_count: number;
+  last_used_date: string | null;
+}): string {
+  const count = food.usage_count;
+  return `Used ${count} ${count === 1 ? 'time' : 'times'} · ${food.last_used_date ? `Last used: ${food.last_used_date}` : 'Never logged'}`;
+}
+
 export function toggleLibraryView(expandedIds: string[], id: string): string[] {
   return expandedIds.includes(id)
     ? expandedIds.filter((value) => value !== id)

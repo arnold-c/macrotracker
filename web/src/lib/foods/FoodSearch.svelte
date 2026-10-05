@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { CircleX } from '@lucide/svelte';
   import { json } from '$lib/api';
   import { onDestroy, onMount } from 'svelte';
   import {
@@ -12,7 +13,7 @@
   import { api } from '../api';
   import { loadFoodDetail } from './food-detail';
   import { mainMacroDisplay } from './nutrition';
-  import type { Food, Results } from './food-search';
+  import { searchGroupFoods, type Food, type Results } from './food-search';
   import LastUsed from './LastUsed.svelte';
   import { foodTimeQuery } from './food-time';
   import AiTrace from '../ai/AiTrace.svelte';
@@ -44,6 +45,13 @@
   let order = $state<Source[]>([...sources]);
   let enabled = $state<Source[]>([...sources]);
   let favorites = $state<string[]>([]);
+  let hidden = $state<string[]>([]);
+  let updatingHidden = $state(false);
+  const used = $derived(
+    Object.entries(results?.usage ?? {})
+      .filter(([, [count]]) => count > 0)
+      .map(([id]) => id),
+  );
   let showMacros = $state(true);
   let classifierEnabled = $state(false);
   let classifying = $state(false);
@@ -87,6 +95,11 @@
           (classifierEnabled = !!status.routing.tasks.food_classifier),
       )
       .catch(() => {});
+    api<string[]>('/foods/search/hidden')
+      .then((ids) => (hidden = ids))
+      .catch(() => {
+        error = 'Could not load hidden suggestions';
+      });
     api<string[]>('/favorites')
       .then((ids) => (favorites = ids))
       .catch(() => {
@@ -105,6 +118,26 @@
       if (query.trim()) search();
     } catch {
       error = 'Could not update favourite';
+    }
+  }
+  async function updateHidden(food?: Food) {
+    if (updatingHidden) return;
+    updatingHidden = true;
+    try {
+      await api<void>(
+        food
+          ? `/foods/search/hidden/${encodeURIComponent(food.id)}`
+          : '/foods/search/hidden',
+        { method: food ? 'PUT' : 'DELETE' },
+      );
+      hidden = food ? [...new Set([...hidden, food.id])] : [];
+      // Hiding updates the existing groups in place; only restoration needs
+      // a new search to retrieve foods excluded by the server.
+      if (!food && query.trim()) search();
+    } catch {
+      error = food ? 'Could not hide suggestion' : 'Could not restore suggestions';
+    } finally {
+      updatingHidden = false;
     }
   }
   function toggle(source: Source) {
@@ -127,7 +160,10 @@
     if (!results || classifying) return;
     const current = request;
     const ids = [...results.custom, ...results.common, ...results.branded]
-      .filter((food) => enabled.includes(food.source as Source))
+      .filter(
+        (food) =>
+          enabled.includes(food.source as Source) && !hidden.includes(food.id),
+      )
       .map((food) => food.id);
     classifying = true;
     classifierMessage = '';
@@ -214,6 +250,15 @@
       {/each}
     </ul>
   </details>
+  {#if hidden.length}
+    <button
+      type="button"
+      class="quiet"
+      disabled={updatingHidden}
+      onclick={() => updateHidden()}
+      >Restore hidden suggestions ({hidden.length})</button
+    >
+  {/if}
 {/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if showResults && results}
@@ -232,28 +277,17 @@
       trace={classifierReport.trace}
       label="Food decision"
     />{/if}
-  {#each barcode ? ['barcode'] : [...(recommendation ? ['recommended'] : []), 'favorites', ...order] as group}
+  {#each barcode ? ['barcode'] : ['used', ...(recommendation ? ['recommended'] : []), 'favorites', ...order] as group}
     {@const foods = barcode
       ? [...results.custom, ...results.common, ...results.branded]
-      : [...results.custom, ...results.common, ...results.branded].filter(
-          (food) =>
-            group === 'recommended'
-              ? food.id === recommendation &&
-                enabled.includes(food.source as Source)
-              : group === 'favorites'
-                ? food.id !== recommendation &&
-                  favorites.includes(food.id) &&
-                  enabled.includes(food.source as Source)
-                : food.id !== recommendation &&
-                  food.source === group &&
-                  enabled.includes(group as Source) &&
-                  !favorites.includes(food.id),
-        )}
+      : searchGroupFoods(results, group, enabled, used, favorites, recommendation, hidden)}
     {#if foods.length}
       <section>
         <h2>
           {barcode
             ? 'Barcode matches'
+            : group === 'used'
+              ? 'Previously logged'
             : group === 'recommended'
               ? 'AI recommended'
               : group === 'favorites'
@@ -287,21 +321,34 @@
                   {:else}<small>Loading nutrition…</small>{/if}
                 {/if}
               </button>
-              <button
-                type="button"
-                class="quiet"
-                aria-label={`${favorites.includes(food.id) ? 'Remove' : 'Add'} ${food.name} ${favorites.includes(food.id) ? 'from' : 'to'} favourites`}
-                aria-pressed={favorites.includes(food.id)}
-                onclick={() => toggleFavorite(food)}
-                >{favorites.includes(food.id) ? '★' : '☆'}</button
-              >
+              <div class="food-search-actions">
+                <button
+                  type="button"
+                  class="quiet"
+                  aria-label={`${favorites.includes(food.id) ? 'Remove' : 'Add'} ${food.name} ${favorites.includes(food.id) ? 'from' : 'to'} favourites`}
+                  aria-pressed={favorites.includes(food.id)}
+                  onclick={() => toggleFavorite(food)}
+                  >{favorites.includes(food.id) ? '★' : '☆'}</button
+                >
+                {#if !barcode}
+                  <button
+                    type="button"
+                    class="quiet"
+                    disabled={updatingHidden}
+                    aria-label={`Hide ${food.name} from search suggestions`}
+                    title="Hide from search suggestions"
+                    onclick={() => updateHidden(food)}
+                    ><CircleX size={22} aria-hidden="true" /></button
+                  >
+                {/if}
+              </div>
             </li>
           {/each}
         </ul>
       </section>
     {/if}
   {/each}
-  {#if (!results.custom.length && !results.common.length && !results.branded.length) || (!barcode && !enabled.length)}
+  {#if ![...results.custom, ...results.common, ...results.branded].some((food) => barcode || (enabled.includes(food.source as Source) && !hidden.includes(food.id)))}
     <p>
       {barcode
         ? 'No barcode match. Try a name search or create a custom food.'
@@ -311,6 +358,17 @@
 {/if}
 
 <style>
+  .food-search-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .food-search-actions button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    display: grid;
+    place-items: center;
+  }
   .source-order li {
     display: flex;
     align-items: center;

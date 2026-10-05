@@ -9,17 +9,17 @@
       <a
         class="action"
         href="/api/v1/data/personal/export"
-        download="fitness-tracker-personal-data.json"
+        download
         >Export personal data (JSON)</a
       >
       <a
         class="action"
         href="/api/v1/data/export"
-        download="fitness-tracker-backup.json">Download JSON recovery backup</a
+        download>Download JSON recovery backup</a
       >
       <a
         class="action"
         href="/api/v1/data/export/csv"
-        download="fitness-tracker-csv-backup.zip">Download CSV tables (ZIP)</a
+        download>Download CSV tables (ZIP)</a
       >
     </section>

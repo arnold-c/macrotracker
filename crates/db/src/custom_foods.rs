@@ -212,6 +212,7 @@ pub fn list(conn: &Connection, user_id: &str) -> Result<Vec<foods::FoodSummary>>
 }
 
 /// Replace the current definition; historical snapshots change only on opt-in.
+/// Saving an imported food promotes it to custom in the same transaction.
 /// Old portions remain for existing entries, but cannot be selected for new logs.
 pub fn update(
     conn: &mut Connection,
@@ -247,7 +248,7 @@ pub fn update(
         })
         .collect::<Result<_>>()?;
     let tx = conn.transaction()?;
-    if tx.execute("UPDATE foods SET name=?1, brand=?2, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?3 AND user_id=?4 AND source IN ('custom','import') AND library_hidden=0 AND deleted_at IS NULL",
+    if tx.execute("UPDATE foods SET name=?1, brand=?2, source='custom', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?3 AND user_id=?4 AND source IN ('custom','import') AND library_hidden=0 AND deleted_at IS NULL",
         params![food.name.trim(), food.brand, id, user_id])? == 0 { return Ok(false); }
     // Retain old portion rows for the historical entry foreign keys.
     tx.execute("UPDATE portions SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE food_id=?1 AND deleted_at IS NULL", [id])?;
@@ -271,6 +272,113 @@ pub fn update(
 mod tests {
     use super::*;
     use crate::open_in_memory;
+
+    #[test]
+    fn saving_imported_edits_promotes_in_place_only_after_a_successful_save() {
+        let mut conn = open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other');")
+            .unwrap();
+        let portions = [NewPortion {
+            name: "1 bar".into(),
+            grams: 40.0,
+            is_label_serving: true,
+        }];
+        let original = CustomFood {
+            name: "Imported bar",
+            brand: None,
+            nutrients: &[("energy", 200.0)],
+            portions: &portions,
+            barcodes: &["027000612323"],
+        };
+        let id = create(&mut conn, &CreateCustomFood::new("user", &original)).unwrap();
+        conn.execute(
+            "UPDATE foods SET source='import',source_id='user:Imported bar' WHERE id=?1",
+            [&id],
+        )
+        .unwrap();
+        let portion_id = foods::portions(&conn, &id).unwrap()[0].id.clone();
+        let entry = crate::diary::add_entry(
+            &mut conn,
+            &crate::diary::NewEntry {
+                user_id: "user",
+                food_id: &id,
+                portion_id: &portion_id,
+                quantity: 1.0,
+                eaten_at: "2026-01-01T12:00:00Z",
+                local_date: "2026-01-01",
+                time_zone: "UTC",
+            },
+        )
+        .unwrap();
+        foods::set_favorite(&conn, "user", &id, true).unwrap();
+        foods::hide_search_food(&conn, "user", &id).unwrap();
+        let source = |conn: &Connection| {
+            conn.query_row("SELECT source FROM foods WHERE id=?1", [&id], |r| {
+                r.get::<_, String>(0)
+            })
+            .unwrap()
+        };
+        let edited = CustomFood {
+            name: "Corrected bar",
+            nutrients: &[("energy", 300.0)],
+            ..original
+        };
+        assert!(!update(&mut conn, "other", &id, &edited, false).unwrap());
+        assert!(
+            update(
+                &mut conn,
+                "user",
+                &id,
+                &CustomFood { name: "", ..edited },
+                false
+            )
+            .is_err()
+        );
+        assert_eq!(source(&conn), "import");
+        assert!(list(&conn, "user").unwrap().is_empty());
+        assert!(update(&mut conn, "user", &id, &edited, false).unwrap());
+        assert_eq!(source(&conn), "custom");
+        assert_eq!(list(&conn, "user").unwrap()[0].id, id);
+        assert_eq!(crate::library::foods(&conn, "user").unwrap().len(), 1);
+        assert_eq!(
+            foods::favorite_ids(&conn, "user").unwrap(),
+            vec![id.clone()]
+        );
+        assert_eq!(
+            foods::hidden_search_ids(&conn, "user").unwrap(),
+            vec![id.clone()]
+        );
+        assert_eq!(
+            foods::foods_by_barcode(&conn, "00027000612323").unwrap()[0].id,
+            id
+        );
+        let saved: (String, String) = conn
+            .query_row("SELECT source_id,name FROM foods WHERE id=?1", [&id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(saved, ("user:Imported bar".into(), "Corrected bar".into()));
+        let snapshot = |conn: &Connection| {
+            conn.query_row(
+                "SELECT amount FROM log_nutrients WHERE entry_id=?1 AND nutrient_key='energy'",
+                [&entry],
+                |r| r.get::<_, f64>(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(snapshot(&conn), 80.0);
+        assert_eq!(
+            conn.query_row(
+                "SELECT portion_id FROM log_entries WHERE id=?1",
+                [&entry],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+            portion_id
+        );
+        assert!(update(&mut conn, "user", &id, &edited, true).unwrap());
+        assert_eq!(snapshot(&conn), 120.0);
+    }
 
     #[test]
     fn edits_change_history_only_when_requested() {

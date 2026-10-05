@@ -148,6 +148,13 @@ const SPECS: &[Spec] = &[
         &[("food_id", "foods")],
     ),
     spec(
+        "hidden_search_foods",
+        &["user_id", "food_id"],
+        &[],
+        false,
+        &[("food_id", "foods")],
+    ),
+    spec(
         "log_entries",
         &["id"],
         &["user_id", "import_key"],
@@ -815,7 +822,7 @@ fn add_conflict(report: &mut Report, conflict: Conflict) {
 fn with_additive_defaults(backup: &Value) -> Value {
     let mut normalized = backup.clone();
     if let Some(tables) = normalized.get_mut("tables").and_then(Value::as_object_mut) {
-        for table in ["favorite_foods", "library_imports"] {
+        for table in ["favorite_foods", "hidden_search_foods", "library_imports"] {
             tables.entry(table).or_insert_with(|| Value::Array(vec![]));
         }
         if let Some(foods) = tables.get_mut("foods").and_then(Value::as_array_mut) {

@@ -315,12 +315,54 @@ pub fn set_favorite(
     Ok(true)
 }
 
+/// Search exclusions do not change catalogue visibility or diary history.
+pub fn hidden_search_ids(conn: &Connection, user_id: &str) -> Result<Vec<String>> {
+    conn.prepare_cached(
+        "SELECT food_id FROM hidden_search_foods WHERE user_id=?1 ORDER BY food_id",
+    )?
+    .query_map([user_id], |row| row.get(0))?
+    .collect()
+}
+
+pub fn hide_search_food(conn: &Connection, user_id: &str, food_id: &str) -> Result<bool> {
+    if !available_to(conn, user_id, food_id)? {
+        return Ok(false);
+    }
+    conn.execute(
+        "INSERT OR IGNORE INTO hidden_search_foods(user_id,food_id) VALUES (?1,?2)",
+        params![user_id, food_id],
+    )?;
+    Ok(true)
+}
+
+/// Restore just this owner's exclusion; unrelated exclusions stay intact.
+pub fn restore_search_food(conn: &Connection, user_id: &str, food_id: &str) -> Result<bool> {
+    if !available_to(conn, user_id, food_id)? {
+        return Ok(false);
+    }
+    conn.execute(
+        "DELETE FROM hidden_search_foods WHERE user_id=?1 AND food_id=?2",
+        params![user_id, food_id],
+    )?;
+    Ok(true)
+}
+
+pub fn restore_search_foods(conn: &Connection, user_id: &str) -> Result<()> {
+    conn.execute(
+        "DELETE FROM hidden_search_foods WHERE user_id=?1",
+        [user_id],
+    )?;
+    Ok(())
+}
+
 /// Search results split into custom, common and branded foods.
 #[derive(Debug, Default, PartialEq)]
 pub struct SearchGroups {
     pub custom: Vec<FoodSummary>,
     pub common: Vec<FoodSummary>,
     pub branded: Vec<FoodSummary>,
+    /// Total uses, nearby clock-time uses, and latest use for returned matches.
+    pub usage: std::collections::HashMap<String, (u64, u64, Option<String>)>,
 }
 
 /// Search each group independently so a large branded catalogue cannot
@@ -377,7 +419,8 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
         .to_lowercase();
     let mut groups = SearchGroups::default();
     let mut stmt = conn.prepare_cached(
-        "SELECT f.id, f.name, f.brand, f.source
+        "SELECT f.id, f.name, f.brand, f.source,
+                COALESCE(history.uses, 0), COALESCE(time_history.value, 0), history.last_used
          FROM foods_fts JOIN foods f ON f.seq = foods_fts.rowid
          LEFT JOIN (SELECT food_id, count(*) AS uses, max(eaten_at) AS last_used
                     FROM log_entries WHERE user_id = ?5 AND deleted_at IS NULL
@@ -385,6 +428,7 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
          LEFT JOIN json_each(?7) time_history ON time_history.key=f.id
          LEFT JOIN favorite_foods favorite ON favorite.food_id=f.id AND favorite.user_id=?5
          WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL AND f.library_hidden=0 AND (f.user_id IS NULL OR f.user_id=?5)
+           AND NOT EXISTS (SELECT 1 FROM hidden_search_foods hidden WHERE hidden.user_id=?5 AND hidden.food_id=f.id)
            AND (?6 = '' OR instr(',' || ?6 || ',', ',' || f.source || ',') > 0)
            AND (?8 = 0 OR (SELECT count(DISTINCT nutrient_key) FROM food_nutrients
                 WHERE food_id=f.id AND nutrient_key IN ('energy','protein','carbohydrate','fat')
@@ -422,15 +466,26 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
                 complete_macros
             ],
             |row| {
-                Ok(FoodSummary {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    brand: row.get(2)?,
-                    source: row.get(3)?,
-                })
+                Ok((
+                    FoodSummary {
+                        id: row.get(0)?,
+                        name: row.get(1)?,
+                        brand: row.get(2)?,
+                        source: row.get(3)?,
+                    },
+                    (
+                        row.get::<_, u64>(4)?,
+                        row.get::<_, u64>(5)?,
+                        row.get::<_, Option<String>>(6)?,
+                    ),
+                ))
             },
         )?;
-        destination.extend(rows.collect::<Result<Vec<_>>>()?);
+        for row in rows {
+            let (food, usage) = row?;
+            groups.usage.insert(food.id.clone(), usage);
+            destination.push(food);
+        }
     }
     Ok(groups)
 }
@@ -975,6 +1030,81 @@ mod tests {
     }
 
     #[test]
+    fn search_exclusions_are_owner_scoped_reversible_and_filter_before_limits() {
+        let conn = open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other')")
+            .unwrap();
+        let a = insert_food(&conn, &banana()).unwrap().unwrap();
+        let b = insert_food(
+            &conn,
+            &NewFood {
+                source_id: Some("second-banana".into()),
+                name: "Banana alternative".into(),
+                ..banana()
+            },
+        )
+        .unwrap()
+        .unwrap();
+        set_favorite(&conn, "user", &a, true).unwrap();
+        assert!(hide_search_food(&conn, "user", &a).unwrap());
+        assert!(hide_search_food(&conn, "user", &a).unwrap());
+        assert!(!hide_search_food(&conn, "user", "missing").unwrap());
+        assert_eq!(hidden_search_ids(&conn, "user").unwrap(), vec![a.clone()]);
+        assert_eq!(
+            search_groups(&conn, &SearchQuery::new("user", "banana", 1))
+                .unwrap()
+                .common[0]
+                .id,
+            b
+        );
+        assert_eq!(
+            search_groups(&conn, &SearchQuery::new("other", "banana", 1))
+                .unwrap()
+                .common[0]
+                .id,
+            a
+        );
+        assert!(available_to(&conn, "user", &a).unwrap());
+        assert_eq!(favorite_ids(&conn, "user").unwrap(), vec![a.clone()]);
+        restore_search_foods(&conn, "other").unwrap();
+        assert_eq!(hidden_search_ids(&conn, "user").unwrap(), vec![a.clone()]);
+        restore_search_foods(&conn, "user").unwrap();
+        assert_eq!(
+            search_groups(&conn, &SearchQuery::new("user", "banana", 1))
+                .unwrap()
+                .common[0]
+                .id,
+            a
+        );
+    }
+
+    #[test]
+    fn restoring_one_search_exclusion_leaves_other_foods_and_owners_untouched() {
+        let conn = open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other');
+            INSERT INTO foods(id,user_id,source,name,deleted_at) VALUES
+                ('a',NULL,'cnf','Public food',NULL),('b','user','custom','Private food',NULL),
+                ('foreign','other','custom','Other food',NULL),('deleted','user','custom','Deleted','gone');
+            INSERT INTO hidden_search_foods(user_id,food_id) VALUES
+                ('user','a'),('user','b'),('other','a'),('other','foreign'),('user','deleted');").unwrap();
+        assert!(!restore_search_food(&conn, "user", "foreign").unwrap());
+        assert!(!restore_search_food(&conn, "user", "deleted").unwrap());
+        assert!(!restore_search_food(&conn, "user", "missing").unwrap());
+        assert!(restore_search_food(&conn, "user", "a").unwrap());
+        assert!(restore_search_food(&conn, "user", "a").unwrap());
+        assert_eq!(
+            hidden_search_ids(&conn, "user").unwrap(),
+            vec!["b", "deleted"]
+        );
+        assert_eq!(
+            hidden_search_ids(&conn, "other").unwrap(),
+            vec!["a", "foreign"]
+        );
+        assert!(restore_search_food(&conn, "user", "b").unwrap());
+        assert_eq!(hidden_search_ids(&conn, "user").unwrap(), vec!["deleted"]);
+    }
+
+    #[test]
     fn favorites_are_user_scoped_and_rank_before_history() {
         let conn = open_in_memory().unwrap();
         conn.execute_batch("INSERT INTO users(id) VALUES ('user'),('other')")
@@ -1074,6 +1204,22 @@ mod tests {
         assert_eq!(first(Some(8 * 60)), morning);
         assert_eq!(first(Some(18 * 60)), evening);
         assert_eq!(first(None), evening);
+        let ranked = search_groups(
+            &conn,
+            &SearchQuery {
+                minute: Some(8 * 60),
+                ..SearchQuery::new("user", "banana", 20)
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            ranked.usage[&morning],
+            (1, 1, Some("2026-01-01T13:00:00Z".into()))
+        );
+        assert_eq!(
+            ranked.usage[&evening],
+            (2, 0, Some("2026-01-02T23:00:00Z".into()))
+        );
         assert_eq!(crate::diary::clock_distance(23 * 60 + 30, 30), 60);
         assert_eq!(
             crate::diary::local_minute("2026-07-01T12:00:00Z", "America/Toronto"),

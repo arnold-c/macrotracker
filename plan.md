@@ -210,6 +210,18 @@ configurable):
       plotted as zero).
 
 ### 4. Custom foods and label scan
+- [x] View diary-imported foods in Library and explicitly convert them in
+      place to custom foods, removing the import source while preserving
+      nutrition, servings, dependencies and diary history. Library checkboxes
+      expose sticky bulk convert/delete/ignore actions; every item displays
+      diary-use count and last-used local date. A per-item Circle X also
+      ignores that food without requiring selection, with an Ignore label.
+      Saving imported-food edits also promotes the existing item to custom;
+      cancelling or failed saves do not change its source. Ignored foods move
+      into a collapsed blue Ignored items section above the main list, retaining
+      their details and actions; search filters both active and ignored items.
+      Undo Ignore uses a circled backwards arrow and restores individual or
+      selected ignored foods without clearing unrelated search exclusions.
 - [x] Custom food form (all registry label fields, measured serving and
       equivalent portions, optional barcode; per-serving nutrients scaled
       using measured g/oz mass). Serving and equivalents each have only an
@@ -702,3 +714,32 @@ week**; support that as well as kg/week.
         - The current program's dashboard should have an estimate of the date when you will reach the target based on a projection of the current weight trend's trajectory.
     - The second view should have a list of all programs that open up into their own dashboards
     - Within this main progress page there should be a + icon on right of the page that brings you to the page where you can create a new program
+- [x] Implement keyboard shortcuts
+    - In diary view:
+        - A adds with search
+        - D adds with ai describe
+        - T jumps to today
+        - W adds weigh-in
+    - General:
+        - cmd + k = command palette
+            - Allows navigation to all panes and conduct every action
+    - Progress plots
+        - W brings to weight
+        - E brings to expenditure
+        - C brings to calorie surplus
+        - M brings to macros
+        - T jumps to today
+        - 1 selects 1-week
+        - 2 selects 2-week
+        - 3 selects 1-month
+        - 4 selects 3-month
+        - 5 selects 6-month
+        - 6 selects 1-year
+        - 7 selects all-time
+- [x] Show empty hours should be mobile/desktop specific
+- [x] The calorie balance plots should show the target deficit/surplus based on the program's goal
+- [x] When a food has been used in the diary it should appear at the top of the whole search list - not just at the top of its source
+    - Previously logged matches rank by favourites, usage near the chosen meal time, total usage frequency, then recency.
+- [x] The add food to a particular time feature is working on desktop, but not on mobile
+    - The options appear, but there isn't a way to click on any of them to trigger the addition
+    - Raise the open hour menu's header above subsequent empty-hour headers so its links receive taps.

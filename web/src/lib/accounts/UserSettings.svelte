@@ -20,6 +20,7 @@
   });
   let weekStart = $state<WeekStart>('monday');
   let showAllHours = $state(false);
+  let mobileHours = $state(false);
   let startHour = $state(0);
   let endHour = $state(23);
   let loading = $state(true);
@@ -36,6 +37,7 @@
         if (savedProfile) profile = savedProfile;
         weekStart = preferences.week_start;
         showAllHours = preferences.diary_show_all_hours;
+        mobileHours = preferences.diary_show_all_hours_mobile ?? showAllHours;
         startHour = preferences.diary_start_hour;
         endHour = preferences.diary_end_hour;
         loaded = true;
@@ -75,6 +77,7 @@
         ...json({
           weight_unit: preferences.weight_unit,
           diary_show_all_hours: showAllHours,
+          diary_show_all_hours_mobile: mobileHours,
           diary_start_hour: startHour,
           diary_end_hour: endHour,
         }),
@@ -160,13 +163,13 @@
   <section class="card" aria-label="Diary display preferences">
     <h2>Diary display</h2>
     <label
-      ><input type="checkbox" bind:checked={showAllHours} /> Show empty hours in the
-      selected range</label
+      ><input type="checkbox" bind:checked={showAllHours} /> Show empty hours on desktop</label
     >
+    <label><input type="checkbox" bind:checked={mobileHours} /> Show empty hours on mobile</label>
     <label
       >First hour <select
         bind:value={startHour}
-        disabled={!showAllHours || busy}
+        disabled={(!showAllHours && !mobileHours) || busy}
       >
         {#each hours as hour}<option value={hour}>{diaryHourLabel(hour)}</option
           >{/each}
@@ -175,7 +178,7 @@
     <label
       >Last hour (inclusive) <select
         bind:value={endHour}
-        disabled={!showAllHours || busy}
+        disabled={(!showAllHours && !mobileHours) || busy}
       >
         {#each hours as hour}<option value={hour}>{diaryHourLabel(hour)}</option
           >{/each}

@@ -5,6 +5,7 @@
     createChartInteraction,
     type ChartSession,
   } from './chart-interaction.svelte';
+  import { ignoresShortcuts, chartRanges } from '$lib/ui/shortcuts';
   import { arrowDirection } from '$lib/ui/arrow-keys';
   import { axisTicks } from '$lib/progress/charts/chart-axis';
   import { localDay } from '$lib/api';
@@ -157,6 +158,16 @@
   const canGoBack = $derived(interaction.canGoBack);
   const canGoForward = $derived(interaction.canGoForward);
   function arrowKey(event: KeyboardEvent) {
+    if (!ignoresShortcuts(event) && !event.metaKey && !event.ctrlKey && !document.querySelector('dialog[open], [role="dialog"]')) {
+      const preset = chartRanges[Number(event.key) - 1];
+      if (preset || event.key.toLowerCase() === 't') {
+        // Linked macro charts all receive the same command.
+        if (preset) setRange(preset);
+        else setEnd(endDate ?? localDay(new Date()), true);
+        event.preventDefault();
+        return;
+      }
+    }
     const direction = arrowDirection(event);
     if (!direction || !dates.length) return;
     // Left shows earlier dates, right shows later dates.

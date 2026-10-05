@@ -66,6 +66,7 @@ struct SearchResponse {
     custom: Vec<Food>,
     common: Vec<Food>,
     branded: Vec<Food>,
+    usage: std::collections::HashMap<String, (u64, u64, Option<String>)>,
 }
 
 #[derive(Deserialize)]
@@ -113,6 +114,7 @@ async fn search(
                 groups.custom.extend(found.custom);
                 groups.common.extend(found.common);
                 groups.branded.extend(found.branded);
+                groups.usage.extend(found.usage);
             }
             Ok(groups)
         })
@@ -121,7 +123,42 @@ async fn search(
         custom: found.custom.into_iter().map(Food::from).collect(),
         common: found.common.into_iter().map(Food::from).collect(),
         branded: found.branded.into_iter().map(Food::from).collect(),
+        usage: found.usage,
     }))
+}
+
+async fn list_hidden_search_foods(state: Owner) -> Result<Json<Vec<String>>, StatusCode> {
+    Ok(Json(
+        state
+            .db(move |conn, user_id| foods::hidden_search_ids(conn, user_id))
+            .await?,
+    ))
+}
+
+async fn hide_search_food(state: Owner, Path(id): Path<String>) -> Result<StatusCode, StatusCode> {
+    no_content_or_not_found(
+        state
+            .db(move |conn, user_id| foods::hide_search_food(conn, user_id, &id))
+            .await?,
+    )
+}
+
+async fn restore_search_food(
+    state: Owner,
+    Path(id): Path<String>,
+) -> Result<StatusCode, StatusCode> {
+    no_content_or_not_found(
+        state
+            .db(move |conn, user_id| foods::restore_search_food(conn, user_id, &id))
+            .await?,
+    )
+}
+
+async fn restore_search_foods(state: Owner) -> Result<StatusCode, StatusCode> {
+    state
+        .db(move |conn, user_id| foods::restore_search_foods(conn, user_id))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn list_favorites(state: Owner) -> Result<Json<Vec<String>>, StatusCode> {
@@ -408,6 +445,14 @@ pub(crate) fn route() -> Router<AppState> {
     Router::new()
         .route("/api/v1/nutrients", get(nutrient_definitions))
         .route("/api/v1/foods/search", get(search))
+        .route(
+            "/api/v1/foods/search/hidden",
+            get(list_hidden_search_foods).delete(restore_search_foods),
+        )
+        .route(
+            "/api/v1/foods/search/hidden/{id}",
+            axum::routing::put(hide_search_food).delete(restore_search_food),
+        )
         .route("/api/v1/favorites", get(list_favorites))
         .route(
             "/api/v1/favorites/{id}",
@@ -437,6 +482,62 @@ mod tests {
         );
         assert_eq!(display_name("iPhone BAR", "usda"), "iPhone BAR");
     }
+    #[tokio::test]
+    async fn undo_ignore_restores_only_the_requested_food_for_the_authenticated_owner() {
+        use axum::{
+            body::Body,
+            http::{Request, StatusCode},
+        };
+        use tower::ServiceExt;
+        let (_dir, database, conn) = crate::fixtures::database(&["user", "other"]);
+        conn.execute_batch("INSERT INTO foods(id,user_id,source,name) VALUES
+            ('a','user','import','Bread'),('b','user','custom','Butter'),('foreign','other','custom','Foreign');
+            INSERT INTO hidden_search_foods(user_id,food_id) VALUES
+            ('user','a'),('user','b'),('other','foreign');").unwrap();
+        let router = crate::request_context::fixture_app(Owner {
+            database: database.into(),
+            user_id: "user".into(),
+        });
+        for (id, status) in [
+            ("foreign", StatusCode::NOT_FOUND),
+            ("missing", StatusCode::NOT_FOUND),
+            ("a", StatusCode::NO_CONTENT),
+            ("a", StatusCode::NO_CONTENT),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("DELETE")
+                        .uri(format!("/api/v1/foods/search/hidden/{id}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), status);
+        }
+        assert_eq!(
+            tracker_db::foods::hidden_search_ids(&conn, "user").unwrap(),
+            vec!["b"]
+        );
+        assert_eq!(
+            tracker_db::foods::hidden_search_ids(&conn, "other").unwrap(),
+            vec!["foreign"]
+        );
+        assert_eq!(tracker_db::library::foods(&conn, "user").unwrap().len(), 2);
+        assert_eq!(
+            tracker_db::foods::search_groups(
+                &conn,
+                &tracker_db::foods::SearchQuery::new("user", "Bread", 10)
+            )
+            .unwrap()
+            .custom[0]
+                .id,
+            "a"
+        );
+    }
+
     #[tokio::test]
     async fn barcode_miss_is_cached_from_open_food_facts() {
         let dir = tempfile::tempdir().unwrap();

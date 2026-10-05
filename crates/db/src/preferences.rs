@@ -78,6 +78,29 @@ pub fn set_diary_show_all_hours(conn: &Connection, user_id: &str, show: bool) ->
     Ok(())
 }
 
+/// The legacy preference remains the desktop value; unset mobile values inherit it.
+pub fn diary_show_all_hours_mobile(conn: &Connection, user_id: &str) -> Result<bool> {
+    Ok(conn
+        .query_row(
+            "SELECT COALESCE(diary_show_all_hours_mobile,diary_show_all_hours)
+         FROM preferences WHERE user_id=?1 AND deleted_at IS NULL",
+            [user_id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .unwrap_or(false))
+}
+
+pub fn set_diary_show_all_hours_mobile(conn: &Connection, user_id: &str, show: bool) -> Result<()> {
+    conn.execute(
+        "INSERT INTO preferences(user_id,weight_unit,diary_show_all_hours_mobile) VALUES (?1,'kg',?2)
+         ON CONFLICT(user_id) DO UPDATE SET diary_show_all_hours_mobile=excluded.diary_show_all_hours_mobile,
+         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),deleted_at=NULL",
+        params![user_id, show],
+    )?;
+    Ok(())
+}
+
 pub fn diary_hour_range(conn: &Connection, user_id: &str) -> Result<(u8, u8)> {
     Ok(conn.query_row(
         "SELECT diary_start_hour,diary_end_hour FROM preferences WHERE user_id=?1 AND deleted_at IS NULL",
@@ -103,6 +126,23 @@ pub fn set_diary_hour_range(conn: &Connection, user_id: &str, start: u8, end: u8
 mod tests {
     use super::*;
     use crate::open_in_memory;
+
+    #[test]
+    fn mobile_hours_are_independent_and_owner_scoped() {
+        let conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user'), ('other')", [])
+            .unwrap();
+        assert!(!diary_show_all_hours_mobile(&conn, "user").unwrap());
+        set_diary_show_all_hours(&conn, "user", true).unwrap();
+        assert!(diary_show_all_hours_mobile(&conn, "user").unwrap());
+        set_diary_show_all_hours_mobile(&conn, "user", false).unwrap();
+        assert!(diary_show_all_hours(&conn, "user").unwrap());
+        assert!(!diary_show_all_hours_mobile(&conn, "user").unwrap());
+        set_diary_show_all_hours_mobile(&conn, "user", true).unwrap();
+        set_diary_show_all_hours(&conn, "user", false).unwrap();
+        assert!(diary_show_all_hours_mobile(&conn, "user").unwrap());
+        assert!(!diary_show_all_hours_mobile(&conn, "other").unwrap());
+    }
 
     #[test]
     fn diary_range_defaults_validates_and_preserves_preferences() {
