@@ -9,19 +9,24 @@
   import ProgressTabs from '$lib/progress/ProgressTabs.svelte';
   import TimeChart from '$lib/progress/charts/TimeChart.svelte';
   import { api, localDay } from '$lib/api';
-  import type { ExpenditureDay } from '$lib/progress/deficit';
+  import type { BalanceDay } from '$lib/progress/balance-target';
   import { balanceSeries } from '$lib/progress/report-series';
 
-  let days = $state<ExpenditureDay[]>([]);
+  let days = $state<BalanceDay[]>([]);
   let error = $state('');
   let programs = $state<ProgramSummary[]>([]);
   let programError = $state('');
   let loading = $state(true);
   onMount(() => {
     const today = localDay(new Date());
-    void loadProgramTimeline(today).then((value) => { programs = value; })
-      .catch(() => { programError = 'Program spans unavailable'; });
-    api<ExpenditureDay[]>(
+    void loadProgramTimeline(today)
+      .then((value) => {
+        programs = value;
+      })
+      .catch(() => {
+        programError = 'Program spans unavailable';
+      });
+    api<BalanceDay[]>(
       `/expenditure${reportQuery({ date: localDay(new Date()) }, localDay(new Date()))}`,
     )
       .then((result) => {
@@ -37,7 +42,7 @@
         loading = false;
       });
   });
-  let chartSeries = $derived(balanceSeries(days));
+  let chartSeries = $derived(balanceSeries(days, programs));
 </script>
 
 <svelte:head><title>Calorie Balance · Fitness Tracker</title></svelte:head>
@@ -49,7 +54,13 @@
       Start a program and log food to see your calorie balance.
     </p>{:else}
     <section aria-label="Estimated calorie balance chart">
-      <TimeChart {...chartOptions} series={chartSeries} unit="kcal" {programs} {programError} />
+      <TimeChart
+        {...chartOptions}
+        series={chartSeries}
+        unit="kcal"
+        {programs}
+        {programError}
+      />
     </section>
   {/if}
   <details class="chart-notes">
@@ -59,7 +70,11 @@
       is a deficit. Shading shows model-conditional 50% and 80% credible
       intervals; the estimate is provisional, not calibrated. Missing intake is
       not treated as zero. A dashed line indicates expenditure carried forward
-      without enough evidence.
+      without enough evidence. The separate program goal line shows the planned
+      deficit or surplus (goal kg/week × 7700 ÷ 7), not a saved check-in calorie
+      target. Percentage goals use each day’s trend weight; unavailable weights
+      leave gaps. Default maintenance is zero. Historical days use their own
+      program, never today’s goal.
     </p>
   </details>
 </main>

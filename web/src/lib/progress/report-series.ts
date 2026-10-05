@@ -1,3 +1,5 @@
+import { balanceTargetPoints, type BalanceDay } from './balance-target';
+import type { ProgramSummary } from './programs';
 import {
   carrySteps,
   deficitPoints,
@@ -58,7 +60,10 @@ export function expenditureSeries(points: ExpenditurePoint[]) {
     },
   ];
 }
-export function balanceSeries(days: ExpenditureDay[]) {
+export function balanceSeries(
+  days: BalanceDay[],
+  programs: ProgramSummary[] = [],
+) {
   const balance = deficitPoints(days);
   const lines = splitEstimate(balance);
   return [
@@ -78,6 +83,14 @@ export function balanceSeries(days: ExpenditureDay[]) {
       color: reportColors.balance,
       dashed: true,
       points: lines.sparse,
+    },
+    {
+      label: 'Program goal surplus (+) / deficit (−)',
+      hoverLabel: 'Program goal balance',
+      signed: true,
+      color: '#4d5b51',
+      dashed: true,
+      points: balanceTargetPoints(days, programs),
     },
   ];
 }

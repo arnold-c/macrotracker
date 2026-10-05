@@ -725,4 +725,5 @@ week**; support that as well as kg/week.
         - 6 selects 1-year
         - 7 selects all-time
 - [x] Show empty hours should be mobile/desktop specific
-- [ ] The calorie balance plots should show the target deficit/surplus based on the program's goal
+- [x] The calorie balance plots should show the target deficit/surplus based on the program's goal
+- [ ] When a food has been used in the diary it should appear at the top of the whole search list - not just at the top of its source

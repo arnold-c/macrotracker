@@ -55,9 +55,7 @@
   });
   let loading = $state(true);
   onMount(() => {
-    void api<{ weight_unit: WeightUnit; week_start: WeekStart }>(
-      '/preferences',
-    )
+    void api<{ weight_unit: WeightUnit; week_start: WeekStart }>('/preferences')
       .then((saved) => {
         unit = saved.weight_unit;
         weekStart = saved.week_start;
@@ -206,9 +204,14 @@
   </section>
   <section class="card">
     <h2>Calorie balance</h2>
+    <p>
+      The program goal line is the planned surplus or deficit, not a saved
+      check-in calorie target. Percentage goals follow daily trend weight;
+      missing weights remain unknown.
+    </p>
     <TimeChart
       defaultRange="All time"
-      series={balanceSeries(report.expenditure)}
+      series={balanceSeries(report.expenditure, [summary])}
       unit="kcal"
       programs={[summary]}
       startDate={summary.started_on}
