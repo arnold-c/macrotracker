@@ -223,6 +223,7 @@
                 >Weight ({unit})
                 <input
                   type="number"
+                  inputmode="decimal"
                   step="0.01"
                   min="1"
                   required
