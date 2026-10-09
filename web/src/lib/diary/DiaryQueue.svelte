@@ -122,6 +122,7 @@
             >{$diaryQueue.busy ? 'Logging…' : 'Log queued foods'}</button
           >
           <a href={`/foods?date=${encodeURIComponent(date)}`}>Add more food</a>
+          <a href={`/scan?date=${encodeURIComponent(date)}`}>Scan barcode</a>
         </div>
       </fieldset>
     </form>
