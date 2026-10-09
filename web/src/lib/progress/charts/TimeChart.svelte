@@ -38,7 +38,7 @@
     programs = [],
     programError = '',
     viewSession,
-    defaultRange = '3M',
+    defaultRange = '1M',
     startDate,
     endDate,
     sharedWindow = $bindable(),
