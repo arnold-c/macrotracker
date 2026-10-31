@@ -33,9 +33,18 @@
           replacement.
         </li>
         <li>
-          Hold a diary row to select foods. Copy leaves the source entries
-          unchanged; Queue copies stages them for review using current food
-          nutrition.
+          Hold a diary food or hour header to start selecting, then tap foods or
+          hours to toggle selection. Release a stationary hold to show
+          selected-food actions; any drag movement keeps them hidden, even if
+          you return to the starting position.
+        </li>
+        <li>
+          To move a food, keep holding and drag it to another hour without
+          lifting your finger.
+        </li>
+        <li>
+          Copy leaves the source entries unchanged; Queue copies stages them for
+          review using current food nutrition.
         </li>
         <li>
           When copying, leave the destination time unset to preserve each item's

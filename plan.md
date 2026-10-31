@@ -789,3 +789,5 @@ week**; support that as well as kg/week.
       add more items before logging them together.
 - [x] When on mobile, when you click on the + button, the hover menu should disappear if you click back on the main screen rather than going to one of the menu options
     - Any press outside an open Add menu closes it (all screen sizes).
+- [ ] There should be a way to mark the current day in the diary as "incomplete" if I know I'm not going to track the rest of the day and don't want to have to remember the next day when the option shows.
+    - also get ride of the text in the diary summary box that says "Today’s log is provisional; it will count after today."

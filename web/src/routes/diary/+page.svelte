@@ -1080,14 +1080,6 @@
             onchange={() => toggle(entries)}
           /> Select whole day</label
         >
-        <p class="selection-hint">
-          Tap a food to edit its amount. Hold a food or hour header to start
-          selecting, then tap foods or hours to toggle selection. Release a
-          stationary hold to show selected-food actions. Any drag movement keeps
-          the actions hidden, even if you return to the starting position. To
-          move a food, keep holding and drag it to another hour without lifting
-          your finger.
-        </p>
       {/if}
       {#each groups as group (group.hour)}
         {@const emptyHour = isEmptyHour(group)}
