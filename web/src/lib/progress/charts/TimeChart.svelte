@@ -5,7 +5,7 @@
     createChartInteraction,
     type ChartSession,
   } from './chart-interaction.svelte';
-  import { ignoresShortcuts, chartRanges } from '$lib/ui/shortcuts';
+  import { acceptsShortcut, chartRanges } from '$lib/ui/shortcuts';
   import { arrowDirection } from '$lib/ui/arrow-keys';
   import { axisTicks } from '$lib/progress/charts/chart-axis';
   import { localDay } from '$lib/api';
@@ -158,7 +158,7 @@
   const canGoBack = $derived(interaction.canGoBack);
   const canGoForward = $derived(interaction.canGoForward);
   function arrowKey(event: KeyboardEvent) {
-    if (!ignoresShortcuts(event) && !event.metaKey && !event.ctrlKey && !document.querySelector('dialog[open], [role="dialog"]')) {
+    if (acceptsShortcut(event)) {
       const preset = chartRanges[Number(event.key) - 1];
       if (preset || event.key.toLowerCase() === 't') {
         // Linked macro charts all receive the same command.

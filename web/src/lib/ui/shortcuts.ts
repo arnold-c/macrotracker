@@ -113,3 +113,9 @@ export function ignoresShortcuts(event: KeyboardEvent): boolean {
   return event.defaultPrevented || event.repeat || event.isComposing || event.altKey ||
     !!(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), dialog[open], [role="dialog"]'));
 }
+
+/** A plain key press for shortcuts: not typing, a browser chord or behind a dialog. */
+export function acceptsShortcut(event: KeyboardEvent): boolean {
+  return !event.metaKey && !event.ctrlKey && !ignoresShortcuts(event) &&
+    !document.querySelector('dialog[open], [role="dialog"]');
+}

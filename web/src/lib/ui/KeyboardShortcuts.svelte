@@ -4,7 +4,7 @@
   import { localDay } from '$lib/api';
   import CommandPalette from './CommandPalette.svelte';
   import ShortcutHelp from './ShortcutHelp.svelte';
-  import { helpKey, ignoresShortcuts, matchShortcut } from './shortcuts';
+  import { acceptsShortcut, helpKey, matchShortcut } from './shortcuts';
 
   let palette: CommandPalette;
   let help: ShortcutHelp;
@@ -27,7 +27,7 @@
       palette.toggle();
       return;
     }
-    if (event.metaKey || event.ctrlKey || ignoresShortcuts(event) || document.querySelector('dialog[open], [role="dialog"]')) return;
+    if (!acceptsShortcut(event)) return;
     if (event.key === helpKey) {
       clearPending();
       event.preventDefault();
