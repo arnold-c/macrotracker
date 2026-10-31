@@ -162,9 +162,10 @@ pub(crate) fn route() -> Router<AppState> {
         .route("/api/v1/goal", get(get_goal).post(set_goal))
         .route("/api/v1/goal-prior", get(preview_prior))
         .route("/api/v1/targets/{date}", get(week_target))
+        .route("/api/v1/check-ins", get(check_ins::history))
         .route(
             "/api/v1/check-ins/{date}",
-            axum::routing::post(check_ins::check_in),
+            get(check_ins::preview).post(check_ins::check_in),
         )
 }
 #[cfg(test)]

@@ -201,6 +201,43 @@ fn serving_evidence_round_trips_and_old_backups_restore_without_it() {
 }
 
 #[test]
+fn check_in_decisions_round_trip_and_older_backups_restore_without_them() {
+    let source = tracker_db::open_in_memory().unwrap();
+    seeded(&source);
+    source.execute_batch("INSERT INTO goals(id,user_id,rate_kg_week,protein_g_kg,fat_g_kg,started_on,prior_mean,prior_sd)
+          VALUES ('goal','test',0,1.5,0.8,'2026-01-01',2400,480);
+        INSERT INTO targets(id,user_id,goal_id,week_start,calories,protein_g,fat_g,carbohydrate_g,fibre_g,
+          decision,decided_on,suggested_calories,suggested_protein_g,suggested_fat_g,suggested_carbohydrate_g,
+          previous_calories,previous_protein_g,previous_fat_g,previous_carbohydrate_g)
+          VALUES ('target','test','goal','2026-01-05',2000,120,64,236,28,
+          'rejected','2026-01-07',2500,120,64,361,2000,120,64,236);").unwrap();
+    let backup = crate::personal_export::backup(&source, "test").unwrap();
+    let restored = |backup: &Value| {
+        let mut target = tracker_db::open_in_memory().unwrap();
+        target
+            .execute("INSERT INTO users(id) VALUES ('test')", [])
+            .unwrap();
+        restore(&mut target, "test", backup, &keep_all()).unwrap();
+        tracker_db::goals::decisions(&target, "test").unwrap()
+    };
+    assert_eq!(
+        restored(&backup),
+        tracker_db::goals::decisions(&source, "test").unwrap()
+    );
+    let mut legacy = backup;
+    for target in legacy["tables"]["targets"].as_array_mut().unwrap() {
+        let target = target.as_object_mut().unwrap();
+        target.retain(|column, _| {
+            !column.starts_with("decision")
+                && !column.starts_with("decided")
+                && !column.starts_with("suggested_")
+                && !column.starts_with("previous_")
+        });
+    }
+    assert!(restored(&legacy).is_empty());
+}
+
+#[test]
 fn restores_library_queue_and_upgrades_pre_library_backups() {
     let source = tracker_db::open_in_memory().unwrap();
     seeded(&source);

@@ -522,6 +522,12 @@ macro targets weekly.
   not zero. Explicit historical boundary calculations never use later
   evidence. Targets are saved independently per program and calendar week,
   so a mid-week restart does not overwrite the preceding program's targets.
+- **Check-in decision** — a check-in first previews its suggested targets
+  beside the targets in effect the day before the week. Accepting saves the
+  suggestion; rejecting keeps those earlier targets for the week (and needs
+  some to exist). The decision, suggestion and earlier targets are kept as
+  check-in history; repeating a week's check-in replaces its decision.
+  Confirmations from before decisions were recorded have no history entry.
 - **Targets** — daily calorie and macro amounts. Saved check-in targets
   apply to their own program and week and are kept as history. Without
   a saved check-in for the applicable program, targets are derived from

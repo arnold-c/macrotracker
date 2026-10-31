@@ -381,6 +381,20 @@ CREATE TABLE shared_food_copies (
        food_id TEXT NOT NULL REFERENCES foods(id) ON DELETE CASCADE,
        PRIMARY KEY(user_id, food_id)
      ) WITHOUT ROWID;",
+    r#"
+-- A weekly check-in decision keeps the suggestion and the targets in effect
+-- before it. Earlier confirmations have no recorded decision.
+ALTER TABLE targets ADD COLUMN decision TEXT CHECK (decision IN ('accepted', 'rejected'));
+ALTER TABLE targets ADD COLUMN decided_on TEXT;
+ALTER TABLE targets ADD COLUMN suggested_calories REAL CHECK (suggested_calories > 0);
+ALTER TABLE targets ADD COLUMN suggested_protein_g REAL CHECK (suggested_protein_g >= 0);
+ALTER TABLE targets ADD COLUMN suggested_fat_g REAL CHECK (suggested_fat_g >= 0);
+ALTER TABLE targets ADD COLUMN suggested_carbohydrate_g REAL CHECK (suggested_carbohydrate_g >= 0);
+ALTER TABLE targets ADD COLUMN previous_calories REAL CHECK (previous_calories > 0);
+ALTER TABLE targets ADD COLUMN previous_protein_g REAL CHECK (previous_protein_g >= 0);
+ALTER TABLE targets ADD COLUMN previous_fat_g REAL CHECK (previous_fat_g >= 0);
+ALTER TABLE targets ADD COLUMN previous_carbohydrate_g REAL CHECK (previous_carbohydrate_g >= 0);
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

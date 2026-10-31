@@ -67,8 +67,13 @@ pub fn weekly_targets(
         protein_g,
         fat_g,
         carbohydrate_g,
-        fibre_g: calories * 14.0 / 1000.0,
+        fibre_g: fibre_target(calories),
     })
+}
+
+/// Daily fibre target: 14 g per 1000 kcal.
+pub fn fibre_target(calories: f64) -> f64 {
+    calories * 14.0 / 1000.0
 }
 
 #[cfg(test)]
