@@ -33,6 +33,7 @@
     diaryProgress,
     diaryTotals,
   } from '$lib/diary/diary-totals';
+  import { previewNutrients } from '$lib/diary/amount-preview';
   import { dragHandleZone, dragHandle, TRIGGERS } from 'svelte-dnd-action';
   import { holdToSelect, selectionHoldMs } from '$lib/diary/hold-to-select';
   import { armDiaryDrag, beginHeldDiaryDrag } from '$lib/diary/held-diary-drag';
@@ -748,6 +749,11 @@
 
   const show = (value: number | undefined, suffix = '') =>
     value === undefined ? '—' : `${Math.round(value)}${suffix}`;
+  // While an amount is being edited, its row previews the unsaved amount.
+  const entryNutrients = (entry: DiaryEntry) =>
+    editing === entry.id && editPortions.length && !oneTimeEdit
+      ? previewNutrients(entry, editPortions, editPortion, editQuantity)
+      : entry.nutrients;
 </script>
 
 <!-- Two stacked bars on one shared scale: the target on top, consumed below. Consumed runs past the target bar when over. -->
@@ -1238,7 +1244,7 @@
                         size={13}
                         strokeWidth={1.5}
                         aria-hidden="true"
-                      /><b>{show(amount(entry.nutrients, 'protein'), ' g')}</b
+                      /><b>{show(amount(entryNutrients(entry), 'protein'), ' g')}</b
                       ><span class="sr-only"> protein</span></span
                     >
                     <span class="macro-chip carbs"
@@ -1248,7 +1254,7 @@
                         aria-hidden="true"
                       /><b
                         >{show(
-                          amount(entry.nutrients, 'carbohydrate'),
+                          amount(entryNutrients(entry), 'carbohydrate'),
                           ' g',
                         )}</b
                       ><span class="sr-only"> carbs</span></span
@@ -1258,7 +1264,7 @@
                         size={13}
                         strokeWidth={1.5}
                         aria-hidden="true"
-                      /><b>{show(amount(entry.nutrients, 'fat'), ' g')}</b><span
+                      /><b>{show(amount(entryNutrients(entry), 'fat'), ' g')}</b><span
                         class="sr-only"
                       >
                         fat</span
@@ -1268,7 +1274,7 @@
                 </div>
                 <div class="entry-actions">
                   <span class="entry-kcal"
-                    >{show(amount(entry.nutrients, 'energy'))}
+                    >{show(amount(entryNutrients(entry), 'energy'))}
                     <small>kcal</small></span
                   >
                 </div>
