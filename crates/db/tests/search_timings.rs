@@ -20,8 +20,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tracker_db::diary;
 use tracker_db::foods::{self, SearchQuery};
-use tracker_db::personal_search;
 use tracker_db::rusqlite::{Connection, OpenFlags, params};
+use tracker_db::{catalogue_search, personal_search};
 
 /// What `FoodSearch.svelte` sends by default: every source, server limit.
 const SOURCES: [&str; 6] = ["custom", "recipe", "import", "usda", "cnf", "off"];
@@ -88,6 +88,20 @@ fn time_query(bench: &Bench, served: &SearchQuery<'_>) {
         "personal foods only",
         agreement(&logged(&personal), &logged(&found))
     );
+    for (label, search) in [
+        ("catalogue foods only", *served),
+        (
+            "  without complete-macro filter",
+            SearchQuery {
+                complete_macros: false,
+                ..*served
+            },
+        ),
+    ] {
+        let (timing, found) = bench.time(|conn| catalogue_search::search(conn, &search).unwrap());
+        let returned = found.common.len() + found.branded.len();
+        println!("  {label:<32}{timing}  [{returned} results]");
+    }
     let (timing, _) = request(
         bench,
         &SearchQuery {

@@ -1,5 +1,6 @@
 //! SQLite storage shared by the server and the importers.
 
+pub mod catalogue_search;
 pub mod custom_foods;
 pub mod diary;
 pub mod diary_recipes;

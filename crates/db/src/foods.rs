@@ -243,6 +243,15 @@ pub fn fts_query(input: &str) -> Option<String> {
     (!terms.is_empty()).then(|| terms.join(" "))
 }
 
+/// The lowercase first word, for ranking names that lead with it.
+pub(crate) fn first_search_word(input: &str) -> String {
+    input
+        .split(|c: char| !c.is_alphanumeric())
+        .find(|word| !word.is_empty())
+        .unwrap_or_default()
+        .to_lowercase()
+}
+
 /// Full-text search over food names, brands and aliases, best match first.
 ///
 /// Ranking: foods whose name *starts with* the first search word ("Egg,
@@ -252,11 +261,7 @@ pub fn search_foods(conn: &Connection, input: &str, limit: usize) -> Result<Vec<
     let Some(query) = fts_query(input) else {
         return Ok(Vec::new());
     };
-    let first = input
-        .split(|c: char| !c.is_alphanumeric())
-        .find(|word| !word.is_empty())
-        .unwrap_or_default()
-        .to_lowercase();
+    let first = first_search_word(input);
     conn.prepare_cached(
         "SELECT f.id, f.name, f.brand, f.source
          FROM foods_fts
@@ -417,7 +422,7 @@ macro_rules! leads_with_sql {
         )
     };
 }
-pub(crate) use {has_core_macros_sql, search_category_sql, search_filters_sql};
+pub(crate) use {has_core_macros_sql, leads_with_sql, search_category_sql, search_filters_sql};
 
 /// Search results split into custom, common and branded foods.
 #[derive(Debug, Default, PartialEq)]
@@ -479,11 +484,7 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
         None => "{}".into(),
     };
     let filter = sources.join(",");
-    let first = input
-        .split(|c: char| !c.is_alphanumeric())
-        .find(|word| !word.is_empty())
-        .unwrap_or_default()
-        .to_lowercase();
+    let first = first_search_word(input);
     let mut groups = SearchGroups::default();
     let mut stmt = conn.prepare_cached(concat!(
         "SELECT f.id, f.name, f.brand, f.source,
