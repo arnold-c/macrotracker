@@ -1,3 +1,5 @@
+import type { NutrientPer100g } from './nutrition';
+
 export interface Food {
   id: string;
   name: string;
@@ -9,6 +11,8 @@ export interface Results {
   common: Food[];
   branded: Food[];
   usage?: Record<string, [count: number, nearTime: number, lastUsed: string | null]>;
+  /** Per-100 g core macros from searches; absent for barcode matches. */
+  macros?: Record<string, NutrientPer100g[]>;
 }
 
 /** Previously logged foods precede every source and appear only once. */

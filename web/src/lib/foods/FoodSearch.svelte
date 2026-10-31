@@ -12,7 +12,7 @@
   } from './source-preferences';
   import { api } from '../api';
   import { loadFoodDetail } from './food-detail';
-  import { mainMacroDisplay } from './nutrition';
+  import { mainMacroDisplay, type NutrientPer100g } from './nutrition';
   import { searchGroupFoods, type Food, type Results } from './food-search';
   import { liveResults, type SearchPart } from './live-search';
   import LastUsed from './LastUsed.svelte';
@@ -85,8 +85,15 @@
       pendingNutrition.delete(food.id);
     }
   }
+  /** Searches include each result's macros; only results supplied without
+   * them (barcode matches) need a detail request per food. */
+  function macrosOf(food: Food): NutrientPer100g[] | undefined {
+    return results?.macros
+      ? (results.macros[food.id] ?? [])
+      : nutrition[food.id];
+  }
   $effect(() => {
-    if (showMacros && showResults && results) {
+    if (showMacros && showResults && results && !results.macros) {
       for (const food of [
         ...results.custom,
         ...results.common,
@@ -346,11 +353,12 @@
                 >
                 <LastUsed foodId={food.id} />
                 {#if showMacros}
-                  {#if nutrition[food.id]}
+                  {@const macros = macrosOf(food)}
+                  {#if macros}
                     <small
                       >{macroKeys
                         .map((macro) => {
-                          const value = nutrition[food.id].find(
+                          const value = macros.find(
                             (item) => item.key === macro.key,
                           )?.amount_per_100g;
                           return `${macro.label}: ${value === undefined ? '—' : Number(value.toFixed(1))} ${macro.unit}`;

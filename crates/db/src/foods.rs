@@ -578,6 +578,28 @@ pub fn search_each_source(
     Ok(groups)
 }
 
+/// Recorded per-100 g core macros (energy, protein, carbohydrate, fat) of
+/// the given foods, in one query; unrecorded values are simply absent.
+pub fn core_macros(
+    conn: &Connection,
+    food_ids: &[&str],
+) -> Result<std::collections::HashMap<String, Vec<(String, f64)>>> {
+    let ids = serde_json::to_string(food_ids).map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let mut macros = std::collections::HashMap::<String, Vec<(String, f64)>>::new();
+    let mut stmt = conn.prepare_cached(
+        "SELECT food_id, nutrient_key, amount_per_100g FROM food_nutrients
+         WHERE food_id IN (SELECT value FROM json_each(?1))
+           AND nutrient_key IN ('energy','protein','carbohydrate','fat')
+         ORDER BY food_id, nutrient_key",
+    )?;
+    let rows = stmt.query_map([ids], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+    for row in rows {
+        let (food, key, amount): (String, String, f64) = row?;
+        macros.entry(food).or_default().push((key, amount));
+    }
+    Ok(macros)
+}
+
 /// Foods with the given normalised GTIN.
 pub fn foods_by_barcode(conn: &Connection, gtin: &str) -> Result<Vec<FoodSummary>> {
     conn.prepare_cached(
@@ -965,6 +987,25 @@ mod tests {
         let found = barcode_matches_for_user(&conn, "a", "00000000000017").unwrap();
         assert_eq!(found[0].id, own);
         assert_eq!(found.len(), 2);
+    }
+
+    #[test]
+    fn core_macros_are_batched_and_leave_unrecorded_values_absent() {
+        let conn = open_in_memory().unwrap();
+        let banana = insert_food(&conn, &banana()).unwrap().unwrap();
+        set_nutrient(&conn, &banana, "fat", 0.0).unwrap();
+        set_nutrient(&conn, &banana, "sodium", 1.0).unwrap();
+        let macros = core_macros(&conn, &[&banana, "missing"]).unwrap();
+        assert_eq!(
+            macros[&banana],
+            [
+                ("energy".into(), 89.0),
+                ("fat".into(), 0.0),
+                ("protein".into(), 1.09)
+            ]
+        );
+        assert!(!macros.contains_key("missing"));
+        assert!(core_macros(&conn, &[]).unwrap().is_empty());
     }
 
     #[test]

@@ -51,15 +51,18 @@ describe('live food search', () => {
       custom: [food('smoothie', 'Banana smoothie', 'custom')],
       common: [food('raw', 'Banana, raw')],
       usage: { raw: [3, 1, '2026-01-01T12:00:00Z'] },
+      macros: { raw: [{ key: 'energy', amount_per_100g: 89 }] },
     });
     const catalogue = part('ban', {
       common: [food('raw', 'Banana, raw'), food('ripe', 'Banana, ripe', 'usda')],
       branded: [food('chips', 'Banana chips', 'off')],
       usage: {},
+      macros: { ripe: [{ key: 'fat', amount_per_100g: 0.3 }] },
     });
     const shown = liveResults('ban', personal, catalogue);
     expect(ids(shown)).toEqual(['smoothie', 'raw', 'ripe', 'chips']);
     expect(shown?.usage).toEqual({ raw: [3, 1, '2026-01-01T12:00:00Z'] });
+    expect(Object.keys(shown?.macros ?? {}).sort()).toEqual(['raw', 'ripe']);
     expect(ids(liveResults('ban', null, catalogue))).toEqual([
       'raw',
       'ripe',

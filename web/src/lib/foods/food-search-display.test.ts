@@ -3,8 +3,15 @@ import source from './FoodSearch.svelte?raw';
 
 it('shows macros by default for manual food searches and replacement searches', () => {
   expect(source).toContain('let showMacros = $state(true)');
-  expect(source).toContain('if (showMacros && showResults && results)');
+  expect(source).toContain(
+    'if (showMacros && showResults && results && !results.macros)',
+  );
   expect(source).toContain('Show macros per 100 g');
+});
+
+it('shows macros from search responses without a request per result', () => {
+  expect(source).toContain('? (results.macros[food.id] ?? [])');
+  expect(source).toContain('{@const macros = macrosOf(food)}');
 });
 
 it('searches personal foods and the catalogue on every keystroke', () => {

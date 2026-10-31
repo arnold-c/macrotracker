@@ -67,15 +67,34 @@ struct SearchResponse {
     common: Vec<Food>,
     branded: Vec<Food>,
     usage: std::collections::HashMap<String, (u64, u64, Option<String>)>,
+    /// Per-100 g core macros of the returned foods, so result rows need no
+    /// detail request each.
+    macros: std::collections::HashMap<String, Vec<NutrientAmount>>,
 }
 
-impl From<foods::SearchGroups> for SearchResponse {
-    fn from(found: foods::SearchGroups) -> Self {
+impl SearchResponse {
+    fn new(
+        found: foods::SearchGroups,
+        macros: std::collections::HashMap<String, Vec<(String, f64)>>,
+    ) -> Self {
+        let amounts = |values: Vec<(String, f64)>| {
+            values
+                .into_iter()
+                .map(|(key, amount_per_100g)| NutrientAmount {
+                    key,
+                    amount_per_100g,
+                })
+                .collect()
+        };
         Self {
             custom: found.custom.into_iter().map(Food::from).collect(),
             common: found.common.into_iter().map(Food::from).collect(),
             branded: found.branded.into_iter().map(Food::from).collect(),
             usage: found.usage,
+            macros: macros
+                .into_iter()
+                .map(|(id, values)| (id, amounts(values)))
+                .collect(),
         }
     }
 }
@@ -146,13 +165,13 @@ async fn respond(
     run: SearchFn,
 ) -> Result<Json<SearchResponse>, StatusCode> {
     let search = Search::try_from(params)?;
-    let found = state
+    let (found, macros) = state
         .interruptible_db(move |conn, user_id| {
             let sources: Vec<&str> = search.sources.iter().map(String::as_str).collect();
             if sources.is_empty() {
-                return Ok(foods::SearchGroups::default());
+                return Ok(Default::default());
             }
-            run(
+            let found = run(
                 conn,
                 &foods::SearchQuery {
                     sources: &sources,
@@ -160,10 +179,17 @@ async fn respond(
                     complete_macros: search.complete_macros,
                     ..foods::SearchQuery::new(user_id, &search.text, search.limit)
                 },
-            )
+            )?;
+            let ids: Vec<&str> = [&found.custom, &found.common, &found.branded]
+                .into_iter()
+                .flatten()
+                .map(|food| food.id.as_str())
+                .collect();
+            let macros = foods::core_macros(conn, &ids)?;
+            Ok((found, macros))
         })
         .await?;
-    Ok(Json(found.into()))
+    Ok(Json(SearchResponse::new(found, macros)))
 }
 
 /// Personal and catalogue foods together, history first.
@@ -620,7 +646,9 @@ mod tests {
             ('logged',NULL,'cnf','Banana, raw'),('catalogue',NULL,'off','Banana chips'),
             ('own','user','custom','Banana smoothie'),('foreign','other','custom','Banana muffin');
             INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
-            VALUES ('entry','user','logged',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC');",
+            VALUES ('entry','user','logged',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC');
+            INSERT INTO food_nutrients(food_id,nutrient_key,amount_per_100g)
+            VALUES ('logged','protein',1.1),('logged','sodium',1);",
         )
         .unwrap();
         let router = crate::request_context::fixture_app(Owner {
@@ -656,6 +684,11 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(ids(&catalogue), ["logged", "catalogue"]);
         assert_eq!(catalogue["usage"], serde_json::json!({}));
+        assert_eq!(
+            catalogue["macros"]["logged"],
+            serde_json::json!([{"key": "protein", "amount_per_100g": 1.1}])
+        );
+        assert!(catalogue["macros"].get("catalogue").is_none());
         let (_, nothing) = get("/api/v1/foods/search/personal?q=ban&sources=").await;
         assert!(ids(&nothing).is_empty());
         for uri in [

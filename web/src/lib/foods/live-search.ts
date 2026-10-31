@@ -63,5 +63,6 @@ export function liveResults(
     common: merged('common'),
     branded: merged('branded'),
     usage: { ...shared?.usage, ...mine?.usage },
+    macros: { ...shared?.macros, ...mine?.macros },
   };
 }
