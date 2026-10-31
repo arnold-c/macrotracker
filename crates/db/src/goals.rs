@@ -186,8 +186,23 @@ impl<'a> CheckInInput<'a> {
     }
 }
 
-/// Select the program on the calculation date, even after the week boundary.
+/// A program's calculated weekly target, before it is saved.
+#[derive(Debug, PartialEq)]
+pub struct Suggestion {
+    pub goal_id: String,
+    pub target: WeeklyTarget,
+}
+
+/// Compute and persist a check-in target for the program on the calculation date.
 pub fn check_in(conn: &Connection, input: &CheckInInput<'_>) -> Result<WeeklyTarget> {
+    let suggestion = suggest(conn, input)?;
+    save_target(conn, input.user_id, &suggestion.goal_id, &suggestion.target)?;
+    Ok(suggestion.target)
+}
+
+/// Select the program on the calculation date, even after the week boundary.
+/// Nothing is saved.
+pub fn suggest(conn: &Connection, input: &CheckInInput<'_>) -> Result<Suggestion> {
     let CheckInInput {
         user_id,
         week_start,
@@ -218,21 +233,42 @@ pub fn check_in(conn: &Connection, input: &CheckInInput<'_>) -> Result<WeeklyTar
         },
     )
     .ok_or_else(|| Error::InvalidParameterName("unachievable target".into()))?;
+    Ok(Suggestion {
+        goal_id: goal.id,
+        target: WeeklyTarget {
+            week_start: week_start.into(),
+            calories,
+            protein_g,
+            fat_g,
+            carbohydrate_g,
+            fibre_g,
+        },
+    })
+}
+
+/// Save a program's target for its week, replacing any earlier one.
+pub fn save_target(
+    conn: &Connection,
+    user_id: &str,
+    goal_id: &str,
+    target: &WeeklyTarget,
+) -> Result<()> {
+    let WeeklyTarget {
+        week_start,
+        calories,
+        protein_g,
+        fat_g,
+        carbohydrate_g,
+        fibre_g,
+    } = target;
     conn.execute("INSERT INTO targets(id,user_id,goal_id,week_start,calories,protein_g,fat_g,carbohydrate_g,fibre_g)
         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
         ON CONFLICT(user_id,goal_id,week_start) DO UPDATE SET
         calories=excluded.calories, protein_g=excluded.protein_g, fat_g=excluded.fat_g,
         carbohydrate_g=excluded.carbohydrate_g, fibre_g=excluded.fibre_g,
         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), deleted_at=NULL",
-        params![Uuid::now_v7().to_string(),user_id,goal.id,week_start,calories,protein_g,fat_g,carbohydrate_g,fibre_g])?;
-    Ok(WeeklyTarget {
-        week_start: week_start.into(),
-        calories,
-        protein_g,
-        fat_g,
-        carbohydrate_g,
-        fibre_g,
-    })
+        params![Uuid::now_v7().to_string(),user_id,goal_id,week_start,calories,protein_g,fat_g,carbohydrate_g,fibre_g])?;
+    Ok(())
 }
 
 /// Most recently updated target for a week. Date-specific diary/report

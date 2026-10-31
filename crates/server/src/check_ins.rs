@@ -25,14 +25,32 @@ impl Problem {
     }
 }
 
-type Calculation = tracker_db::rusqlite::Result<Result<tracker_db::goals::WeeklyTarget, Problem>>;
+type Checked<T> = tracker_db::rusqlite::Result<Result<T, Problem>>;
+type Calculation = Checked<tracker_db::goals::WeeklyTarget>;
 
+/// Calculate and save the week's targets.
 fn calculate(
     conn: &Connection,
     user: &str,
     week: NaiveDate,
     calculated_on: Option<NaiveDate>,
 ) -> Calculation {
+    Ok(match suggest(conn, user, week, calculated_on)? {
+        Ok(suggestion) => {
+            tracker_db::goals::save_target(conn, user, &suggestion.goal_id, &suggestion.target)?;
+            Ok(suggestion.target)
+        }
+        Err(problem) => Err(problem),
+    })
+}
+
+/// Calculate the week's targets without saving them.
+fn suggest(
+    conn: &Connection,
+    user: &str,
+    week: NaiveDate,
+    calculated_on: Option<NaiveDate>,
+) -> Checked<tracker_db::goals::Suggestion> {
     let current_week = calculated_on.is_some();
     let as_of = calculated_on.unwrap_or(week);
     let date = as_of.to_string();
@@ -119,7 +137,7 @@ fn calculate(
             ),
         )));
     };
-    let target = tracker_db::goals::check_in(
+    let suggestion = tracker_db::goals::suggest(
         conn,
         &tracker_db::goals::CheckInInput {
             as_of: &date,
@@ -131,8 +149,8 @@ fn calculate(
             )
         },
     );
-    match target {
-        Ok(target) => Ok(Ok(target)),
+    match suggestion {
+        Ok(suggestion) => Ok(Ok(suggestion)),
         Err(tracker_db::rusqlite::Error::InvalidParameterName(reason))
             if reason == "unachievable target" =>
         {
