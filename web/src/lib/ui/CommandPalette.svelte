@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  let { onShowShortcuts }: { onShowShortcuts: () => void } = $props();
   let dialog: HTMLDialogElement;
   let query = $state('');
   let actions = $state<{ label: string; run: () => void }[]>([]);
@@ -16,6 +17,7 @@
     query = '';
     actions = [
       ...panes.map(([label, href]) => ({ label, run: () => { close(); void goto(href); } })),
+      { label: 'Keyboard shortcuts', run: () => { close(); onShowShortcuts(); } },
       ...Array.from(document.querySelectorAll<HTMLElement>('main button, main a, main summary'))
         .filter((node) => node.getClientRects().length && !node.matches(':disabled'))
         .map((node) => ({ label: node.getAttribute('aria-label') || node.textContent?.trim() || '', run: () => { close(); node.click(); } }))

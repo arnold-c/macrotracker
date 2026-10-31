@@ -2,7 +2,13 @@ import { isProgressReport } from '../progress/progress-chart-view';
 
 export const chartRanges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
 
-/** Keys are pressed one after another; `href` makes the shortcut navigate. */
+/** Opens the shortcut help for the current page. */
+export const helpKey = '?';
+
+/**
+ * Keys are pressed one after another; `href` makes the shortcut navigate.
+ * Entries without `href` are handled elsewhere and listed only for help.
+ */
 export interface Shortcut {
   keys: string[];
   label: string;
@@ -19,6 +25,14 @@ const to = (path: string) => () => path;
 const onDate = (path: string) => (date: string) => `${path}?date=${date}`;
 
 export const shortcutGroups: ShortcutGroup[] = [
+  {
+    title: 'Anywhere',
+    appliesTo: () => true,
+    shortcuts: [
+      { keys: [helpKey], label: 'Show keyboard shortcuts' },
+      { keys: ['\u2318/Ctrl K'], label: 'Command palette' },
+    ],
+  },
   {
     title: 'Go to',
     appliesTo: () => true,
@@ -42,6 +56,7 @@ export const shortcutGroups: ShortcutGroup[] = [
       { keys: ['R'], label: 'Create recipe', href: to('/recipe') },
       { keys: ['W'], label: 'Add weigh-in', href: to('/weight/new') },
       { keys: ['T'], label: 'Jump to today', href: to('/diary') },
+      { keys: ['\u2190/\u2192'], label: 'Previous or next day' },
     ],
   },
   {
@@ -52,9 +67,17 @@ export const shortcutGroups: ShortcutGroup[] = [
       { keys: ['E'], label: 'Expenditure', href: to('/expenditure') },
       { keys: ['C'], label: 'Calorie balance', href: to('/balance') },
       { keys: ['M'], label: 'Macros', href: to('/macros') },
+      { keys: ['T'], label: 'Move charts to today' },
+      { keys: ['1\u20137'], label: `Chart range: ${chartRanges.join(', ')}` },
+      { keys: ['\u2190/\u2192'], label: 'Earlier or later dates' },
     ],
   },
 ];
+
+/** Shortcut groups available on a page, in display order. */
+export function shortcutsFor(path: string): ShortcutGroup[] {
+  return shortcutGroups.filter((group) => group.appliesTo(path));
+}
 
 /** A destination, `'pending'` while a key sequence is incomplete, or no match. */
 export type ShortcutMatch = { href: string } | 'pending' | null;
@@ -68,8 +91,7 @@ export function matchShortcut(
   date: string,
 ): ShortcutMatch {
   const keys = pressed.map((key) => key.toUpperCase());
-  const candidates = shortcutGroups
-    .filter((group) => group.appliesTo(path))
+  const candidates = shortcutsFor(path)
     .flatMap((group) => group.shortcuts)
     .filter((entry) => entry.href && startsWith(entry.keys, keys));
   const exact = candidates.find((entry) => entry.keys.length === keys.length);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchShortcut, chartRanges } from './shortcuts';
+import { matchShortcut, chartRanges, helpKey, shortcutsFor } from './shortcuts';
 
 const go = (keys: string, path: string, date = '') =>
   matchShortcut(keys.split(' '), path, date);
@@ -37,5 +37,31 @@ describe('go-to sequences', () => {
   });
   it('drops unknown sequences', () => {
     expect(go('g x', '/diary')).toBeNull();
+  });
+});
+
+describe('shortcut help', () => {
+  const titles = (path: string) => shortcutsFor(path).map((group) => group.title);
+  it('lists only the groups available on the current page', () => {
+    expect(titles('/diary')).toEqual(['Anywhere', 'Go to', 'Diary']);
+    expect(titles('/weight')).toEqual(['Anywhere', 'Go to', 'Progress reports']);
+    expect(titles('/library')).toEqual(['Anywhere', 'Go to']);
+  });
+  it('documents help and page-level keys without navigating', () => {
+    const labels = (path: string) =>
+      shortcutsFor(path).flatMap((group) => group.shortcuts.map((entry) => entry.label));
+    expect(labels('/library')).toContain('Show keyboard shortcuts');
+    expect(labels('/macros')).toContain('Move charts to today');
+    expect(labels('/diary')).toContain('Previous or next day');
+    expect(go(helpKey, '/diary')).toBeNull();
+  });
+  it('never assigns one key sequence to two destinations on a page', () => {
+    for (const path of ['/diary', '/weight', '/library']) {
+      const keys = shortcutsFor(path)
+        .flatMap((group) => group.shortcuts)
+        .filter((entry) => entry.href)
+        .map((entry) => entry.keys.join(' '));
+      expect(new Set(keys).size).toBe(keys.length);
+    }
   });
 });

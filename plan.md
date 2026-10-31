@@ -731,6 +731,8 @@ week**; support that as well as kg/week.
             - Allows navigation to all panes and conduct every action
         - G then D/P/O/L/S/T goes to Diary, Progress, Goals & Programs,
           Library, Settings or Tutorials (second key within 1.5 s)
+        - ? lists the shortcuts available on the current page (also in
+          the command palette)
     - Progress plots
         - W brings to weight
         - E brings to expenditure

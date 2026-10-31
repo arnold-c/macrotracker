@@ -3,9 +3,11 @@
   import { page } from '$app/state';
   import { localDay } from '$lib/api';
   import CommandPalette from './CommandPalette.svelte';
-  import { ignoresShortcuts, matchShortcut } from './shortcuts';
+  import ShortcutHelp from './ShortcutHelp.svelte';
+  import { helpKey, ignoresShortcuts, matchShortcut } from './shortcuts';
 
   let palette: CommandPalette;
+  let help: ShortcutHelp;
   // Keys pressed so far in a sequence such as G then D.
   const sequenceTimeoutMs = 1500;
   let pending: string[] = [];
@@ -22,6 +24,12 @@
       return;
     }
     if (event.metaKey || event.ctrlKey || ignoresShortcuts(event) || document.querySelector('dialog[open], [role="dialog"]')) return;
+    if (event.key === helpKey) {
+      clearPending();
+      event.preventDefault();
+      help.open();
+      return;
+    }
     const pressed = [...pending, event.key];
     clearPending();
     const match = matchShortcut(pressed, page.url.pathname, page.url.searchParams.get('date') || localDay(new Date()));
@@ -37,4 +45,5 @@
 <!-- Capture first so a completed or pending sequence (e.g. G then T) is not
      also handled by page-level shortcuts such as the charts' T and 1–7. -->
 <svelte:window onkeydowncapture={keydown} />
-<CommandPalette bind:this={palette} />
+<CommandPalette bind:this={palette} onShowShortcuts={() => help.open()} />
+<ShortcutHelp bind:this={help} />
