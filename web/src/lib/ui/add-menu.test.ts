@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import source from './AddMenu.svelte?raw';
+import { dismissOnOutsidePress } from './add-menu';
 import diary from '../../routes/diary/+page.svelte?raw';
 import nav from './NavMenu.svelte?raw';
 // The browser project's types omit Node; Vitest provides this test-only API.
@@ -23,6 +24,24 @@ it('raises the open mobile hour menu above later empty-hour headers', () => {
     Number(rule?.match(/z-index:\s*(\d+)/)?.[1]);
   expect(zIndex(openHeader)).toBeGreaterThan(zIndex(header));
   expect(source).toContain('class:hour-add={compact}');
+});
+
+it('closes an open menu when the page behind it is tapped', () => {
+  const option = {};
+  const menu = (open: boolean) => ({
+    open,
+    contains: (node: Node | null) => node === option,
+  });
+  const outside = menu(true);
+  dismissOnOutsidePress(outside, {} as EventTarget);
+  expect(outside.open).toBe(false);
+  const inside = menu(true);
+  dismissOnOutsidePress(inside, option as EventTarget);
+  expect(inside.open).toBe(true);
+  expect(source).toContain(
+    'onpointerdown={(event) => dismissOnOutsidePress(menu, event.target)}',
+  );
+  expect(source).toContain('bind:this={menu}');
 });
 
 it('uses the food-only menu in hour headers, leaving the main Add menu unrestricted', () => {

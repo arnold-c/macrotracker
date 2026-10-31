@@ -9,6 +9,7 @@
     ChefHat,
   } from '@lucide/svelte';
   import ShortcutHint from './ShortcutHint.svelte';
+  import { dismissOnOutsidePress } from './add-menu';
   let {
     date = '',
     time = '',
@@ -28,9 +29,13 @@
     if (time) params.set('time', time);
     return params.size ? `${path}?${params}` : path;
   };
+  let menu: HTMLDetailsElement;
 </script>
 
-<details class="add-menu" class:hour-add={compact}>
+<svelte:document
+  onpointerdown={(event) => dismissOnOutsidePress(menu, event.target)}
+/>
+<details class="add-menu" class:hour-add={compact} bind:this={menu}>
   <summary class="icon-action" aria-label={label} title={label}>
     <Plus size={compact ? 16 : 22} strokeWidth={1.5} aria-hidden="true" />
     {#if !compact}<span class="icon-label" data-label="Add">Add</span>{/if}
