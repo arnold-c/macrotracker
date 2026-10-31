@@ -32,6 +32,7 @@
     barcode = false,
     time = '',
     label = 'Search foods',
+    autofocus = false,
   }: {
     query: string;
     results: Results | null;
@@ -41,6 +42,9 @@
     barcode?: boolean;
     time?: string;
     label?: string;
+    /** Place the cursor here on arrival; SvelteKit focuses `autofocus`
+     * elements after client-side navigation too. */
+    autofocus?: boolean;
   } = $props();
 
   let error = $state('');
@@ -270,7 +274,9 @@
 
 <label
   >{label}
+  <!-- svelte-ignore a11y_autofocus -->
   <input
+    {autofocus}
     type="search"
     placeholder="Banana, eggs, protein bar…"
     bind:value={query}

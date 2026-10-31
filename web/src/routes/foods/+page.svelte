@@ -198,6 +198,7 @@
     bind:query
     bind:results
     {time}
+    autofocus
     onSelect={choose}
     onInput={searchInput}
     showResults={!selected}

@@ -14,6 +14,16 @@ it('shows macros from search responses without a request per result', () => {
   expect(source).toContain('{@const macros = macrosOf(food)}');
 });
 
+it('places the cursor in the food search and AI describe boxes on arrival', async () => {
+  const foods = (await import('../../routes/foods/+page.svelte?raw')).default;
+  const describe = (await import('../../routes/describe/+page.svelte?raw'))
+    .default;
+  expect(source).toContain('<input\n    {autofocus}');
+  expect(source).toContain('autofocus = false,');
+  expect(foods).toMatch(/<FoodSearch[^>]*\n\s*autofocus\n/);
+  expect(describe).toContain('<textarea\n        autofocus');
+});
+
 it('folds each result section with a remembered disclosure toggle', () => {
   expect(source).toContain('<details\n        class="search-group"');
   expect(source).toContain('open={!folded.includes(group)}');

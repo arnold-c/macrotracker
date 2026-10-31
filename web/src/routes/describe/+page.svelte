@@ -400,7 +400,11 @@
   <form onsubmit={propose}>
     <label class="description-field"
       >What did you eat?
+      <!-- Cursor in the description on arrival; SvelteKit focuses autofocus
+           elements after client-side navigation too. -->
+      <!-- svelte-ignore a11y_autofocus -->
       <textarea
+        autofocus
         bind:value={text}
         rows="8"
         maxlength="2000"
