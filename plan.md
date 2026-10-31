@@ -744,6 +744,7 @@ week**; support that as well as kg/week.
           Add menu items that have a shortcut on the current page;
           sidebar sections rely on the ? listing instead
     - Progress plots
+        - O brings to the overview
         - W brings to weight
         - E brings to expenditure
         - C brings to calorie surplus

@@ -30,6 +30,13 @@ describe('contextual keyboard shortcuts', () => {
     expect(go('a', '/foods')).toBeNull();
     expect(chartRanges).toEqual(['1W', '2W', '1M', '3M', '6M', '1Y', 'All time']);
   });
+  it('returns to the overview from each report', () => {
+    for (const report of ['/weight', '/expenditure', '/balance', '/macros', '/progress'])
+      expect(go('o', report)).toEqual({ href: '/' });
+    // G then O still goes to Goals & Programs.
+    expect(go('g o', '/weight')).toEqual({ href: '/goals' });
+    expect(go('o', '/diary')).toBeNull();
+  });
   it('opens each report from the overview', () => {
     for (const overview of ['/', '/progress']) {
       expect(go('w', overview)).toEqual({ href: '/weight' });

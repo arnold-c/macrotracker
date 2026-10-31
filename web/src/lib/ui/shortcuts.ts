@@ -66,6 +66,7 @@ export const shortcutGroups: ShortcutGroup[] = [
     title: 'Progress reports',
     appliesTo: (path) => isProgressOverview(path) || isProgressReport(path),
     shortcuts: [
+      { keys: ['O'], label: 'Overview', href: to('/') },
       { keys: ['W'], label: 'Weight', href: to('/weight') },
       { keys: ['E'], label: 'Expenditure', href: to('/expenditure') },
       { keys: ['C'], label: 'Calorie balance', href: to('/balance') },
