@@ -73,6 +73,13 @@ export const shortcutGroups: ShortcutGroup[] = [
     ],
   },
   {
+    title: 'Progress overview',
+    appliesTo: isProgressOverview,
+    shortcuts: [
+      { keys: ['1\u20137'], label: `Overview period: ${chartRanges.join(', ')}` },
+    ],
+  },
+  {
     title: 'Progress charts',
     appliesTo: (path) => isProgressReport(path) && !isProgressOverview(path),
     shortcuts: [

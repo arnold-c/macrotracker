@@ -768,8 +768,10 @@ week**; support that as well as kg/week.
 - [x] In the progress charts (and the program plots) show the change in the median estimate of the displayed metric over the time period being filtered
     - Weight trend, inferred expenditure and estimated balance report first-to-last
       in-window change; macro intake/target charts have no estimate to report.
-- [ ] It should be possible to change the time period displayed in the overview page, and this decision should be remembered between sessions
+- [x] It should be possible to change the time period displayed in the overview page, and this decision should be remembered between sessions
     - Use the same periods as the individiual plots
+    - Buttons or keys 1-7 choose the period (default 3M); the choice is
+      kept per device in local storage.
 - [ ] Allow the user to accept or reject the updated macro suggestions in the weekly check-in
     - [ ] As part of the weekly checkin page it should show all past decisions (accept/reject) as well as what the suggestion was (relative to the at-the-time's macros i.e. increase/decrease calories etc by...)
 - [ ] The barcode/label scanner option should immediately activate the camera, not request to start it

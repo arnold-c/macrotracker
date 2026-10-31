@@ -63,8 +63,8 @@ describe('shortcut help', () => {
   it('lists only the groups available on the current page', () => {
     expect(titles('/diary')).toEqual(['Anywhere', 'Go to', 'Diary']);
     expect(titles('/weight')).toEqual(['Anywhere', 'Go to', 'Progress reports', 'Progress charts']);
-    // The overview has report links but no navigable charts.
-    expect(titles('/')).toEqual(['Anywhere', 'Go to', 'Progress reports']);
+    // The overview has report links and periods but no navigable charts.
+    expect(titles('/')).toEqual(['Anywhere', 'Go to', 'Progress reports', 'Progress overview']);
     expect(titles('/library')).toEqual(['Anywhere', 'Go to']);
   });
   it('documents help and page-level keys without navigating', () => {
