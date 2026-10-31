@@ -5,7 +5,7 @@
 //! finishes.
 
 use crate::foods::{
-    FoodSummary, SearchGroups, SearchQuery, has_core_macros_sql, search_category_sql,
+    FoodSummary, SearchGroups, SearchQuery, search_category_sql, search_filters_sql,
 };
 use rusqlite::{Connection, Result, params};
 use std::cmp::Reverse;
@@ -31,12 +31,8 @@ const CANDIDATES: &str = concat!(
      LEFT JOIN history ON history.food_id = f.id
      LEFT JOIN favorite_foods favorite ON favorite.user_id=?1 AND favorite.food_id=f.id
      WHERE f.deleted_at IS NULL AND f.library_hidden=0 AND (f.user_id IS NULL OR f.user_id=?1)
-       AND NOT EXISTS (SELECT 1 FROM hidden_search_foods hidden
-                       WHERE hidden.user_id=?1 AND hidden.food_id=f.id)
-       AND (?2 = '' OR instr(',' || ?2 || ',', ',' || f.source || ',') > 0)
-       AND (?3 = 0 OR ",
-    has_core_macros_sql!(),
-    ")"
+       AND ",
+    search_filters_sql!("?1", "?2", "?3")
 );
 
 /// Matches like the full-text search (every word prefixes a name, brand or

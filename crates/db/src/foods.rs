@@ -376,7 +376,48 @@ macro_rules! search_category_sql {
                  THEN 2 ELSE 1 END)"
     };
 }
-pub(crate) use {has_core_macros_sql, search_category_sql};
+
+/// SQL conditions every search applies to food `f` before its limits: not
+/// excluded by the owner, from a requested source (any, when the
+/// comma-separated list is empty), and with core macros when required.
+/// Arguments name the owner, sources and complete-macros parameters.
+macro_rules! search_filters_sql {
+    ($owner:literal, $sources:literal, $complete_macros:literal) => {
+        concat!(
+            "NOT EXISTS (SELECT 1 FROM hidden_search_foods hidden
+                         WHERE hidden.user_id=",
+            $owner,
+            " AND hidden.food_id=f.id)
+             AND (",
+            $sources,
+            " = '' OR instr(',' || ",
+            $sources,
+            " || ',', ',' || f.source || ',') > 0)
+             AND (",
+            $complete_macros,
+            " = 0 OR ",
+            $crate::foods::has_core_macros_sql!(),
+            ")"
+        )
+    };
+}
+
+/// SQL true when food `f`'s name leads with the first search word
+/// parameter: "Egg, whole" and "Egg white" for "egg", not "Eggplant".
+macro_rules! leads_with_sql {
+    ($first:literal) => {
+        concat!(
+            "(lower(f.name) = ",
+            $first,
+            " OR lower(f.name) LIKE ",
+            $first,
+            " || ',%' OR lower(f.name) LIKE ",
+            $first,
+            " || ' %')"
+        )
+    };
+}
+pub(crate) use {has_core_macros_sql, search_category_sql, search_filters_sql};
 
 /// Search results split into custom, common and branded foods.
 #[derive(Debug, Default, PartialEq)]
@@ -454,11 +495,9 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
          LEFT JOIN json_each(?7) time_history ON time_history.key=f.id
          LEFT JOIN favorite_foods favorite ON favorite.food_id=f.id AND favorite.user_id=?5
          WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL AND f.library_hidden=0 AND (f.user_id IS NULL OR f.user_id=?5)
-           AND NOT EXISTS (SELECT 1 FROM hidden_search_foods hidden WHERE hidden.user_id=?5 AND hidden.food_id=f.id)
-           AND (?6 = '' OR instr(',' || ?6 || ',', ',' || f.source || ',') > 0)
-           AND (?8 = 0 OR ",
-        has_core_macros_sql!(),
-        ")
+           AND ",
+        search_filters_sql!("?5", "?6", "?8"),
+        "
            AND ",
         search_category_sql!(),
         " = ?2
@@ -466,9 +505,9 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
                   COALESCE(time_history.value, 0) DESC,
                   (history.uses IS NOT NULL) DESC,
                   history.uses DESC, history.last_used DESC,
-                  (lower(f.name) = ?3
-                   OR lower(f.name) LIKE ?3 || ',%'
-                   OR lower(f.name) LIKE ?3 || ' %') DESC,
+                  ",
+        leads_with_sql!("?3"),
+        " DESC,
                   CASE WHEN f.source = 'cnf' THEN 0 ELSE 1 END,
                   length(f.name), bm25(foods_fts, 10.0, 2.0, 1.0)
          LIMIT ?4"
