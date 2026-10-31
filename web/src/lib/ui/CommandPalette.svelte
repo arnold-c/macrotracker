@@ -13,6 +13,7 @@
     ['Macros', '/macros'], ['Library / food search', '/foods'], ['Weekly check-in', '/check-in'],
     ['Settings / profile', '/settings'], ['Import', '/import'], ['Library', '/library'], ['Tutorials', '/tutorials'],
     ['Add weigh-in', '/weight/new'], ['Describe food', '/describe'], ['Scan barcode', '/scan'],
+    ['Scan food label', '/custom-food?scan=label'],
     ['Create custom food', '/custom-food'], ['Create recipe', '/recipe'], ['Create program', '/programs/new'],
   ];
   function close() { dialog.close(); }

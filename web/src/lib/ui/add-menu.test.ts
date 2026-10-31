@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import source from './AddMenu.svelte?raw';
 import { dismissOnOutsidePress } from './add-menu';
+import palette from './CommandPalette.svelte?raw';
+import customFood from '../../routes/custom-food/+page.svelte?raw';
 import diary from '../../routes/diary/+page.svelte?raw';
 import nav from './NavMenu.svelte?raw';
 // The browser project's types omit Node; Vitest provides this test-only API.
@@ -24,6 +26,15 @@ it('raises the open mobile hour menu above later empty-hour headers', () => {
     Number(rule?.match(/z-index:\s*(\d+)/)?.[1]);
   expect(zIndex(openHeader)).toBeGreaterThan(zIndex(header));
   expect(source).toContain('class:hour-add={compact}');
+});
+
+it('offers a label scan that opens the custom food camera at once', () => {
+  expect(source).toContain("dated('/custom-food', { scan: 'label' })");
+  expect(source).toMatch(/<ScanText[^>]*\/>Scan food\s+label/);
+  expect(customFood).toContain(
+    "if (params.get('scan') === 'label') void startCamera();",
+  );
+  expect(palette).toContain("['Scan food label', '/custom-food?scan=label']");
 });
 
 it('closes an open menu when the page behind it is tapped', () => {
@@ -55,6 +66,8 @@ it('uses the food-only menu in hour headers, leaving the main Add menu unrestric
   expect(foodOnlySource).toContain("dated('/foods')");
   expect(foodOnlySource).toContain("dated('/scan')");
   expect(foodOnlySource).toContain("dated('/describe')");
+  // Label scanning logs food, so hour menus offer it too.
+  expect(foodOnlySource).toContain("dated('/custom-food', { scan: 'label' })");
   expect(foodOnlySource).not.toContain('href="/weight/new"');
   expect(foodOnlySource).not.toContain("dated('/custom-food')");
   expect(foodOnlySource).not.toContain('href="/recipe"');

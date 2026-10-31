@@ -780,5 +780,7 @@ week**; support that as well as kg/week.
 - [x] The barcode/label scanner option should immediately activate the camera, not request to start it
     - Barcode scanners always open on arrival; the Label scan link opens the
       label camera (`scan=label`), while plain custom-food creation does not.
+    - The + menus (including hour menus) and command palette offer "Scan food
+      label", which opens that label camera directly.
 - [x] When on mobile, when you click on the + button, the hover menu should disappear if you click back on the main screen rather than going to one of the menu options
     - Any press outside an open Add menu closes it (all screen sizes).

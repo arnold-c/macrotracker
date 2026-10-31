@@ -4,6 +4,7 @@
     Utensils,
     Scale,
     ScanBarcode,
+    ScanText,
     Sparkles,
     PackagePlus,
     ChefHat,
@@ -23,8 +24,8 @@
     compact?: boolean;
     foodOnly?: boolean;
   } = $props();
-  const dated = (path: string) => {
-    const params = new URLSearchParams();
+  const dated = (path: string, extra: Record<string, string> = {}) => {
+    const params = new URLSearchParams(extra);
     if (date) params.set('date', date);
     if (time) params.set('time', time);
     return params.size ? `${path}?${params}` : path;
@@ -53,6 +54,11 @@
     <a href={dated('/scan')}
       ><ScanBarcode size={18} strokeWidth={1.5} aria-hidden="true" />Scan
       barcode{#if !compact}<ShortcutHint href="/scan" />{/if}</a
+    >
+    <!-- Opens the custom food editor with the label camera already starting. -->
+    <a href={dated('/custom-food', { scan: 'label' })}
+      ><ScanText size={18} strokeWidth={1.5} aria-hidden="true" />Scan food
+      label</a
     >
     <a href={dated('/describe')}
       ><Sparkles size={18} strokeWidth={1.5} aria-hidden="true" />Describe food{#if !compact}<ShortcutHint
