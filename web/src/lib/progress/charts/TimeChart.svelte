@@ -180,8 +180,46 @@
     if (!(event.currentTarget instanceof SVGElement)) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     interaction.pointerDown(event.pointerId, event.clientX);
+    // Mice already inspect on hover, so only touch and pen use long-press.
+    if (event.pointerType !== 'mouse') startLongPress(event);
+  }
+  // A held press (without moving) switches from panning to inspecting:
+  // the hover line and tooltip then follow the pointer until release.
+  const longPressMs = 450;
+  const longPressSlop = 8;
+  let longPress: {
+    id: number; x: number; y: number; timer: ReturnType<typeof setTimeout>;
+    target: SVGElement; active: boolean;
+  } | null = null;
+  function endLongPress() {
+    if (longPress) clearTimeout(longPress.timer);
+    longPress = null;
+  }
+  function startLongPress(event: PointerEvent) {
+    endLongPress();
+    if (!(event.currentTarget instanceof SVGElement)) return;
+    const target = event.currentTarget;
+    const id = event.pointerId;
+    const timer = setTimeout(() => {
+      if (!longPress || longPress.id !== id) return;
+      longPress.active = true;
+      interaction.pointerUp(id);
+      inspect(longPress.target, longPress.x, longPress.y);
+    }, longPressMs);
+    longPress = { id, x: event.clientX, y: event.clientY, timer, target, active: false };
   }
   function pointerMove(event: PointerEvent) {
+    if (longPress?.id === event.pointerId) {
+      if (longPress.active) {
+        longPress.x = event.clientX;
+        longPress.y = event.clientY;
+        inspect(longPress.target, event.clientX, event.clientY);
+        return;
+      }
+      if (Math.hypot(event.clientX - longPress.x, event.clientY - longPress.y) > longPressSlop) {
+        endLongPress();
+      }
+    }
     if (!interaction.hasPointer(event.pointerId) ||
         !(event.currentTarget instanceof SVGElement)) return;
     interaction.pointerMove(
@@ -190,6 +228,11 @@
     );
   }
   function pointerUp(event: PointerEvent) {
+    if (longPress?.id === event.pointerId) {
+      const wasInspecting = longPress.active;
+      endLongPress();
+      if (wasInspecting) interaction.clearHover();
+    }
     interaction.pointerUp(event.pointerId);
   }
   function wheel(event: WheelEvent) {
@@ -328,18 +371,18 @@
     return result;
   }
   function move(event: MouseEvent) {
-    const rect =
-      event.currentTarget instanceof SVGElement
-        ? event.currentTarget.getBoundingClientRect()
-        : null;
-    if (!rect || !dates.length) return;
-    if (dragging) return;
-    const position = ((event.clientX - rect.left) / rect.width) * width;
+    if (dragging || !(event.currentTarget instanceof SVGElement)) return;
+    inspect(event.currentTarget, event.clientX, event.clientY);
+  }
+  function inspect(target: SVGElement, clientX: number, clientY: number) {
+    const rect = target.getBoundingClientRect();
+    if (!dates.length || !rect.width) return;
+    const position = ((clientX - rect.left) / rect.width) * width;
     const nextHoverY = Math.max(
       top,
       Math.min(
         height - bottom,
-        ((event.clientY - rect.top) / rect.height) * height,
+        ((clientY - rect.top) / rect.height) * height,
       ),
     );
     const nextHovered = dates.reduce(
@@ -471,6 +514,7 @@
         onpointermove={pointerMove}
         onpointerup={pointerUp}
         onpointercancel={pointerUp}
+        oncontextmenu={(event) => { if (longPress) event.preventDefault(); }}
         onmousemove={move}
         onmouseleave={() => interaction.clearHover()}
       >
