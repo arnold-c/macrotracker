@@ -12,14 +12,17 @@
     ChevronRight,
     ChevronUp,
     ChevronDown,
+    CircleQuestionMark,
   } from '@lucide/svelte';
   import AddMenu from './AddMenu.svelte';
+  import { shortcutHelp } from './shortcut-help';
   import { activeSection, needsWeighIn } from './navigation';
   import { api, apiOptional, localDay } from '../api';
   import { checkInDue, type CheckInTarget } from '../progress/weekly-check-in';
   import type { WeekStart } from '../diary/diary-calendar';
   import type { WeighIn } from '../progress/weigh-ins';
 
+  const showShortcuts = shortcutHelp();
   let weeklyReminder = $state(false);
 
   let missingWeighIn = $state(false);
@@ -146,6 +149,17 @@
     <BookOpen size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Help">Tutorials</span>
   </a>
+  <button
+    type="button"
+    class="icon-action shortcuts-help"
+    onclick={showShortcuts}
+    aria-label="Keyboard shortcuts"
+    aria-keyshortcuts="?"
+    title="Keyboard shortcuts (?)"
+  >
+    <CircleQuestionMark size={22} strokeWidth={1.5} aria-hidden="true" />
+    <span class="icon-label" data-label="Shortcuts">Shortcuts</span>
+  </button>
   <span class="nav-spacer"></span>
   <div class="add-with-reminder">
     {#if missingWeighIn}
@@ -183,6 +197,15 @@
 </button>
 
 <style>
+  /* Keyboard help is for desktop; the phone bar keeps its seven slots. */
+  .shortcuts-help {
+    display: none;
+  }
+  @media (min-width: 900px) {
+    .shortcuts-help {
+      display: inline-flex;
+    }
+  }
   .add-with-reminder,
   .goals-with-reminder {
     position: relative;

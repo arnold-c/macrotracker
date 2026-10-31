@@ -463,6 +463,10 @@ form .action {
   color: var(--ink-soft);
   padding: 0.7rem;
 }
+.add-options .shortcut-hint {
+  margin-left: auto;
+  padding: 0;
+}
 
 @media (min-width: 900px) {
   .main-nav {
@@ -1484,6 +1488,7 @@ select:focus-visible {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
   cursor: grab;
 }
 .chart-scroll svg.dragging {

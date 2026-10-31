@@ -490,6 +490,30 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
     Ok(groups)
 }
 
+/// Search each source separately, in the given order, so every source keeps
+/// its own group budget instead of competing for one shared limit.
+pub fn search_each_source(
+    conn: &Connection,
+    search: &SearchQuery<'_>,
+    sources: &[&str],
+) -> Result<SearchGroups> {
+    let mut groups = SearchGroups::default();
+    for source in sources {
+        let found = search_groups(
+            conn,
+            &SearchQuery {
+                sources: std::slice::from_ref(source),
+                ..*search
+            },
+        )?;
+        groups.custom.extend(found.custom);
+        groups.common.extend(found.common);
+        groups.branded.extend(found.branded);
+        groups.usage.extend(found.usage);
+    }
+    Ok(groups)
+}
+
 /// Foods with the given normalised GTIN.
 pub fn foods_by_barcode(conn: &Connection, gtin: &str) -> Result<Vec<FoodSummary>> {
     conn.prepare_cached(

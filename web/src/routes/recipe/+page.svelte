@@ -11,9 +11,14 @@
   import { goto } from '$app/navigation';
   import AppHeader from '$lib/ui/AppHeader.svelte';
   import FoodSearch from '$lib/foods/FoodSearch.svelte';
+  import BarcodeScanner from '$lib/foods/BarcodeScanner.svelte';
   import LastUsed from '$lib/foods/LastUsed.svelte';
   import { api } from '$lib/api';
-  import type { Food, Results } from '$lib/foods/food-search';
+  import {
+    preferredBarcodeMatch,
+    type Food,
+    type Results,
+  } from '$lib/foods/food-search';
   import { readPhoto } from '$lib/ui/photo';
   import { storeRecipePhoto, takeRecipePhoto } from '$lib/recipes/recipe-photo-draft';
   import { forPortion, type NutrientPer100g } from '$lib/foods/nutrition';
@@ -90,6 +95,12 @@
   let useIngredientNutrition = $state(false);
   let query = $state('');
   let results = $state<Results | null>(null);
+  let scanning = $state(false);
+  // Set while the search shows several matches for this barcode.
+  let scannedBarcode = $state('');
+  let missingBarcode = $state('');
+  let scanNotice = $state('');
+  let scanError = $state('');
   let reviseHistory = $state(false);
   let busy = $state(false);
   let error = $state('');
@@ -487,6 +498,41 @@
     void loadPortions(ingredients[ingredients.length - 1], true);
     query = '';
     results = null;
+    scannedBarcode = '';
+  }
+
+  function clearScanMessages() {
+    missingBarcode = '';
+    scanNotice = '';
+    scanError = '';
+  }
+
+  function startScan() {
+    clearScanMessages();
+    scannedBarcode = '';
+    scanning = true;
+  }
+
+  /** Add the preferred match, offer several to choose from, or report none. */
+  async function addScanned(code: string) {
+    scanning = false;
+    try {
+      const matches = await api<Food[]>(
+        `/foods/barcode/${encodeURIComponent(code)}`,
+      );
+      const preferred = preferredBarcodeMatch(matches);
+      if (preferred) {
+        add(preferred);
+        scanNotice = `Added ${preferred.name}. Adjust its amount below.`;
+      } else if (matches.length) {
+        query = '';
+        scannedBarcode = code;
+        results = { custom: matches, common: [], branded: [] };
+      } else missingBarcode = code;
+    } catch (cause) {
+      scanError =
+        cause instanceof Error ? cause.message : 'Barcode lookup failed';
+    }
   }
 
   async function saveReferenceUrl(event: SubmitEvent) {
@@ -1025,7 +1071,37 @@
         >New ingredients use your latest amount near this time; existing amounts
         are unchanged.</small
       >
-      <FoodSearch bind:query bind:results time={mealTime} onSelect={add} />
+      <FoodSearch
+        bind:query
+        bind:results
+        time={mealTime}
+        onSelect={(food) => {
+          clearScanMessages();
+          add(food);
+        }}
+        onInput={() => (scannedBarcode = '')}
+        barcode={!!scannedBarcode}
+      />
+      {#if scanning}
+        <BarcodeScanner onScan={addScanned} autostart />
+        <button type="button" class="quiet" onclick={() => (scanning = false)}
+          >Close scanner</button
+        >
+      {:else}
+        <button type="button" onclick={startScan}>Scan barcode</button>
+      {/if}
+      {#if scanNotice}<p role="status">{scanNotice}</p>{/if}
+      {#if scanError}<p class="error" role="alert">{scanError}</p>{/if}
+      {#if missingBarcode}
+        <p role="status">
+          No food matches barcode {missingBarcode}.
+          <a
+            href={`/custom-food?barcode=${encodeURIComponent(missingBarcode)}`}
+            target="_blank"
+            rel="noopener">Create a custom food for it</a
+          > in a new tab, keeping this recipe, then scan it again.
+        </p>
+      {/if}
     </section>
     {#if id}<section class="card">
         <p>

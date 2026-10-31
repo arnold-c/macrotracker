@@ -2,7 +2,8 @@
   import '@fontsource-variable/inter';
   import '@fontsource-variable/cormorant-garamond';
   import '../app.css';
-  import CommandPalette from '$lib/ui/CommandPalette.svelte';
+  import KeyboardShortcuts from '$lib/ui/KeyboardShortcuts.svelte';
+  import { provideShortcutHelp } from '$lib/ui/shortcut-help';
   import AuthGate from '$lib/accounts/AuthGate.svelte';
   import { setContext } from 'svelte';
   import { beforeNavigate } from '$app/navigation';
@@ -21,8 +22,10 @@
       to?.url.pathname ?? '',
     );
   });
+  let shortcuts: KeyboardShortcuts;
+  provideShortcutHelp(() => shortcuts.showHelp());
   let { children } = $props();
 </script>
 
 <AuthGate {children} />
-<CommandPalette />
+<KeyboardShortcuts bind:this={shortcuts} />

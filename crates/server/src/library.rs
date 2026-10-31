@@ -29,26 +29,55 @@ struct LibraryFood {
     hidden_from_search: bool,
 }
 
+/// Overview rows with serving macros, diary usage and search exclusion.
+fn library_foods(
+    conn: &tracker_db::rusqlite::Connection,
+    user: &str,
+    foods: impl IntoIterator<Item = (foods::FoodSummary, library::UsageSummary)>,
+) -> tracker_db::rusqlite::Result<Vec<LibraryFood>> {
+    let hidden: std::collections::HashSet<_> =
+        foods::hidden_search_ids(conn, user)?.into_iter().collect();
+    foods
+        .into_iter()
+        .map(|(food, usage)| {
+            Ok(LibraryFood {
+                serving: library::serving_summary(conn, &food)?,
+                usage,
+                hidden_from_search: hidden.contains(&food.id),
+                food: Food::from(food),
+            })
+        })
+        .collect()
+}
+
 async fn list(state: Owner) -> Result<Json<Library>, StatusCode> {
     state
         .db(move |conn, user| {
             let mut usage = library::usage_summaries(conn, user)?;
-            let hidden: std::collections::HashSet<_> =
-                foods::hidden_search_ids(conn, user)?.into_iter().collect();
+            let owned = library::foods(conn, user)?.into_iter().map(|food| {
+                let food_usage = usage.remove(&food.id).unwrap_or_default();
+                (food, food_usage)
+            });
             Ok(Json(Library {
-                foods: library::foods(conn, user)?
-                    .into_iter()
-                    .map(|food| {
-                        let serving = library::serving_summary(conn, &food)?;
-                        Ok(LibraryFood {
-                            usage: usage.remove(&food.id).unwrap_or_default(),
-                            hidden_from_search: hidden.contains(&food.id),
-                            food: Food::from(food),
-                            serving,
-                        })
-                    })
-                    .collect::<tracker_db::rusqlite::Result<Vec<_>>>()?,
+                foods: library_foods(conn, user, owned)?,
                 staging: library::imports(conn, user)?,
+            }))
+        })
+        .await
+}
+
+#[derive(Serialize)]
+struct DatabaseFoods {
+    foods: Vec<LibraryFood>,
+}
+
+/// Logged reference-catalogue foods; read-only apart from search exclusion.
+async fn database_foods(state: Owner) -> Result<Json<DatabaseFoods>, StatusCode> {
+    state
+        .db(move |conn, user| {
+            let used = library::database_foods(conn, user)?;
+            Ok(Json(DatabaseFoods {
+                foods: library_foods(conn, user, used)?,
             }))
         })
         .await
@@ -187,6 +216,7 @@ async fn import_reference(
 pub fn route() -> Router<AppState> {
     Router::new()
         .route("/api/v1/library", get(list))
+        .route("/api/v1/library/database", get(database_foods))
         .route("/api/v1/library/foods/bulk", post(bulk_action))
         .route("/api/v1/library/foods/{id}", axum::routing::delete(delete))
         .route(
@@ -626,6 +656,52 @@ mod tests {
         }
         assert!(library::foods(&conn, "user").unwrap().is_empty());
         assert_eq!(library::foods(&conn, "other").unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn database_api_lists_logged_catalogue_foods_with_servings_and_exclusions() {
+        let (_dir, database, conn) = crate::fixtures::database(&["user", "other"]);
+        conn.execute_batch("INSERT INTO foods(id,user_id,source,name,brand) VALUES
+            ('banana',NULL,'cnf','Banana',NULL),('cereal',NULL,'off','Cereal','Brand'),
+            ('unused',NULL,'usda','Unused',NULL),('mine','user','custom','Mine',NULL);
+            INSERT INTO food_nutrients(food_id,nutrient_key,amount_per_100g) VALUES ('banana','energy',90);
+            INSERT INTO portions(id,food_id,name,grams,is_label_serving,position) VALUES ('medium','banana','1 medium',120,0,0);
+            INSERT INTO hidden_search_foods(user_id,food_id) VALUES ('user','cereal');
+            INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone) VALUES
+            ('a','user','banana',1,120,'2026-01-03T01:00:00Z','2026-01-02','America/Toronto'),
+            ('b','user','cereal',1,40,'2026-01-04T12:00:00Z','2026-01-04','UTC'),
+            ('c','user','mine',1,40,'2026-01-04T12:00:00Z','2026-01-04','UTC'),
+            ('d','other','unused',1,40,'2026-01-04T12:00:00Z','2026-01-04','UTC');").unwrap();
+        let router = crate::request_context::fixture_app(crate::Owner {
+            database: database.into(),
+            user_id: "user".into(),
+        });
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/library/database")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let result: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 100000).await.unwrap()).unwrap();
+        let listed = result["foods"].as_array().unwrap();
+        let ids: Vec<_> = listed
+            .iter()
+            .map(|food| food["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["banana", "cereal"]);
+        assert_eq!(listed[0]["source"], "cnf");
+        assert_eq!(listed[0]["usage_count"], 1);
+        assert_eq!(listed[0]["last_used_date"], "2026-01-02");
+        assert_eq!(listed[0]["hidden_from_search"], false);
+        assert_eq!(listed[0]["serving"]["label"], "Per 1 medium");
+        assert_eq!(listed[0]["serving"]["nutrients"]["energy"], 108.0);
+        assert_eq!(listed[1]["brand"], "Brand");
+        assert_eq!(listed[1]["hidden_from_search"], true);
     }
 
     #[tokio::test]

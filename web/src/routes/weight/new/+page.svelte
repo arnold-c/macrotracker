@@ -64,7 +64,14 @@
     >
     <label
       >Weight ({unit})
-      <input type="number" step="0.01" min="1" required bind:value /></label
+      <input
+        type="number"
+        inputmode="decimal"
+        step="0.01"
+        min="1"
+        required
+        bind:value
+      /></label
     >
     <label>Date <input type="date" required bind:value={day} /></label>
     <label>Time <input type="time" required bind:value={time} /></label>

@@ -620,6 +620,11 @@ week**; support that as well as kg/week.
 - [x] When creating a recipe
     - [x] It should be possible to use the describe ai feature to add multiple items to the recipe quickly
     - [x] Each time an ingredient is added its macros should be displayed in the list by 100g and chosen quantity, just like when adding it to the diary
+    - [x] Scan a barcode to add an ingredient: the preferred match is added
+          directly, several matches are offered in the search results, and an
+          unknown code links to custom-food creation in a new tab so the draft
+          is kept (scan again afterwards). Replacing an existing ingredient by
+          scanning is not yet supported.
 - [x] When adding foods to the diary and also to a recipe, the macros should be present when selecting which item is the one to add - use a toggle to see/hide them when in the main list
 - [x] When searching for food items in the various search mechanisms (ai describe, manually, in a recipe etc) it should show when the last time that item was used (if at all)
 - [x] Show a per-serving calorie/protein/carbs/fat overview beside each
@@ -721,11 +726,23 @@ week**; support that as well as kg/week.
     - In diary view:
         - A adds with search
         - D adds with ai describe
+        - B scans a barcode
+        - F creates a custom food
+        - R creates a recipe
         - T jumps to today
         - W adds weigh-in
     - General:
         - cmd + k = command palette
             - Allows navigation to all panes and conduct every action
+            - The first match is highlighted; Up/Down move the highlight,
+              Enter runs it and Esc closes the palette
+        - G then D/P/O/L/S/T goes to Diary, Progress, Goals & Programs,
+          Library, Settings or Tutorials (second key within 1.5 s)
+        - ? lists the shortcuts available on the current page (also in
+          the command palette and a desktop sidebar Shortcuts button)
+        - Desktop (wide screen with a pointer) shows key hints beside
+          Add menu items that have a shortcut on the current page;
+          sidebar sections rely on the ? listing instead
     - Progress plots
         - W brings to weight
         - E brings to expenditure

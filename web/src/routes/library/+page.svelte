@@ -11,6 +11,7 @@
     import: '/library/imported',
   };
   let foods = $state<Food[]>([]);
+  let databaseCount = $state<number | null>(null);
   let staging = $state<StagedItem[]>([]);
   let error = $state('');
   let loaded = $state(false);
@@ -34,8 +35,17 @@
       error = cause instanceof Error ? cause.message : 'Could not load library';
     }
   }
+  async function loadDatabaseCount() {
+    try {
+      databaseCount = (await api<{ foods: Food[] }>('/library/database')).foods
+        .length;
+    } catch {
+      // The card still links to the page, which reports its own errors.
+    }
+  }
   onMount(() => {
     void load();
+    void loadDatabaseCount();
     const timer = setInterval(() => void load(), 5000);
     return () => clearInterval(timer);
   });
@@ -80,6 +90,10 @@
           >{/if}
       </li>
     {/each}
+    <li class="card">
+      <a href="/library/database"><strong>Database foods</strong></a>
+      {#if databaseCount !== null}<span>{databaseCount} items</span>{/if}
+    </li>
   </ul>
   <p>
     <a href="/settings/import">Import / repair from a MacroFactor workbook</a>.

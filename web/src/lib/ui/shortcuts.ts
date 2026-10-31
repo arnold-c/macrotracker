@@ -1,17 +1,123 @@
 import { isProgressReport } from '../progress/progress-chart-view';
 
 export const chartRanges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
-export function shortcut(key: string, path: string, date: string): string | null {
-  const k = key.toLowerCase();
-  if (path === '/diary') {
-    return ({ a: `/foods?date=${date}`, d: `/describe?date=${date}`, t: '/diary', w: '/weight/new' } as Record<string, string>)[k] ?? null;
-  }
-  if (isProgressReport(path)) {
-    return ({ w: '/weight', e: '/expenditure', c: '/balance', m: '/macros' } as Record<string, string>)[k] ?? null;
-  }
-  return null;
+
+/** Opens the shortcut help for the current page. */
+export const helpKey = '?';
+/** Handled by the diary calendar and charts, which own their selected dates. */
+export const todayKey = 'T';
+
+/**
+ * Keys are pressed one after another; `href` makes the shortcut navigate.
+ * Entries without `href` are handled elsewhere and listed only for help.
+ */
+export interface Shortcut {
+  keys: string[];
+  label: string;
+  href?: (date: string) => string;
 }
+
+export interface ShortcutGroup {
+  title: string;
+  appliesTo: (path: string) => boolean;
+  shortcuts: Shortcut[];
+}
+
+const to = (path: string) => () => path;
+const onDate = (path: string) => (date: string) => `${path}?date=${date}`;
+
+export const shortcutGroups: ShortcutGroup[] = [
+  {
+    title: 'Anywhere',
+    appliesTo: () => true,
+    shortcuts: [
+      { keys: [helpKey], label: 'Show keyboard shortcuts' },
+      { keys: ['\u2318/Ctrl K'], label: 'Command palette' },
+    ],
+  },
+  {
+    title: 'Go to',
+    appliesTo: () => true,
+    shortcuts: [
+      { keys: ['G', 'D'], label: 'Diary', href: to('/diary') },
+      { keys: ['G', 'P'], label: 'Progress', href: to('/') },
+      { keys: ['G', 'O'], label: 'Goals & Programs', href: to('/goals') },
+      { keys: ['G', 'L'], label: 'Library', href: to('/library') },
+      { keys: ['G', 'S'], label: 'Settings', href: to('/settings') },
+      { keys: ['G', 'T'], label: 'Tutorials', href: to('/tutorials') },
+    ],
+  },
+  {
+    title: 'Diary',
+    appliesTo: (path) => path === '/diary',
+    shortcuts: [
+      { keys: ['A'], label: 'Add food to diary', href: onDate('/foods') },
+      { keys: ['D'], label: 'Describe food', href: onDate('/describe') },
+      { keys: ['B'], label: 'Scan barcode', href: onDate('/scan') },
+      { keys: ['F'], label: 'Create custom food', href: onDate('/custom-food') },
+      { keys: ['R'], label: 'Create recipe', href: to('/recipe') },
+      { keys: ['W'], label: 'Add weigh-in', href: to('/weight/new') },
+      { keys: [todayKey], label: 'Jump to today' },
+      { keys: ['\u2190/\u2192'], label: 'Previous or next day' },
+    ],
+  },
+  {
+    title: 'Progress reports',
+    appliesTo: isProgressReport,
+    shortcuts: [
+      { keys: ['W'], label: 'Weight', href: to('/weight') },
+      { keys: ['E'], label: 'Expenditure', href: to('/expenditure') },
+      { keys: ['C'], label: 'Calorie balance', href: to('/balance') },
+      { keys: ['M'], label: 'Macros', href: to('/macros') },
+      { keys: [todayKey], label: 'Move charts to today' },
+      { keys: ['1\u20137'], label: `Chart range: ${chartRanges.join(', ')}` },
+      { keys: ['\u2190/\u2192'], label: 'Earlier or later dates' },
+    ],
+  },
+];
+
+/** Shortcut groups available on a page, in display order. */
+export function shortcutsFor(path: string): ShortcutGroup[] {
+  return shortcutGroups.filter((group) => group.appliesTo(path));
+}
+
+const withoutQuery = (href: string) => href.split('?')[0];
+
+/** Keys that open `target` (ignoring its query) from `path`, if any. */
+export function shortcutKeysFor(target: string, path: string): string[] | null {
+  const entry = shortcutsFor(path)
+    .flatMap((group) => group.shortcuts)
+    .find((shortcut) => shortcut.href && withoutQuery(shortcut.href('')) === withoutQuery(target));
+  return entry?.keys ?? null;
+}
+
+/** A destination, `'pending'` while a key sequence is incomplete, or no match. */
+export type ShortcutMatch = { href: string } | 'pending' | null;
+
+const startsWith = (keys: string[], prefix: string[]) =>
+  prefix.every((key, index) => keys[index] === key);
+
+export function matchShortcut(
+  pressed: string[],
+  path: string,
+  date: string,
+): ShortcutMatch {
+  const keys = pressed.map((key) => key.toUpperCase());
+  const candidates = shortcutsFor(path)
+    .flatMap((group) => group.shortcuts)
+    .filter((entry) => entry.href && startsWith(entry.keys, keys));
+  const exact = candidates.find((entry) => entry.keys.length === keys.length);
+  if (exact?.href) return { href: exact.href(date) };
+  return candidates.length ? 'pending' : null;
+}
+
 export function ignoresShortcuts(event: KeyboardEvent): boolean {
   return event.defaultPrevented || event.repeat || event.isComposing || event.altKey ||
     !!(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), dialog[open], [role="dialog"]'));
+}
+
+/** A plain key press for shortcuts: not typing, a browser chord or behind a dialog. */
+export function acceptsShortcut(event: KeyboardEvent): boolean {
+  return !event.metaKey && !event.ctrlKey && !ignoresShortcuts(event) &&
+    !document.querySelector('dialog[open], [role="dialog"]');
 }

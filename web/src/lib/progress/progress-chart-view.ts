@@ -4,11 +4,11 @@ import type { ChartSession } from './charts/chart-interaction.svelte';
 export const progressChartViewKey = Symbol('progress-chart-view');
 export type ProgressChartSession = ChartSession;
 
-/** Only report pages opt in to this visit's retained view and 3M default. */
+/** Only report pages opt in to this visit's retained view and 1M default. */
 export function reportChartOptions() {
   return {
     viewSession: getContext<ProgressChartSession | undefined>(progressChartViewKey),
-    defaultRange: '3M' as const,
+    defaultRange: '1M' as const,
   };
 }
 
