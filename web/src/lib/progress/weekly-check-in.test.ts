@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   checkInDue,
-  confirmWeeklyTargets,
+  checkInHistory,
+  decideWeeklyTargets,
+  describeChange,
+  macroChanges,
+  previewWeeklyTargets,
   weeklyReview,
 } from './weekly-check-in';
 import programDashboard from './ProgramDashboard.svelte?raw';
@@ -36,25 +40,47 @@ describe('weekly check-in', () => {
     ).toBe(true);
     expect(checkInDue('2026-06-07', 'sunday', null)).toBe(true);
   });
-  it('sends the local calculation date and links the dashboard to the review flow', async () => {
+  it('previews, then accepts or rejects, using the local calculation date', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 9, 2, 12));
     const fetch = vi.fn(
-      async () =>
+      async (_url: string, _init?: RequestInit) =>
         new Response(JSON.stringify(target('2026-09-28')), { status: 200 }),
     );
     vi.stubGlobal('fetch', fetch);
-    const saved = await confirmWeeklyTargets('2026-09-28');
+    await previewWeeklyTargets('2026-09-28');
+    const saved = await decideWeeklyTargets('2026-09-28', 'rejected');
+    await checkInHistory();
     expect(saved.week_start).toBe('2026-09-28');
-    expect(fetch.mock.calls[0]).toEqual([
+    expect(fetch.mock.calls.map((call) => call[0])).toEqual([
       '/api/v1/check-ins/2026-09-28?as_of=2026-10-02&today=2026-10-02',
-      expect.objectContaining({ method: 'POST' }),
+      '/api/v1/check-ins/2026-09-28?as_of=2026-10-02&decision=rejected&today=2026-10-02',
+      '/api/v1/check-ins',
     ]);
+    expect(fetch.mock.calls[0][1]?.method).toBeUndefined();
+    expect(fetch.mock.calls[1][1]?.method).toBe('POST');
     expect(programDashboard).toContain('href="/check-in"');
+    expect(checkInPage).toContain('previewWeeklyTargets(week, calculatedOn)');
     expect(checkInPage).toContain(
-      'await confirmWeeklyTargets(week, calculatedOn)',
+      'decideWeeklyTargets(week, decision, calculatedOn)',
     );
+    expect(checkInPage).toContain("decide('rejected')");
     expect(checkInPage).toContain('currentProgramReport(today)');
+  });
+  it('describes a suggestion relative to the targets it would replace', () => {
+    const previous = target('2026-09-21');
+    const suggested = { ...previous, calories: 2120.4, fat_g: 59.6 };
+    expect(macroChanges(suggested, previous).map(describeChange)).toEqual([
+      'Calories +120 kcal (2000 to 2120)',
+      'Protein unchanged (100 g)',
+      'Carbs unchanged (265 g)',
+      // Changes compare the amounts as displayed.
+      'Fat unchanged (60 g)',
+    ]);
+    const lower = { ...previous, protein_g: 92 };
+    expect(describeChange(macroChanges(lower, previous)[1])).toBe(
+      'Protein \u22128 g (100 to 92)',
+    );
   });
   it('reviews the current program through yesterday when confirming mid-week', () => {
     const report = {
