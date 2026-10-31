@@ -14,6 +14,7 @@
   import { loadFoodDetail } from './food-detail';
   import { mainMacroDisplay } from './nutrition';
   import { searchGroupFoods, type Food, type Results } from './food-search';
+  import { liveResults, type SearchPart } from './live-search';
   import LastUsed from './LastUsed.svelte';
   import { foodTimeQuery } from './food-time';
   import AiTrace from '../ai/AiTrace.svelte';
@@ -40,8 +41,17 @@
   } = $props();
 
   let error = $state('');
-  let timer: ReturnType<typeof setTimeout>;
   let request = 0;
+  // Each keystroke searches personal foods and the catalogue at once,
+  // aborting the previous keystroke's requests.
+  let personal = $state<SearchPart | null>(null);
+  let catalogue = $state<SearchPart | null>(null);
+  let pending: AbortController | undefined;
+  // Text whose catalogue search is still running, if any.
+  let searchingFor = $state<string | null>(null);
+  const searching = $derived(
+    searchingFor !== null && searchingFor === query.trim(),
+  );
   let order = $state<Source[]>([...sources]);
   let enabled = $state<Source[]>([...sources]);
   let favorites = $state<string[]>([]);
@@ -152,7 +162,7 @@
     saveSources(order, enabled);
   }
   onDestroy(() => {
-    clearTimeout(timer);
+    pending?.abort();
     request++;
   });
 
@@ -188,26 +198,54 @@
     }
   }
 
+  /** Narrow what is shown to the new text at once, then replace it as the
+   * personal (milliseconds) and catalogue searches answer. */
   function search() {
-    clearTimeout(timer);
+    pending?.abort();
     recommendation = null;
     classifierMessage = '';
     classifierReport = null;
-    const current = ++request;
-    results = null;
+    request++;
     error = '';
     onInput();
-    if (!query.trim() || (!barcode && !enabled.length)) return;
-    timer = setTimeout(async () => {
-      try {
-        const found = await api<Results>(
-          `/foods/search?complete_macros=true&q=${encodeURIComponent(query.trim())}&sources=${encodeURIComponent(enabled.join(','))}&${foodTimeQuery(time)}`,
-        );
-        if (current === request) results = found;
-      } catch {
-        if (current === request) error = 'Search failed';
+    const text = query.trim();
+    if (!text || (!barcode && !enabled.length)) {
+      personal = null;
+      catalogue = null;
+      searchingFor = null;
+      results = null;
+      return;
+    }
+    const { signal } = (pending = new AbortController());
+    searchingFor = text;
+    results = liveResults(text, personal, catalogue);
+    void load('personal', text, signal);
+    void load('catalogue', text, signal);
+  }
+
+  async function load(
+    scope: 'personal' | 'catalogue',
+    text: string,
+    signal: AbortSignal,
+  ) {
+    try {
+      const found = await api<Results>(
+        `/foods/search/${scope}?complete_macros=true&q=${encodeURIComponent(text)}&sources=${encodeURIComponent(enabled.join(','))}&${foodTimeQuery(time)}`,
+        { signal },
+      );
+      // A parent may also reset the text without a new search.
+      if (signal.aborted || text !== query.trim()) return;
+      if (scope === 'personal') personal = { text, results: found };
+      else {
+        catalogue = { text, results: found };
+        searchingFor = null;
       }
-    }, 250);
+      results = liveResults(text, personal, catalogue);
+    } catch {
+      if (signal.aborted) return;
+      error = 'Search failed';
+      if (scope === 'catalogue') searchingFor = null;
+    }
   }
 </script>
 
@@ -261,6 +299,7 @@
   {/if}
 {/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if showResults && searching}<p role="status">Searching food databases…</p>{/if}
 {#if showResults && results}
   <label
     ><input type="checkbox" bind:checked={showMacros} /> Show macros per 100 g</label
@@ -348,7 +387,7 @@
       </section>
     {/if}
   {/each}
-  {#if ![...results.custom, ...results.common, ...results.branded].some((food) => barcode || (enabled.includes(food.source as Source) && !hidden.includes(food.id)))}
+  {#if !searching && ![...results.custom, ...results.common, ...results.branded].some((food) => barcode || (enabled.includes(food.source as Source) && !hidden.includes(food.id)))}
     <p>
       {barcode
         ? 'No barcode match. Try a name search or create a custom food.'

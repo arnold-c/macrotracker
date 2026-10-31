@@ -7,6 +7,19 @@ it('shows macros by default for manual food searches and replacement searches', 
   expect(source).toContain('Show macros per 100 g');
 });
 
+it('searches personal foods and the catalogue on every keystroke', () => {
+  const search = source
+    .split('function search()')[1]
+    .split('async function load')[0];
+  expect(search).toContain('pending?.abort()');
+  expect(search).toContain('results = liveResults(text, personal, catalogue)');
+  expect(search).toContain("void load('personal', text, signal)");
+  expect(search).toContain("void load('catalogue', text, signal)");
+  expect(search).not.toContain('setTimeout');
+  expect(source).toContain('`/foods/search/${scope}?complete_macros=true');
+  expect(source).toContain('{#if !searching && ![...results.custom');
+});
+
 it('hides suggestions in place and searches again only when restoring', () => {
   const updateHidden = source
     .split('async function updateHidden')[1]
