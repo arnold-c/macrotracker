@@ -43,7 +43,6 @@ fn food_search_timings() {
         start.elapsed()
     });
     let (counts, near) = bench.time(|conn| diary::time_use_counts(conn, &user, minute).unwrap());
-    let near: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&near).unwrap();
     println!("{:<34}{open}", "open connection");
     println!(
         "{:<34}{counts}  [{} foods near {time}; runs once per source]",

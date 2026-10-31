@@ -253,8 +253,12 @@ pub fn clock_distance(a: u16, b: u16) -> u16 {
 
 /// Counts include imported diary entries, but never deleted entries or
 /// another user's history. Midnight wraps, so 23:30 is near 00:30.
-pub fn time_use_counts(conn: &Connection, user_id: &str, minute: u16) -> Result<String> {
-    let mut counts = std::collections::BTreeMap::<String, usize>::new();
+pub fn time_use_counts(
+    conn: &Connection,
+    user_id: &str,
+    minute: u16,
+) -> Result<std::collections::BTreeMap<String, u64>> {
+    let mut counts = std::collections::BTreeMap::<String, u64>::new();
     let mut stmt = conn.prepare_cached("SELECT food_id,eaten_at,time_zone FROM log_entries WHERE user_id=?1 AND deleted_at IS NULL")?;
     let rows = stmt.query_map([user_id], |row| {
         Ok((
@@ -269,7 +273,7 @@ pub fn time_use_counts(conn: &Connection, user_id: &str, minute: u16) -> Result<
             *counts.entry(food).or_default() += 1;
         }
     }
-    serde_json::to_string(&counts).map_err(|_| Error::InvalidQuery)
+    Ok(counts)
 }
 
 #[derive(Clone, Copy)]

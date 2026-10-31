@@ -355,6 +355,28 @@ pub fn restore_search_foods(conn: &Connection, user_id: &str) -> Result<()> {
     Ok(())
 }
 
+/// SQL that is true when food `f` records all four core macros, explicit
+/// zeros included; logging searches require them.
+macro_rules! has_core_macros_sql {
+    () => {
+        "(SELECT count(DISTINCT nutrient_key) FROM food_nutrients
+          WHERE food_id=f.id AND nutrient_key IN ('energy','protein','carbohydrate','fat')
+            AND amount_per_100g >= 0) = 4"
+    };
+}
+
+/// SQL search group of food `f`: 0 personal (custom, recipe, import),
+/// 1 common catalogue, 2 branded catalogue.
+macro_rules! search_category_sql {
+    () => {
+        "(CASE WHEN f.source IN ('custom', 'recipe', 'import') THEN 0
+               WHEN f.source = 'off' OR (f.source = 'usda' AND
+                 (f.catalogue = 'branded' OR (f.catalogue IS NULL AND
+                 (f.brand IS NOT NULL OR EXISTS (SELECT 1 FROM barcodes b WHERE b.food_id = f.id)))))
+                 THEN 2 ELSE 1 END)"
+    };
+}
+
 /// Search results split into custom, common and branded foods.
 #[derive(Debug, Default, PartialEq)]
 pub struct SearchGroups {
@@ -408,7 +430,10 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
         return Ok(SearchGroups::default());
     };
     let time_counts = match minute {
-        Some(minute) => crate::diary::time_use_counts(conn, user_id, minute)?,
+        Some(minute) => {
+            serde_json::to_string(&crate::diary::time_use_counts(conn, user_id, minute)?)
+                .map_err(|_| rusqlite::Error::InvalidQuery)?
+        }
         None => "{}".into(),
     };
     let filter = sources.join(",");
@@ -418,7 +443,7 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
         .unwrap_or_default()
         .to_lowercase();
     let mut groups = SearchGroups::default();
-    let mut stmt = conn.prepare_cached(
+    let mut stmt = conn.prepare_cached(concat!(
         "SELECT f.id, f.name, f.brand, f.source,
                 COALESCE(history.uses, 0), COALESCE(time_history.value, 0), history.last_used
          FROM foods_fts JOIN foods f ON f.seq = foods_fts.rowid
@@ -430,14 +455,12 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
          WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL AND f.library_hidden=0 AND (f.user_id IS NULL OR f.user_id=?5)
            AND NOT EXISTS (SELECT 1 FROM hidden_search_foods hidden WHERE hidden.user_id=?5 AND hidden.food_id=f.id)
            AND (?6 = '' OR instr(',' || ?6 || ',', ',' || f.source || ',') > 0)
-           AND (?8 = 0 OR (SELECT count(DISTINCT nutrient_key) FROM food_nutrients
-                WHERE food_id=f.id AND nutrient_key IN ('energy','protein','carbohydrate','fat')
-                  AND amount_per_100g >= 0) = 4)
-           AND (CASE WHEN f.source IN ('custom', 'recipe', 'import') THEN 0
-                     WHEN f.source = 'off' OR (f.source = 'usda' AND
-                       (f.catalogue = 'branded' OR (f.catalogue IS NULL AND
-                       (f.brand IS NOT NULL OR EXISTS (SELECT 1 FROM barcodes b WHERE b.food_id = f.id)))))
-                       THEN 2 ELSE 1 END) = ?2
+           AND (?8 = 0 OR ",
+        has_core_macros_sql!(),
+        ")
+           AND ",
+        search_category_sql!(),
+        " = ?2
          ORDER BY (favorite.food_id IS NOT NULL) DESC,
                   COALESCE(time_history.value, 0) DESC,
                   (history.uses IS NOT NULL) DESC,
@@ -447,8 +470,8 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
                    OR lower(f.name) LIKE ?3 || ' %') DESC,
                   CASE WHEN f.source = 'cnf' THEN 0 ELSE 1 END,
                   length(f.name), bm25(foods_fts, 10.0, 2.0, 1.0)
-         LIMIT ?4",
-    )?;
+         LIMIT ?4"
+    ))?;
     for (category, destination) in [
         (0, &mut groups.custom),
         (1, &mut groups.common),
