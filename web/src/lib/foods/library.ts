@@ -4,6 +4,17 @@ export const categories = [
   { source: 'custom', label: 'Custom foods', create: '/custom-food' },
   { source: 'import', label: 'Imported foods', create: null },
 ] as const;
+/** A Library overview row: serving macros, diary usage and search exclusion. */
+export type LibraryFood = Food & {
+  usage_count: number;
+  last_used_date: string | null;
+  hidden_from_search: boolean;
+  serving: {
+    label: string;
+    grams: number;
+    nutrients: Record<string, number>;
+  };
+};
 export function filterLibraryFoods<T extends Pick<Food, 'name' | 'brand'>>(
   foods: T[],
   query: string,
@@ -43,6 +54,23 @@ export function libraryUsageLabel(food: {
 }): string {
   const count = food.usage_count;
   return `Used ${count} ${count === 1 ? 'time' : 'times'} · ${food.last_used_date ? `Last used: ${food.last_used_date}` : 'Never logged'}`;
+}
+
+/** Confirms a single-food Ignore or Undo Ignore in a Library list. */
+export function searchVisibilityNotice(name: string, restoring: boolean): string {
+  return restoring
+    ? `${name} restored to the main list and future searches.`
+    : `${name} ignored in future searches. Use Undo Ignore in Ignored items to restore it.`;
+}
+
+const databaseSources: Record<string, string> = {
+  cnf: 'Canadian Nutrient File',
+  usda: 'USDA FoodData Central',
+  off: 'Open Food Facts',
+};
+/** Reference catalogue provenance for logged database foods. */
+export function databaseSourceLabel(source: string): string {
+  return databaseSources[source] ?? source.toUpperCase();
 }
 
 export function toggleLibraryView(expandedIds: string[], id: string): string[] {

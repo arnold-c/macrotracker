@@ -2,8 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import SearchVisibilityAction from './SearchVisibilityAction.svelte';
 import source from './LibrarySection.svelte?raw';
+import item from './LibraryFoodItem.svelte?raw';
+import databasePage from '../../routes/library/database/+page.svelte?raw';
+import libraryIndex from '../../routes/library/+page.svelte?raw';
 import editor from '../../routes/custom-food/+page.svelte?raw';
-import { bulkActionConfirmation, libraryUsageLabel } from './library';
+import {
+  bulkActionConfirmation,
+  databaseSourceLabel,
+  libraryUsageLabel,
+  searchVisibilityNotice,
+} from './library';
 
 describe('library bulk actions', () => {
   it('offers selection in every category and keeps actions at the top while scrolling', () => {
@@ -19,7 +27,8 @@ describe('library bulk actions', () => {
     );
     expect(source).toContain("applyBulkAction('delete')");
     expect(source).toContain("applyBulkAction('hide')");
-    expect(source).toContain('<LibraryFoodView {food} />');
+    expect(source).toContain('<LibraryFoodItem');
+    expect(item).toContain('<LibraryFoodView {food} />');
   });
 
   it('confirms a stable selection and clears it only on successful atomic changes', () => {
@@ -104,7 +113,13 @@ describe('per-item search exclusion', () => {
     expect(action).toContain("restoring ? 'DELETE' : 'PUT'");
     expect(action).not.toContain('selected');
     expect(action).not.toContain('confirm(');
-    expect(action).toContain('restored to the main list and future searches');
+    expect(action).toContain('searchVisibilityNotice(food.name, restoring)');
+    expect(searchVisibilityNotice('Bread', true)).toBe(
+      'Bread restored to the main list and future searches.',
+    );
+    expect(searchVisibilityNotice('Bread', false)).toContain(
+      'Use Undo Ignore in Ignored items',
+    );
   });
 
   it('offers bulk undo only for selected ignored items', () => {
@@ -140,7 +155,7 @@ describe('folded ignored section', () => {
     expect(source).toContain('partitionLibraryFoods(foods)');
     expect(source).toContain('filterLibraryFoods(groups.active, query)');
     expect(source).toContain('filterLibraryFoods(groups.ignored, query)');
-    expect(source).toContain('<li class="card">');
+    expect(item).toContain('<li class="card">');
     expect(source).not.toContain('class:ignored-food');
     expect(source).not.toContain('.ignored-food {');
     expect(source).toContain('border-color: #3976b8;');
@@ -174,7 +189,28 @@ describe('library usage', () => {
     expect(
       libraryUsageLabel({ usage_count: 42, last_used_date: '2026-02-04' }),
     ).toBe('Used 42 times · Last used: 2026-02-04');
-    expect(source).toContain('{libraryUsageLabel(food)}');
-    expect(source).toContain('food.hidden_from_search');
+    expect(item).toContain('{libraryUsageLabel(food)}');
+    expect(item).toContain('food.hidden_from_search');
+  });
+});
+
+describe('database foods', () => {
+  it('names reference catalogues and falls back to the raw source', () => {
+    expect(databaseSourceLabel('cnf')).toBe('Canadian Nutrient File');
+    expect(databaseSourceLabel('usda')).toBe('USDA FoodData Central');
+    expect(databaseSourceLabel('off')).toBe('Open Food Facts');
+    expect(databaseSourceLabel('other')).toBe('OTHER');
+  });
+
+  it('lists logged catalogue foods read-only apart from search exclusion', () => {
+    expect(libraryIndex).toContain('href="/library/database"');
+    expect(databasePage).toContain("api<{ foods: LibraryFood[] }>('/library/database')");
+    expect(databasePage).toContain('<LibraryFoodItem');
+    expect(databasePage).toContain('{databaseSourceLabel(food.source)}');
+    expect(databasePage).toContain('onclick={() => toggleIgnore(food)}');
+    expect(databasePage).toContain('searchVisibilityNotice(food.name, restoring)');
+    expect(databasePage).toContain('partitionLibraryFoods(foods)');
+    expect(databasePage).not.toContain('bind:group={selected}');
+    expect(databasePage).not.toContain('/library/foods/');
   });
 });

@@ -35,26 +35,59 @@ pub struct UsageSummary {
     pub last_used_date: Option<String>,
 }
 
-/// Diary use, not recipe membership. The latest entry supplies its recorded
-/// local date; deleted entries and other owners never contribute.
-pub fn usage_summaries(
+/// Owned, visible Library definitions.
+const LIBRARY_SCOPE: &str =
+    "f.user_id=?1 AND f.source IN ('custom','recipe','import') AND f.library_hidden=0";
+
+/// Live foods in `scope` that this owner has logged, by name. Diary use, not
+/// recipe membership: the latest entry supplies its recorded local date;
+/// deleted entries and other owners never contribute.
+fn used_foods(
     conn: &Connection,
     user: &str,
-) -> Result<std::collections::HashMap<String, UsageSummary>> {
-    conn.prepare_cached(
+    scope: &str,
+) -> Result<Vec<(FoodSummary, UsageSummary)>> {
+    conn.prepare_cached(&format!(
         "WITH usage AS (
             SELECT e.food_id,e.local_date,
                 count(*) OVER (PARTITION BY e.food_id) AS uses,
                 row_number() OVER (PARTITION BY e.food_id ORDER BY e.eaten_at DESC,e.id DESC) AS latest
             FROM log_entries e JOIN foods f ON f.id=e.food_id
-            WHERE e.user_id=?1 AND e.deleted_at IS NULL AND f.user_id=?1
-                AND f.source IN ('custom','recipe','import') AND f.library_hidden=0 AND f.deleted_at IS NULL
-        ) SELECT food_id,uses,local_date FROM usage WHERE latest=1",
-    )?
-    .query_map([user], |row| Ok((row.get(0)?, UsageSummary {
-        usage_count: row.get(1)?, last_used_date: row.get(2)?,
-    })))?
+            WHERE e.user_id=?1 AND e.deleted_at IS NULL AND f.deleted_at IS NULL AND {scope}
+        ) SELECT f.id,f.name,f.brand,f.source,u.uses,u.local_date
+        FROM usage u JOIN foods f ON f.id=u.food_id WHERE u.latest=1 ORDER BY f.name,f.id"
+    ))?
+    .query_map([user], |row| {
+        Ok((
+            FoodSummary {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                brand: row.get(2)?,
+                source: row.get(3)?,
+            },
+            UsageSummary {
+                usage_count: row.get(4)?,
+                last_used_date: row.get(5)?,
+            },
+        ))
+    })?
     .collect()
+}
+
+pub fn usage_summaries(
+    conn: &Connection,
+    user: &str,
+) -> Result<std::collections::HashMap<String, UsageSummary>> {
+    Ok(used_foods(conn, user, LIBRARY_SCOPE)?
+        .into_iter()
+        .map(|(food, usage)| (food.id, usage))
+        .collect())
+}
+
+/// Shared reference-catalogue foods (CNF, USDA, Open Food Facts) this owner
+/// has logged; recipes, custom and diary-imported foods are owned instead.
+pub fn database_foods(conn: &Connection, user: &str) -> Result<Vec<(FoodSummary, UsageSummary)>> {
+    used_foods(conn, user, "f.user_id IS NULL")
 }
 
 #[derive(Clone, Copy, serde::Deserialize)]
@@ -377,6 +410,70 @@ mod tests {
             super::usage_summaries(&conn, "owner").unwrap()["food"].usage_count,
             3
         );
+    }
+
+    #[test]
+    fn database_foods_are_live_logged_catalogue_foods_only() {
+        let conn = crate::open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO users(id) VALUES ('owner'),('other');
+            INSERT INTO foods(id,user_id,source,name,brand,deleted_at) VALUES
+                ('cnf',NULL,'cnf','Banana',NULL,NULL),('usda',NULL,'usda','Apple','Farm',NULL),
+                ('off',NULL,'off','Cereal','Brand',NULL),('unused',NULL,'cnf','Unused',NULL,NULL),
+                ('removed',NULL,'cnf','Removed',NULL,'gone'),('other-only',NULL,'cnf','Other',NULL,NULL),
+                ('custom','owner','custom','Custom',NULL,NULL),('recipe','owner','recipe','Recipe',NULL,NULL),
+                ('import','owner','import','Import',NULL,NULL);
+            INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone,deleted_at) VALUES
+                ('b1','owner','cnf',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC',NULL),
+                ('b2','owner','cnf',1,100,'2026-01-05T12:00:00Z','2026-01-05','UTC',NULL),
+                ('b3','owner','cnf',1,100,'2026-02-01T12:00:00Z','2026-02-01','UTC','gone'),
+                ('a','owner','usda',1,100,'2026-01-02T12:00:00Z','2026-01-02','UTC',NULL),
+                ('c','owner','off',1,100,'2026-01-03T12:00:00Z','2026-01-03','UTC',NULL),
+                ('u','owner','unused',1,100,'2026-01-03T12:00:00Z','2026-01-03','UTC','gone'),
+                ('r','owner','removed',1,100,'2026-01-03T12:00:00Z','2026-01-03','UTC',NULL),
+                ('o','other','other-only',1,100,'2026-01-03T12:00:00Z','2026-01-03','UTC',NULL),
+                ('x1','owner','custom',1,100,'2026-01-03T12:00:00Z','2026-01-03','UTC',NULL),
+                ('x2','owner','recipe',1,100,'2026-01-03T12:00:00Z','2026-01-03','UTC',NULL),
+                ('x3','owner','import',1,100,'2026-01-03T12:00:00Z','2026-01-03','UTC',NULL);").unwrap();
+        let used: Vec<_> = super::database_foods(&conn, "owner")
+            .unwrap()
+            .into_iter()
+            .map(|(food, usage)| {
+                (
+                    food.id,
+                    food.source,
+                    food.brand,
+                    usage.usage_count,
+                    usage.last_used_date,
+                )
+            })
+            .collect();
+        assert_eq!(
+            used,
+            vec![
+                (
+                    "usda".into(),
+                    "usda".into(),
+                    Some("Farm".into()),
+                    1,
+                    Some("2026-01-02".into())
+                ),
+                (
+                    "cnf".into(),
+                    "cnf".into(),
+                    None,
+                    2,
+                    Some("2026-01-05".into())
+                ),
+                (
+                    "off".into(),
+                    "off".into(),
+                    Some("Brand".into()),
+                    1,
+                    Some("2026-01-03".into())
+                ),
+            ]
+        );
+        assert!(super::database_foods(&conn, "nobody").unwrap().is_empty());
     }
 
     #[test]

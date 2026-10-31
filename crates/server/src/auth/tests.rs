@@ -392,6 +392,7 @@ async fn all_data_routes_and_ai_settings_require_authentication() {
         "/api/v1/data/export",
         "/api/v1/data/export/csv",
         "/api/v1/library",
+        "/api/v1/library/database",
         "/api/v1/auth/session",
         "/api/v1/not-a-route",
     ] {

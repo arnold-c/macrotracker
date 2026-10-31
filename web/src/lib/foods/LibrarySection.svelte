@@ -9,8 +9,7 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import AppHeader from '$lib/ui/AppHeader.svelte';
-  import LibraryFoodView from '$lib/foods/LibraryFoodView.svelte';
-  import MacroSummary from '$lib/progress/MacroSummary.svelte';
+  import LibraryFoodItem from '$lib/foods/LibraryFoodItem.svelte';
   import ShareItems from '$lib/foods/ShareItems.svelte';
   import { libraryShareItems } from '$lib/foods/sharing';
   import { api } from '$lib/api';
@@ -24,24 +23,15 @@
     stagedRow,
     toggleLibraryView,
     bulkActionConfirmation,
-    libraryUsageLabel,
+    searchVisibilityNotice,
     type BulkAction,
+    type LibraryFood,
     type StagedItem,
     type StagedRow,
   } from '$lib/foods/library';
 
   let { source }: { source: 'recipe' | 'custom' | 'import' } = $props();
   const category = $derived(categories.find((c) => c.source === source)!);
-  type LibraryFood = Food & {
-    usage_count: number;
-    last_used_date: string | null;
-    hidden_from_search: boolean;
-    serving: {
-      label: string;
-      grams: number;
-      nutrients: Record<string, number>;
-    };
-  };
   let foods = $state<LibraryFood[]>([]);
   let staging = $state<StagedItem[]>([]);
   let rows = $state<Record<string, StagedRow>>({});
@@ -162,9 +152,7 @@
         restoring ? 'DELETE' : 'PUT',
       )
     )
-      actionNotice = restoring
-        ? `${food.name} restored to the main list and future searches.`
-        : `${food.name} ignored in future searches. Use Undo Ignore in Ignored items to restore it.`;
+      actionNotice = searchVisibilityNotice(food.name, restoring);
   }
   async function remove(food: Food) {
     if (
@@ -180,46 +168,23 @@
 {#snippet foodList(items: LibraryFood[], listId: string)}
   <ul id={listId}>
     {#each items as food (food.id)}
-      <li class="card">
-        <div class="library-item-header">
-          <div class="library-item-title">
-            <label class="item-select"
-              ><input
-                type="checkbox"
-                value={food.id}
-                bind:group={selected}
-                disabled={busy}
-                aria-label={`Select ${food.name}`}
-              /> Select</label
-            >
-            <div class="library-name-and-summary">
-              <button
-                type="button"
-                class="library-view-toggle"
-                aria-expanded={expandedIds.includes(food.id)}
-                aria-controls={`library-view-${food.id}`}
-                onclick={() =>
-                  (expandedIds = toggleLibraryView(expandedIds, food.id))}
-                >{food.name}</button
-              >
-              <div
-                class="library-serving"
-                aria-label={`${food.serving.label}, ${Number(food.serving.grams.toFixed(1))} g`}
-              >
-                <small
-                  >{food.serving.label} · {Number(
-                    food.serving.grams.toFixed(1),
-                  )} g</small
-                >
-                <MacroSummary values={food.serving.nutrients} />
-              </div>
-            </div>
-            {food.brand || ''}
-            <small class="library-usage">{libraryUsageLabel(food)}</small>
-            {#if food.hidden_from_search}<small class="library-usage"
-                >Ignored in future searches</small
-              >{/if}
-          </div>
+      <LibraryFoodItem
+        {food}
+        expanded={expandedIds.includes(food.id)}
+        ontoggle={() => (expandedIds = toggleLibraryView(expandedIds, food.id))}
+      >
+        {#snippet leading()}
+          <label class="item-select"
+            ><input
+              type="checkbox"
+              value={food.id}
+              bind:group={selected}
+              disabled={busy}
+              aria-label={`Select ${food.name}`}
+            /> Select</label
+          >
+        {/snippet}
+        {#snippet actions()}
           <div class="library-item-actions">
             <EditDeleteAction
               kind="edit"
@@ -241,14 +206,8 @@
             disabled={busy}
             onclick={() => remove(food)}
           />
-        </div>
-        <div
-          id={`library-view-${food.id}`}
-          hidden={!expandedIds.includes(food.id)}
-        >
-          {#if expandedIds.includes(food.id)}<LibraryFoodView {food} />{/if}
-        </div>
-      </li>
+        {/snippet}
+      </LibraryFoodItem>
     {/each}
   </ul>
 {/snippet}
@@ -463,11 +422,6 @@
   .selection-actions button {
     margin: 0;
   }
-  .library-usage {
-    display: block;
-    color: var(--ink-soft);
-    margin-top: 0.25rem;
-  }
   .item-select {
     display: flex;
     align-items: center;
@@ -484,54 +438,11 @@
     width: 100%;
     margin-top: 0.5rem;
   }
-  .library-item-header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    align-items: center;
-    gap: 0.75rem;
-  }
   .library-item-actions {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 0.25rem;
-  }
-  .library-item-title {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .library-name-and-summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem 1.25rem;
-  }
-  .library-serving {
-    min-width: 0;
-  }
-  .library-serving small {
-    display: block;
-    color: var(--ink-soft);
-    font-size: 0.75rem;
-  }
-  .library-view-toggle {
-    padding: 0.25rem 0;
-    margin: 0;
-    border: 0;
-    background: transparent;
-    color: var(--ink);
-    text-align: left;
-    font: inherit;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-  .library-view-toggle:hover {
-    text-decoration: underline;
-    background: transparent;
-  }
-  .library-view-toggle:focus-visible {
-    outline: 2px solid var(--ink);
-    outline-offset: 3px;
   }
   .staging-actions {
     display: grid;

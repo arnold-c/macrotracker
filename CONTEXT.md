@@ -221,6 +221,13 @@ macro targets weekly.
   imported diary entries, but exclude deleted entries, recipe membership and
   other users' logs. The latest eaten timestamp supplies its recorded local
   date, not the browser's current time zone or insertion order.
+- **Database foods** — Library → Database foods lists shared reference
+  catalogue foods (CNF, USDA, Open Food Facts) the signed-in owner has live
+  diary entries for; recipes, custom and imported foods are excluded. Items
+  show their catalogue, serving chips, usage and the read-only inline view.
+  They cannot be edited, deleted, selected or shared from this page; the only
+  action is per-item **Ignore** / **Undo Ignore**, with the same collapsed
+  Ignored items section and name/brand filtering as other Library lists.
 - **Import staging** — durable workbook rows needing correction or
   review, with attention totals by category visible on the Library page.
   Missing mass, ambiguous names, AI failures and automatically reconstructed
