@@ -79,6 +79,16 @@ export function shortcutsFor(path: string): ShortcutGroup[] {
   return shortcutGroups.filter((group) => group.appliesTo(path));
 }
 
+const withoutQuery = (href: string) => href.split('?')[0];
+
+/** Keys that open `target` (ignoring its query) from `path`, if any. */
+export function shortcutKeysFor(target: string, path: string): string[] | null {
+  const entry = shortcutsFor(path)
+    .flatMap((group) => group.shortcuts)
+    .find((shortcut) => shortcut.href && withoutQuery(shortcut.href('')) === withoutQuery(target));
+  return entry?.keys ?? null;
+}
+
 /** A destination, `'pending'` while a key sequence is incomplete, or no match. */
 export type ShortcutMatch = { href: string } | 'pending' | null;
 

@@ -733,6 +733,9 @@ week**; support that as well as kg/week.
           Library, Settings or Tutorials (second key within 1.5 s)
         - ? lists the shortcuts available on the current page (also in
           the command palette)
+        - Desktop (wide screen with a pointer) shows key hints beside
+          sidebar links and Add menu items that have a shortcut on the
+          current page
     - Progress plots
         - W brings to weight
         - E brings to expenditure

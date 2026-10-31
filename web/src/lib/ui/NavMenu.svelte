@@ -14,6 +14,7 @@
     ChevronDown,
   } from '@lucide/svelte';
   import AddMenu from './AddMenu.svelte';
+  import ShortcutHint from './ShortcutHint.svelte';
   import { activeSection, needsWeighIn } from './navigation';
   import { api, apiOptional, localDay } from '../api';
   import { checkInDue, type CheckInTarget } from '../progress/weekly-check-in';
@@ -93,6 +94,7 @@
   >
     <Settings size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Settings">Settings</span>
+    <ShortcutHint href="/settings" />
   </a>
   <a
     class="icon-action"
@@ -101,6 +103,7 @@
   >
     <BookOpen size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Diary">Diary</span>
+    <ShortcutHint href="/diary" />
   </a>
   <a
     class="icon-action"
@@ -109,6 +112,7 @@
   >
     <ChartLine size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Progress">Progress</span>
+    <ShortcutHint href="/" />
   </a>
   <div class="goals-with-reminder">
     {#if weeklyReminder}
@@ -126,6 +130,7 @@
     >
       <Target size={22} strokeWidth={1.5} aria-hidden="true" />
       <span class="icon-label" data-label="Goals">Goals &amp; Programs</span>
+      <ShortcutHint href="/goals" />
     </a>
   </div>
   <a
@@ -135,6 +140,7 @@
   >
     <Library size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Library">Library</span>
+    <ShortcutHint href="/library" />
   </a>
   <a
     class="icon-action"
@@ -145,6 +151,7 @@
   >
     <BookOpen size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Help">Tutorials</span>
+    <ShortcutHint href="/tutorials" />
   </a>
   <span class="nav-spacer"></span>
   <div class="add-with-reminder">

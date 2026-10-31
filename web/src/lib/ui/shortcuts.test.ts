@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchShortcut, chartRanges, helpKey, shortcutsFor } from './shortcuts';
+import { matchShortcut, chartRanges, helpKey, shortcutKeysFor, shortcutsFor } from './shortcuts';
 
 const go = (keys: string, path: string, date = '') =>
   matchShortcut(keys.split(' '), path, date);
@@ -54,6 +54,14 @@ describe('shortcut help', () => {
     expect(labels('/macros')).toContain('Move charts to today');
     expect(labels('/diary')).toContain('Previous or next day');
     expect(go(helpKey, '/diary')).toBeNull();
+  });
+  it('finds desktop hints for links, preferring go-to keys', () => {
+    expect(shortcutKeysFor('/diary?date=2026-01-02', '/diary')).toEqual(['G', 'D']);
+    expect(shortcutKeysFor('/', '/library')).toEqual(['G', 'P']);
+    expect(shortcutKeysFor('/foods?date=2026-01-02', '/diary')).toEqual(['A']);
+    expect(shortcutKeysFor('/recipe', '/diary')).toEqual(['R']);
+    // Add-item keys only work in the diary, so other pages show no hint.
+    expect(shortcutKeysFor('/foods', '/library')).toBeNull();
   });
   it('never assigns one key sequence to two destinations on a page', () => {
     for (const path of ['/diary', '/weight', '/library']) {

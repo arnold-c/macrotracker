@@ -8,6 +8,7 @@
     PackagePlus,
     ChefHat,
   } from '@lucide/svelte';
+  import ShortcutHint from './ShortcutHint.svelte';
   let {
     date = '',
     time = '',
@@ -37,25 +38,31 @@
   <div class="add-options">
     <a href={dated('/foods')}
       ><Utensils size={18} strokeWidth={1.5} aria-hidden="true" />Add food to
-      diary</a
+      diary{#if !compact}<ShortcutHint href="/foods" />{/if}</a
     >
     {#if !foodOnly}<a href="/weight/new"
-        ><Scale size={18} strokeWidth={1.5} aria-hidden="true" />Add weigh-in</a
+        ><Scale size={18} strokeWidth={1.5} aria-hidden="true" />Add weigh-in<ShortcutHint
+          href="/weight/new"
+        /></a
       >{/if}
     <a href={dated('/scan')}
       ><ScanBarcode size={18} strokeWidth={1.5} aria-hidden="true" />Scan
-      barcode</a
+      barcode{#if !compact}<ShortcutHint href="/scan" />{/if}</a
     >
     <a href={dated('/describe')}
-      ><Sparkles size={18} strokeWidth={1.5} aria-hidden="true" />Describe food</a
+      ><Sparkles size={18} strokeWidth={1.5} aria-hidden="true" />Describe food{#if !compact}<ShortcutHint
+          href="/describe"
+        />{/if}</a
     >
     {#if !foodOnly}
       <a href={dated('/custom-food')}
         ><PackagePlus size={18} strokeWidth={1.5} aria-hidden="true" />Create
-        custom food</a
+        custom food<ShortcutHint href="/custom-food" /></a
       >
       <a href="/recipe"
-        ><ChefHat size={18} strokeWidth={1.5} aria-hidden="true" />Create recipe</a
+        ><ChefHat size={18} strokeWidth={1.5} aria-hidden="true" />Create recipe<ShortcutHint
+          href="/recipe"
+        /></a
       >
     {/if}
   </div>
