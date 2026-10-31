@@ -31,16 +31,6 @@ impl Problem {
 type Checked<T> = tracker_db::rusqlite::Result<Result<T, Problem>>;
 type Calculation = Checked<WeeklyTarget>;
 
-/// Calculate and accept the week's targets.
-fn calculate(
-    conn: &Connection,
-    user: &str,
-    week: NaiveDate,
-    calculated_on: Option<NaiveDate>,
-) -> Calculation {
-    decide(conn, user, week, calculated_on, Decision::Accepted)
-}
-
 /// Calculate the week's suggestion and save the targets the decision keeps.
 fn decide(
     conn: &Connection,
@@ -334,7 +324,23 @@ pub(super) async fn history(state: Owner) -> Result<Json<Vec<CheckInDecision>>, 
 
 #[cfg(test)]
 mod tests {
-    use super::{Problem, calculate};
+    use super::{Calculation, Problem, decide};
+
+    /// Calculate and accept the week's targets, as the endpoint does by default.
+    fn calculate(
+        conn: &Connection,
+        user: &str,
+        week: NaiveDate,
+        calculated_on: Option<NaiveDate>,
+    ) -> Calculation {
+        decide(
+            conn,
+            user,
+            week,
+            calculated_on,
+            tracker_db::goals::Decision::Accepted,
+        )
+    }
     use crate::reporting::target_for_day_at;
     use axum::http::StatusCode;
     use chrono::NaiveDate;
