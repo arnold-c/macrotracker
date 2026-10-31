@@ -388,6 +388,8 @@ async fn all_data_routes_and_ai_settings_require_authentication() {
         "/api/v1/diary?date=2026-01-01",
         "/api/v1/weigh-ins",
         "/api/v1/foods/search?q=milk",
+        "/api/v1/foods/search/personal?q=milk",
+        "/api/v1/foods/search/catalogue?q=milk",
         "/api/v1/ai/keys",
         "/api/v1/data/export",
         "/api/v1/data/export/csv",

@@ -5,6 +5,8 @@ use axum::{
     extract::FromRequestParts,
     http::{StatusCode, request::Parts},
 };
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tracker_db::rusqlite::Connection;
 
 /// Standard empty response for owner-scoped mutations.
@@ -81,6 +83,45 @@ impl Owner {
     ) -> Result<T, StatusCode> {
         let Self { database, user_id } = self;
         with_db(AppState { database }, move |conn| query(conn, &user_id)).await
+    }
+
+    /// Like `db`, for read-only queries whose result is useless once the
+    /// client has gone: dropping the request, as when a browser aborts a
+    /// superseded search, interrupts the running SQLite statement.
+    pub(crate) async fn interruptible_db<T: Send + 'static>(
+        self,
+        query: impl FnOnce(
+            &mut tracker_db::rusqlite::Connection,
+            &str,
+        ) -> tracker_db::rusqlite::Result<T>
+        + Send
+        + 'static,
+    ) -> Result<T, StatusCode> {
+        let request = CancelOnDrop::default();
+        let cancelled = request.0.clone();
+        self.db(move |conn, user_id| {
+            conn.progress_handler(
+                CANCEL_CHECK_STEPS,
+                Some(move || cancelled.load(Ordering::Relaxed)),
+            );
+            query(conn, user_id)
+        })
+        .await
+    }
+}
+
+/// SQLite virtual-machine steps between cancellation checks.
+const CANCEL_CHECK_STEPS: std::ffi::c_int = 1_000;
+
+/// Flags cancellation when dropped, including when a request future is
+/// dropped before its blocking query finishes. A flag, unlike
+/// `sqlite3_interrupt`, also stops a statement that has not started yet.
+#[derive(Default)]
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
     }
 }
 
@@ -185,6 +226,37 @@ mod tests {
         routing::get,
     };
     use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn dropping_an_interruptible_query_stops_sqlite() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("tracker.sqlite");
+        drop(tracker_db::open(&database).unwrap());
+        let owner = Owner {
+            database: database.into(),
+            user_id: "owner".into(),
+        };
+        let (started, running) = tokio::sync::oneshot::channel();
+        let (finished, outcome) = tokio::sync::oneshot::channel();
+        let request = tokio::spawn(owner.interruptible_db(move |conn, _| {
+            started.send(()).unwrap();
+            let endless = conn.query_row(
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n)
+                 SELECT count(*) FROM n",
+                [],
+                |row| row.get::<_, i64>(0),
+            );
+            finished.send(endless.is_err()).unwrap();
+            endless
+        }));
+        running.await.unwrap();
+        request.abort();
+        let interrupted = tokio::time::timeout(std::time::Duration::from_secs(10), outcome)
+            .await
+            .expect("the dropped request stops its query")
+            .unwrap();
+        assert!(interrupted);
+    }
 
     #[test]
     fn found_status_mapping_preserves_empty_success_and_missing_statuses() {

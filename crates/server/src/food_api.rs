@@ -69,6 +69,17 @@ struct SearchResponse {
     usage: std::collections::HashMap<String, (u64, u64, Option<String>)>,
 }
 
+impl From<foods::SearchGroups> for SearchResponse {
+    fn from(found: foods::SearchGroups) -> Self {
+        Self {
+            custom: found.custom.into_iter().map(Food::from).collect(),
+            common: found.common.into_iter().map(Food::from).collect(),
+            branded: found.branded.into_iter().map(Food::from).collect(),
+            usage: found.usage,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct SearchParams {
     q: String,
@@ -78,46 +89,108 @@ struct SearchParams {
     complete_macros: Option<bool>,
 }
 
+const SEARCH_SOURCES: [&str; 6] = ["usda", "cnf", "off", "custom", "recipe", "import"];
+
+/// A validated search request. Sources keep the caller's order; omitted
+/// sources mean all of them.
+struct Search {
+    text: String,
+    limit: usize,
+    sources: Vec<String>,
+    minute: Option<u16>,
+    complete_macros: bool,
+}
+
+impl TryFrom<SearchParams> for Search {
+    type Error = StatusCode;
+    fn try_from(params: SearchParams) -> Result<Self, StatusCode> {
+        let minute = params
+            .time
+            .as_deref()
+            .map(|time| tracker_db::diary::clock_minute(time).ok_or(StatusCode::BAD_REQUEST))
+            .transpose()?;
+        let sources: Vec<String> = match params.sources {
+            Some(list) => list
+                .split(',')
+                .filter(|source| !source.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            None => SEARCH_SOURCES.map(str::to_owned).to_vec(),
+        };
+        if sources
+            .iter()
+            .any(|source| !SEARCH_SOURCES.contains(&source.as_str()))
+        {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+        Ok(Self {
+            text: params.q,
+            limit: params.limit.unwrap_or(20).clamp(1, 50),
+            sources,
+            minute,
+            complete_macros: params.complete_macros.unwrap_or(false),
+        })
+    }
+}
+
+type SearchFn = fn(
+    &tracker_db::rusqlite::Connection,
+    &foods::SearchQuery<'_>,
+) -> tracker_db::rusqlite::Result<foods::SearchGroups>;
+
+/// Runs one search; a superseded search the browser aborts stops early.
+/// An explicitly empty source list finds nothing rather than everything.
+async fn respond(
+    state: Owner,
+    params: SearchParams,
+    run: SearchFn,
+) -> Result<Json<SearchResponse>, StatusCode> {
+    let search = Search::try_from(params)?;
+    let found = state
+        .interruptible_db(move |conn, user_id| {
+            let sources: Vec<&str> = search.sources.iter().map(String::as_str).collect();
+            if sources.is_empty() {
+                return Ok(foods::SearchGroups::default());
+            }
+            run(
+                conn,
+                &foods::SearchQuery {
+                    sources: &sources,
+                    minute: search.minute,
+                    complete_macros: search.complete_macros,
+                    ..foods::SearchQuery::new(user_id, &search.text, search.limit)
+                },
+            )
+        })
+        .await?;
+    Ok(Json(found.into()))
+}
+
+/// Personal and catalogue foods together, history first.
 async fn search(
     state: Owner,
     Query(params): Query<SearchParams>,
 ) -> Result<Json<SearchResponse>, StatusCode> {
-    let minute = params
-        .time
-        .as_deref()
-        .map(|time| tracker_db::diary::clock_minute(time).ok_or(StatusCode::BAD_REQUEST))
-        .transpose()?;
-    let limit = params.limit.unwrap_or(20).clamp(1, 50);
-    let sources = params
-        .sources
-        .unwrap_or_else(|| "usda,cnf,off,custom,recipe,import".into());
-    let selected: Vec<_> = sources.split(',').filter(|s| !s.is_empty()).collect();
-    if selected
-        .iter()
-        .any(|source| !["custom", "recipe", "import", "usda", "cnf", "off"].contains(source))
-    {
-        return Err(StatusCode::BAD_REQUEST);
-    }
-    let found = state
-        .db(move |conn, user_id| {
-            let selected: Vec<_> = sources.split(',').filter(|s| !s.is_empty()).collect();
-            foods::search_each_source(
-                conn,
-                &foods::SearchQuery {
-                    minute,
-                    complete_macros: params.complete_macros.unwrap_or(false),
-                    ..foods::SearchQuery::new(user_id, &params.q, limit)
-                },
-                &selected,
-            )
-        })
-        .await?;
-    Ok(Json(SearchResponse {
-        custom: found.custom.into_iter().map(Food::from).collect(),
-        common: found.common.into_iter().map(Food::from).collect(),
-        branded: found.branded.into_iter().map(Food::from).collect(),
-        usage: found.usage,
-    }))
+    respond(state, params, |conn, search| {
+        foods::search_each_source(conn, search, search.sources)
+    })
+    .await
+}
+
+/// The owner's logged, favourited and own foods only: fast for any text.
+async fn search_personal(
+    state: Owner,
+    Query(params): Query<SearchParams>,
+) -> Result<Json<SearchResponse>, StatusCode> {
+    respond(state, params, tracker_db::personal_search::search).await
+}
+
+/// Reference catalogue foods only, ranked by text without history.
+async fn search_catalogue(
+    state: Owner,
+    Query(params): Query<SearchParams>,
+) -> Result<Json<SearchResponse>, StatusCode> {
+    respond(state, params, tracker_db::catalogue_search::search).await
 }
 
 async fn list_hidden_search_foods(state: Owner) -> Result<Json<Vec<String>>, StatusCode> {
@@ -438,6 +511,8 @@ pub(crate) fn route() -> Router<AppState> {
     Router::new()
         .route("/api/v1/nutrients", get(nutrient_definitions))
         .route("/api/v1/foods/search", get(search))
+        .route("/api/v1/foods/search/personal", get(search_personal))
+        .route("/api/v1/foods/search/catalogue", get(search_catalogue))
         .route(
             "/api/v1/foods/search/hidden",
             get(list_hidden_search_foods).delete(restore_search_foods),
@@ -529,6 +604,66 @@ mod tests {
                 .id,
             "a"
         );
+    }
+
+    #[tokio::test]
+    async fn personal_and_catalogue_searches_split_owned_history_from_the_catalogue() {
+        use axum::{
+            body::Body,
+            http::{Request, StatusCode},
+        };
+        use serde_json::Value;
+        use tower::ServiceExt;
+        let (_dir, database, conn) = crate::fixtures::database(&["user", "other"]);
+        conn.execute_batch(
+            "INSERT INTO foods(id,user_id,source,name) VALUES
+            ('logged',NULL,'cnf','Banana, raw'),('catalogue',NULL,'off','Banana chips'),
+            ('own','user','custom','Banana smoothie'),('foreign','other','custom','Banana muffin');
+            INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
+            VALUES ('entry','user','logged',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC');",
+        )
+        .unwrap();
+        let router = crate::request_context::fixture_app(Owner {
+            database: database.into(),
+            user_id: "user".into(),
+        });
+        let get = |uri: &'static str| {
+            let router = router.clone();
+            async move {
+                let response = router
+                    .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                    .await
+                    .unwrap();
+                let status = response.status();
+                let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+            }
+        };
+        let ids = |body: &Value| -> Vec<String> {
+            ["custom", "common", "branded"]
+                .into_iter()
+                .flat_map(|group| body[group].as_array().unwrap().clone())
+                .map(|food| food["id"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let (status, personal) = get("/api/v1/foods/search/personal?q=ban&time=12:00").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(ids(&personal), ["own", "logged"]);
+        assert_eq!(personal["usage"]["logged"][0], 1);
+        let (status, catalogue) = get("/api/v1/foods/search/catalogue?q=ban&time=12:00").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(ids(&catalogue), ["logged", "catalogue"]);
+        assert_eq!(catalogue["usage"], serde_json::json!({}));
+        let (_, nothing) = get("/api/v1/foods/search/personal?q=ban&sources=").await;
+        assert!(ids(&nothing).is_empty());
+        for uri in [
+            "/api/v1/foods/search/personal?q=ban&sources=bogus",
+            "/api/v1/foods/search/catalogue?q=ban&time=25:00",
+        ] {
+            assert_eq!(get(uri).await.0, StatusCode::BAD_REQUEST, "{uri}");
+        }
     }
 
     #[tokio::test]
