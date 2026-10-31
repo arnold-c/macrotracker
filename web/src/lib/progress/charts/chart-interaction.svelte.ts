@@ -1,8 +1,8 @@
 import { resizeWindow, shiftWindow, zoomWindow } from './chart-window';
+import { rangeDays, type PresetRange } from './chart-ranges';
 
 export type DateWindow = { start: number; end: number } | null;
-export type ChartRange =
-  '1W' | '2W' | '1M' | '3M' | '6M' | '1Y' | 'All time' | 'Custom';
+export type ChartRange = PresetRange | 'Custom';
 export type ChartView = {
   range: ChartRange;
   selectedEnd: string;
@@ -28,9 +28,7 @@ export function initialChartView(
 const dayMs = 86400000;
 const timestamp = (date: string) => Date.parse(`${date}T00:00:00Z`);
 const format = (time: number) => new Date(time).toISOString().slice(0, 10);
-const days: Record<string, number> = {
-  '1W': 7, '2W': 14, '1M': 30, '3M': 90, '6M': 180, '1Y': 365,
-};
+const days: Record<string, number> = rangeDays;
 
 interface Options {
   today: string;

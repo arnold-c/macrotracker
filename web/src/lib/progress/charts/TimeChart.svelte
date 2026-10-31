@@ -13,6 +13,7 @@
   import { wheelZoomScale } from '$lib/progress/charts/chart-window';
   import { pointRuns, withNeighbours } from '$lib/progress/charts/chart-lines';
   import { periodChanges } from '$lib/progress/charts/chart-change';
+  import type { PresetRange } from '$lib/progress/charts/chart-ranges';
   import {
     formatValue,
     tooltipRows,
@@ -55,8 +56,8 @@
     endDate?: string;
     sharedWindow?: DateWindow;
   } = $props();
-  const ranges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
-  type Range = (typeof ranges)[number];
+  const ranges = chartRanges;
+  type Range = PresetRange;
   // Capture caller-owned visit/defaults once, not on subsequent prop updates.
   const session = untrack(() => viewSession);
   const savedView = session?.view;

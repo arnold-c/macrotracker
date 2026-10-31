@@ -1,6 +1,7 @@
 import { isProgressOverview, isProgressReport } from '../progress/progress-chart-view';
+import { chartRanges } from '../progress/charts/chart-ranges';
 
-export const chartRanges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
+export { chartRanges };
 
 /** Opens the shortcut help for the current page. */
 export const helpKey = '?';
