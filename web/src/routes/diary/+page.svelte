@@ -934,7 +934,7 @@
                   or start a program with a confirmed prior.</small
                 >{/if}
             </div>
-            {#if summary.diary.entry_count > 0 && date < localDay(new Date())}
+            {#if summary.diary.entry_count > 0 && date <= localDay(new Date())}
               <button
                 class="quiet"
                 onclick={() => setIncomplete(!summary!.diary.incomplete)}
@@ -943,10 +943,6 @@
                   ? 'Marked incomplete · Undo'
                   : 'Mark day incomplete'}
               </button>
-            {:else if date === localDay(new Date())}
-              <small
-                >Today’s log is provisional; it will count after today.</small
-              >
             {/if}
           </div>
         </div>

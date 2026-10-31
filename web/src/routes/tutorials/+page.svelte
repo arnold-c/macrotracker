@@ -54,6 +54,8 @@
       <p>
         Today's log is provisional and contributes to expenditure inference
         after today. Missing or incomplete days are not treated as zero intake.
+        If you will not finish logging a day, including today, use Mark day
+        incomplete in the diary summary so it is excluded.
       </p>
       <a href="/diary">Open diary</a>
     </section>
