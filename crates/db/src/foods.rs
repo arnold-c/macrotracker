@@ -243,6 +243,15 @@ pub fn fts_query(input: &str) -> Option<String> {
     (!terms.is_empty()).then(|| terms.join(" "))
 }
 
+/// The lowercase first word, for ranking names that lead with it.
+pub(crate) fn first_search_word(input: &str) -> String {
+    input
+        .split(|c: char| !c.is_alphanumeric())
+        .find(|word| !word.is_empty())
+        .unwrap_or_default()
+        .to_lowercase()
+}
+
 /// Full-text search over food names, brands and aliases, best match first.
 ///
 /// Ranking: foods whose name *starts with* the first search word ("Egg,
@@ -252,11 +261,7 @@ pub fn search_foods(conn: &Connection, input: &str, limit: usize) -> Result<Vec<
     let Some(query) = fts_query(input) else {
         return Ok(Vec::new());
     };
-    let first = input
-        .split(|c: char| !c.is_alphanumeric())
-        .find(|word| !word.is_empty())
-        .unwrap_or_default()
-        .to_lowercase();
+    let first = first_search_word(input);
     conn.prepare_cached(
         "SELECT f.id, f.name, f.brand, f.source
          FROM foods_fts
@@ -355,6 +360,70 @@ pub fn restore_search_foods(conn: &Connection, user_id: &str) -> Result<()> {
     Ok(())
 }
 
+/// SQL that is true when food `f` records all four core macros, explicit
+/// zeros included; logging searches require them.
+macro_rules! has_core_macros_sql {
+    () => {
+        "(SELECT count(DISTINCT nutrient_key) FROM food_nutrients
+          WHERE food_id=f.id AND nutrient_key IN ('energy','protein','carbohydrate','fat')
+            AND amount_per_100g >= 0) = 4"
+    };
+}
+
+/// SQL search group of food `f`: 0 personal (custom, recipe, import),
+/// 1 common catalogue, 2 branded catalogue.
+macro_rules! search_category_sql {
+    () => {
+        "(CASE WHEN f.source IN ('custom', 'recipe', 'import') THEN 0
+               WHEN f.source = 'off' OR (f.source = 'usda' AND
+                 (f.catalogue = 'branded' OR (f.catalogue IS NULL AND
+                 (f.brand IS NOT NULL OR EXISTS (SELECT 1 FROM barcodes b WHERE b.food_id = f.id)))))
+                 THEN 2 ELSE 1 END)"
+    };
+}
+
+/// SQL conditions every search applies to food `f` before its limits: not
+/// excluded by the owner, from a requested source (any, when the
+/// comma-separated list is empty), and with core macros when required.
+/// Arguments name the owner, sources and complete-macros parameters.
+macro_rules! search_filters_sql {
+    ($owner:literal, $sources:literal, $complete_macros:literal) => {
+        concat!(
+            "NOT EXISTS (SELECT 1 FROM hidden_search_foods hidden
+                         WHERE hidden.user_id=",
+            $owner,
+            " AND hidden.food_id=f.id)
+             AND (",
+            $sources,
+            " = '' OR instr(',' || ",
+            $sources,
+            " || ',', ',' || f.source || ',') > 0)
+             AND (",
+            $complete_macros,
+            " = 0 OR ",
+            $crate::foods::has_core_macros_sql!(),
+            ")"
+        )
+    };
+}
+
+/// SQL true when food `f`'s name leads with the first search word
+/// parameter: "Egg, whole" and "Egg white" for "egg", not "Eggplant".
+macro_rules! leads_with_sql {
+    ($first:literal) => {
+        concat!(
+            "(lower(f.name) = ",
+            $first,
+            " OR lower(f.name) LIKE ",
+            $first,
+            " || ',%' OR lower(f.name) LIKE ",
+            $first,
+            " || ' %')"
+        )
+    };
+}
+pub(crate) use {has_core_macros_sql, leads_with_sql, search_category_sql, search_filters_sql};
+
 /// Search results split into custom, common and branded foods.
 #[derive(Debug, Default, PartialEq)]
 pub struct SearchGroups {
@@ -408,17 +477,16 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
         return Ok(SearchGroups::default());
     };
     let time_counts = match minute {
-        Some(minute) => crate::diary::time_use_counts(conn, user_id, minute)?,
+        Some(minute) => {
+            serde_json::to_string(&crate::diary::time_use_counts(conn, user_id, minute)?)
+                .map_err(|_| rusqlite::Error::InvalidQuery)?
+        }
         None => "{}".into(),
     };
     let filter = sources.join(",");
-    let first = input
-        .split(|c: char| !c.is_alphanumeric())
-        .find(|word| !word.is_empty())
-        .unwrap_or_default()
-        .to_lowercase();
+    let first = first_search_word(input);
     let mut groups = SearchGroups::default();
-    let mut stmt = conn.prepare_cached(
+    let mut stmt = conn.prepare_cached(concat!(
         "SELECT f.id, f.name, f.brand, f.source,
                 COALESCE(history.uses, 0), COALESCE(time_history.value, 0), history.last_used
          FROM foods_fts JOIN foods f ON f.seq = foods_fts.rowid
@@ -428,27 +496,23 @@ pub fn search_groups(conn: &Connection, search: &SearchQuery<'_>) -> Result<Sear
          LEFT JOIN json_each(?7) time_history ON time_history.key=f.id
          LEFT JOIN favorite_foods favorite ON favorite.food_id=f.id AND favorite.user_id=?5
          WHERE foods_fts MATCH ?1 AND f.deleted_at IS NULL AND f.library_hidden=0 AND (f.user_id IS NULL OR f.user_id=?5)
-           AND NOT EXISTS (SELECT 1 FROM hidden_search_foods hidden WHERE hidden.user_id=?5 AND hidden.food_id=f.id)
-           AND (?6 = '' OR instr(',' || ?6 || ',', ',' || f.source || ',') > 0)
-           AND (?8 = 0 OR (SELECT count(DISTINCT nutrient_key) FROM food_nutrients
-                WHERE food_id=f.id AND nutrient_key IN ('energy','protein','carbohydrate','fat')
-                  AND amount_per_100g >= 0) = 4)
-           AND (CASE WHEN f.source IN ('custom', 'recipe', 'import') THEN 0
-                     WHEN f.source = 'off' OR (f.source = 'usda' AND
-                       (f.catalogue = 'branded' OR (f.catalogue IS NULL AND
-                       (f.brand IS NOT NULL OR EXISTS (SELECT 1 FROM barcodes b WHERE b.food_id = f.id)))))
-                       THEN 2 ELSE 1 END) = ?2
+           AND ",
+        search_filters_sql!("?5", "?6", "?8"),
+        "
+           AND ",
+        search_category_sql!(),
+        " = ?2
          ORDER BY (favorite.food_id IS NOT NULL) DESC,
                   COALESCE(time_history.value, 0) DESC,
                   (history.uses IS NOT NULL) DESC,
                   history.uses DESC, history.last_used DESC,
-                  (lower(f.name) = ?3
-                   OR lower(f.name) LIKE ?3 || ',%'
-                   OR lower(f.name) LIKE ?3 || ' %') DESC,
+                  ",
+        leads_with_sql!("?3"),
+        " DESC,
                   CASE WHEN f.source = 'cnf' THEN 0 ELSE 1 END,
                   length(f.name), bm25(foods_fts, 10.0, 2.0, 1.0)
-         LIMIT ?4",
-    )?;
+         LIMIT ?4"
+    ))?;
     for (category, destination) in [
         (0, &mut groups.custom),
         (1, &mut groups.common),
@@ -512,6 +576,28 @@ pub fn search_each_source(
         groups.usage.extend(found.usage);
     }
     Ok(groups)
+}
+
+/// Recorded per-100 g core macros (energy, protein, carbohydrate, fat) of
+/// the given foods, in one query; unrecorded values are simply absent.
+pub fn core_macros(
+    conn: &Connection,
+    food_ids: &[&str],
+) -> Result<std::collections::HashMap<String, Vec<(String, f64)>>> {
+    let ids = serde_json::to_string(food_ids).map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let mut macros = std::collections::HashMap::<String, Vec<(String, f64)>>::new();
+    let mut stmt = conn.prepare_cached(
+        "SELECT food_id, nutrient_key, amount_per_100g FROM food_nutrients
+         WHERE food_id IN (SELECT value FROM json_each(?1))
+           AND nutrient_key IN ('energy','protein','carbohydrate','fat')
+         ORDER BY food_id, nutrient_key",
+    )?;
+    let rows = stmt.query_map([ids], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+    for row in rows {
+        let (food, key, amount): (String, String, f64) = row?;
+        macros.entry(food).or_default().push((key, amount));
+    }
+    Ok(macros)
 }
 
 /// Foods with the given normalised GTIN.
@@ -901,6 +987,25 @@ mod tests {
         let found = barcode_matches_for_user(&conn, "a", "00000000000017").unwrap();
         assert_eq!(found[0].id, own);
         assert_eq!(found.len(), 2);
+    }
+
+    #[test]
+    fn core_macros_are_batched_and_leave_unrecorded_values_absent() {
+        let conn = open_in_memory().unwrap();
+        let banana = insert_food(&conn, &banana()).unwrap().unwrap();
+        set_nutrient(&conn, &banana, "fat", 0.0).unwrap();
+        set_nutrient(&conn, &banana, "sodium", 1.0).unwrap();
+        let macros = core_macros(&conn, &[&banana, "missing"]).unwrap();
+        assert_eq!(
+            macros[&banana],
+            [
+                ("energy".into(), 89.0),
+                ("fat".into(), 0.0),
+                ("protein".into(), 1.09)
+            ]
+        );
+        assert!(!macros.contains_key("missing"));
+        assert!(core_macros(&conn, &[]).unwrap().is_empty());
     }
 
     #[test]

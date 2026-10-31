@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
 import source from './AddMenu.svelte?raw';
+import { dismissOnOutsidePress } from './add-menu';
+import palette from './CommandPalette.svelte?raw';
+import customFood from '../../routes/custom-food/+page.svelte?raw';
 import diary from '../../routes/diary/+page.svelte?raw';
 import nav from './NavMenu.svelte?raw';
 // The browser project's types omit Node; Vitest provides this test-only API.
@@ -25,6 +28,43 @@ it('raises the open mobile hour menu above later empty-hour headers', () => {
   expect(source).toContain('class:hour-add={compact}');
 });
 
+it('keeps every option on screen from the foot of the desktop sidebar', () => {
+  const desktop = styles.slice(styles.indexOf('@media (min-width: 900px) {'));
+  const options = desktop.match(/\n  \.add-options \{([^}]+)\}/)?.[1];
+  expect(options).toContain('bottom: 0');
+  expect(options).toContain('top: auto');
+  const base = styles.match(/\n\.add-options \{([^}]+)\}/)?.[1];
+  expect(base).toContain('overflow-y: auto');
+  expect(base).toContain('max-height:');
+});
+
+it('offers a label scan that opens the custom food camera at once', () => {
+  expect(source).toContain("dated('/custom-food', { scan: 'label' })");
+  expect(source).toMatch(/<ScanText[^>]*\/>Scan food\s+label/);
+  expect(customFood).toContain(
+    "if (params.get('scan') === 'label') void startCamera();",
+  );
+  expect(palette).toContain("['Scan food label', '/custom-food?scan=label']");
+});
+
+it('closes an open menu when the page behind it is tapped', () => {
+  const option = {};
+  const menu = (open: boolean) => ({
+    open,
+    contains: (node: Node | null) => node === option,
+  });
+  const outside = menu(true);
+  dismissOnOutsidePress(outside, {} as EventTarget);
+  expect(outside.open).toBe(false);
+  const inside = menu(true);
+  dismissOnOutsidePress(inside, option as EventTarget);
+  expect(inside.open).toBe(true);
+  expect(source).toContain(
+    'onpointerdown={(event) => dismissOnOutsidePress(menu, event.target)}',
+  );
+  expect(source).toContain('bind:this={menu}');
+});
+
 it('uses the food-only menu in hour headers, leaving the main Add menu unrestricted', () => {
   expect(diary).toMatch(/<AddMenu[^>]*\bfoodOnly\b/);
   expect(nav).toContain('<AddMenu date={selectedDate} />');
@@ -36,6 +76,8 @@ it('uses the food-only menu in hour headers, leaving the main Add menu unrestric
   expect(foodOnlySource).toContain("dated('/foods')");
   expect(foodOnlySource).toContain("dated('/scan')");
   expect(foodOnlySource).toContain("dated('/describe')");
+  // Label scanning logs food, so hour menus offer it too.
+  expect(foodOnlySource).toContain("dated('/custom-food', { scan: 'label' })");
   expect(foodOnlySource).not.toContain('href="/weight/new"');
   expect(foodOnlySource).not.toContain("dated('/custom-food')");
   expect(foodOnlySource).not.toContain('href="/recipe"');

@@ -818,12 +818,33 @@ fn add_conflict(report: &mut Report, conflict: Conflict) {
     }
 }
 
+const CHECK_IN_DECISION_COLUMNS: [&str; 10] = [
+    "decision",
+    "decided_on",
+    "suggested_calories",
+    "suggested_protein_g",
+    "suggested_fat_g",
+    "suggested_carbohydrate_g",
+    "previous_calories",
+    "previous_protein_g",
+    "previous_fat_g",
+    "previous_carbohydrate_g",
+];
+
 /// Additive defaults only: never repair personal program dates or versions.
 fn with_additive_defaults(backup: &Value) -> Value {
     let mut normalized = backup.clone();
     if let Some(tables) = normalized.get_mut("tables").and_then(Value::as_object_mut) {
         for table in ["favorite_foods", "hidden_search_foods", "library_imports"] {
             tables.entry(table).or_insert_with(|| Value::Array(vec![]));
+        }
+        // Earlier check-ins have no recorded decision.
+        if let Some(targets) = tables.get_mut("targets").and_then(Value::as_array_mut) {
+            for target in targets.iter_mut().filter_map(Value::as_object_mut) {
+                for column in CHECK_IN_DECISION_COLUMNS {
+                    target.entry(column).or_insert(Value::Null);
+                }
+            }
         }
         if let Some(foods) = tables.get_mut("foods").and_then(Value::as_array_mut) {
             for food in foods {

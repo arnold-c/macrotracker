@@ -1,9 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   moveSource,
+  readFolded,
   readSources,
+  saveFolded,
   saveSources,
   sources,
+  withFolded,
 } from './source-preferences';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -80,6 +83,24 @@ it('filters invalid saved sources and restores missing sources in order', () => 
     ],
     enabled: ['custom'],
   });
+});
+
+it('remembers folded search sections and ignores malformed saves', () => {
+  let stored = 'not json';
+  vi.stubGlobal('localStorage', {
+    getItem: () => stored,
+    setItem: (_key: string, value: string) => {
+      stored = value;
+    },
+  });
+  expect(readFolded()).toEqual([]);
+  const folded = withFolded(withFolded([], 'off', true), 'used', true);
+  saveFolded(folded);
+  expect(readFolded()).toEqual(['off', 'used']);
+  expect(withFolded(folded, 'off', true)).toBe(folded);
+  expect(withFolded(folded, 'off', false)).toEqual(['used']);
+  stored = JSON.stringify(['cnf', 3, null]);
+  expect(readFolded()).toEqual(['cnf']);
 });
 
 it('uses defaults when saved preferences are malformed', () => {

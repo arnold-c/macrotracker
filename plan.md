@@ -728,6 +728,7 @@ week**; support that as well as kg/week.
         - D adds with ai describe
         - B scans a barcode
         - F creates a custom food
+        - L scans a food label (custom food with the camera open)
         - R creates a recipe
         - T jumps to today
         - W adds weigh-in
@@ -744,6 +745,7 @@ week**; support that as well as kg/week.
           Add menu items that have a shortcut on the current page;
           sidebar sections rely on the ? listing instead
     - Progress plots
+        - O brings to the overview
         - W brings to weight
         - E brings to expenditure
         - C brings to calorie surplus
@@ -763,3 +765,27 @@ week**; support that as well as kg/week.
 - [x] The add food to a particular time feature is working on desktop, but not on mobile
     - The options appear, but there isn't a way to click on any of them to trigger the addition
     - Raise the open hour menu's header above subsequent empty-hour headers so its links receive taps.
+- [x] Add the w/e/c/m keyboard shortcut to the overview progress page
+    - Chart-only keys (T, 1–7, arrows) stay listed only on report charts.
+- [x] In the progress charts (and the program plots) show the change in the median estimate of the displayed metric over the time period being filtered
+    - Weight trend, inferred expenditure and estimated balance report first-to-last
+      in-window change; macro intake/target charts have no estimate to report.
+- [x] It should be possible to change the time period displayed in the overview page, and this decision should be remembered between sessions
+    - Use the same periods as the individiual plots
+    - Buttons or keys 1-7 choose the period (default 3M); the choice is
+      kept per device in local storage.
+- [x] Allow the user to accept or reject the updated macro suggestions in the weekly check-in
+    - Rejecting keeps the targets in effect the day before the week; one
+      decision is kept per program-week (repeating replaces it).
+    - [x] As part of the weekly checkin page it should show all past decisions (accept/reject) as well as what the suggestion was (relative to the at-the-time's macros i.e. increase/decrease calories etc by...)
+- [x] The barcode/label scanner option should immediately activate the camera, not request to start it
+    - Barcode scanners always open on arrival; the Label scan link opens the
+      label camera (`scan=label`), while plain custom-food creation does not.
+    - The + menus (including hour menus) and command palette offer "Scan food
+      label", which opens that label camera directly.
+- [x] New custom foods can be saved and logged (default), saved without
+      logging (back to the diary day, or the Library), or saved and queued at
+      their default serving for the chosen time, returning to food search to
+      add more items before logging them together.
+- [x] When on mobile, when you click on the + button, the hover menu should disappear if you click back on the main screen rather than going to one of the menu options
+    - Any press outside an open Add menu closes it (all screen sizes).

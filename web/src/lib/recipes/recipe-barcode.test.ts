@@ -2,11 +2,23 @@ import { expect, it } from 'vitest';
 import recipe from '../../routes/recipe/+page.svelte?raw';
 import scan from '../../routes/scan/+page.svelte?raw';
 import scanner from '../foods/BarcodeScanner.svelte?raw';
+import foods from '../../routes/foods/+page.svelte?raw';
+import customFood from '../../routes/custom-food/+page.svelte?raw';
 
 it('shares one camera scanner between the diary scan page and recipes', () => {
   expect(scan).toContain('<BarcodeScanner onScan={scanned} />');
-  expect(recipe).toContain('<BarcodeScanner onScan={addScanned} autostart />');
+  expect(recipe).toContain('<BarcodeScanner onScan={addScanned} />');
   expect(recipe).not.toContain('zxing-wasm');
+});
+
+it('opens the barcode and label cameras without a further tap', () => {
+  const mount = scanner.slice(scanner.indexOf('onMount('));
+  expect(mount.slice(0, mount.indexOf('return'))).toContain('void start();');
+  expect(scanner).not.toContain('autostart');
+  expect(foods).toContain('`/custom-food?date=${date}&scan=label`');
+  expect(customFood).toContain(
+    "if (params.get('scan') === 'label') void startCamera();",
+  );
 });
 
 it('never submits the recipe form from the scanner controls', () => {

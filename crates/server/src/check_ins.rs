@@ -1,6 +1,8 @@
 //! Check-in validation errors are actionable domain messages, not bare HTTP 400s.
 use crate::Owner;
-use crate::reporting::{TargetPayload, expenditure_history_at, program_week_start};
+use crate::reporting::{
+    TargetPayload, expenditure_history_at, program_week_start, target_for_day_at,
+};
 use axum::{
     Json,
     extract::{Path, Query},
@@ -8,6 +10,7 @@ use axum::{
 };
 use chrono::{Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
+use tracker_db::goals::{CheckInDecision, Decision, WeeklyTarget};
 use tracker_db::rusqlite::Connection;
 
 #[derive(Debug, Serialize)]
@@ -25,14 +28,71 @@ impl Problem {
     }
 }
 
-type Calculation = tracker_db::rusqlite::Result<Result<tracker_db::goals::WeeklyTarget, Problem>>;
+type Checked<T> = tracker_db::rusqlite::Result<Result<T, Problem>>;
+type Calculation = Checked<WeeklyTarget>;
 
-fn calculate(
+/// Calculate the week's suggestion and save the targets the decision keeps.
+fn decide(
     conn: &Connection,
     user: &str,
     week: NaiveDate,
     calculated_on: Option<NaiveDate>,
+    decision: Decision,
 ) -> Calculation {
+    let suggestion = match suggest(conn, user, week, calculated_on)? {
+        Ok(suggestion) => suggestion,
+        Err(problem) => return Ok(Err(problem)),
+    };
+    let previous = previous_target(conn, user, week)?.map(weekly_target);
+    if decision == Decision::Rejected && previous.is_none() {
+        return Ok(Err(Problem::new(
+            "no_previous_target",
+            "There are no earlier targets to keep. Accept the suggestion to set this week's targets.",
+        )));
+    }
+    let decided_on = calculated_on.unwrap_or(week).to_string();
+    tracker_db::goals::decide(
+        conn,
+        user,
+        &suggestion,
+        previous.as_ref(),
+        decision,
+        &decided_on,
+    )
+    .map(Ok)
+}
+
+/// The targets in effect before the check-in week: those of its preceding day.
+fn previous_target(
+    conn: &Connection,
+    user: &str,
+    week: NaiveDate,
+) -> tracker_db::rusqlite::Result<Option<TargetPayload>> {
+    let day = week - Duration::days(1);
+    target_for_day_at(conn, user, day, &day.to_string())
+}
+
+/// Imported targets have no fibre amount, so derive it from calories.
+fn weekly_target(target: TargetPayload) -> WeeklyTarget {
+    WeeklyTarget {
+        week_start: target.week_start,
+        calories: target.calories,
+        protein_g: target.protein_g,
+        fat_g: target.fat_g,
+        carbohydrate_g: target.carbohydrate_g,
+        fibre_g: target
+            .fibre_g
+            .unwrap_or_else(|| tracker_core::targets::fibre_target(target.calories)),
+    }
+}
+
+/// Calculate the week's targets without saving them.
+fn suggest(
+    conn: &Connection,
+    user: &str,
+    week: NaiveDate,
+    calculated_on: Option<NaiveDate>,
+) -> Checked<tracker_db::goals::Suggestion> {
     let current_week = calculated_on.is_some();
     let as_of = calculated_on.unwrap_or(week);
     let date = as_of.to_string();
@@ -119,7 +179,7 @@ fn calculate(
             ),
         )));
     };
-    let target = tracker_db::goals::check_in(
+    let suggestion = tracker_db::goals::suggest(
         conn,
         &tracker_db::goals::CheckInInput {
             as_of: &date,
@@ -131,8 +191,8 @@ fn calculate(
             )
         },
     );
-    match target {
-        Ok(target) => Ok(Ok(target)),
+    match suggestion {
+        Ok(suggestion) => Ok(Ok(suggestion)),
         Err(tracker_db::rusqlite::Error::InvalidParameterName(reason))
             if reason == "unachievable target" =>
         {
@@ -145,69 +205,142 @@ fn calculate(
     }
 }
 
+type Rejection = (StatusCode, Json<Problem>);
+
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Params {
     as_of: Option<String>,
     today: Option<String>,
+    /// Saving defaults to accepting the suggestion; previews ignore it.
+    decision: Option<Decision>,
 }
 
+fn parse_date(text: &str, message: &'static str) -> Result<NaiveDate, Rejection> {
+    NaiveDate::parse_from_str(text, "%Y-%m-%d").map_err(|_| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(Problem::new("invalid_date", message)),
+        )
+    })
+}
+
+/// The check-in week and, for current-week flows, its calculation date.
+fn request_dates(date: &str, params: &Params) -> Result<(NaiveDate, Option<NaiveDate>), Rejection> {
+    let week = parse_date(date, "Choose a valid check-in date.")?;
+    let today = params
+        .today
+        .as_deref()
+        .map(|date| parse_date(date, "Choose a valid local date."))
+        .transpose()?;
+    let as_of = params
+        .as_of
+        .as_deref()
+        .map(|date| parse_date(date, "Choose a valid calculation date."))
+        .transpose()?;
+    Ok((week, as_of.or(today)))
+}
+
+fn database_problem(status: StatusCode) -> Rejection {
+    (
+        status,
+        Json(Problem::new(
+            "check_in_failed",
+            "Could not calculate weekly targets due to a database error. Try again or check the server logs.",
+        )),
+    )
+}
+
+fn bad_request(problem: Problem) -> Rejection {
+    (StatusCode::BAD_REQUEST, Json(problem))
+}
+
+/// Accept or reject the week's suggestion, saving the targets it keeps.
 pub(super) async fn check_in(
     state: Owner,
     Path(date): Path<String>,
     Query(params): Query<Params>,
-) -> Result<Json<TargetPayload>, (StatusCode, Json<Problem>)> {
-    let week = NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| {
-        (
-            StatusCode::BAD_REQUEST,
-            Json(Problem::new(
-                "invalid_date",
-                "Choose a valid check-in date.",
-            )),
-        )
-    })?;
-    let today = params
-        .today
-        .as_deref()
-        .map(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d"))
-        .transpose()
-        .map_err(|_| {
-            (
-                StatusCode::BAD_REQUEST,
-                Json(Problem::new("invalid_date", "Choose a valid local date.")),
-            )
-        })?;
-    let as_of = params
-        .as_of
-        .as_deref()
-        .map(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d"))
-        .transpose()
-        .map_err(|_| {
-            (
-                StatusCode::BAD_REQUEST,
-                Json(Problem::new(
-                    "invalid_date",
-                    "Choose a valid calculation date.",
-                )),
-            )
-        })?;
-    let result = state.db(move |conn, user| {
-        // Keep program selection, inference and the saved target consistent
-        // even if another tab starts or edits a program during confirmation.
-        let tx = conn.transaction_with_behavior(tracker_db::rusqlite::TransactionBehavior::Immediate)?;
-        let result = calculate(&tx, user, week, as_of.or(today))?;
-        if result.is_ok() { tx.commit()?; }
-        Ok(result)
-    }).await.map_err(|status| (
-        status, Json(Problem::new("check_in_failed", "Could not calculate weekly targets due to a database error. Try again or check the server logs."))))?;
+) -> Result<Json<TargetPayload>, Rejection> {
+    let (week, calculated_on) = request_dates(&date, &params)?;
+    let decision = params.decision.unwrap_or(Decision::Accepted);
+    let result = state
+        .db(move |conn, user| {
+            // Keep program selection, inference and the saved target consistent
+            // even if another tab starts or edits a program during confirmation.
+            let tx = conn
+                .transaction_with_behavior(tracker_db::rusqlite::TransactionBehavior::Immediate)?;
+            let result = decide(&tx, user, week, calculated_on, decision)?;
+            if result.is_ok() {
+                tx.commit()?;
+            }
+            Ok(result)
+        })
+        .await
+        .map_err(database_problem)?;
     result
         .map(|target| Json(target.into()))
-        .map_err(|problem| (StatusCode::BAD_REQUEST, Json(problem)))
+        .map_err(bad_request)
+}
+
+#[derive(Serialize)]
+pub(super) struct Preview {
+    suggested: TargetPayload,
+    /// The targets in effect before the week, which rejecting keeps.
+    previous: Option<TargetPayload>,
+}
+
+/// The week's suggestion and the targets it would replace; nothing is saved.
+pub(super) async fn preview(
+    state: Owner,
+    Path(date): Path<String>,
+    Query(params): Query<Params>,
+) -> Result<Json<Preview>, Rejection> {
+    let (week, calculated_on) = request_dates(&date, &params)?;
+    let result = state
+        .db(move |conn, user| {
+            Ok(match suggest(conn, user, week, calculated_on)? {
+                Ok(suggestion) => Ok(Preview {
+                    suggested: TargetPayload {
+                        source: "suggested",
+                        ..suggestion.target.into()
+                    },
+                    previous: previous_target(conn, user, week)?,
+                }),
+                Err(problem) => Err(problem),
+            })
+        })
+        .await
+        .map_err(database_problem)?;
+    result.map(Json).map_err(bad_request)
+}
+
+/// Every recorded check-in decision, newest week first.
+pub(super) async fn history(state: Owner) -> Result<Json<Vec<CheckInDecision>>, StatusCode> {
+    state
+        .db(|conn, user| tracker_db::goals::decisions(conn, user))
+        .await
+        .map(Json)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Problem, calculate};
+    use super::{Calculation, Problem, decide};
+
+    /// Calculate and accept the week's targets, as the endpoint does by default.
+    fn calculate(
+        conn: &Connection,
+        user: &str,
+        week: NaiveDate,
+        calculated_on: Option<NaiveDate>,
+    ) -> Calculation {
+        decide(
+            conn,
+            user,
+            week,
+            calculated_on,
+            tracker_db::goals::Decision::Accepted,
+        )
+    }
     use crate::reporting::target_for_day_at;
     use axum::http::StatusCode;
     use chrono::NaiveDate;
@@ -535,5 +668,119 @@ mod tests {
         )
         .unwrap();
         assert_eq!(problem(&conn, "2026-01-04").code, "unachievable_target");
+    }
+
+    #[test]
+    fn rejecting_needs_earlier_targets_to_keep() {
+        let conn = fixture();
+        conn.execute("UPDATE goals SET started_on='2026-01-05'", [])
+            .unwrap();
+        weight(&conn, "2026-01-04");
+        let week = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
+        let rejected = super::decide(
+            &conn,
+            "user",
+            week,
+            Some(week),
+            tracker_db::goals::Decision::Rejected,
+        )
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(rejected.code, "no_previous_target");
+        assert!(
+            tracker_db::goals::decisions(&conn, "user")
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn previews_then_records_a_rejected_suggestion_in_history() {
+        use axum::{
+            body::{Body, to_bytes},
+            http::Request,
+        };
+        use tower::ServiceExt;
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("tracker.sqlite");
+        let conn = tracker_db::open(&database).unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
+            .unwrap();
+        tracker_db::test_support::maintenance_program(
+            &conn,
+            "user",
+            "goal",
+            "2026-01-01",
+            tracker_core::expenditure::Prior::new(2500.0, 300.0).unwrap(),
+        );
+        weight(&conn, "2026-01-04");
+        let last_week = tracker_db::goals::WeeklyTarget {
+            week_start: "2025-12-29".into(),
+            calories: 2000.0,
+            protein_g: 120.0,
+            fat_g: 64.0,
+            carbohydrate_g: 236.0,
+            fibre_g: 28.0,
+        };
+        tracker_db::goals::save_target(&conn, "user", "goal", &last_week).unwrap();
+        let router = crate::request_context::fixture_app(crate::Owner {
+            database: Arc::new(database.clone()),
+            user_id: "user".into(),
+        });
+        let call = |method: &str, uri: &str| {
+            let request = Request::builder()
+                .method(method)
+                .uri(uri)
+                .body(Body::empty())
+                .unwrap();
+            let router = router.clone();
+            async move {
+                let response = router.oneshot(request).await.unwrap();
+                let status = response.status();
+                let body = to_bytes(response.into_body(), 10_000).await.unwrap();
+                (
+                    status,
+                    serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+                )
+            }
+        };
+        let (status, preview) = call("GET", "/api/v1/check-ins/2026-01-05?as_of=2026-01-07").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(preview["suggested"]["calories"], 2500.0);
+        assert_eq!(preview["suggested"]["source"], "suggested");
+        assert_eq!(preview["previous"]["calories"], 2000.0);
+        let saved = |conn: &Connection| {
+            tracker_db::goals::for_program_week(conn, "user", "goal", "2026-01-05").unwrap()
+        };
+        let conn = tracker_db::open(&database).unwrap();
+        assert_eq!(saved(&conn), None, "previewing saves nothing");
+        let (status, kept) = call(
+            "POST",
+            "/api/v1/check-ins/2026-01-05?as_of=2026-01-07&decision=rejected",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(kept["week_start"], "2026-01-05");
+        assert_eq!(kept["calories"], 2000.0);
+        assert_eq!(saved(&conn).unwrap().calories, 2000.0);
+        let (status, history) = call("GET", "/api/v1/check-ins").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            history,
+            serde_json::json!([{
+                "goal_id": "goal",
+                "week_start": "2026-01-05",
+                "decided_on": "2026-01-07",
+                "decision": "rejected",
+                "suggested": {"calories": 2500.0, "protein_g": 120.0, "fat_g": 64.0, "carbohydrate_g": 361.0},
+                "previous": {"calories": 2000.0, "protein_g": 120.0, "fat_g": 64.0, "carbohydrate_g": 236.0},
+            }])
+        );
+        let (status, accepted) =
+            call("POST", "/api/v1/check-ins/2026-01-05?as_of=2026-01-07").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(accepted["calories"], 2500.0);
+        let (_, history) = call("GET", "/api/v1/check-ins").await;
+        assert_eq!(history[0]["decision"], "accepted");
     }
 }

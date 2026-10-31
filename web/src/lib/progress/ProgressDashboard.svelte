@@ -16,14 +16,48 @@
   import { reportColors } from '$lib/progress/report-colors';
   import ProgramStrip from '$lib/progress/ProgramStrip.svelte';
   import type { ProgramSpan } from '$lib/progress/programs';
+  import {
+    chartRanges,
+    type PresetRange,
+  } from '$lib/progress/charts/chart-ranges';
+  import { acceptsShortcut } from '$lib/ui/shortcuts';
+  import {
+    defaultOverviewRange,
+    inOverviewRange,
+    overviewRangeLabels,
+    readOverviewRange,
+    saveOverviewRange,
+  } from '$lib/progress/overview-range';
   let programs = $state<ProgramSpan[]>([]);
 
   import type { TrendPoint } from './weigh-ins';
+  const today = localDay(new Date());
+  let range = $state<PresetRange>(defaultOverviewRange);
   let summary = $state<TodaySummary | null>(null);
-  let weights = $state<TrendPoint[]>([]);
-  let expenditure = $state<ExpenditureDay[]>([]);
+  let allWeights = $state<TrendPoint[]>([]);
+  let allExpenditure = $state<ExpenditureDay[]>([]);
+  let weights = $derived(inOverviewRange(allWeights, range, today));
+  let expenditure = $derived(inOverviewRange(allExpenditure, range, today));
+  let period = $derived(overviewRangeLabels[range]);
+  // Distinguish an empty period from having no estimates at all.
+  let hasExpenditure = $derived(
+    allExpenditure.some((point) => point.kcal !== null),
+  );
+  let hasBalance = $derived(
+    deficitPoints(allExpenditure).some((point) => point.value !== null),
+  );
   let error = $state('');
   let loading = $state(true);
+  function choose(option: PresetRange) {
+    range = option;
+    saveOverviewRange(option);
+  }
+  function rangeKey(event: KeyboardEvent) {
+    const option = chartRanges[Number(event.key) - 1];
+    if (!option || !acceptsShortcut(event)) return;
+    event.preventDefault();
+    choose(option);
+  }
   let latestWeight = $derived(weights.at(-1));
   let latestExpenditure = $derived(
     expenditure.findLast((point) => point.kcal !== null),
@@ -43,22 +77,19 @@
   );
 
   onMount(() => {
-    const day = localDay(new Date());
+    range = readOverviewRange();
+    const query = reportQuery({ date: today }, today);
     Promise.all([
-      api<TodaySummary>(
-        `/summary/today${reportQuery({ date: day }, localDay(new Date()))}`,
-      ),
-      api<TrendPoint[]>(`/weight-trend${reportQuery({ date: day }, day)}`),
-      api<ExpenditureDay[]>(
-        `/expenditure${reportQuery({ date: day }, localDay(new Date()))}`,
-      ),
-      api<ProgramSpan[]>(`/programs?date=${day}`),
+      api<TodaySummary>(`/summary/today${query}`),
+      api<TrendPoint[]>(`/weight-trend${query}`),
+      api<ExpenditureDay[]>(`/expenditure${query}`),
+      api<ProgramSpan[]>(`/programs?date=${today}`),
     ])
-      .then(([today, weightPoints, expenditurePoints, spans]) => {
+      .then(([todaySummary, weightPoints, expenditurePoints, spans]) => {
         programs = spans;
-        summary = today;
-        weights = weightPoints.slice(-90);
-        expenditure = expenditurePoints.slice(-90);
+        summary = todaySummary;
+        allWeights = weightPoints;
+        allExpenditure = expenditurePoints;
       })
       .catch((cause) => {
         error =
@@ -103,9 +134,18 @@
 {/snippet}
 
 <svelte:head><title>Progress Reports · Fitness Tracker</title></svelte:head>
+<svelte:window onkeydown={rangeKey} />
 <main>
   <AppHeader title="Progress Reports" />
   <ProgressTabs current="overview" />
+  <div class="range-controls" aria-label="Overview period">
+    {#each chartRanges as option}<button
+        type="button"
+        class:active={range === option}
+        aria-pressed={range === option}
+        onclick={() => choose(option)}>{option}</button
+      >{/each}
+  </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loading}<p aria-live="polite">Loading…</p>{:else if summary}
     <div class="report-grid">
@@ -116,7 +156,7 @@
       >
         <h2>
           <Scale size={20} strokeWidth={1.5} aria-hidden="true" />Weight trend ·
-          last 90 days<ArrowUpRight
+          {period}<ArrowUpRight
             class="open"
             size={18}
             strokeWidth={1.5}
@@ -137,7 +177,11 @@
             end={latestWeight.date}
           />
           <small>{weights[0].date} – {latestWeight.date}</small>
-        {:else}<span>Log a weigh-in to see your trend.</span>{/if}
+        {:else}<span
+            >{allWeights.length
+              ? 'No weight trend in this period.'
+              : 'Log a weigh-in to see your trend.'}</span
+          >{/if}
       </a>
       <a
         class="card report-card"
@@ -146,7 +190,7 @@
       >
         <h2>
           <Activity size={20} strokeWidth={1.5} aria-hidden="true" />Expenditure
-          · last 90 days<ArrowUpRight
+          · {period}<ArrowUpRight
             class="open"
             size={18}
             strokeWidth={1.5}
@@ -156,7 +200,11 @@
         {#if latestExpenditure}<strong
             >{Math.round(latestExpenditure.kcal!)} kcal/day</strong
           >
-        {:else}<span>Add a profile and weigh-in to seed expenditure.</span>{/if}
+        {:else}<span
+            >{hasExpenditure
+              ? 'No estimate in this period.'
+              : 'Add a profile and weigh-in to seed expenditure.'}</span
+          >{/if}
         {#if expenditureLines.length}
           {@render spark(
             expenditureLines,
@@ -184,7 +232,7 @@
             size={20}
             strokeWidth={1.5}
             aria-hidden="true"
-          />Calorie balance · last 90 days<ArrowUpRight
+          />Calorie balance · {period}<ArrowUpRight
             class="open"
             size={18}
             strokeWidth={1.5}
@@ -194,7 +242,10 @@
         {#if latestBalance}<strong
             >{Math.round(latestBalance.value!)} kcal/day</strong
           >
-        {:else}<span>Log food and weigh-ins to estimate your balance.</span
+        {:else}<span
+            >{hasBalance
+              ? 'No balance estimate in this period.'
+              : 'Log food and weigh-ins to estimate your balance.'}</span
           >{/if}
         {#if balanceLines.length}
           {@render spark(

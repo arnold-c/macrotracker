@@ -80,11 +80,17 @@
         report?.weigh_ins.map((p) => ({ date: p.date, value: weight(p.kg) })) ??
         [],
     },
-    { label: 'Weight trend', color: reportColors.weight, points: lines.solid },
+    {
+      label: 'Weight trend',
+      color: reportColors.weight,
+      estimate: true,
+      points: lines.solid,
+    },
     {
       label: 'Weight trend (sparse weigh-ins)',
       hoverLabel: 'Weight trend',
       color: reportColors.weight,
+      estimate: true,
       dashed: true,
       points: lines.sparse,
     },

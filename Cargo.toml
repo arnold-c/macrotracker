@@ -11,5 +11,5 @@ publish = false
 [workspace.dependencies]
 tracker-core = { path = "crates/core" }
 tracker-db = { path = "crates/db" }
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.37", features = ["bundled", "hooks"] }
 uuid = { version = "1", features = ["v7"] }

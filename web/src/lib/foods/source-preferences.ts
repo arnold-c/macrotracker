@@ -43,6 +43,32 @@ export function readSources(): { order: Source[]; enabled: Source[] } {
 export function saveSources(order: Source[], enabled: Source[]) {
   localStorage.setItem(key, JSON.stringify({ order, enabled }));
 }
+const foldedKey = 'food-search-folded-v1';
+/** Search result sections (sources, previously logged, favourites…) the
+ * user has folded, remembered across searches and visits. */
+export function readFolded(): string[] {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(foldedKey) || '[]');
+    return Array.isArray(saved)
+      ? saved.filter((group): group is string => typeof group === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+export function saveFolded(folded: string[]) {
+  localStorage.setItem(foldedKey, JSON.stringify(folded));
+}
+/** `folded` with `group` folded or unfolded; unchanged if already so. */
+export function withFolded(
+  folded: string[],
+  group: string,
+  fold: boolean,
+): string[] {
+  if (folded.includes(group) === fold) return folded;
+  return fold ? [...folded, group] : folded.filter((item) => item !== group);
+}
 export function moveSource(
   order: Source[],
   source: Source,

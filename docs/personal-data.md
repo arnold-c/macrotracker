@@ -12,8 +12,8 @@ categories, then preview before confirming:
 - Diary entries, their recorded nutrient snapshots and day-completeness flags.
 - Library foods, recipes, favourites, portions, nutrients and provenance.
 - Weigh-ins (not weekly goal check-ins).
-- Goals & Programs, frozen priors, saved check-in targets and imported targets
-  and reference expenditure. Weight/expenditure charts are recalculated.
+- Goals & Programs, frozen priors, saved check-in targets (with their
+  accept/reject decisions) and imported targets and reference expenditure. Weight/expenditure charts are recalculated.
 - Profile and preferences, separately selectable and off by default.
 
 The destination is always the currently signed-in account, not the file's

@@ -1,5 +1,6 @@
 //! SQLite storage shared by the server and the importers.
 
+pub mod catalogue_search;
 pub mod custom_foods;
 pub mod diary;
 pub mod diary_recipes;
@@ -9,6 +10,7 @@ pub mod foods;
 pub mod goals;
 pub mod historical_targets;
 pub mod library;
+pub mod personal_search;
 pub mod preferences;
 pub mod profile;
 #[doc(hidden)]
@@ -17,6 +19,7 @@ pub mod programs;
 pub mod recipes;
 pub mod reference_expenditure;
 mod schema;
+mod search_text;
 pub mod sharing;
 pub mod summary;
 #[cfg(any(test, feature = "test-support"))]

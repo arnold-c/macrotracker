@@ -19,6 +19,7 @@
     type FoodDetail,
   } from '$lib/foods/food-detail';
   import { withReplacement } from '$lib/foods/food-replacement';
+  import { clockTime } from '$lib/foods/custom-food-save';
   import DiaryQueue from '$lib/diary/DiaryQueue.svelte';
   import DiaryDateTime from '$lib/diary/DiaryDateTime.svelte';
   import { diaryQueue, diaryTime } from '$lib/diary/diary-queue';
@@ -43,10 +44,7 @@
     const params = new URLSearchParams(window.location.search);
     date = params.get('date') || localDay(new Date());
     replaceId = params.get('replace') || '';
-    const now = new Date();
-    time =
-      params.get('time') ||
-      `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    time = params.get('time') || clockTime();
     const barcode = params.get('barcode');
     const saved = params.get('selected');
     if (saved)
@@ -185,8 +183,12 @@
     <a href={withReplacement(`/scan?date=${date}`, replaceId, time)}
       >Barcode scan</a
     >
-    <a href={withReplacement(`/custom-food?date=${date}`, replaceId, time)}
-      >Label scan</a
+    <a
+      href={withReplacement(
+        `/custom-food?date=${date}&scan=label`,
+        replaceId,
+        time,
+      )}>Label scan</a
     >
   {/if}
   {#if !replaceId}<DiaryDateTime
@@ -198,6 +200,7 @@
     bind:query
     bind:results
     {time}
+    autofocus
     onSelect={choose}
     onInput={searchInput}
     showResults={!selected}

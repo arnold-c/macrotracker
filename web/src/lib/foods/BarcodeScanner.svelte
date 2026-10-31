@@ -3,13 +3,12 @@
   import { readBarcodes, prepareZXingModule } from 'zxing-wasm/reader';
   import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
 
-  /** `onScan` gets the first GTIN read, after the camera has stopped. */
+  /** Opens the camera on mount. `onScan` gets the first GTIN read, after
+   * the camera has stopped. */
   let {
     onScan,
-    autostart = false,
   }: {
     onScan: (code: string) => void | Promise<void>;
-    autostart?: boolean;
   } = $props();
 
   // Self-host the decoder: no CDN request or internet connection while scanning.
@@ -25,7 +24,7 @@
     mounted = true;
     prepareZXingModule({ overrides: { locateFile: () => wasmUrl } });
     canvas = document.createElement('canvas');
-    if (autostart) void start();
+    void start();
     return () => {
       mounted = false;
       stop();

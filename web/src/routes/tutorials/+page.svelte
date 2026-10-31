@@ -104,13 +104,15 @@
         the start date. Review the mean and standard deviation before saving.
       </p>
       <p>
-        The check-in reminder follows your configured week start. Confirming
+        The check-in reminder follows your configured week start. Checking in
         later in the week uses the program active today and evidence through
         yesterday, including recent weigh-ins recorded this week. A program
         starting today uses its confirmed expenditure prior. Gaps in calorie
-        logging stay unknown, not zero. Confirmed daily calorie and macro
-        targets are saved for that program and week without changing earlier
-        programs' targets.
+        logging stay unknown, not zero. Accept the suggested calorie and macro
+        targets, or reject them to keep your current targets for the week.
+        Either way the targets are saved for that program and week without
+        changing earlier programs' targets, and the check-in page lists every
+        past decision with how the suggestion differed.
       </p>
       <a href="/check-in">Weekly check-in</a>
     </section>

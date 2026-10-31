@@ -11,6 +11,9 @@ describe('contextual keyboard shortcuts', () => {
     expect(go('d', '/diary', '2026-01-02')).toEqual({ href: '/describe?date=2026-01-02' });
     expect(go('b', '/diary', '2026-01-02')).toEqual({ href: '/scan?date=2026-01-02' });
     expect(go('f', '/diary', '2026-01-02')).toEqual({ href: '/custom-food?date=2026-01-02' });
+    expect(go('l', '/diary', '2026-01-02')).toEqual({
+      href: '/custom-food?scan=label&date=2026-01-02',
+    });
     expect(go('r', '/diary')).toEqual({ href: '/recipe' });
     expect(go('w', '/diary')).toEqual({ href: '/weight/new' });
   });
@@ -29,6 +32,21 @@ describe('contextual keyboard shortcuts', () => {
     expect(go('c', '/macros')).toEqual({ href: '/balance' });
     expect(go('a', '/foods')).toBeNull();
     expect(chartRanges).toEqual(['1W', '2W', '1M', '3M', '6M', '1Y', 'All time']);
+  });
+  it('returns to the overview from each report', () => {
+    for (const report of ['/weight', '/expenditure', '/balance', '/macros', '/progress'])
+      expect(go('o', report)).toEqual({ href: '/' });
+    // G then O still goes to Goals & Programs.
+    expect(go('g o', '/weight')).toEqual({ href: '/goals' });
+    expect(go('o', '/diary')).toBeNull();
+  });
+  it('opens each report from the overview', () => {
+    for (const overview of ['/', '/progress']) {
+      expect(go('w', overview)).toEqual({ href: '/weight' });
+      expect(go('e', overview)).toEqual({ href: '/expenditure' });
+      expect(go('c', overview)).toEqual({ href: '/balance' });
+      expect(go('m', overview)).toEqual({ href: '/macros' });
+    }
   });
 });
 
@@ -54,7 +72,9 @@ describe('shortcut help', () => {
   const titles = (path: string) => shortcutsFor(path).map((group) => group.title);
   it('lists only the groups available on the current page', () => {
     expect(titles('/diary')).toEqual(['Anywhere', 'Go to', 'Diary']);
-    expect(titles('/weight')).toEqual(['Anywhere', 'Go to', 'Progress reports']);
+    expect(titles('/weight')).toEqual(['Anywhere', 'Go to', 'Progress reports', 'Progress charts']);
+    // The overview has report links and periods but no navigable charts.
+    expect(titles('/')).toEqual(['Anywhere', 'Go to', 'Progress reports', 'Progress overview']);
     expect(titles('/library')).toEqual(['Anywhere', 'Go to']);
   });
   it('documents help and page-level keys without navigating', () => {
@@ -70,11 +90,15 @@ describe('shortcut help', () => {
     expect(shortcutKeysFor('/', '/library')).toEqual(['G', 'P']);
     expect(shortcutKeysFor('/foods?date=2026-01-02', '/diary')).toEqual(['A']);
     expect(shortcutKeysFor('/recipe', '/diary')).toEqual(['R']);
+    // The label scan and plain custom food share a page but not a key.
+    expect(shortcutKeysFor('/custom-food', '/diary')).toEqual(['F']);
+    expect(shortcutKeysFor('/custom-food?scan=label', '/diary')).toEqual(['L']);
+    expect(shortcutKeysFor('/custom-food?date=2026-01-02&scan=label', '/diary')).toEqual(['L']);
     // Add-item keys only work in the diary, so other pages show no hint.
     expect(shortcutKeysFor('/foods', '/library')).toBeNull();
   });
   it('never assigns one key sequence to two destinations on a page', () => {
-    for (const path of ['/diary', '/weight', '/library']) {
+    for (const path of ['/', '/diary', '/weight', '/library']) {
       const keys = shortcutsFor(path)
         .flatMap((group) => group.shortcuts)
         .filter((entry) => entry.href)

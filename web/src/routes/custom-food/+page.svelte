@@ -5,8 +5,17 @@
   import AppHeader from '$lib/ui/AppHeader.svelte';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { withReplacement } from '$lib/foods/food-replacement';
+  import { withDiaryTime, withReplacement } from '$lib/foods/food-replacement';
+  import { diaryQueue, diaryTime } from '$lib/diary/diary-queue';
+  import {
+    clockTime,
+    queuedNewFood,
+    saveAction,
+    savedOnlyDestination,
+  } from '$lib/foods/custom-food-save';
   let replaceId = $state('');
+  // The diary day the editor was opened for, if any.
+  let diaryDate = $state<string | null>(null);
   import { api, localDay } from '$lib/api';
   import { applyLabelNutrients, labelToPer100 } from '$lib/foods/label';
   import {
@@ -264,7 +273,8 @@
   onMount(() => {
     mounted = true;
     const params = new URLSearchParams(window.location.search);
-    date = params.get('date') || localDay(new Date());
+    diaryDate = params.get('date');
+    date = diaryDate || localDay(new Date());
     time = params.get('time') || '';
     replaceId = params.get('replace') || '';
     barcode = params.get('barcode') || '';
@@ -272,6 +282,8 @@
     brand = params.get('brand') || '';
     editId = params.get('edit') || '';
     stagingId = params.get('staging') || '';
+    // The label-scan option opens the camera without a further tap.
+    if (params.get('scan') === 'label') void startCamera();
     if (stagingId) {
       api<StagedItem>(`/library/staging/${encodeURIComponent(stagingId)}`)
         .then((item) => {
@@ -393,9 +405,19 @@
   async function save(event: SubmitEvent) {
     event.preventDefault();
     if (loading || (stagingId && !original)) return;
+    const action = saveAction(event.submitter);
+    const logTime = time || clockTime();
     busy = true;
     error = '';
     try {
+      if (action === 'queue') {
+        // Check the queue and time before creating the food, so a failure
+        // cannot leave a duplicate behind on retry.
+        diaryQueue.hydrate(sessionStorage);
+        if ($diaryQueue.busy)
+          throw new Error('Wait for queued foods to finish logging.');
+        diaryTime(date, logTime);
+      }
       const portions = buildPortions(serving, equivalents);
       const nutrients = labelToPer100(values, portions[0].grams);
       const food = {
@@ -418,6 +440,19 @@
         });
         if (stagingId) {
           await goto('/library/custom');
+          return;
+        }
+        if (action === 'save') {
+          await goto(savedOnlyDestination(diaryDate));
+          return;
+        }
+        if (action === 'queue') {
+          const detail = await loadFoodDetail(created.id);
+          diaryQueue.add([queuedNewFood(created.id, detail, date, logTime)]);
+          // Food search shows the queue and keeps the time for more items.
+          await goto(
+            withDiaryTime(`/foods?date=${encodeURIComponent(date)}`, logTime),
+          );
           return;
         }
         await goto(
@@ -754,18 +789,63 @@
         >
         <p>Uncheck to keep their nutrient snapshots unchanged.</p>
       </section>{/if}
-    <button
-      class="action"
-      type="submit"
-      disabled={busy ||
-        loading ||
-        !definitions.length ||
-        (!!stagingId && !original)}
-      >{editId
-        ? 'Save changes'
-        : stagingId
-          ? 'Save corrected food'
-          : 'Save and log food'}</button
-    >
+    <div class="save-actions">
+      <button
+        class="action"
+        type="submit"
+        value="log"
+        disabled={busy ||
+          loading ||
+          !definitions.length ||
+          (!!stagingId && !original)}
+        >{editId
+          ? 'Save changes'
+          : stagingId
+            ? 'Save corrected food'
+            : 'Save and log food'}</button
+      >
+      {#if !editId && !stagingId && !replaceId}
+        <button
+          class="action secondary-save"
+          type="submit"
+          value="queue"
+          disabled={busy ||
+            loading ||
+            !definitions.length ||
+            $diaryQueue.busy}>Save and queue</button
+        >
+        <button
+          class="action secondary-save"
+          type="submit"
+          value="save"
+          disabled={busy || loading || !definitions.length}
+          >Save without logging</button
+        >
+      {/if}
+    </div>
+    {#if !editId && !stagingId && !replaceId}<p>
+        Save and queue adds one default serving to the queue for {date} at {time ||
+          'the current time'}, then returns to food search so you can add more
+        items for that time before logging them together.
+      </p>{/if}
   </form>
 </main>
+
+<style>
+  .save-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .save-actions .action {
+    flex: 1 1 12rem;
+    width: auto;
+  }
+  .secondary-save {
+    background: var(--paper);
+    color: var(--ink);
+  }
+  .secondary-save:hover {
+    background: var(--surface);
+  }
+</style>

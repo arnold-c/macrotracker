@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   enterProgressReports,
+  isProgressOverview,
   isProgressReport,
   type ProgressChartSession,
 } from './progress-chart-view';
@@ -46,6 +47,10 @@ it('recognizes report routes but excludes program dashboards and other sections'
   expect(isProgressReport('/macros/')).toBe(true);
   expect(isProgressReport('/programs/123')).toBe(false);
   expect(isProgressReport('/diary')).toBe(false);
+  expect(isProgressOverview('/')).toBe(true);
+  expect(isProgressOverview('/progress/')).toBe(true);
+  expect(isProgressOverview('')).toBe(false);
+  expect(isProgressOverview('/weight')).toBe(false);
   expect(layout).toContain('setContext(progressChartViewKey, chartSession)');
   expect(layout).toContain('beforeNavigate(');
   expect(layout).toMatch(/enterProgressReports\(\s*chartSession/);

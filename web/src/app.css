@@ -435,6 +435,9 @@ form .action {
   right: 0.5rem;
   bottom: calc(100% + 0.25rem);
   width: min(17rem, 90vw);
+  /* Scroll rather than clip options on short screens. */
+  max-height: calc(100dvh - var(--nav-height) - 1rem);
+  overflow-y: auto;
   display: grid;
   padding: 0.35rem;
   border: 1px solid var(--hairline-strong);
@@ -495,11 +498,14 @@ form .action {
     display: block;
     flex: 1;
   }
+  /* Add sits at the foot of the sidebar: open upwards so every option
+     stays on screen. */
   .add-options {
     right: auto;
     left: calc(100% + 0.5rem);
-    bottom: auto;
-    top: 0;
+    bottom: 0;
+    top: auto;
+    max-height: calc(100dvh - 1rem);
   }
   :root[data-nav='hidden'] .main-nav {
     transform: translateX(-100%);

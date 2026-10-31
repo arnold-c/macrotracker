@@ -21,15 +21,82 @@ export function checkInDue(
   return target?.source !== 'weekly' || target.week_start !== week;
 }
 
-/** Both current-week flows explicitly use the phone's calculation date. */
-export function confirmWeeklyTargets(
+export type CheckInDecision = 'accepted' | 'rejected';
+export type Macros = Pick<
+  CheckInTarget,
+  'calories' | 'protein_g' | 'fat_g' | 'carbohydrate_g'
+>;
+/** A suggestion and the targets in effect before its week, which rejecting keeps. */
+export interface CheckInPreview {
+  suggested: CheckInTarget;
+  previous: CheckInTarget | null;
+}
+export interface CheckInHistoryEntry {
+  goal_id: string;
+  week_start: string;
+  decided_on: string;
+  decision: CheckInDecision;
+  suggested: Macros;
+  previous: Macros | null;
+}
+
+/** Current-week flows explicitly use the phone's calculation date. */
+const checkInPath = (week: string, values: Record<string, string>) =>
+  `/check-ins/${encodeURIComponent(week)}${reportQuery(values, localDay(new Date()))}`;
+
+/** Calculate the week's suggestion without saving it. */
+export function previewWeeklyTargets(
   week: string,
   asOf = localDay(new Date()),
+): Promise<CheckInPreview> {
+  return api<CheckInPreview>(checkInPath(week, { as_of: asOf }));
+}
+
+/** Accept the suggestion, or reject it to keep the earlier targets. */
+export function decideWeeklyTargets(
+  week: string,
+  decision: CheckInDecision,
+  asOf = localDay(new Date()),
 ): Promise<CheckInTarget> {
-  return api<CheckInTarget>(
-    `/check-ins/${encodeURIComponent(week)}${reportQuery({ as_of: asOf }, localDay(new Date()))}`,
-    { method: 'POST' },
-  );
+  return api<CheckInTarget>(checkInPath(week, { as_of: asOf, decision }), {
+    method: 'POST',
+  });
+}
+
+export function checkInHistory(): Promise<CheckInHistoryEntry[]> {
+  return api<CheckInHistoryEntry[]>('/check-ins');
+}
+
+export interface MacroChange {
+  label: string;
+  unit: 'kcal' | 'g';
+  from: number;
+  to: number;
+  /** Difference of the displayed (rounded) amounts. */
+  change: number;
+}
+
+const macroFields = [
+  ['Calories', 'calories', 'kcal'],
+  ['Protein', 'protein_g', 'g'],
+  ['Carbs', 'carbohydrate_g', 'g'],
+  ['Fat', 'fat_g', 'g'],
+] as const;
+
+/** How `suggested` differs from `previous`, per displayed amount. */
+export function macroChanges(suggested: Macros, previous: Macros): MacroChange[] {
+  return macroFields.map(([label, key, unit]) => {
+    const from = Math.round(previous[key]);
+    const to = Math.round(suggested[key]);
+    return { label, unit, from, to, change: to - from };
+  });
+}
+
+/** e.g. "Calories +120 kcal (1950 to 2070)" or "Fat unchanged (64 g)". */
+export function describeChange({ label, unit, from, to, change }: MacroChange) {
+  if (!change) return `${label} unchanged (${to} ${unit})`;
+  const sign = change > 0 ? '+' : '\u2212';
+  return `${label} ${sign}${Math.abs(change)} ${unit} (${from} to ${to})`;
 }
 
 /** Compare through yesterday within the same program; historical callers use the boundary. */
