@@ -30,6 +30,14 @@ describe('contextual keyboard shortcuts', () => {
     expect(go('a', '/foods')).toBeNull();
     expect(chartRanges).toEqual(['1W', '2W', '1M', '3M', '6M', '1Y', 'All time']);
   });
+  it('opens each report from the overview', () => {
+    for (const overview of ['/', '/progress']) {
+      expect(go('w', overview)).toEqual({ href: '/weight' });
+      expect(go('e', overview)).toEqual({ href: '/expenditure' });
+      expect(go('c', overview)).toEqual({ href: '/balance' });
+      expect(go('m', overview)).toEqual({ href: '/macros' });
+    }
+  });
 });
 
 describe('go-to sequences', () => {
@@ -54,7 +62,9 @@ describe('shortcut help', () => {
   const titles = (path: string) => shortcutsFor(path).map((group) => group.title);
   it('lists only the groups available on the current page', () => {
     expect(titles('/diary')).toEqual(['Anywhere', 'Go to', 'Diary']);
-    expect(titles('/weight')).toEqual(['Anywhere', 'Go to', 'Progress reports']);
+    expect(titles('/weight')).toEqual(['Anywhere', 'Go to', 'Progress reports', 'Progress charts']);
+    // The overview has report links but no navigable charts.
+    expect(titles('/')).toEqual(['Anywhere', 'Go to', 'Progress reports']);
     expect(titles('/library')).toEqual(['Anywhere', 'Go to']);
   });
   it('documents help and page-level keys without navigating', () => {
@@ -74,7 +84,7 @@ describe('shortcut help', () => {
     expect(shortcutKeysFor('/foods', '/library')).toBeNull();
   });
   it('never assigns one key sequence to two destinations on a page', () => {
-    for (const path of ['/diary', '/weight', '/library']) {
+    for (const path of ['/', '/diary', '/weight', '/library']) {
       const keys = shortcutsFor(path)
         .flatMap((group) => group.shortcuts)
         .filter((entry) => entry.href)

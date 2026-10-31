@@ -22,6 +22,11 @@ export function isProgressReport(path: string): boolean {
   ].includes(path.replace(/\/$/, ''));
 }
 
+/** The Progress overview, served at the app root and at `/progress`. */
+export function isProgressOverview(path: string): boolean {
+  return path === '/' || path.replace(/\/$/, '') === '/progress';
+}
+
 /** A new visit starts fresh; navigation between reports preserves the view. */
 export function enterProgressReports(
   session: ProgressChartSession,

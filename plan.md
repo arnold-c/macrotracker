@@ -763,7 +763,8 @@ week**; support that as well as kg/week.
 - [x] The add food to a particular time feature is working on desktop, but not on mobile
     - The options appear, but there isn't a way to click on any of them to trigger the addition
     - Raise the open hour menu's header above subsequent empty-hour headers so its links receive taps.
-- [ ] Add the w/e/c/m keyboard shortcut to the overview progress page
+- [x] Add the w/e/c/m keyboard shortcut to the overview progress page
+    - Chart-only keys (T, 1–7, arrows) stay listed only on report charts.
 - [ ] In the progress charts (and the program plots) show the change in the median estimate of the displayed metric over the time period being filtered
 - [ ] It should be possible to change the time period displayed in the overview page, and this decision should be remembered between sessions
     - Use the same periods as the individiual plots

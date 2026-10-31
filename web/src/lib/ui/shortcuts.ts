@@ -1,4 +1,4 @@
-import { isProgressReport } from '../progress/progress-chart-view';
+import { isProgressOverview, isProgressReport } from '../progress/progress-chart-view';
 
 export const chartRanges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as const;
 
@@ -63,12 +63,18 @@ export const shortcutGroups: ShortcutGroup[] = [
   },
   {
     title: 'Progress reports',
-    appliesTo: isProgressReport,
+    appliesTo: (path) => isProgressOverview(path) || isProgressReport(path),
     shortcuts: [
       { keys: ['W'], label: 'Weight', href: to('/weight') },
       { keys: ['E'], label: 'Expenditure', href: to('/expenditure') },
       { keys: ['C'], label: 'Calorie balance', href: to('/balance') },
       { keys: ['M'], label: 'Macros', href: to('/macros') },
+    ],
+  },
+  {
+    title: 'Progress charts',
+    appliesTo: (path) => isProgressReport(path) && !isProgressOverview(path),
+    shortcuts: [
       { keys: [todayKey], label: 'Move charts to today' },
       { keys: ['1\u20137'], label: `Chart range: ${chartRanges.join(', ')}` },
       { keys: ['\u2190/\u2192'], label: 'Earlier or later dates' },
