@@ -3,8 +3,14 @@
   import { readBarcodes, prepareZXingModule } from 'zxing-wasm/reader';
   import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
 
-  /** Called once with the first GTIN read; the camera has already stopped. */
-  let { onScan }: { onScan: (code: string) => void | Promise<void> } = $props();
+  /** `onScan` gets the first GTIN read, after the camera has stopped. */
+  let {
+    onScan,
+    autostart = false,
+  }: {
+    onScan: (code: string) => void | Promise<void>;
+    autostart?: boolean;
+  } = $props();
 
   // Self-host the decoder: no CDN request or internet connection while scanning.
   let video: HTMLVideoElement;
@@ -19,6 +25,7 @@
     mounted = true;
     prepareZXingModule({ overrides: { locateFile: () => wasmUrl } });
     canvas = document.createElement('canvas');
+    if (autostart) void start();
     return () => {
       mounted = false;
       stop();
@@ -106,7 +113,7 @@
 <video bind:this={video} playsinline muted aria-label="Barcode camera preview"
 ></video>
 {#if active}
-  <button class="action" onclick={stop}>Stop camera</button>
+  <button type="button" class="action" onclick={stop}>Stop camera</button>
 {:else}
-  <button class="action" onclick={start}>Start camera</button>
+  <button type="button" class="action" onclick={start}>Start camera</button>
 {/if}
