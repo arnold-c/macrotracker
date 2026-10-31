@@ -12,15 +12,17 @@
     ChevronRight,
     ChevronUp,
     ChevronDown,
+    CircleQuestionMark,
   } from '@lucide/svelte';
   import AddMenu from './AddMenu.svelte';
-  import ShortcutHint from './ShortcutHint.svelte';
+  import { shortcutHelp } from './shortcut-help';
   import { activeSection, needsWeighIn } from './navigation';
   import { api, apiOptional, localDay } from '../api';
   import { checkInDue, type CheckInTarget } from '../progress/weekly-check-in';
   import type { WeekStart } from '../diary/diary-calendar';
   import type { WeighIn } from '../progress/weigh-ins';
 
+  const showShortcuts = shortcutHelp();
   let weeklyReminder = $state(false);
 
   let missingWeighIn = $state(false);
@@ -94,7 +96,6 @@
   >
     <Settings size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Settings">Settings</span>
-    <ShortcutHint href="/settings" />
   </a>
   <a
     class="icon-action"
@@ -103,7 +104,6 @@
   >
     <BookOpen size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Diary">Diary</span>
-    <ShortcutHint href="/diary" />
   </a>
   <a
     class="icon-action"
@@ -112,7 +112,6 @@
   >
     <ChartLine size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Progress">Progress</span>
-    <ShortcutHint href="/" />
   </a>
   <div class="goals-with-reminder">
     {#if weeklyReminder}
@@ -130,7 +129,6 @@
     >
       <Target size={22} strokeWidth={1.5} aria-hidden="true" />
       <span class="icon-label" data-label="Goals">Goals &amp; Programs</span>
-      <ShortcutHint href="/goals" />
     </a>
   </div>
   <a
@@ -140,7 +138,6 @@
   >
     <Library size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Library">Library</span>
-    <ShortcutHint href="/library" />
   </a>
   <a
     class="icon-action"
@@ -151,8 +148,18 @@
   >
     <BookOpen size={22} strokeWidth={1.5} aria-hidden="true" />
     <span class="icon-label" data-label="Help">Tutorials</span>
-    <ShortcutHint href="/tutorials" />
   </a>
+  <button
+    type="button"
+    class="icon-action shortcuts-help"
+    onclick={showShortcuts}
+    aria-label="Keyboard shortcuts"
+    aria-keyshortcuts="?"
+    title="Keyboard shortcuts (?)"
+  >
+    <CircleQuestionMark size={22} strokeWidth={1.5} aria-hidden="true" />
+    <span class="icon-label" data-label="Shortcuts">Shortcuts</span>
+  </button>
   <span class="nav-spacer"></span>
   <div class="add-with-reminder">
     {#if missingWeighIn}
@@ -190,6 +197,15 @@
 </button>
 
 <style>
+  /* Keyboard help is for desktop; the phone bar keeps its seven slots. */
+  .shortcuts-help {
+    display: none;
+  }
+  @media (min-width: 900px) {
+    .shortcuts-help {
+      display: inline-flex;
+    }
+  }
   .add-with-reminder,
   .goals-with-reminder {
     position: relative;

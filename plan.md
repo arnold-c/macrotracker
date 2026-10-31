@@ -737,10 +737,10 @@ week**; support that as well as kg/week.
         - G then D/P/O/L/S/T goes to Diary, Progress, Goals & Programs,
           Library, Settings or Tutorials (second key within 1.5 s)
         - ? lists the shortcuts available on the current page (also in
-          the command palette)
+          the command palette and a desktop sidebar Shortcuts button)
         - Desktop (wide screen with a pointer) shows key hints beside
-          sidebar links and Add menu items that have a shortcut on the
-          current page
+          Add menu items that have a shortcut on the current page;
+          sidebar sections rely on the ? listing instead
     - Progress plots
         - W brings to weight
         - E brings to expenditure

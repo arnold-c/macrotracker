@@ -17,6 +17,10 @@
     pending = [];
   }
 
+  export function showHelp() {
+    help.open();
+  }
+
   function keydown(event: KeyboardEvent) {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !event.isComposing) {
       event.preventDefault();
