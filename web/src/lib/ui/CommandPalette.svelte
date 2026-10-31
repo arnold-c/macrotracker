@@ -1,8 +1,11 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { moveSelection } from './command-palette';
   let { onShowShortcuts }: { onShowShortcuts: () => void } = $props();
   let dialog: HTMLDialogElement;
   let query = $state('');
+  // The highlighted command, run by Enter; the first match by default.
+  let active = $state(0);
   let actions = $state<{ label: string; run: () => void }[]>([]);
   const panes = [
     ['Diary', '/diary'], ['Goals & Programs', '/goals'], ['Progress', '/progress'],
@@ -15,6 +18,7 @@
   function close() { dialog.close(); }
   function open() {
     query = '';
+    active = 0;
     actions = [
       ...panes.map(([label, href]) => ({ label, run: () => { close(); void goto(href); } })),
       { label: 'Keyboard shortcuts', run: () => { close(); onShowShortcuts(); } },
@@ -29,14 +33,43 @@
     if (dialog.open) close(); else open();
   }
   const filtered = $derived(actions.filter((action) => action.label.toLowerCase().includes(query.toLowerCase())));
+  const optionId = (index: number) => `command-palette-option-${index}`;
+  function keydown(event: KeyboardEvent) {
+    const next = moveSelection(event.key, active, filtered.length);
+    if (next === null) return;
+    event.preventDefault();
+    active = next;
+    document.getElementById(optionId(next))?.scrollIntoView({ block: 'nearest' });
+  }
 </script>
 
 <dialog bind:this={dialog} aria-label="Command palette">
-  <form onsubmit={(event) => { event.preventDefault(); filtered[0]?.run(); }}>
-    <label>Find a page or action<input type="search" bind:value={query} /></label>
-    <button type="button" onclick={close}>Close</button>
+  <form onsubmit={(event) => { event.preventDefault(); filtered[active]?.run(); }}>
+    <label>Find a page or action<input
+        type="search"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="command-palette-options"
+        aria-activedescendant={filtered.length ? optionId(active) : undefined}
+        bind:value={query}
+        oninput={() => (active = 0)}
+        onkeydown={keydown}
+      /></label>
   </form>
-  <ul>{#each filtered as action}<li><button onclick={action.run}>{action.label}</button></li>{/each}</ul>
+  <ul id="command-palette-options" role="listbox" aria-label="Commands">
+    {#each filtered as action, index}
+      <!-- Focus stays in the combobox input, which handles arrow keys and
+           Enter for the active option (aria-activedescendant pattern). -->
+      <!-- svelte-ignore a11y_click_events_have_key_events -->
+      <li
+        id={optionId(index)}
+        role="option"
+        aria-selected={index === active}
+        onclick={action.run}
+        onpointermove={() => (active = index)}
+      >{action.label}</li>
+    {/each}
+  </ul>
   {#if !filtered.length}<p>No matching commands.</p>{/if}
 </dialog>
 
@@ -44,5 +77,6 @@
   dialog { width: min(36rem, 90vw); max-height: 80vh; border: 1px solid var(--line); border-radius: 1rem; background: var(--paper); color: var(--ink); }
   dialog::backdrop { background: #0008; }
   ul { list-style: none; padding: 0; }
-  li button { width: 100%; text-align: left; }
+  li { padding: 0.5rem 0.75rem; border-radius: 0.5rem; cursor: pointer; }
+  li[aria-selected='true'] { background: var(--tint); font-weight: 600; }
 </style>

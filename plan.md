@@ -734,6 +734,8 @@ week**; support that as well as kg/week.
     - General:
         - cmd + k = command palette
             - Allows navigation to all panes and conduct every action
+            - The first match is highlighted; Up/Down move the highlight,
+              Enter runs it and Esc closes the palette
         - G then D/P/O/L/S/T goes to Diary, Progress, Goals & Programs,
           Library, Settings or Tutorials (second key within 1.5 s)
         - ? lists the shortcuts available on the current page (also in
