@@ -14,6 +14,16 @@ it('shows macros from search responses without a request per result', () => {
   expect(source).toContain('{@const macros = macrosOf(food)}');
 });
 
+it('folds each result section with a remembered disclosure toggle', () => {
+  expect(source).toContain('<details\n        class="search-group"');
+  expect(source).toContain('open={!folded.includes(group)}');
+  expect(source).toContain(
+    'ontoggle={(event) => fold(group, !event.currentTarget.open)}',
+  );
+  expect(source).toContain('<small>({foods.length})</small>');
+  expect(source).toContain('folded = readFolded();');
+});
+
 it('searches personal foods and the catalogue on every keystroke', () => {
   const search = source
     .split('function search()')[1]

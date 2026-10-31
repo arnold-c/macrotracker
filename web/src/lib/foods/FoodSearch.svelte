@@ -8,6 +8,9 @@
     readSources,
     saveSources,
     moveSource,
+    readFolded,
+    saveFolded,
+    withFolded,
     type Source,
   } from './source-preferences';
   import { api } from '../api';
@@ -53,6 +56,14 @@
     searchingFor !== null && searchingFor === query.trim(),
   );
   let order = $state<Source[]>([...sources]);
+  // Result sections the user has folded, remembered across visits.
+  let folded = $state<string[]>([]);
+  function fold(group: string, isFolded: boolean) {
+    const next = withFolded(folded, group, isFolded);
+    if (next === folded) return;
+    folded = next;
+    saveFolded(folded);
+  }
   let enabled = $state<Source[]>([...sources]);
   let favorites = $state<string[]>([]);
   let hidden = $state<string[]>([]);
@@ -105,6 +116,7 @@
   onMount(() => {
     const preference = readSources();
     order = preference.order;
+    folded = readFolded();
     enabled = preference.enabled;
     api<{ routing: { tasks: Record<string, unknown> } }>('/ai/keys')
       .then(
@@ -328,18 +340,25 @@
       ? [...results.custom, ...results.common, ...results.branded]
       : searchGroupFoods(results, group, enabled, used, favorites, recommendation, hidden)}
     {#if foods.length}
-      <section>
-        <h2>
-          {barcode
-            ? 'Barcode matches'
-            : group === 'used'
-              ? 'Previously logged'
-            : group === 'recommended'
-              ? 'AI recommended'
-              : group === 'favorites'
-                ? 'Favourites'
-                : sourceLabels[group as Source]}
-        </h2>
+      <details
+        class="search-group"
+        open={!folded.includes(group)}
+        ontoggle={(event) => fold(group, !event.currentTarget.open)}
+      >
+        <summary
+          ><h2>
+            {barcode
+              ? 'Barcode matches'
+              : group === 'used'
+                ? 'Previously logged'
+              : group === 'recommended'
+                ? 'AI recommended'
+                : group === 'favorites'
+                  ? 'Favourites'
+                  : sourceLabels[group as Source]}
+            <small>({foods.length})</small>
+          </h2></summary
+        >
         <ul>
           {#each foods as food (food.id)}
             <li class="card food-search-row">
@@ -392,7 +411,7 @@
             </li>
           {/each}
         </ul>
-      </section>
+      </details>
     {/if}
   {/each}
   {#if !searching && ![...results.custom, ...results.common, ...results.branded].some((food) => barcode || (enabled.includes(food.source as Source) && !hidden.includes(food.id)))}
@@ -415,6 +434,12 @@
     min-height: 2.75rem;
     display: grid;
     place-items: center;
+  }
+  .search-group summary {
+    cursor: pointer;
+  }
+  .search-group summary h2 {
+    display: inline;
   }
   .source-order li {
     display: flex;
