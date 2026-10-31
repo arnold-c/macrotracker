@@ -13,7 +13,10 @@
   import { wheelZoomScale } from '$lib/progress/charts/chart-window';
   import { pointRuns, withNeighbours } from '$lib/progress/charts/chart-lines';
   import { periodChanges } from '$lib/progress/charts/chart-change';
-  import type { PresetRange } from '$lib/progress/charts/chart-ranges';
+  import type {
+    DatePeriod,
+    PresetRange,
+  } from '$lib/progress/charts/chart-ranges';
   import {
     formatValue,
     tooltipRows,
@@ -45,6 +48,7 @@
     startDate,
     endDate,
     sharedWindow = $bindable(),
+    visiblePeriod = $bindable(),
   }: {
     series: Series[];
     unit?: string;
@@ -55,6 +59,8 @@
     startDate?: string;
     endDate?: string;
     sharedWindow?: DateWindow;
+    /** Output only: the dates currently displayed, for linked summaries. */
+    visiblePeriod?: DatePeriod | null;
   } = $props();
   const ranges = chartRanges;
   type Range = PresetRange;
@@ -157,6 +163,13 @@
   const end = $derived(format(windowEnd));
   const start = $derived(format(windowStart));
   const spans = $derived(visiblePrograms(programs, start, end));
+  $effect(() => {
+    const period = { start, end };
+    untrack(() => {
+      if (visiblePeriod?.start !== start || visiblePeriod?.end !== end)
+        visiblePeriod = period;
+    });
+  });
   const bottom = $derived(spans.length ? (compact ? 82 : 92) : compact ? 54 : 60);
   const canGoBack = $derived(interaction.canGoBack);
   const canGoForward = $derived(interaction.canGoForward);

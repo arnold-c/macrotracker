@@ -11,14 +11,14 @@
   import { api, localDay, deviceTimeZone } from '$lib/api';
   import { weightTrendLines } from '$lib/progress/weight-trend-lines';
   import { reportColors } from '$lib/progress/report-colors';
-  import WeightGoalSummary from '$lib/progress/WeightGoalSummary.svelte';
+  import WeightPeriodSummary from '$lib/progress/WeightPeriodSummary.svelte';
   import {
-    currentProgramReport,
     loadProgramTimeline,
     type ProgramReport,
   } from '$lib/progress/progress-summary';
   import type { WeekStart } from '$lib/diary/diary-calendar';
-  let report = $state<ProgramReport | null>(null);
+  import type { DatePeriod } from '$lib/progress/charts/chart-ranges';
+  let displayed = $state<DatePeriod | null>(null);
   let programs = $state<ProgramReport['summary'][]>([]);
   let programError = $state('');
   let weekStart = $state<WeekStart>('monday');
@@ -31,6 +31,11 @@
   const poundsPerKg = 2.2046226218;
   const inUnit = (kg: number, unit: Unit) =>
     unit === 'lb' ? kg * poundsPerKg : kg;
+  const formatWeight = (kg: number | null, signed = false) => {
+    if (kg === null) return 'Unknown';
+    const value = inUnit(kg, unit);
+    return `${signed && value > 0 ? '+' : ''}${value.toFixed(1)} ${unit}`;
+  };
   let unit = $state<Unit>('kg');
   let weighIns = $state<WeighIn[]>([]);
   let trend = $state<Trend[]>([]);
@@ -46,14 +51,12 @@
     const timeline = loadProgramTimeline(today);
     void timeline.then((value) => { programs = value; })
       .catch(() => { programError = 'Program spans unavailable'; });
-    const [measurements, points, program] = await Promise.all([
+    const [measurements, points] = await Promise.all([
       api<WeighIn[]>('/weigh-ins'),
       api<Trend[]>(`/weight-trend${reportQuery({ date: today }, today)}`),
-      timeline.then((value) => currentProgramReport(today, value)),
     ]);
     weighIns = measurements;
     trend = points;
-    report = program;
   }
   onMount(() => {
     Promise.all([
@@ -184,7 +187,14 @@
   <section aria-label="Weight trend">
     <h2>Weight over time</h2>
     {#if trend.length}
-      <TimeChart {...chartOptions} series={chartSeries} {unit} {programs} {programError} />
+      <TimeChart
+        {...chartOptions}
+        series={chartSeries}
+        {unit}
+        {programs}
+        {programError}
+        bind:visiblePeriod={displayed}
+      />
     {:else}<p>Log a weigh-in to see your trend.</p>{/if}
     <details class="chart-notes">
       <summary>About this chart</summary>
@@ -194,7 +204,13 @@
       </p>
     </details>
   </section>
-  {#if report}<WeightGoalSummary {report} {unit} {weekStart} />{/if}
+  {#if trend.length && displayed}<WeightPeriodSummary
+      scale={weighIns.map((p) => ({ date: p.local_date, kg: p.kg }))}
+      {trend}
+      period={displayed}
+      format={formatWeight}
+      {weekStart}
+    />{/if}
   <section aria-label="Recent weigh-ins">
     <h2>Weigh-ins</h2>
     <ul>
