@@ -1184,10 +1184,6 @@ form .action.compact-save {
   padding: 0.3rem 0.5rem;
   background: var(--paper);
 }
-.selection-hint {
-  font-size: 0.8rem;
-  color: var(--ink-soft);
-}
 .diary-page {
   touch-action: pan-y pinch-zoom;
 }
