@@ -1083,7 +1083,7 @@
         barcode={!!scannedBarcode}
       />
       {#if scanning}
-        <BarcodeScanner onScan={addScanned} autostart />
+        <BarcodeScanner onScan={addScanned} />
         <button type="button" class="quiet" onclick={() => (scanning = false)}
           >Close scanner</button
         >

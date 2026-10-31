@@ -185,8 +185,12 @@
     <a href={withReplacement(`/scan?date=${date}`, replaceId, time)}
       >Barcode scan</a
     >
-    <a href={withReplacement(`/custom-food?date=${date}`, replaceId, time)}
-      >Label scan</a
+    <a
+      href={withReplacement(
+        `/custom-food?date=${date}&scan=label`,
+        replaceId,
+        time,
+      )}>Label scan</a
     >
   {/if}
   {#if !replaceId}<DiaryDateTime

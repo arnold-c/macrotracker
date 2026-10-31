@@ -776,5 +776,7 @@ week**; support that as well as kg/week.
     - Rejecting keeps the targets in effect the day before the week; one
       decision is kept per program-week (repeating replaces it).
     - [x] As part of the weekly checkin page it should show all past decisions (accept/reject) as well as what the suggestion was (relative to the at-the-time's macros i.e. increase/decrease calories etc by...)
-- [ ] The barcode/label scanner option should immediately activate the camera, not request to start it
+- [x] The barcode/label scanner option should immediately activate the camera, not request to start it
+    - Barcode scanners always open on arrival; the Label scan link opens the
+      label camera (`scan=label`), while plain custom-food creation does not.
 - [ ] When on mobile, when you click on the + button, the hover menu should disappear if you click back on the main screen rather than going to one of the menu options

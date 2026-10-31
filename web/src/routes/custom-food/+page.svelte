@@ -272,6 +272,8 @@
     brand = params.get('brand') || '';
     editId = params.get('edit') || '';
     stagingId = params.get('staging') || '';
+    // The label-scan option opens the camera without a further tap.
+    if (params.get('scan') === 'label') void startCamera();
     if (stagingId) {
       api<StagedItem>(`/library/staging/${encodeURIComponent(stagingId)}`)
         .then((item) => {
