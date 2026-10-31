@@ -10,12 +10,12 @@
   import { expenditureSeries } from '$lib/progress/report-series';
   import ExpenditureSummary from '$lib/progress/ExpenditureSummary.svelte';
   import {
-    currentProgramReport,
     loadProgramTimeline,
     type ProgramReport,
   } from '$lib/progress/progress-summary';
   import type { WeekStart } from '$lib/diary/diary-calendar';
-  let report = $state<ProgramReport | null>(null);
+  import type { DatePeriod } from '$lib/progress/charts/chart-ranges';
+  let displayed = $state<DatePeriod | null>(null);
   let programs = $state<ProgramReport['summary'][]>([]);
   let programError = $state('');
   let weekStart = $state<WeekStart>('monday');
@@ -41,12 +41,10 @@
       .catch(() => { programError = 'Program spans unavailable'; });
     Promise.all([
       api<Point[]>(`/expenditure${reportQuery({ date: today }, today)}`),
-      timeline.then((value) => currentProgramReport(today, value)),
       api<{ week_start: WeekStart }>('/preferences'),
     ])
-      .then(([result, program, preference]) => {
+      .then(([result, preference]) => {
         points = result;
-        report = program;
         weekStart = preference.week_start;
       })
       .catch((cause) => {
@@ -75,18 +73,25 @@
           Add a profile and weigh-in, or confirm a program prior, to seed
           expenditure.
         </p>{/if}
-      <TimeChart {...chartOptions} series={chartSeries} unit="kcal" {programs} {programError} />
-      {#if report}
+      <TimeChart
+        {...chartOptions}
+        series={chartSeries}
+        unit="kcal"
+        {programs}
+        {programError}
+        bind:visiblePeriod={displayed}
+      />
+      {#if displayed}
         <ExpenditureSummary
-          points={report.expenditure}
-          start={report.summary.started_on}
-          end={report.summary.report_end}
+          {points}
+          start={displayed.start}
+          end={displayed.end}
           {weekStart}
         />
         <p>
-          Summary for <a href={`/programs/${report.summary.id}`}
-            >the program starting {report.summary.started_on}</a
-          >. Earlier programs retain their own summaries.
+          Program progress is summarised on <a href="/goals?view=programs"
+            >Goals &amp; Programs</a
+          >.
         </p>
       {/if}
     </section>

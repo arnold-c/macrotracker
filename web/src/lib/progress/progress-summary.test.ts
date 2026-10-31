@@ -4,6 +4,7 @@ import {
   currentProgramReport,
   loadProgramTimeline,
   expenditureProgress,
+  weightChange,
   weightProgress,
   type ProgramReport,
 } from './progress-summary';
@@ -142,6 +143,20 @@ describe('weight goal progress', () => {
     expect(weightProgress(gain, 'monday').scale.remaining).toBe(7);
     gain.summary.goal!.target_weight_kg = 79;
     expect(weightProgress(gain, 'monday').scale.remaining).toBe(1);
+  });
+  it('summarises only a displayed period, without any program target', () => {
+    const { weigh_ins: scale, trend } = report();
+    const progress = weightChange(
+      { scale, trend },
+      { start: '2026-01-12', end: '2026-01-30' },
+      'monday',
+    );
+    expect(progress.trend.first).toEqual({ date: '2026-01-12', kg: 79 });
+    expect(progress.scale.first).toEqual({ date: '2026-01-24', kg: 78 });
+    expect(progress.scale.change).toBe(0);
+    expect(progress.trend.current?.date).toBe('2026-01-25');
+    expect(progress.trend.remaining).toBeNull();
+    expect(progress.weeklyChange).toBeCloseTo(-1);
   });
   it('keeps weights outside the program out of the summary', () => {
     const bounded = report();

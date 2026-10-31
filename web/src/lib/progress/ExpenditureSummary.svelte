@@ -44,7 +44,7 @@
   <small
     >Compares the latest two consecutive completed {weekStart === 'sunday'
       ? 'Sunday'
-      : 'Monday'}-start weeks within this program, through {end}. Both require
+      : 'Monday'}-start weeks within {start} – {end}. Both require
     an updated expenditure estimate on all seven days. More than +3% is
     increasing, below −3% is decreasing; otherwise flat. Prior-only or carried
     estimates mean insufficient data.</small

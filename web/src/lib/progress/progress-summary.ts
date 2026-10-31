@@ -2,6 +2,7 @@ import { api, moveDay } from '../api';
 import { weekOf, type WeekStart } from '../diary/diary-calendar';
 import type { ExpenditurePoint } from './report-series';
 import type { ProgramSummary } from './programs';
+import type { DatePeriod } from './charts/chart-ranges';
 
 import type { TrendPoint as WeightPoint } from './weigh-ins';
 export interface ProgramReport {
@@ -53,16 +54,31 @@ export function completedWeeks(
   return weeks;
 }
 
+/** Weight progress across the whole program, towards its target. */
 export function weightProgress(report: ProgramReport, weekStart: WeekStart) {
-  const { started_on: start, report_end: end, goal } = report.summary;
-  const within = (point: WeightPoint) =>
-    point.date >= start && point.date <= end;
-  const scale = report.weigh_ins
-    .filter(within)
-    .toSorted((a, b) => a.date.localeCompare(b.date));
-  const trend = report.trend
-    .filter(within)
-    .toSorted((a, b) => a.date.localeCompare(b.date));
+  return weightChange(
+    { scale: report.weigh_ins, trend: report.trend },
+    { start: report.summary.started_on, end: report.summary.report_end },
+    weekStart,
+    report.summary.goal?.target_weight_kg ?? null,
+  );
+}
+
+export type WeightChange = ReturnType<typeof weightChange>;
+
+/** Scale/trend endpoints and weekly trend change within one period. */
+export function weightChange(
+  weights: { scale: WeightPoint[]; trend: WeightPoint[] },
+  { start, end }: DatePeriod,
+  weekStart: WeekStart,
+  targetKg: number | null = null,
+) {
+  const inPeriod = (points: WeightPoint[]) =>
+    points
+      .filter((point) => point.date >= start && point.date <= end)
+      .toSorted((a, b) => a.date.localeCompare(b.date));
+  const scale = inPeriod(weights.scale);
+  const trend = inPeriod(weights.trend);
   const endpoints = (points: WeightPoint[]) => {
     const first = points[0] ?? null;
     const current = points.at(-1) ?? null;
@@ -70,10 +86,7 @@ export function weightProgress(report: ProgramReport, weekStart: WeekStart) {
       first,
       current,
       change: first && current ? current.kg - first.kg : null,
-      remaining:
-        current && goal?.target_weight_kg != null
-          ? goal.target_weight_kg - current.kg
-          : null,
+      remaining: current && targetKg !== null ? targetKg - current.kg : null,
     };
   };
   const byDate = new Map(trend.map((point) => [point.date, point.kg]));
