@@ -763,3 +763,10 @@ week**; support that as well as kg/week.
 - [x] The add food to a particular time feature is working on desktop, but not on mobile
     - The options appear, but there isn't a way to click on any of them to trigger the addition
     - Raise the open hour menu's header above subsequent empty-hour headers so its links receive taps.
+- [ ] Add the w/e/c/m keyboard shortcut to the overview progress page
+- [ ] In the progress charts (and the program plots) show the change in the median estimate of the displayed metric over the time period being filtered
+- [ ] It should be possible to change the time period displayed in the overview page, and this decision should be remembered between sessions
+    - Use the same periods as the individiual plots
+- [ ] Allow the user to accept or reject the updated macro suggestions in the weekly check-in
+    - [ ] As part of the weekly checkin page it should show all past decisions (accept/reject) as well as what the suggestion was (relative to the at-the-time's macros i.e. increase/decrease calories etc by...)
+- [ ] The barcode/label scanner option should immediately activate the camera, not request to start it
