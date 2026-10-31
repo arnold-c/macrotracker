@@ -28,6 +28,16 @@ it('raises the open mobile hour menu above later empty-hour headers', () => {
   expect(source).toContain('class:hour-add={compact}');
 });
 
+it('keeps every option on screen from the foot of the desktop sidebar', () => {
+  const desktop = styles.slice(styles.indexOf('@media (min-width: 900px) {'));
+  const options = desktop.match(/\n  \.add-options \{([^}]+)\}/)?.[1];
+  expect(options).toContain('bottom: 0');
+  expect(options).toContain('top: auto');
+  const base = styles.match(/\n\.add-options \{([^}]+)\}/)?.[1];
+  expect(base).toContain('overflow-y: auto');
+  expect(base).toContain('max-height:');
+});
+
 it('offers a label scan that opens the custom food camera at once', () => {
   expect(source).toContain("dated('/custom-food', { scan: 'label' })");
   expect(source).toMatch(/<ScanText[^>]*\/>Scan food\s+label/);
