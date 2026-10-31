@@ -721,11 +721,16 @@ week**; support that as well as kg/week.
     - In diary view:
         - A adds with search
         - D adds with ai describe
+        - B scans a barcode
+        - F creates a custom food
+        - R creates a recipe
         - T jumps to today
         - W adds weigh-in
     - General:
         - cmd + k = command palette
             - Allows navigation to all panes and conduct every action
+        - G then D/P/O/L/S/T goes to Diary, Progress, Goals & Programs,
+          Library, Settings or Tutorials (second key within 1.5 s)
     - Progress plots
         - W brings to weight
         - E brings to expenditure

@@ -20,11 +20,26 @@ const onDate = (path: string) => (date: string) => `${path}?date=${date}`;
 
 export const shortcutGroups: ShortcutGroup[] = [
   {
+    title: 'Go to',
+    appliesTo: () => true,
+    shortcuts: [
+      { keys: ['G', 'D'], label: 'Diary', href: to('/diary') },
+      { keys: ['G', 'P'], label: 'Progress', href: to('/') },
+      { keys: ['G', 'O'], label: 'Goals & Programs', href: to('/goals') },
+      { keys: ['G', 'L'], label: 'Library', href: to('/library') },
+      { keys: ['G', 'S'], label: 'Settings', href: to('/settings') },
+      { keys: ['G', 'T'], label: 'Tutorials', href: to('/tutorials') },
+    ],
+  },
+  {
     title: 'Diary',
     appliesTo: (path) => path === '/diary',
     shortcuts: [
       { keys: ['A'], label: 'Add food to diary', href: onDate('/foods') },
       { keys: ['D'], label: 'Describe food', href: onDate('/describe') },
+      { keys: ['B'], label: 'Scan barcode', href: onDate('/scan') },
+      { keys: ['F'], label: 'Create custom food', href: onDate('/custom-food') },
+      { keys: ['R'], label: 'Create recipe', href: to('/recipe') },
       { keys: ['W'], label: 'Add weigh-in', href: to('/weight/new') },
       { keys: ['T'], label: 'Jump to today', href: to('/diary') },
     ],
@@ -41,13 +56,25 @@ export const shortcutGroups: ShortcutGroup[] = [
   },
 ];
 
-export function shortcut(key: string, path: string, date: string): string | null {
-  const pressed = key.toUpperCase();
-  const match = shortcutGroups
+/** A destination, `'pending'` while a key sequence is incomplete, or no match. */
+export type ShortcutMatch = { href: string } | 'pending' | null;
+
+const startsWith = (keys: string[], prefix: string[]) =>
+  prefix.every((key, index) => keys[index] === key);
+
+export function matchShortcut(
+  pressed: string[],
+  path: string,
+  date: string,
+): ShortcutMatch {
+  const keys = pressed.map((key) => key.toUpperCase());
+  const candidates = shortcutGroups
     .filter((group) => group.appliesTo(path))
     .flatMap((group) => group.shortcuts)
-    .find((entry) => entry.href && entry.keys.length === 1 && entry.keys[0] === pressed);
-  return match?.href?.(date) ?? null;
+    .filter((entry) => entry.href && startsWith(entry.keys, keys));
+  const exact = candidates.find((entry) => entry.keys.length === keys.length);
+  if (exact?.href) return { href: exact.href(date) };
+  return candidates.length ? 'pending' : null;
 }
 
 export function ignoresShortcuts(event: KeyboardEvent): boolean {
