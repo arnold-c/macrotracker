@@ -25,7 +25,8 @@ export interface ShortcutGroup {
 }
 
 const to = (path: string) => () => path;
-const onDate = (path: string) => (date: string) => `${path}?date=${date}`;
+const onDate = (path: string) => (date: string) =>
+  `${path}${path.includes('?') ? '&' : '?'}date=${date}`;
 
 export const shortcutGroups: ShortcutGroup[] = [
   {
@@ -56,6 +57,11 @@ export const shortcutGroups: ShortcutGroup[] = [
       { keys: ['D'], label: 'Describe food', href: onDate('/describe') },
       { keys: ['B'], label: 'Scan barcode', href: onDate('/scan') },
       { keys: ['F'], label: 'Create custom food', href: onDate('/custom-food') },
+      {
+        keys: ['L'],
+        label: 'Scan food label',
+        href: onDate('/custom-food?scan=label'),
+      },
       { keys: ['R'], label: 'Create recipe', href: to('/recipe') },
       { keys: ['W'], label: 'Add weigh-in', href: to('/weight/new') },
       { keys: [todayKey], label: 'Jump to today' },
@@ -96,13 +102,21 @@ export function shortcutsFor(path: string): ShortcutGroup[] {
   return shortcutGroups.filter((group) => group.appliesTo(path));
 }
 
-const withoutQuery = (href: string) => href.split('?')[0];
+/** A destination without its diary date and time, which only preset the page. */
+function destination(href: string): string {
+  const [pathname, query = ''] = href.split('?');
+  const params = new URLSearchParams(query);
+  params.delete('date');
+  params.delete('time');
+  params.sort();
+  return params.size ? `${pathname}?${params}` : pathname;
+}
 
-/** Keys that open `target` (ignoring its query) from `path`, if any. */
+/** Keys that open `target` (ignoring its date and time) from `path`, if any. */
 export function shortcutKeysFor(target: string, path: string): string[] | null {
   const entry = shortcutsFor(path)
     .flatMap((group) => group.shortcuts)
-    .find((shortcut) => shortcut.href && withoutQuery(shortcut.href('')) === withoutQuery(target));
+    .find((shortcut) => shortcut.href && destination(shortcut.href('')) === destination(target));
   return entry?.keys ?? null;
 }
 

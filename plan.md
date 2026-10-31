@@ -728,6 +728,7 @@ week**; support that as well as kg/week.
         - D adds with ai describe
         - B scans a barcode
         - F creates a custom food
+        - L scans a food label (custom food with the camera open)
         - R creates a recipe
         - T jumps to today
         - W adds weigh-in

@@ -11,6 +11,9 @@ describe('contextual keyboard shortcuts', () => {
     expect(go('d', '/diary', '2026-01-02')).toEqual({ href: '/describe?date=2026-01-02' });
     expect(go('b', '/diary', '2026-01-02')).toEqual({ href: '/scan?date=2026-01-02' });
     expect(go('f', '/diary', '2026-01-02')).toEqual({ href: '/custom-food?date=2026-01-02' });
+    expect(go('l', '/diary', '2026-01-02')).toEqual({
+      href: '/custom-food?scan=label&date=2026-01-02',
+    });
     expect(go('r', '/diary')).toEqual({ href: '/recipe' });
     expect(go('w', '/diary')).toEqual({ href: '/weight/new' });
   });
@@ -87,6 +90,10 @@ describe('shortcut help', () => {
     expect(shortcutKeysFor('/', '/library')).toEqual(['G', 'P']);
     expect(shortcutKeysFor('/foods?date=2026-01-02', '/diary')).toEqual(['A']);
     expect(shortcutKeysFor('/recipe', '/diary')).toEqual(['R']);
+    // The label scan and plain custom food share a page but not a key.
+    expect(shortcutKeysFor('/custom-food', '/diary')).toEqual(['F']);
+    expect(shortcutKeysFor('/custom-food?scan=label', '/diary')).toEqual(['L']);
+    expect(shortcutKeysFor('/custom-food?date=2026-01-02&scan=label', '/diary')).toEqual(['L']);
     // Add-item keys only work in the diary, so other pages show no hint.
     expect(shortcutKeysFor('/foods', '/library')).toBeNull();
   });

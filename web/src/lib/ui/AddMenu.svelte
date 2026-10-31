@@ -58,7 +58,7 @@
     <!-- Opens the custom food editor with the label camera already starting. -->
     <a href={dated('/custom-food', { scan: 'label' })}
       ><ScanText size={18} strokeWidth={1.5} aria-hidden="true" />Scan food
-      label</a
+      label{#if !compact}<ShortcutHint href="/custom-food?scan=label" />{/if}</a
     >
     <a href={dated('/describe')}
       ><Sparkles size={18} strokeWidth={1.5} aria-hidden="true" />Describe food{#if !compact}<ShortcutHint
