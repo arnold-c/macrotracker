@@ -12,6 +12,7 @@
   import { visiblePrograms, type ProgramSpan } from '$lib/progress/programs';
   import { wheelZoomScale } from '$lib/progress/charts/chart-window';
   import { pointRuns, withNeighbours } from '$lib/progress/charts/chart-lines';
+  import { periodChanges } from '$lib/progress/charts/chart-change';
   import {
     formatValue,
     tooltipRows,
@@ -29,6 +30,7 @@
     dashed?: boolean;
     intake?: boolean;
     markers?: boolean;
+    estimate?: boolean;
   };
   type DateWindow = { start: number; end: number } | null;
   // Bind the same value across charts to link their zoom and navigation.
@@ -261,6 +263,7 @@
     })),
   );
   const inWindow = (p: { date: string }) => p.date >= start && p.date <= end;
+  let changes = $derived(periodChanges(series, start, end));
   let values = $derived(
     shown.flatMap((s) => [
       ...s.points
@@ -413,6 +416,7 @@
               : 'th';
     return `${day}${suffix} ${new Date(timestamp(date)).toLocaleString('en', { month: 'short', timeZone: 'UTC' })}`;
   };
+  const dayLabel = (date: string) => `${tickLabel(date)} ${date.slice(0, 4)}`;
   let months = $derived(
     Array.from(
       {
@@ -818,6 +822,19 @@
         </div>
       {/if}
     </div>
+    {#if changes.length}<ul class="chart-legend" aria-label="Change over this period">
+        {#each changes as change}<li>
+            <span class="tooltip-key" style:background={change.color}></span
+            >{change.label} change: <strong
+              >{formatValue(change.change, unit, true)}</strong
+            >
+            <small
+              >({dayLabel(change.from.date)} → {dayLabel(
+                change.to.date,
+              )})</small
+            >
+          </li>{/each}
+      </ul>{/if}
     {#if spans.length}<div class="chart-legend" aria-label="Program spans">
         {#each spans as program}<a
             href={`/programs/${encodeURIComponent(program.id)}`}

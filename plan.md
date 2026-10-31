@@ -765,7 +765,9 @@ week**; support that as well as kg/week.
     - Raise the open hour menu's header above subsequent empty-hour headers so its links receive taps.
 - [x] Add the w/e/c/m keyboard shortcut to the overview progress page
     - Chart-only keys (T, 1–7, arrows) stay listed only on report charts.
-- [ ] In the progress charts (and the program plots) show the change in the median estimate of the displayed metric over the time period being filtered
+- [x] In the progress charts (and the program plots) show the change in the median estimate of the displayed metric over the time period being filtered
+    - Weight trend, inferred expenditure and estimated balance report first-to-last
+      in-window change; macro intake/target charts have no estimate to report.
 - [ ] It should be possible to change the time period displayed in the overview page, and this decision should be remembered between sessions
     - Use the same periods as the individiual plots
 - [ ] Allow the user to accept or reject the updated macro suggestions in the weekly check-in
