@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { matchShortcut, chartRanges, helpKey, shortcutKeysFor, shortcutsFor } from './shortcuts';
+import { matchShortcut, chartRanges, helpKey, shortcutKeysFor, shortcutsFor, todayKey } from './shortcuts';
+import calendar from '../diary/DiaryCalendar.svelte?raw';
 
 const go = (keys: string, path: string, date = '') =>
   matchShortcut(keys.split(' '), path, date);
@@ -11,8 +12,17 @@ describe('contextual keyboard shortcuts', () => {
     expect(go('b', '/diary', '2026-01-02')).toEqual({ href: '/scan?date=2026-01-02' });
     expect(go('f', '/diary', '2026-01-02')).toEqual({ href: '/custom-food?date=2026-01-02' });
     expect(go('r', '/diary')).toEqual({ href: '/recipe' });
-    expect(go('t', '/diary')).toEqual({ href: '/diary' });
     expect(go('w', '/diary')).toEqual({ href: '/weight/new' });
+  });
+  it('leaves T to the diary calendar, which owns the selected day', () => {
+    // Navigating to /diary from /diary keeps the page and its selected day.
+    expect(go('t', '/diary')).toBeNull();
+    const today = shortcutsFor('/diary')
+      .flatMap((group) => group.shortcuts)
+      .find((entry) => entry.keys.join() === todayKey);
+    expect(today).toEqual({ keys: [todayKey], label: 'Jump to today' });
+    expect(calendar).toContain('event.key.toUpperCase() === todayKey');
+    expect(calendar).toContain('localDay(new Date())');
   });
   it('uses report navigation only within progress', () => {
     expect(go('w', '/balance')).toEqual({ href: '/weight' });

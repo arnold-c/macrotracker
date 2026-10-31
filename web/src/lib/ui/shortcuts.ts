@@ -4,6 +4,8 @@ export const chartRanges = ['1W', '2W', '1M', '3M', '6M', '1Y', 'All time'] as c
 
 /** Opens the shortcut help for the current page. */
 export const helpKey = '?';
+/** Handled by the diary calendar and charts, which own their selected dates. */
+export const todayKey = 'T';
 
 /**
  * Keys are pressed one after another; `href` makes the shortcut navigate.
@@ -55,7 +57,7 @@ export const shortcutGroups: ShortcutGroup[] = [
       { keys: ['F'], label: 'Create custom food', href: onDate('/custom-food') },
       { keys: ['R'], label: 'Create recipe', href: to('/recipe') },
       { keys: ['W'], label: 'Add weigh-in', href: to('/weight/new') },
-      { keys: ['T'], label: 'Jump to today', href: to('/diary') },
+      { keys: [todayKey], label: 'Jump to today' },
       { keys: ['\u2190/\u2192'], label: 'Previous or next day' },
     ],
   },
@@ -67,7 +69,7 @@ export const shortcutGroups: ShortcutGroup[] = [
       { keys: ['E'], label: 'Expenditure', href: to('/expenditure') },
       { keys: ['C'], label: 'Calorie balance', href: to('/balance') },
       { keys: ['M'], label: 'Macros', href: to('/macros') },
-      { keys: ['T'], label: 'Move charts to today' },
+      { keys: [todayKey], label: 'Move charts to today' },
       { keys: ['1\u20137'], label: `Chart range: ${chartRanges.join(', ')}` },
       { keys: ['\u2190/\u2192'], label: 'Earlier or later dates' },
     ],

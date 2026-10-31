@@ -9,6 +9,7 @@
   } from './diary-calendar';
   import { monthWindow, type BalanceTone } from './calendar-balance';
   import { arrowDirection } from '../ui/arrow-keys';
+  import { acceptsShortcut, todayKey } from '../ui/shortcuts';
   let {
     date,
     start,
@@ -48,16 +49,18 @@
     month = localDay(value);
     onRange?.(...monthWindow(month));
   }
-  function arrowKey(event: KeyboardEvent) {
+  // The selected day lives in the diary, not the URL, so day keys are handled here.
+  function dayKey(event: KeyboardEvent) {
     const direction = arrowDirection(event);
-    if (!direction) return;
+    const today = acceptsShortcut(event) && event.key.toUpperCase() === todayKey;
+    if (!direction && !today) return;
     event.preventDefault();
-    onSelect(moveDay(date, direction));
+    onSelect(direction ? moveDay(date, direction) : localDay(new Date()));
     open = false;
   }
 </script>
 
-<svelte:window onkeydown={arrowKey} />
+<svelte:window onkeydown={dayKey} />
 <nav aria-label="Diary week">
   <button aria-label="Previous day" onclick={() => onSelect(moveDay(date, -1))}
     ><ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" /></button
