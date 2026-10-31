@@ -100,23 +100,16 @@ async fn search(
     }
     let found = state
         .db(move |conn, user_id| {
-            let mut groups = foods::SearchGroups::default();
-            for source in sources.split(',').filter(|s| !s.is_empty()) {
-                let found = foods::search_groups(
-                    conn,
-                    &foods::SearchQuery {
-                        sources: &[source],
-                        minute: minute,
-                        complete_macros: params.complete_macros.unwrap_or(false),
-                        ..foods::SearchQuery::new(user_id, &params.q, limit)
-                    },
-                )?;
-                groups.custom.extend(found.custom);
-                groups.common.extend(found.common);
-                groups.branded.extend(found.branded);
-                groups.usage.extend(found.usage);
-            }
-            Ok(groups)
+            let selected: Vec<_> = sources.split(',').filter(|s| !s.is_empty()).collect();
+            foods::search_each_source(
+                conn,
+                &foods::SearchQuery {
+                    minute,
+                    complete_macros: params.complete_macros.unwrap_or(false),
+                    ..foods::SearchQuery::new(user_id, &params.q, limit)
+                },
+                &selected,
+            )
         })
         .await?;
     Ok(Json(SearchResponse {
