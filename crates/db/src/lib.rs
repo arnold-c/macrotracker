@@ -19,6 +19,7 @@ pub mod programs;
 pub mod recipes;
 pub mod reference_expenditure;
 mod schema;
+mod search_text;
 pub mod sharing;
 pub mod summary;
 #[cfg(any(test, feature = "test-support"))]

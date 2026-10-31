@@ -42,6 +42,16 @@ describe('live food search', () => {
       expect(matchesText(brulee, text), text).toBe(false);
   });
 
+  it('tolerates typos in longer words like the server search', () => {
+    const chicken = food('breast', 'Chicken breast');
+    for (const text of ['chiken', 'chikcen brest', 'chickn', 'chicken breats'])
+      expect(matchesText(chicken, text), text).toBe(true);
+    for (const text of ['chkn', 'hicken', 'chockn', 'chiken brust'])
+      expect(matchesText(chicken, text), text).toBe(false);
+    expect(matchesText(food('m', 'Mozzarella'), 'mozarelal')).toBe(true);
+    expect(matchesText(food('m', 'Mozzarella'), 'mozarela')).toBe(false);
+  });
+
   it('shows nothing until either search has answered', () => {
     expect(liveResults('ban', null, null)).toBeNull();
   });

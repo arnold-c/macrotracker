@@ -7,6 +7,7 @@
 use crate::foods::{
     FoodSummary, SearchGroups, SearchQuery, search_category_sql, search_filters_sql,
 };
+use crate::search_text::{fold, typos, words};
 use rusqlite::{Connection, Result, params};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
@@ -37,19 +38,48 @@ const CANDIDATES: &str = concat!(
 
 /// Matches like the full-text search (every word prefixes a name, brand or
 /// alias word) and ranks like `foods::search_groups` for the same foods.
-/// Each source and group keeps its own `limit_per_group` budget; groups
-/// list foods in rank order across sources.
+/// A search word that starts none of the owner's food words matches likely
+/// typos instead, closest first. Each source and group keeps its own
+/// `limit_per_group` budget; groups list foods in rank order across sources.
 pub fn search(conn: &Connection, search: &SearchQuery<'_>) -> Result<SearchGroups> {
-    let terms: Vec<String> = words(search.input).collect();
-    let Some(first) = terms.first() else {
+    let terms: Vec<Vec<char>> = words(search.input)
+        .map(|term| term.chars().collect())
+        .collect();
+    let Some(first) = terms.first().map(|term| term.iter().collect::<String>()) else {
         return Ok(SearchGroups::default());
     };
-    let mut found: Vec<Candidate> = candidates(conn, search)?
-        .into_iter()
-        .filter(|candidate| candidate.matches(&terms))
+    let candidates = candidates(conn, search)?;
+    let words: Vec<Vec<Vec<char>>> = candidates.iter().map(Candidate::words).collect();
+    let exact: Vec<bool> = terms
+        .iter()
+        .map(|term| words.iter().flatten().any(|word| word.starts_with(term)))
         .collect();
-    found.sort_by_cached_key(|candidate| candidate.rank(first));
+    let mut found: Vec<Candidate> = candidates
+        .into_iter()
+        .zip(&words)
+        .filter_map(|(candidate, words)| {
+            let typos = matching_typos(&terms, &exact, words)?;
+            Some(Candidate { typos, ..candidate })
+        })
+        .collect();
+    found.sort_by_cached_key(|candidate| candidate.rank(&first));
     Ok(grouped(found, search.limit_per_group))
+}
+
+/// Total typos for every term to match one of a food's words: exact
+/// prefixes for terms some food starts, likely typos for the rest.
+fn matching_typos(terms: &[Vec<char>], exact: &[bool], words: &[Vec<char>]) -> Option<usize> {
+    terms
+        .iter()
+        .zip(exact)
+        .try_fold(0, |total, (term, &exact)| {
+            let typos = if exact {
+                words.iter().any(|word| word.starts_with(term)).then_some(0)
+            } else {
+                words.iter().filter_map(|word| typos(term, word)).min()
+            };
+            Some(total + typos?)
+        })
 }
 
 struct Candidate {
@@ -60,12 +90,15 @@ struct Candidate {
     near: u64,
     last_used: Option<String>,
     favorite: bool,
+    typos: usize,
 }
 
-/// Field order is rank order, mirroring `foods::search_groups`' ORDER BY;
-/// names and IDs replace full-text relevance as the final tie-breakers.
+/// Field order is rank order: fewest typos (none without typo matching),
+/// then `foods::search_groups`' ORDER BY, with names and IDs replacing
+/// full-text relevance as the final tie-breakers.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Rank {
+    typos: usize,
     favorite: Reverse<bool>,
     near: Reverse<u64>,
     uses: Reverse<u64>,
@@ -78,21 +111,24 @@ struct Rank {
 }
 
 impl Candidate {
-    fn matches(&self, terms: &[String]) -> bool {
+    fn words(&self) -> Vec<Vec<char>> {
         let texts = [
             Some(self.food.name.as_str()),
             self.food.brand.as_deref(),
             self.aliases.as_deref(),
         ];
-        let words: Vec<String> = texts.into_iter().flatten().flat_map(words).collect();
-        terms
-            .iter()
-            .all(|term| words.iter().any(|word| word.starts_with(term.as_str())))
+        texts
+            .into_iter()
+            .flatten()
+            .flat_map(words)
+            .map(|word| word.chars().collect())
+            .collect()
     }
 
     fn rank(&self, first: &str) -> Rank {
         let name = fold(&self.food.name);
         Rank {
+            typos: self.typos,
             favorite: Reverse(self.favorite),
             near: Reverse(self.near),
             uses: Reverse(self.uses),
@@ -130,6 +166,7 @@ fn candidates(conn: &Connection, search: &SearchQuery<'_>) -> Result<Vec<Candida
                     uses: row.get(6)?,
                     last_used: row.get(7)?,
                     favorite: row.get(8)?,
+                    typos: 0,
                 })
             },
         )?
@@ -165,49 +202,6 @@ fn grouped(ranked: Vec<Candidate>, limit_per_group: usize) -> SearchGroups {
 fn leads_with(name: &str, word: &str) -> bool {
     name.strip_prefix(word)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with([',', ' ']))
-}
-
-/// Searchable words, split and folded like the full-text index's
-/// `unicode61 remove_diacritics 2` tokenizer.
-fn words(text: &str) -> impl Iterator<Item = String> + '_ {
-    text.split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(fold)
-}
-
-fn fold(text: &str) -> String {
-    text.chars()
-        .flat_map(char::to_lowercase)
-        .map(remove_diacritic)
-        .collect()
-}
-
-/// Lowercase Latin letters whose canonical decomposition is a base letter
-/// plus diacritics (Latin-1 Supplement and Latin Extended-A). Letters such
-/// as "ø", "ł" and "æ" have no such decomposition and stay unchanged.
-fn remove_diacritic(c: char) -> char {
-    match c {
-        'à'..='å' | 'ā' | 'ă' | 'ą' => 'a',
-        'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => 'c',
-        'ď' => 'd',
-        'è'..='ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => 'e',
-        'ĝ' | 'ğ' | 'ġ' | 'ģ' => 'g',
-        'ĥ' => 'h',
-        'ì'..='ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' => 'i',
-        'ĵ' => 'j',
-        'ķ' => 'k',
-        'ĺ' | 'ļ' | 'ľ' => 'l',
-        'ñ' | 'ń' | 'ņ' | 'ň' => 'n',
-        'ò'..='ö' | 'ō' | 'ŏ' | 'ő' => 'o',
-        'ŕ' | 'ŗ' | 'ř' => 'r',
-        'ś' | 'ŝ' | 'ş' | 'š' => 's',
-        'ţ' | 'ť' => 't',
-        'ù'..='ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => 'u',
-        'ŵ' => 'w',
-        'ý' | 'ÿ' | 'ŷ' => 'y',
-        'ź' | 'ż' | 'ž' => 'z',
-        _ => c,
-    }
 }
 
 #[cfg(test)]
@@ -376,6 +370,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn matches_typos_only_for_words_no_food_starts_with() {
+        let conn = memory(&["user"]);
+        for (id, name) in [
+            ("breast", "Chicken breast"),
+            ("thigh", "Chicken thigh"),
+            ("chickpeas", "Chickpeas"),
+            ("check", "Chuck roast"),
+        ] {
+            food(&conn, id, Some("user"), "custom", name);
+        }
+        let found = |input| {
+            let found = search(&conn, &SearchQuery::new("user", input, 20)).unwrap();
+            ids(&found.custom).join(" ")
+        };
+        assert_eq!(found("chiken brest"), "breast");
+        assert_eq!(found("chicken brest"), "breast");
+        assert_eq!(found("chikcen"), "thigh breast");
+        // "chick" starts real words, so it matches only those exactly.
+        assert_eq!(found("chick"), "chickpeas thigh breast");
+        assert_eq!(found("chkn"), "");
     }
 
     #[test]

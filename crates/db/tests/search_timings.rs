@@ -26,7 +26,8 @@ use tracker_db::{catalogue_search, personal_search};
 /// What `FoodSearch.svelte` sends by default: every source, server limit.
 const SOURCES: [&str; 6] = ["custom", "recipe", "import", "usda", "cnf", "off"];
 const LIMIT: usize = 20;
-const QUERIES: &str = "b,ch,chi,chick,chicken breast,banana,egg,greek yogurt,protein bar";
+const QUERIES: &str = "b,ch,chi,chick,chicken breast,banana,egg,greek yogurt,protein bar,\
+                       chiken brest,bananna,yougurt";
 
 #[test]
 #[ignore = "benchmark against a real database; see the module docs"]
@@ -142,6 +143,14 @@ fn agreement(personal: &[&str], full: &[&str]) -> String {
         return format!("{} logged, same as full search", personal.len());
     }
     let only = |a: &[&str], b: &[&str]| a.iter().filter(|id| !b.contains(id)).count();
+    if only(full, personal) == 0 {
+        // Only the personal search tolerates typos.
+        return format!(
+            "{} logged as full search, {} more via typos",
+            full.len(),
+            only(personal, full)
+        );
+    }
     format!(
         "logged differ: {} only personal, {} only full",
         only(personal, full),

@@ -20,11 +20,55 @@ export function searchWords(text: string): string[] {
     .filter(Boolean);
 }
 
-/** Whether every search word starts a word of the food's name or brand. */
+/** Typos allowed in a search word of this length, as on the server. */
+function typoBudget(length: number): number {
+  return length < 5 ? 0 : length < 9 ? 1 : 2;
+}
+
+/** Fewest single-letter edits (insert, delete, substitute or swap
+ * neighbours) turning `term` into some prefix of `word`. */
+function prefixTypos(term: string, word: string): number {
+  const target = [...word].slice(0, [...term].length + 2);
+  const source = [...term];
+  let before: number[] = [];
+  let previous = target.map((_, j) => j + 1);
+  previous.unshift(0);
+  for (let i = 1; i <= source.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= target.length; j++) {
+      current[j] = Math.min(
+        previous[j - 1] + (source[i - 1] === target[j - 1] ? 0 : 1),
+        previous[j] + 1,
+        current[j - 1] + 1,
+      );
+      if (
+        i > 1 &&
+        j > 1 &&
+        source[i - 1] === target[j - 2] &&
+        source[i - 2] === target[j - 1]
+      )
+        current[j] = Math.min(current[j], before[j - 2] + 1);
+    }
+    [before, previous] = [previous, current];
+  }
+  return Math.min(...previous);
+}
+
+/** Whether `term` starts `word`, or could be a typo of its start: words
+ * of five or more letters sharing the first letter allow one typo, nine
+ * or more allow two. */
+function matchesWord(term: string, word: string): boolean {
+  if (word.startsWith(term)) return true;
+  const budget = typoBudget([...term].length);
+  return budget > 0 && term[0] === word[0] && prefixTypos(term, word) <= budget;
+}
+
+/** Whether every search word starts (or is a likely typo of the start of)
+ * a word of the food's name or brand. */
 export function matchesText(food: Food, text: string): boolean {
   const words = searchWords(`${food.name} ${food.brand ?? ''}`);
   return searchWords(text).every((term) =>
-    words.some((word) => word.startsWith(term)),
+    words.some((word) => matchesWord(term, word)),
   );
 }
 
