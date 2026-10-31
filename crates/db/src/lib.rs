@@ -9,6 +9,7 @@ pub mod foods;
 pub mod goals;
 pub mod historical_targets;
 pub mod library;
+pub mod personal_search;
 pub mod preferences;
 pub mod profile;
 #[doc(hidden)]

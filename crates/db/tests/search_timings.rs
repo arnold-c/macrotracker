@@ -20,6 +20,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tracker_db::diary;
 use tracker_db::foods::{self, SearchQuery};
+use tracker_db::personal_search;
 use tracker_db::rusqlite::{Connection, OpenFlags, params};
 
 /// What `FoodSearch.svelte` sends by default: every source, server limit.
@@ -80,6 +81,13 @@ fn time_query(bench: &Bench, served: &SearchQuery<'_>) {
         "  {:<32}{timing}  [{returned} results]",
         "request, as served"
     );
+    let (timing, personal) = bench.time(|conn| personal_search::search(conn, served).unwrap());
+    let returned = personal.custom.len() + personal.common.len() + personal.branded.len();
+    println!(
+        "  {:<32}{timing}  [{returned} results; {}]",
+        "personal foods only",
+        agreement(&logged(&personal), &logged(&found))
+    );
     let (timing, _) = request(
         bench,
         &SearchQuery {
@@ -100,6 +108,31 @@ fn time_query(bench: &Bench, served: &SearchQuery<'_>) {
         let (timing, _) = request(bench, served, &[source]);
         println!("    {source:<30}{timing}");
     }
+}
+
+/// Logged foods rank first in both searches, so each should return the
+/// same ones under the same per-source and per-group budgets.
+fn logged(groups: &foods::SearchGroups) -> Vec<&str> {
+    let mut ids: Vec<_> = [&groups.custom, &groups.common, &groups.branded]
+        .into_iter()
+        .flatten()
+        .filter(|food| groups.usage[&food.id].0 > 0)
+        .map(|food| food.id.as_str())
+        .collect();
+    ids.sort();
+    ids
+}
+
+fn agreement(personal: &[&str], full: &[&str]) -> String {
+    if personal == full {
+        return format!("{} logged, same as full search", personal.len());
+    }
+    let only = |a: &[&str], b: &[&str]| a.iter().filter(|id| !b.contains(id)).count();
+    format!(
+        "logged differ: {} only personal, {} only full",
+        only(personal, full),
+        only(full, personal)
+    )
 }
 
 /// The server's `/foods/search` work, excluding HTTP and JSON.

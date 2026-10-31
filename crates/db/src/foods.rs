@@ -376,6 +376,7 @@ macro_rules! search_category_sql {
                  THEN 2 ELSE 1 END)"
     };
 }
+pub(crate) use {has_core_macros_sql, search_category_sql};
 
 /// Search results split into custom, common and branded foods.
 #[derive(Debug, Default, PartialEq)]
