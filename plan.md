@@ -782,5 +782,9 @@ week**; support that as well as kg/week.
       label camera (`scan=label`), while plain custom-food creation does not.
     - The + menus (including hour menus) and command palette offer "Scan food
       label", which opens that label camera directly.
+- [x] New custom foods can be saved and logged (default), saved without
+      logging (back to the diary day, or the Library), or saved and queued at
+      their default serving for the chosen time, returning to food search to
+      add more items before logging them together.
 - [x] When on mobile, when you click on the + button, the hover menu should disappear if you click back on the main screen rather than going to one of the menu options
     - Any press outside an open Add menu closes it (all screen sizes).
