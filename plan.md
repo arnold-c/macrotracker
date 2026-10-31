@@ -770,3 +770,4 @@ week**; support that as well as kg/week.
 - [ ] Allow the user to accept or reject the updated macro suggestions in the weekly check-in
     - [ ] As part of the weekly checkin page it should show all past decisions (accept/reject) as well as what the suggestion was (relative to the at-the-time's macros i.e. increase/decrease calories etc by...)
 - [ ] The barcode/label scanner option should immediately activate the camera, not request to start it
+- [ ] When on mobile, when you click on the + button, the hover menu should disappear if you click back on the main screen rather than going to one of the menu options
