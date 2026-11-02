@@ -35,7 +35,7 @@ describe('contextual keyboard shortcuts', () => {
   });
   it('returns to the overview from each report', () => {
     for (const report of ['/weight', '/expenditure', '/balance', '/macros', '/progress'])
-      expect(go('o', report)).toEqual({ href: '/' });
+      expect(go('o', report)).toEqual({ href: '/progress' });
     // G then O still goes to Goals & Programs.
     expect(go('g o', '/weight')).toEqual({ href: '/goals' });
     expect(go('o', '/diary')).toBeNull();
@@ -54,7 +54,7 @@ describe('go-to sequences', () => {
   it('waits for the second key, then navigates from any page', () => {
     expect(go('g', '/foods')).toBe('pending');
     expect(go('g d', '/foods')).toEqual({ href: '/diary' });
-    expect(go('G P', '/library')).toEqual({ href: '/' });
+    expect(go('G P', '/library')).toEqual({ href: '/progress' });
     expect(go('g o', '/')).toEqual({ href: '/goals' });
     expect(go('g l', '/settings')).toEqual({ href: '/library' });
     expect(go('g s', '/weight')).toEqual({ href: '/settings' });
@@ -87,7 +87,7 @@ describe('shortcut help', () => {
   });
   it('finds desktop hints for links, preferring go-to keys', () => {
     expect(shortcutKeysFor('/diary?date=2026-01-02', '/diary')).toEqual(['G', 'D']);
-    expect(shortcutKeysFor('/', '/library')).toEqual(['G', 'P']);
+    expect(shortcutKeysFor('/progress', '/library')).toEqual(['G', 'P']);
     expect(shortcutKeysFor('/foods?date=2026-01-02', '/diary')).toEqual(['A']);
     expect(shortcutKeysFor('/recipe', '/diary')).toEqual(['R']);
     // The label scan and plain custom food share a page but not a key.

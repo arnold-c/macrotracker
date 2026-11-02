@@ -107,7 +107,7 @@
   </a>
   <a
     class="icon-action"
-    href="/"
+    href="/progress"
     aria-current={section === 'progress' ? 'page' : undefined}
   >
     <ChartLine size={22} strokeWidth={1.5} aria-hidden="true" />

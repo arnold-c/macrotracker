@@ -42,7 +42,7 @@ export const shortcutGroups: ShortcutGroup[] = [
     appliesTo: () => true,
     shortcuts: [
       { keys: ['G', 'D'], label: 'Diary', href: to('/diary') },
-      { keys: ['G', 'P'], label: 'Progress', href: to('/') },
+      { keys: ['G', 'P'], label: 'Progress', href: to('/progress') },
       { keys: ['G', 'O'], label: 'Goals & Programs', href: to('/goals') },
       { keys: ['G', 'L'], label: 'Library', href: to('/library') },
       { keys: ['G', 'S'], label: 'Settings', href: to('/settings') },
@@ -72,7 +72,7 @@ export const shortcutGroups: ShortcutGroup[] = [
     title: 'Progress reports',
     appliesTo: (path) => isProgressOverview(path) || isProgressReport(path),
     shortcuts: [
-      { keys: ['O'], label: 'Overview', href: to('/') },
+      { keys: ['O'], label: 'Overview', href: to('/progress') },
       { keys: ['W'], label: 'Weight', href: to('/weight') },
       { keys: ['E'], label: 'Expenditure', href: to('/expenditure') },
       { keys: ['C'], label: 'Calorie balance', href: to('/balance') },
