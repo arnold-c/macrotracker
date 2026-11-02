@@ -6,7 +6,7 @@
 </script>
 
 <nav class="report-tabs" aria-label="Progress reports">
-  <a href="/" aria-current={current === 'overview' ? 'page' : undefined}
+  <a href="/progress" aria-current={current === 'overview' ? 'page' : undefined}
     >Overview</a
   >
   <a href="/weight" aria-current={current === 'weight' ? 'page' : undefined}
