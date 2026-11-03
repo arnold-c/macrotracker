@@ -38,6 +38,8 @@ pub(crate) async fn frontend(uri: axum::http::Uri) -> axum::response::Response {
         "text/javascript"
     } else if name.ends_with(".css") {
         "text/css"
+    } else if name.ends_with(".webmanifest") {
+        "application/manifest+json"
     } else if name.ends_with(".json") {
         "application/json"
     } else if name.ends_with(".svg") {

@@ -174,6 +174,21 @@ async fn serves_embedded_web_and_rejects_unknown_api_paths() {
             .unwrap()
             .contains("immutable")
     );
+    for (path, mime) in [
+        ("/manifest.webmanifest", "application/manifest+json"),
+        ("/icons/icon-192.png", "image/png"),
+        ("/icons/icon-512.png", "image/png"),
+        ("/service-worker.js", "text/javascript"),
+    ] {
+        let response = router
+            .clone()
+            .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(response.headers()["content-type"], mime, "{path}");
+        assert_eq!(response.headers()["cache-control"], "no-cache", "{path}");
+    }
     let response = router
         .oneshot(
             Request::builder()
