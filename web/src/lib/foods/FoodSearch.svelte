@@ -207,6 +207,11 @@
     order = moveSource(order, source, direction);
     saveSources(order, enabled);
   }
+  let searchField: HTMLInputElement | undefined;
+  /** Return the cursor to the search box, e.g. after queuing a food. */
+  export function focus() {
+    searchField?.focus();
+  }
   onDestroy(() => {
     pending?.abort();
     request++;
@@ -350,6 +355,7 @@
     <!-- svelte-ignore a11y_autofocus -->
     <input
       {autofocus}
+      bind:this={searchField}
       type="search"
       placeholder="Banana, eggs, protein bar…"
       bind:value={query}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import {
     GRAMS_ID,
     OUNCES_ID,
@@ -15,13 +16,20 @@
     quantity = $bindable(),
     group = 'portion',
     onChange,
+    focusQuantity = false,
   }: {
     portions: Portion[];
     portionId: string;
     quantity: number;
     group?: string;
     onChange?: (portionId: string, quantity: number) => void;
+    /** Put the cursor in the quantity on arrival, ready to retype. */
+    focusQuantity?: boolean;
   } = $props();
+  let quantityInput: HTMLInputElement;
+  onMount(() => {
+    if (focusQuantity) quantityInput.focus({ preventScroll: true });
+  });
 
   let choices = $derived(portionChoices(portions));
   let selected = $derived(portions.find((p) => p.id === portionId));
@@ -79,6 +87,7 @@
         ? 'Amount (mL)'
         : 'Quantity'}
   <input
+    bind:this={quantityInput}
     type={touchEditing ? 'text' : 'number'}
     inputmode="decimal"
     min="0.01"

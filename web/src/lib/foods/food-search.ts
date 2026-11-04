@@ -15,13 +15,13 @@ export interface Results {
   macros?: Record<string, NutrientPer100g[]>;
 }
 
-/** Previously logged foods precede every source and appear only once. */
 /** Search actions a page may place in its own pinned header. */
 export interface SearchTools {
   classify: (() => void) | null;
   classifying: boolean;
 }
 
+/** Previously logged foods precede every source and appear only once. */
 export function searchGroupFoods(
   results: Results,
   group: string,

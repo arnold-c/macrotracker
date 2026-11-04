@@ -1,20 +1,17 @@
 <script lang="ts">
-  import { recipeMacroDisplay } from '$lib/foods/nutrition';
   import { json } from '$lib/api';
   import AppHeader from '$lib/ui/AppHeader.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, localDay } from '$lib/api';
-  import { forPortion } from '$lib/foods/nutrition';
   import { preferredBarcodeMatch } from '$lib/foods/food-search';
-  import PortionPicker from '$lib/foods/PortionPicker.svelte';
   import FoodSearch from '$lib/foods/FoodSearch.svelte';
-  import LastUsed from '$lib/foods/LastUsed.svelte';
+  import FoodLogSheet from '$lib/foods/FoodLogSheet.svelte';
+  import { isMobileViewport } from '$lib/ui/viewport';
   import type { Food, Results, SearchTools } from '$lib/foods/food-search';
   import { initialPortion } from '$lib/foods/portions';
   import {
     createFoodDetailRequest,
-    selectedFoodMass,
     validQuantity,
     type FoodDetail,
   } from '$lib/foods/food-detail';
@@ -46,6 +43,9 @@
   let busy = $state(false);
   let error = $state('');
   let scannedBarcode = $state('');
+  let search: FoodSearch;
+  let keypadProxy: HTMLInputElement;
+  let focusQuantity = $state(false);
   const queued = $derived(
     $diaryQueue.items.filter((item) => item.local_date === date),
   );
@@ -120,6 +120,15 @@
     detail = null;
   }
 
+  /** On mobile, a tapped food opens full screen ready to retype its amount.
+   * iOS only raises a keyboard for focus within the tap itself, so a
+   * decimal input takes focus now and hands it to the quantity on load. */
+  function tap(food: Food) {
+    focusQuantity = isMobileViewport();
+    if (focusQuantity) keypadProxy.focus({ preventScroll: true });
+    void choose(food);
+  }
+
   async function choose(food: Food) {
     selected = food;
     detail = null;
@@ -144,13 +153,6 @@
   let portion = $derived(
     detail?.portions.find((item) => item.id === portionId),
   );
-  let mass = $derived(selectedFoodMass(
-    detail?.portions ?? [], portionId, quantity, { flow: 'manual' },
-  ));
-  const macros = recipeMacroDisplay;
-  function display(value: number | undefined) {
-    return value === undefined ? '—' : Number(value.toFixed(1)).toString();
-  }
   async function log(event: SubmitEvent) {
     event.preventDefault();
     if (
@@ -187,6 +189,8 @@
         query = '';
         results = null;
         scannedBarcode = '';
+        // Straight back to searching for the next food.
+        search.focus();
       } else {
         await api(
           replaceId ? `/diary/${encodeURIComponent(replaceId)}` : '/diary',
@@ -224,7 +228,17 @@
       )}>Label scan</a
     >
   {/if}
+  <!-- Raises the decimal keypad within a food tap; see tap(). -->
+  <input
+    class="keypad-proxy"
+    type="text"
+    inputmode="decimal"
+    tabindex="-1"
+    aria-hidden="true"
+    bind:this={keypadProxy}
+  />
   <FoodSearch
+    bind:this={search}
     bind:query
     bind:results
     {time}
@@ -232,7 +246,7 @@
     layout="page"
     header={searchHeader}
     children={afterResults}
-    onSelect={choose}
+    onSelect={tap}
     onInput={searchInput}
     showResults={!selected}
     barcode={!!scannedBarcode}
@@ -294,96 +308,27 @@
     >
   {/if}
   {#if selected}
-    <button
-      class="quiet"
-      onclick={() => {
-        selected = null;
-        detail = null;
-      }}>← Results</button
-    >
-    <h2>{selected.name}</h2>
-    <LastUsed foodId={selected.id} />
-    {#if scannedBarcode}
-      <p>
-        Not the right nutrition or serving size? <a
-          href={withReplacement(
+    <FoodLogSheet
+      food={selected}
+      {detail}
+      bind:portionId
+      bind:quantity
+      busy={busy || $diaryQueue.busy}
+      replacing={!!replaceId}
+      correctionHref={scannedBarcode
+        ? withReplacement(
             `/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}&from=${encodeURIComponent(selected.id)}&name=${encodeURIComponent(selected.name)}&brand=${encodeURIComponent(selected.brand || '')}`,
             replaceId,
             time,
-          )}>Create a corrected food for this barcode</a
-        >. It will be offered first next time you scan.
-      </p>
-    {/if}
-    {#if detail}
-      <form class="card" onsubmit={log}>
-        <PortionPicker
-          portions={detail.portions}
-          bind:portionId
-          bind:quantity
-        />
-        <h3>Nutrition preview</h3>
-        <p>
-          Values from {selected.source === 'custom'
-            ? 'your custom food'
-            : selected.source === 'off'
-              ? 'Open Food Facts'
-              : selected.source.toUpperCase()}. Confirm the label before
-          logging.
-        </p>
-        <table class="nutrition">
-          <thead
-            ><tr
-              ><th>Nutrient</th><th>Per 100 g</th><th>For {display(mass)} g</th
-              ></tr
-            ></thead
-          >
-          <tbody
-            >{#each macros as macro}
-              <tr
-                ><th>{macro.label}</th><td
-                  >{display(
-                    detail.nutrients.find((n) => n.key === macro.key)
-                      ?.amount_per_100g,
-                  )}
-                  {macro.unit}</td
-                >
-                <td
-                  >{display(forPortion(detail.nutrients, macro.key, mass))}
-                  {macro.unit}</td
-                ></tr
-              >
-            {/each}</tbody
-          >
-        </table>
-        <details>
-          <summary>All reported nutrients</summary>
-          <ul>
-            {#each detail.nutrients as nutrient}
-              <li>
-                {nutrient.key}: {display(nutrient.amount_per_100g)} per 100 g · {display(
-                  forPortion(detail.nutrients, nutrient.key, mass),
-                )} for {display(mass)} g
-              </li>
-            {/each}
-          </ul>
-        </details>
-        <div class="logging-actions">
-          <button
-            class="action"
-            type="submit"
-            value="log"
-            disabled={busy || $diaryQueue.busy || !portion}
-            >{replaceId ? 'Replace food' : 'Log'}</button
-          >
-          {#if !replaceId}<button
-              class="action queue-action"
-              type="submit"
-              value="queue"
-              disabled={busy || $diaryQueue.busy || !portion}>Queue</button
-            >{/if}
-        </div>
-      </form>
-    {:else}<p>Loading food…</p>{/if}
+          )
+        : null}
+      {focusQuantity}
+      onBack={() => {
+        selected = null;
+        detail = null;
+      }}
+      onsubmit={log}
+    />
   {/if}
   {#if !replaceId && date}
     <DiaryQueue {date} actions={false} />
@@ -410,21 +355,15 @@
   .add-food-top :global(.diary-date-time input) {
     max-width: none;
   }
-  .logging-actions {
-    display: flex;
-    gap: 0.75rem;
-  }
-  .logging-actions .action {
-    flex: 1;
-    min-width: 0;
-    width: auto;
-    border-radius: 0;
-  }
-  .queue-action {
-    background: var(--paper);
-    color: var(--ink);
-  }
-  .queue-action:hover {
-    background: var(--surface);
+  .keypad-proxy {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
   }
 </style>
