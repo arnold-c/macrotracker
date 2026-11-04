@@ -1,20 +1,17 @@
 <script lang="ts">
-  import { recipeMacroDisplay } from '$lib/foods/nutrition';
   import { json } from '$lib/api';
   import AppHeader from '$lib/ui/AppHeader.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, localDay } from '$lib/api';
-  import { forPortion } from '$lib/foods/nutrition';
   import { preferredBarcodeMatch } from '$lib/foods/food-search';
-  import PortionPicker from '$lib/foods/PortionPicker.svelte';
   import FoodSearch from '$lib/foods/FoodSearch.svelte';
-  import LastUsed from '$lib/foods/LastUsed.svelte';
-  import type { Food, Results } from '$lib/foods/food-search';
-  import { initialPortion } from '$lib/foods/portions';
+  import FoodLogSheet from '$lib/foods/FoodLogSheet.svelte';
+  import { isMobileViewport } from '$lib/ui/viewport';
+  import type { Food, Results, SearchTools } from '$lib/foods/food-search';
   import {
     createFoodDetailRequest,
-    selectedFoodMass,
+    loadFoodDetail,
     validQuantity,
     type FoodDetail,
   } from '$lib/foods/food-detail';
@@ -22,7 +19,24 @@
   import { clockTime } from '$lib/foods/custom-food-save';
   import DiaryQueue from '$lib/diary/DiaryQueue.svelte';
   import DiaryDateTime from '$lib/diary/DiaryDateTime.svelte';
-  import { diaryQueue, diaryTime } from '$lib/diary/diary-queue';
+  import {
+    diaryQueue,
+    diaryTime,
+    logQueuedFoods,
+    queuedFood,
+    queuedRecipeIngredients,
+    type QueuedFood,
+  } from '$lib/diary/diary-queue';
+  import AddFoodActions from '$lib/foods/AddFoodActions.svelte';
+  import RecentFoods from '$lib/foods/RecentFoods.svelte';
+  import {
+    loadRecentFoods,
+    offeredAmount,
+    type Offer,
+    type RecentFood,
+  } from '$lib/foods/recent-foods';
+  import { swipe } from '$lib/ui/swipe';
+  import { writeDescribedIngredients } from '$lib/recipes/recipe-handoff';
   const detailRequest = createFoodDetailRequest();
   onDestroy(() => detailRequest.invalidate());
   let replaceId = $state('');
@@ -39,12 +53,74 @@
   let busy = $state(false);
   let error = $state('');
   let scannedBarcode = $state('');
+  let search: FoodSearch;
+  let keypadProxy: HTMLInputElement;
+  let focusQuantity = $state(false);
+  const queued = $derived(
+    $diaryQueue.items.filter((item) => item.local_date === date),
+  );
+  let recent = $state<RecentFood[] | null>(null);
+  let recentError = $state('');
+  let showingRecent = $state(false);
+  // Recent foods greet an empty page; once foods are queued they move to
+  // their own tab, reached by a button or (on mobile) a swipe.
+  const recentTab = $derived(!replaceId && queued.length > 0);
+  const onRecent = $derived(recentTab && showingRecent);
+  const recentInline = $derived(
+    !replaceId && !recentTab && !query.trim() && !selected && !scannedBarcode,
+  );
+  // Swipes may start on food rows, but not on controls with gestures of their own.
+  const swipeIgnore =
+    'input, textarea, select, a, details, [contenteditable], .queue-button, .queued-food';
+
+  /** Queue a food at the amount its detail view would offer: its last use
+   * near this time, else its latest, else its default serving. Recent foods
+   * carry that offer; search results load it. */
+  async function quickQueue(food: Food, offer?: Offer) {
+    error = '';
+    try {
+      const chosen = offer ?? (await loadFoodDetail(food.id, { time }));
+      enqueue(
+        queuedFood(food, chosen.portions, offeredAmount(chosen), date, time),
+      );
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Could not queue food';
+      throw cause;
+    }
+  }
+
+  async function logQueue() {
+    error = '';
+    try {
+      await logQueuedFoods(date);
+      await goto(`/diary?date=${date}`);
+    } catch (cause) {
+      error =
+        cause instanceof Error ? cause.message : 'Could not log queued foods';
+    }
+  }
+
+  /** Open the recipe editor with the queue as ingredients; the queue stays. */
+  async function queueToRecipe() {
+    error = '';
+    try {
+      writeDescribedIngredients(queuedRecipeIngredients(queued));
+      await goto('/recipe');
+    } catch (cause) {
+      error =
+        cause instanceof Error ? cause.message : 'Could not create recipe';
+    }
+  }
 
   onMount(() => {
     const params = new URLSearchParams(window.location.search);
     date = params.get('date') || localDay(new Date());
     replaceId = params.get('replace') || '';
     time = params.get('time') || clockTime();
+    if (!replaceId)
+      loadRecentFoods(clockTime())
+        .then((foods) => (recent = foods))
+        .catch(() => (recentError = 'Could not load recent foods'));
     const barcode = params.get('barcode');
     const saved = params.get('selected');
     if (saved)
@@ -81,10 +157,20 @@
   }
 
   function searchInput() {
+    showingRecent = false;
     detailRequest.invalidate();
     scannedBarcode = '';
     selected = null;
     detail = null;
+  }
+
+  /** On mobile, a tapped food opens full screen ready to retype its amount.
+   * iOS only raises a keyboard for focus within the tap itself, so a
+   * decimal input takes focus now and hands it to the quantity on load. */
+  function tap(food: Food) {
+    focusQuantity = isMobileViewport();
+    if (focusQuantity) keypadProxy.focus({ preventScroll: true });
+    void choose(food);
   }
 
   async function choose(food: Food) {
@@ -95,11 +181,7 @@
       const found = await detailRequest.load(food.id, { time });
       if (found && selected?.id === food.id) {
         detail = found;
-        const initial = initialPortion(
-          found.portions,
-          found.default_portion_id,
-          found.default_quantity,
-        );
+        const initial = offeredAmount(found);
         portionId = initial.id;
         quantity = initial.quantity;
       }
@@ -108,16 +190,14 @@
     }
   }
 
+  function enqueue(item: Omit<QueuedFood, 'id'>) {
+    diaryQueue.hydrate(sessionStorage);
+    diaryQueue.add([item]);
+  }
+
   let portion = $derived(
     detail?.portions.find((item) => item.id === portionId),
   );
-  let mass = $derived(selectedFoodMass(
-    detail?.portions ?? [], portionId, quantity, { flow: 'manual' },
-  ));
-  const macros = recipeMacroDisplay;
-  function display(value: number | undefined) {
-    return value === undefined ? '—' : Number(value.toFixed(1)).toString();
-  }
   async function log(event: SubmitEvent) {
     event.preventDefault();
     if (
@@ -129,32 +209,28 @@
       return;
     const queue =
       !replaceId &&
-      (event.submitter as HTMLButtonElement | null)?.value === 'queue';
+      (queued.length > 0 ||
+        (event.submitter as HTMLButtonElement | null)?.value === 'queue');
     busy = true;
     error = '';
     try {
-      const draft = {
-        food_id: selected.id,
-        portion_id: portion.id,
-        quantity,
-        ...diaryTime(date, time),
-      };
+      const amount = { id: portion.id, quantity };
       if (queue) {
-        diaryQueue.hydrate(sessionStorage);
-        diaryQueue.add([
-          {
-            ...draft,
-            name: selected.name,
-            brand: selected.brand,
-            portions: detail.portions,
-          },
-        ]);
+        enqueue(queuedFood(selected, detail.portions, amount, date, time));
         selected = null;
         detail = null;
         query = '';
         results = null;
         scannedBarcode = '';
+        // Straight back to searching for the next food.
+        search.focus();
       } else {
+        const draft = {
+          food_id: selected.id,
+          portion_id: amount.id,
+          quantity,
+          ...diaryTime(date, time),
+        };
         await api(
           replaceId ? `/diary/${encodeURIComponent(replaceId)}` : '/diary',
           {
@@ -191,21 +267,105 @@
       )}>Label scan</a
     >
   {/if}
-  {#if !replaceId}<DiaryDateTime
-      bind:date
-      bind:time
-      disabled={busy || $diaryQueue.busy}
-    />{/if}
+  <!-- Raises the decimal keypad within a food tap; see tap(). -->
+  <input
+    class="keypad-proxy"
+    type="text"
+    inputmode="decimal"
+    tabindex="-1"
+    aria-hidden="true"
+    bind:this={keypadProxy}
+  />
   <FoodSearch
+    bind:this={search}
     bind:query
     bind:results
     {time}
     autofocus
-    onSelect={choose}
+    layout="page"
+    header={searchHeader}
+    children={afterResults}
+    onSelect={tap}
+    onQueue={replaceId ? undefined : (food) => quickQueue(food)}
     onInput={searchInput}
-    showResults={!selected}
+    showResults={!selected && !onRecent}
     barcode={!!scannedBarcode}
   />
+</main>
+
+{#snippet searchHeader({ classify, classifying }: SearchTools)}
+  {#if replaceId}
+    {#if classify}<button
+        type="button"
+        class="quiet"
+        disabled={classifying}
+        onclick={classify}
+        >{classifying
+          ? 'Finding best match…'
+          : 'Suggest best match with AI'}</button
+      >{/if}
+  {:else}
+    <div class="add-food-top">
+      <DiaryDateTime
+        bind:date
+        bind:time
+        disabled={busy || $diaryQueue.busy}
+      />
+      <AddFoodActions
+        {date}
+        {time}
+        queued={queued.length}
+        busy={busy || $diaryQueue.busy}
+        onLog={logQueue}
+        onRecipe={queueToRecipe}
+        {classify}
+        {classifying}
+        recent={recentTab
+          ? {
+              showing: showingRecent,
+              toggle: () => (showingRecent = !showingRecent),
+            }
+          : null}
+      />
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet recentList()}
+  {#if recent}
+    <RecentFoods
+      foods={recent}
+      disabled={busy || $diaryQueue.busy}
+      onSelect={(food) => {
+        showingRecent = false;
+        tap(food);
+      }}
+      onQueue={(food) => quickQueue(food, food)}
+    />
+  {:else if recentError}<p class="error">{recentError}</p>
+  {:else}<p>Loading recent foods…</p>{/if}
+{/snippet}
+
+{#snippet afterResults()}
+  <div
+    class="add-food-panel"
+    use:swipe={{
+      enabled: recentTab && !selected,
+      ignore: swipeIgnore,
+      navigate: (direction) => (showingRecent = direction === 1),
+    }}
+  >
+    {#if onRecent}
+      {#if error}<p class="error" role="alert">{error}</p>{/if}
+      {@render recentList()}
+    {:else}
+      {@render searchPanel()}
+      {#if recentInline}{@render recentList()}{/if}
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet searchPanel()}
   {#if error}<p class="error" role="alert">{error}</p>
     {#if scannedBarcode && !selected}<p>
         <a
@@ -227,133 +387,68 @@
       )}>Create food or scan its label for this barcode</a
     >
   {/if}
-  {#if !selected}<p>
-      <a
-        href={withReplacement(
-          date ? `/custom-food?date=${date}` : '/custom-food',
-          replaceId,
-          time,
-        )}>Create a custom food</a
-      >
-    </p>{/if}
   {#if selected}
-    <button
-      class="quiet"
-      onclick={() => {
-        selected = null;
-        detail = null;
-      }}>← Results</button
-    >
-    <h2>{selected.name}</h2>
-    <LastUsed foodId={selected.id} />
-    {#if scannedBarcode}
-      <p>
-        Not the right nutrition or serving size? <a
-          href={withReplacement(
+    <FoodLogSheet
+      food={selected}
+      {detail}
+      bind:portionId
+      bind:quantity
+      busy={busy || $diaryQueue.busy}
+      replacing={!!replaceId}
+      queueOnly={queued.length > 0}
+      correctionHref={scannedBarcode
+        ? withReplacement(
             `/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}&from=${encodeURIComponent(selected.id)}&name=${encodeURIComponent(selected.name)}&brand=${encodeURIComponent(selected.brand || '')}`,
             replaceId,
             time,
-          )}>Create a corrected food for this barcode</a
-        >. It will be offered first next time you scan.
-      </p>
-    {/if}
-    {#if detail}
-      <form class="card" onsubmit={log}>
-        <PortionPicker
-          portions={detail.portions}
-          bind:portionId
-          bind:quantity
-        />
-        <h3>Nutrition preview</h3>
-        <p>
-          Values from {selected.source === 'custom'
-            ? 'your custom food'
-            : selected.source === 'off'
-              ? 'Open Food Facts'
-              : selected.source.toUpperCase()}. Confirm the label before
-          logging.
-        </p>
-        <table class="nutrition">
-          <thead
-            ><tr
-              ><th>Nutrient</th><th>Per 100 g</th><th>For {display(mass)} g</th
-              ></tr
-            ></thead
-          >
-          <tbody
-            >{#each macros as macro}
-              <tr
-                ><th>{macro.label}</th><td
-                  >{display(
-                    detail.nutrients.find((n) => n.key === macro.key)
-                      ?.amount_per_100g,
-                  )}
-                  {macro.unit}</td
-                >
-                <td
-                  >{display(forPortion(detail.nutrients, macro.key, mass))}
-                  {macro.unit}</td
-                ></tr
-              >
-            {/each}</tbody
-          >
-        </table>
-        <details>
-          <summary>All reported nutrients</summary>
-          <ul>
-            {#each detail.nutrients as nutrient}
-              <li>
-                {nutrient.key}: {display(nutrient.amount_per_100g)} per 100 g · {display(
-                  forPortion(detail.nutrients, nutrient.key, mass),
-                )} for {display(mass)} g
-              </li>
-            {/each}
-          </ul>
-        </details>
-        <div class="logging-actions">
-          <button
-            class="action"
-            type="submit"
-            value="log"
-            disabled={busy || $diaryQueue.busy || !portion}
-            >{replaceId ? 'Replace food' : 'Log'}</button
-          >
-          {#if !replaceId}<button
-              class="action queue-action"
-              type="submit"
-              value="queue"
-              disabled={busy || $diaryQueue.busy || !portion}>Queue</button
-            >{/if}
-        </div>
-      </form>
-    {:else}<p>Loading food…</p>{/if}
-  {/if}
-  {#if !replaceId && date}
-    <DiaryQueue
-      {date}
-      onLogged={(complete) => {
-        if (complete) return goto(`/diary?date=${date}`);
+          )
+        : null}
+      {focusQuantity}
+      onBack={() => {
+        selected = null;
+        detail = null;
       }}
+      onsubmit={log}
     />
   {/if}
-</main>
+  {#if !replaceId && date}
+    <DiaryQueue {date} standalone={false} />
+  {/if}
+{/snippet}
 
 <style>
-  .logging-actions {
+  .add-food-top {
     display: flex;
-    gap: 0.75rem;
+    align-items: flex-end;
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
   }
-  .logging-actions .action {
+  .add-food-top :global(.diary-date-time) {
     flex: 1;
+    flex-wrap: nowrap;
+    gap: 0.5rem;
     min-width: 0;
-    width: auto;
-    border-radius: 0;
+    margin: 0;
   }
-  .queue-action {
-    background: var(--paper);
-    color: var(--ink);
+  .add-food-top :global(.diary-date-time label) {
+    flex: 1;
   }
-  .queue-action:hover {
-    background: var(--surface);
+  .add-food-top :global(.diary-date-time input) {
+    max-width: none;
+  }
+  .add-food-panel {
+    min-height: 50vh;
+    touch-action: pan-y pinch-zoom;
+  }
+  .keypad-proxy {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
   }
 </style>

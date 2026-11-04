@@ -385,6 +385,67 @@ async fn food_without_named_portions_can_be_logged_by_grams() {
 }
 
 #[tokio::test]
+async fn recent_foods_carry_the_amount_to_queue() {
+    let dir = tempfile::tempdir().unwrap();
+    let database = dir.path().join("tracker.sqlite");
+    let conn = tracker_db::open(&database).unwrap();
+    let eaten = chrono::Utc::now() - chrono::Duration::days(1);
+    conn.execute_batch(&format!(
+        "INSERT INTO users(id) VALUES ('test');
+         INSERT INTO foods(id,source,name,brand) VALUES ('oats','custom','Oats','Mill');
+         INSERT INTO portions(id,food_id,name,grams) VALUES ('cup','oats','1 cup',80);
+         INSERT INTO food_nutrients(food_id,nutrient_key,amount_per_100g)
+         VALUES ('oats','energy',380),('oats','protein',13),('oats','fibre',10);
+         INSERT INTO log_entries(id,user_id,food_id,portion_id,quantity,grams,eaten_at,local_date,time_zone)
+         VALUES ('entry','test','oats','cup',1.5,120,'{}','{}','UTC');",
+        eaten.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        eaten.format("%Y-%m-%d"),
+    ))
+    .unwrap();
+    drop(conn);
+    let router = crate::request_context::fixture_app(crate::Owner {
+        database: Arc::new(database),
+        user_id: "test".into(),
+    });
+    let get = |uri: String| {
+        router
+            .clone()
+            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+    };
+    let response = get(format!(
+        "/api/v1/foods/recent?time={}",
+        eaten.format("%H%%3A%M")
+    ))
+    .await
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let recent: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 100_000).await.unwrap()).unwrap();
+    assert_eq!(recent.as_array().unwrap().len(), 1);
+    let oats = &recent[0];
+    assert_eq!(oats["id"], "oats");
+    assert_eq!(oats["name"], "Oats");
+    assert_eq!(oats["brand"], "Mill");
+    assert_eq!(oats["source"], "custom");
+    assert_eq!(oats["near_time"], true);
+    assert_eq!(oats["default_portion_id"], "cup");
+    assert_eq!(oats["default_quantity"], 1.5);
+    assert_eq!(oats["portions"][0]["name"], "1 cup");
+    // Core macros only, per 100 g; unrecorded ones are absent.
+    assert_eq!(
+        oats["macros"],
+        serde_json::json!([
+            {"key": "energy", "amount_per_100g": 380.0},
+            {"key": "protein", "amount_per_100g": 13.0}
+        ])
+    );
+    let response = get("/api/v1/foods/recent?time=25%3A00".into())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn food_lookup_and_diary_round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let database = dir.path().join("tracker.sqlite");

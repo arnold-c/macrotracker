@@ -1,5 +1,5 @@
 import { writable } from 'svelte/store';
-import { localDay, deviceTimeZone } from '../api';
+import { api, json, localDay, deviceTimeZone } from '../api';
 import type { Portion } from '../foods/portions';
 
 export interface DiaryDraft {
@@ -61,6 +61,41 @@ export function diaryDraft(item: QueuedFood): DiaryDraft {
   };
 }
 
+/** A queue draft for `food` at a chosen serving, date and local time. */
+export function queuedFood(
+  food: { id: string; name: string; brand: string | null },
+  portions: Portion[],
+  amount: { id: string; quantity: number },
+  date: string,
+  time: string,
+): Omit<QueuedFood, 'id'> {
+  return {
+    food_id: food.id,
+    portion_id: amount.id,
+    quantity: amount.quantity,
+    ...diaryTime(date, time),
+    name: food.name,
+    brand: food.brand,
+    portions,
+  };
+}
+
+/** Recipe ingredients keep each queued food's serving and quantity for review. */
+export function queuedRecipeIngredients(items: QueuedFood[]) {
+  return items.map((item) => {
+    const { portion_id, quantity } = diaryDraft(item);
+    const portion = item.portions.find((p) => p.id === portion_id)!;
+    return {
+      food_id: item.food_id,
+      name: item.name,
+      grams: portion.grams * quantity,
+      portions: item.portions,
+      portionId: portion_id,
+      quantity,
+    };
+  });
+}
+
 /** Tab-local drafts, shared by manual logging and the diary. No diary writes until commit. */
 export function createDiaryQueue() {
   let state: QueueState = { items: [], busy: false };
@@ -117,8 +152,10 @@ export function createDiaryQueue() {
           ),
         );
     },
-    remove(id: string) {
-      if (!state.busy) publish(state.items.filter((item) => item.id !== id));
+    /** Remove one or more queued foods in a single save. */
+    remove(...ids: string[]) {
+      if (!state.busy)
+        publish(state.items.filter((item) => !ids.includes(item.id)));
     },
     async commit(date: string, log: (draft: DiaryDraft) => Promise<unknown>) {
       if (state.busy) return;
@@ -140,3 +177,10 @@ export function createDiaryQueue() {
 }
 
 export const diaryQueue = createDiaryQueue();
+
+/** Post every queued food for `date` to the diary, one entry at a time. */
+export function logQueuedFoods(date: string): Promise<void> {
+  return diaryQueue.commit(date, (draft) =>
+    api('/diary', { method: 'POST', ...json(draft) }),
+  );
+}

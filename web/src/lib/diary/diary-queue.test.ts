@@ -4,8 +4,10 @@ import {
   createDiaryQueue,
   diaryDraft,
   diaryTime,
+  queuedRecipeIngredients,
   type QueuedFood,
 } from './diary-queue';
+import { writeDescribedIngredients } from '../recipes/recipe-handoff';
 
 const banana: Omit<QueuedFood, 'id'> = {
   food_id: 'banana',
@@ -49,6 +51,14 @@ describe('diary queue', () => {
     // Re-mounting a view must not restore stale storage over current drafts.
     restored.hydrate(storage);
     expect(get(restored).items).toHaveLength(1);
+  });
+
+  it('removes several selected foods at once', () => {
+    const queue = createDiaryQueue();
+    queue.add([banana, banana, banana]);
+    const [first, second, third] = get(queue).items;
+    queue.remove(first.id, third.id);
+    expect(get(queue).items).toEqual([second]);
   });
 
   it('commits only the chosen date and sends only diary fields', async () => {
@@ -133,6 +143,41 @@ describe('diary queue', () => {
     finish();
     await pending;
     expect(get(queue).items).toEqual([]);
+  });
+});
+
+describe('queued recipe', () => {
+  it('keeps each serving and quantity as an editable recipe ingredient', () => {
+    const items = [
+      { ...banana, id: 'a' },
+      { ...banana, id: 'b', portion_id: '1g', quantity: 30 },
+    ];
+    const ingredients = queuedRecipeIngredients(items);
+    expect(ingredients).toEqual([
+      {
+        food_id: 'banana',
+        name: 'Banana',
+        grams: 236,
+        portions: banana.portions,
+        portionId: 'medium',
+        quantity: 2,
+      },
+      expect.objectContaining({ grams: 30, portionId: '1g', quantity: 30 }),
+    ]);
+    const storage = new Map<string, string>();
+    expect(() =>
+      writeDescribedIngredients(ingredients, {
+        getItem: (key) => storage.get(key) ?? null,
+        setItem: (key, value) => void storage.set(key, value),
+        removeItem: (key) => void storage.delete(key),
+      }),
+    ).not.toThrow();
+  });
+
+  it('rejects a queued food without a valid serving', () => {
+    expect(() =>
+      queuedRecipeIngredients([{ ...banana, id: 'a', quantity: 0 }]),
+    ).toThrow('Banana');
   });
 });
 

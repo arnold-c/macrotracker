@@ -18,7 +18,7 @@ it('places the cursor in the food search and AI describe boxes on arrival', asyn
   const foods = (await import('../../routes/foods/+page.svelte?raw')).default;
   const describe = (await import('../../routes/describe/+page.svelte?raw'))
     .default;
-  expect(source).toContain('<input\n    {autofocus}');
+  expect(source).toContain('<input\n      {autofocus}');
   expect(source).toContain('autofocus = false,');
   expect(foods).toMatch(/<FoodSearch[^>]*\n\s*autofocus\n/);
   expect(describe).toContain('<textarea\n        autofocus');

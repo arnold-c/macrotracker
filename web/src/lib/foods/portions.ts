@@ -59,6 +59,16 @@ export function initialPortion(
   return { id: defaultId, quantity: defaultQuantity };
 }
 
+/** "150 g", "2 mL" or "1.5 × 1 cup"; unit portions read as amounts. */
+export function amountLabel(portion: Portion | undefined, quantity: number): string {
+  const amount = Number(quantity.toFixed(2));
+  if (!portion) return `${amount} × Choose a serving`;
+  const label = portionLabel(portion);
+  return ['g', 'oz', 'mL'].includes(label)
+    ? `${amount} ${label}`
+    : `${amount} × ${portion.name}`;
+}
+
 export function portionLabel(portion: Portion): string {
   if (portion.id === GRAMS_ID) return 'g';
   if (portion.id === OUNCES_ID) return 'oz';
