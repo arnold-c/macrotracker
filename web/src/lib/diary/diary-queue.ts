@@ -1,5 +1,5 @@
 import { writable } from 'svelte/store';
-import { localDay, deviceTimeZone } from '../api';
+import { api, json, localDay, deviceTimeZone } from '../api';
 import type { Portion } from '../foods/portions';
 
 export interface DiaryDraft {
@@ -59,6 +59,22 @@ export function diaryDraft(item: QueuedFood): DiaryDraft {
     local_date: item.local_date,
     time_zone: item.time_zone,
   };
+}
+
+/** Recipe ingredients keep each queued food's serving and quantity for review. */
+export function queuedRecipeIngredients(items: QueuedFood[]) {
+  return items.map((item) => {
+    const { portion_id, quantity } = diaryDraft(item);
+    const portion = item.portions.find((p) => p.id === portion_id)!;
+    return {
+      food_id: item.food_id,
+      name: item.name,
+      grams: portion.grams * quantity,
+      portions: item.portions,
+      portionId: portion_id,
+      quantity,
+    };
+  });
 }
 
 /** Tab-local drafts, shared by manual logging and the diary. No diary writes until commit. */
@@ -140,3 +156,10 @@ export function createDiaryQueue() {
 }
 
 export const diaryQueue = createDiaryQueue();
+
+/** Post every queued food for `date` to the diary, one entry at a time. */
+export function logQueuedFoods(date: string): Promise<void> {
+  return diaryQueue.commit(date, (draft) =>
+    api('/diary', { method: 'POST', ...json(draft) }),
+  );
+}

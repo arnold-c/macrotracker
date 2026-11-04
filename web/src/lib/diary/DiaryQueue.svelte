@@ -1,8 +1,6 @@
 <script lang="ts">
-  import { json } from '$lib/api';
   import { onMount } from 'svelte';
-  import { api } from '../api';
-  import { diaryQueue } from './diary-queue';
+  import { diaryQueue, logQueuedFoods } from './diary-queue';
   import { portionLabel } from '../foods/portions';
   import PortionPicker from '../foods/PortionPicker.svelte';
   import EditDeleteAction from '../ui/EditDeleteAction.svelte';
@@ -10,8 +8,13 @@
   let {
     date,
     onLogged,
-  }: { date: string; onLogged?: (complete: boolean) => void | Promise<void> } =
-    $props();
+    actions = true,
+  }: {
+    date: string;
+    onLogged?: (complete: boolean) => void | Promise<void>;
+    /** Hide the log/add links when the page supplies its own. */
+    actions?: boolean;
+  } = $props();
   let expanded = $state<string[]>([]);
   let error = $state('');
   const items = $derived(
@@ -47,12 +50,7 @@
     event.preventDefault();
     error = '';
     try {
-      await diaryQueue.commit(date, (draft) =>
-        api('/diary', {
-          method: 'POST',
-          ...json(draft),
-        }),
-      );
+      await logQueuedFoods(date);
     } catch (cause) {
       error =
         cause instanceof Error ? cause.message : 'Could not log queued foods';
@@ -117,13 +115,13 @@
             {/if}
           </section>
         {/each}
-        <div class="queue-actions">
+        {#if actions}<div class="queue-actions">
           <button class="action" type="submit" disabled={!items.length}
             >{$diaryQueue.busy ? 'Logging…' : 'Log queued foods'}</button
           >
           <a href={`/foods?date=${encodeURIComponent(date)}`}>Add more food</a>
           <a href={`/scan?date=${encodeURIComponent(date)}`}>Scan barcode</a>
-        </div>
+        </div>{/if}
       </fieldset>
     </form>
   </section>

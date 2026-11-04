@@ -1,7 +1,7 @@
 <script lang="ts">
   import { CircleX } from '@lucide/svelte';
   import { json } from '$lib/api';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, type Snippet } from 'svelte';
   import {
     sources,
     sourceLabels,
@@ -16,7 +16,12 @@
   import { api } from '../api';
   import { loadFoodDetail } from './food-detail';
   import { mainMacroDisplay, type NutrientPer100g } from './nutrition';
-  import { searchGroupFoods, type Food, type Results } from './food-search';
+  import {
+    searchGroupFoods,
+    type Food,
+    type Results,
+    type SearchTools,
+  } from './food-search';
   import { liveResults, type SearchPart } from './live-search';
   import LastUsed from './LastUsed.svelte';
   import { foodTimeQuery } from './food-time';
@@ -33,6 +38,9 @@
     time = '',
     label = 'Search foods',
     autofocus = false,
+    layout = 'inline',
+    header,
+    children,
   }: {
     query: string;
     results: Results | null;
@@ -45,6 +53,11 @@
     /** Place the cursor here on arrival; SvelteKit focuses `autofocus`
      * elements after client-side navigation too. */
     autofocus?: boolean;
+    /** `page` pins `header` and the search box to the top of the viewport,
+     * renders `children` after the results and moves search settings below. */
+    layout?: 'inline' | 'page';
+    header?: Snippet<[SearchTools]>;
+    children?: Snippet;
   } = $props();
 
   let error = $state('');
@@ -83,6 +96,16 @@
   let recommendation = $state<string | null>(null);
   let classifierMessage = $state('');
   let classifierReport = $state<ClassifierReport | null>(null);
+  const canClassify = $derived(
+    classifierEnabled &&
+      !barcode &&
+      !!results &&
+      [...results.custom, ...results.common, ...results.branded].length > 0,
+  );
+  const tools = $derived<SearchTools>({
+    classify: canClassify ? classify : null,
+    classifying,
+  });
   let nutrition = $state<
     Record<string, { key: string; amount_per_100g: number }[]>
   >({});
@@ -272,64 +295,83 @@
   }
 </script>
 
-<label
-  >{label}
-  <!-- svelte-ignore a11y_autofocus -->
-  <input
-    {autofocus}
-    type="search"
-    placeholder="Banana, eggs, protein bar…"
-    bind:value={query}
-    oninput={search}
-  /></label
->
-{#if !barcode}
-  <details>
-    <summary>Food sources</summary>
-    <ul class="source-order">
-      {#each order as source, index (source)}
-        <li>
-          <label
-            ><input
-              type="checkbox"
-              checked={enabled.includes(source)}
-              onchange={() => toggle(source)}
-            />
-            {sourceLabels[source]}</label
-          >
-          <button
-            type="button"
-            aria-label={`Move ${sourceLabels[source]} up`}
-            disabled={index === 0}
-            onclick={() => move(source, -1)}>↑</button
-          >
-          <button
-            type="button"
-            aria-label={`Move ${sourceLabels[source]} down`}
-            disabled={index === order.length - 1}
-            onclick={() => move(source, 1)}>↓</button
-          >
-        </li>
-      {/each}
-    </ul>
-  </details>
-  {#if hidden.length}
-    <button
-      type="button"
-      class="quiet"
-      disabled={updatingHidden}
-      onclick={() => updateHidden()}
-      >Restore hidden suggestions ({hidden.length})</button
-    >
+{#snippet sourceSettings()}
+  {#if !barcode}
+    <details>
+      <summary>Food sources</summary>
+      <ul class="source-order">
+        {#each order as source, index (source)}
+          <li>
+            <label
+              ><input
+                type="checkbox"
+                checked={enabled.includes(source)}
+                onchange={() => toggle(source)}
+              />
+              {sourceLabels[source]}</label
+            >
+            <button
+              type="button"
+              aria-label={`Move ${sourceLabels[source]} up`}
+              disabled={index === 0}
+              onclick={() => move(source, -1)}>↑</button
+            >
+            <button
+              type="button"
+              aria-label={`Move ${sourceLabels[source]} down`}
+              disabled={index === order.length - 1}
+              onclick={() => move(source, 1)}>↓</button
+            >
+          </li>
+        {/each}
+      </ul>
+    </details>
+    {#if hidden.length}
+      <button
+        type="button"
+        class="quiet"
+        disabled={updatingHidden}
+        onclick={() => updateHidden()}
+        >Restore hidden suggestions ({hidden.length})</button
+      >
+    {/if}
   {/if}
+{/snippet}
+
+{#snippet macroToggle()}
+  <label
+    ><input type="checkbox" bind:checked={showMacros} /> Show macros per 100 g</label
+  >
+{/snippet}
+
+{#snippet searchBox()}
+  <label
+    >{label}
+    <!-- svelte-ignore a11y_autofocus -->
+    <input
+      {autofocus}
+      type="search"
+      placeholder="Banana, eggs, protein bar…"
+      bind:value={query}
+      oninput={search}
+    /></label
+  >
+{/snippet}
+
+{#if layout === 'page'}
+  <div class="search-bar">
+    {@render header?.(tools)}
+    {@render searchBox()}
+  </div>
+{:else}
+  {@render searchBox()}
+  {@render sourceSettings()}
 {/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if showResults && searching}<p role="status">Searching food databases…</p>{/if}
 {#if showResults && results}
-  <label
-    ><input type="checkbox" bind:checked={showMacros} /> Show macros per 100 g</label
-  >
-  {#if classifierEnabled && !barcode && [...results.custom, ...results.common, ...results.branded].length}
+  {#if layout === 'inline'}{@render macroToggle()}{/if}
+  {#if layout === 'inline' && canClassify}
     <button type="button" disabled={classifying} onclick={classify}
       >{classifying
         ? 'Finding best match…'
@@ -428,8 +470,36 @@
     </p>
   {/if}
 {/if}
+{#if layout === 'page'}
+  {@render children?.()}
+  <section class="search-settings" aria-label="Search settings">
+    {@render macroToggle()}
+    {@render sourceSettings()}
+  </section>
+{/if}
 
 <style>
+  /* Keep the search box reachable while scrolling results. */
+  .search-bar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin: 0 -0.5rem 1rem;
+    padding: 0.5rem 0.5rem 0.25rem;
+    background: var(--paper);
+    box-shadow: 0 0.75rem 0.75rem -0.5rem var(--paper);
+  }
+  .search-bar :global(input[type='search']) {
+    margin-bottom: 0;
+  }
+  .search-settings {
+    display: grid;
+    justify-items: start;
+    gap: 0.5rem;
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--hairline);
+  }
   .food-search-actions {
     display: flex;
     flex-direction: column;

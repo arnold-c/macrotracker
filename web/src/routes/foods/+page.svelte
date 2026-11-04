@@ -10,7 +10,7 @@
   import PortionPicker from '$lib/foods/PortionPicker.svelte';
   import FoodSearch from '$lib/foods/FoodSearch.svelte';
   import LastUsed from '$lib/foods/LastUsed.svelte';
-  import type { Food, Results } from '$lib/foods/food-search';
+  import type { Food, Results, SearchTools } from '$lib/foods/food-search';
   import { initialPortion } from '$lib/foods/portions';
   import {
     createFoodDetailRequest,
@@ -22,7 +22,14 @@
   import { clockTime } from '$lib/foods/custom-food-save';
   import DiaryQueue from '$lib/diary/DiaryQueue.svelte';
   import DiaryDateTime from '$lib/diary/DiaryDateTime.svelte';
-  import { diaryQueue, diaryTime } from '$lib/diary/diary-queue';
+  import {
+    diaryQueue,
+    diaryTime,
+    logQueuedFoods,
+    queuedRecipeIngredients,
+  } from '$lib/diary/diary-queue';
+  import AddFoodActions from '$lib/foods/AddFoodActions.svelte';
+  import { writeDescribedIngredients } from '$lib/recipes/recipe-handoff';
   const detailRequest = createFoodDetailRequest();
   onDestroy(() => detailRequest.invalidate());
   let replaceId = $state('');
@@ -39,6 +46,32 @@
   let busy = $state(false);
   let error = $state('');
   let scannedBarcode = $state('');
+  const queued = $derived(
+    $diaryQueue.items.filter((item) => item.local_date === date),
+  );
+
+  async function logQueue() {
+    error = '';
+    try {
+      await logQueuedFoods(date);
+      await goto(`/diary?date=${date}`);
+    } catch (cause) {
+      error =
+        cause instanceof Error ? cause.message : 'Could not log queued foods';
+    }
+  }
+
+  /** Open the recipe editor with the queue as ingredients; the queue stays. */
+  async function queueToRecipe() {
+    error = '';
+    try {
+      writeDescribedIngredients(queuedRecipeIngredients(queued));
+      await goto('/recipe');
+    } catch (cause) {
+      error =
+        cause instanceof Error ? cause.message : 'Could not create recipe';
+    }
+  }
 
   onMount(() => {
     const params = new URLSearchParams(window.location.search);
@@ -191,21 +224,54 @@
       )}>Label scan</a
     >
   {/if}
-  {#if !replaceId}<DiaryDateTime
-      bind:date
-      bind:time
-      disabled={busy || $diaryQueue.busy}
-    />{/if}
   <FoodSearch
     bind:query
     bind:results
     {time}
     autofocus
+    layout="page"
+    header={searchHeader}
+    children={afterResults}
     onSelect={choose}
     onInput={searchInput}
     showResults={!selected}
     barcode={!!scannedBarcode}
   />
+</main>
+
+{#snippet searchHeader({ classify, classifying }: SearchTools)}
+  {#if replaceId}
+    {#if classify}<button
+        type="button"
+        class="quiet"
+        disabled={classifying}
+        onclick={classify}
+        >{classifying
+          ? 'Finding best match…'
+          : 'Suggest best match with AI'}</button
+      >{/if}
+  {:else}
+    <div class="add-food-top">
+      <DiaryDateTime
+        bind:date
+        bind:time
+        disabled={busy || $diaryQueue.busy}
+      />
+      <AddFoodActions
+        {date}
+        {time}
+        queued={queued.length}
+        busy={busy || $diaryQueue.busy}
+        onLog={logQueue}
+        onRecipe={queueToRecipe}
+        {classify}
+        {classifying}
+      />
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet afterResults()}
   {#if error}<p class="error" role="alert">{error}</p>
     {#if scannedBarcode && !selected}<p>
         <a
@@ -227,15 +293,6 @@
       )}>Create food or scan its label for this barcode</a
     >
   {/if}
-  {#if !selected}<p>
-      <a
-        href={withReplacement(
-          date ? `/custom-food?date=${date}` : '/custom-food',
-          replaceId,
-          time,
-        )}>Create a custom food</a
-      >
-    </p>{/if}
   {#if selected}
     <button
       class="quiet"
@@ -329,16 +386,30 @@
     {:else}<p>Loading food…</p>{/if}
   {/if}
   {#if !replaceId && date}
-    <DiaryQueue
-      {date}
-      onLogged={(complete) => {
-        if (complete) return goto(`/diary?date=${date}`);
-      }}
-    />
+    <DiaryQueue {date} actions={false} />
   {/if}
-</main>
+{/snippet}
 
 <style>
+  .add-food-top {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
+  }
+  .add-food-top :global(.diary-date-time) {
+    flex: 1;
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    min-width: 0;
+    margin: 0;
+  }
+  .add-food-top :global(.diary-date-time label) {
+    flex: 1;
+  }
+  .add-food-top :global(.diary-date-time input) {
+    max-width: none;
+  }
   .logging-actions {
     display: flex;
     gap: 0.75rem;
