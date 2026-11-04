@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import RecentFoods from './RecentFoods.svelte';
 import AddFoodActions from './AddFoodActions.svelte';
-import { offeredAmount, recentGroups, type RecentFood } from './recent-foods';
+import {
+  offeredAmount,
+  recentGroups,
+  servingMacros,
+  servingSize,
+  type RecentFood,
+} from './recent-foods';
 import { amountLabel } from './portions';
 import { swipe } from '../ui/swipe';
 import foodsPage from '../../routes/foods/+page.svelte?raw';
@@ -21,6 +27,10 @@ const oats: RecentFood = {
   portions,
   default_portion_id: 'cup',
   default_quantity: 1.5,
+  macros: [
+    { key: 'energy', amount_per_100g: 380 },
+    { key: 'protein', amount_per_100g: 13 },
+  ],
 };
 const tea: RecentFood = {
   ...oats,
@@ -36,6 +46,30 @@ describe('recent foods', () => {
   it('queues the amount the detail view would offer', () => {
     expect(offeredAmount(oats)).toEqual({ id: 'cup', quantity: 1.5 });
     expect(offeredAmount(tea)).toEqual({ id: '1g', quantity: 250 });
+  });
+
+  it('shows the offered serving with its mass', () => {
+    expect(servingSize(oats)).toBe('1.5 × 1 cup · 120 g');
+    expect(servingSize(tea)).toBe('250 g');
+    expect(
+      servingSize({ ...oats, default_portion_id: '1oz', default_quantity: 2 }),
+    ).toBe('2 oz · 56.7 g');
+  });
+
+  it('shows main macros for the offered serving, unknown where unrecorded', () => {
+    expect(servingMacros(oats)).toEqual({
+      energy: 456,
+      protein: 15.6,
+      carbohydrate: undefined,
+      fat: undefined,
+    });
+    const { body } = render(RecentFoods, {
+      props: { foods: [oats], onSelect: () => {}, onQueue: () => {} },
+    });
+    expect(body).toContain('1.5 × 1 cup · 120 g');
+    expect(body).toContain('<b>456</b>');
+    expect(body).toContain('<b>16</b>');
+    expect(body).toContain('<span class="sr-only">carbs</span>');
   });
 
   it('labels amounts as units or servings', () => {

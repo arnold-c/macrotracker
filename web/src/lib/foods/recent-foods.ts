@@ -1,6 +1,13 @@
 import { api } from '../api';
 import type { Food } from './food-search';
-import { initialPortion, type Portion } from './portions';
+import { forPortion, type NutrientPer100g } from './nutrition';
+import {
+  amountLabel,
+  GRAMS_ID,
+  initialPortion,
+  type Portion,
+} from './portions';
+import { diaryNutrients } from '../diary/diary-totals';
 
 /** A recently logged food with the serving its detail view would offer. */
 export interface RecentFood extends Food {
@@ -9,6 +16,8 @@ export interface RecentFood extends Food {
   portions: Portion[];
   default_portion_id: string;
   default_quantity: number;
+  /** Recorded per-100 g core macros; unrecorded ones are absent. */
+  macros: NutrientPer100g[];
 }
 
 /** Recent foods for the local clock `time` (HH:MM). */
@@ -28,6 +37,29 @@ export function offeredAmount(food: Offer): { id: string; quantity: number } {
     food.portions,
     food.default_portion_id,
     food.default_quantity,
+  );
+}
+
+/** The offered serving and its mass, e.g. "1.5 × 1 cup · 120 g". */
+export function servingSize(food: RecentFood): string {
+  const amount = offeredAmount(food);
+  const portion = food.portions.find((p) => p.id === amount.id);
+  const label = amountLabel(portion, amount.quantity);
+  return !portion || portion.id === GRAMS_ID
+    ? label
+    : `${label} · ${Number((portion.grams * amount.quantity).toFixed(1))} g`;
+}
+
+/** Main macros for the offered serving; unrecorded ones are unknown. */
+export function servingMacros(
+  food: RecentFood,
+): Record<string, number | undefined> {
+  const amount = offeredAmount(food);
+  const grams =
+    (food.portions.find((p) => p.id === amount.id)?.grams ?? 0) *
+    amount.quantity;
+  return Object.fromEntries(
+    diaryNutrients.map((key) => [key, forPortion(food.macros, key, grams)]),
   );
 }
 

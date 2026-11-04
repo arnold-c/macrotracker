@@ -1,7 +1,14 @@
 <script lang="ts">
   import { amountLabel } from './portions';
   import QueueButton from './QueueButton.svelte';
-  import { offeredAmount, recentGroups, type RecentFood } from './recent-foods';
+  import {
+    offeredAmount,
+    recentGroups,
+    servingMacros,
+    servingSize,
+    type RecentFood,
+  } from './recent-foods';
+  import MacroSummary from '../progress/MacroSummary.svelte';
 
   let {
     foods,
@@ -34,7 +41,8 @@
           >
             <strong>{food.name}</strong>
             {#if food.brand}<small>{food.brand}</small>{/if}
-            <small>{label}</small>
+            <small>{servingSize(food)}</small>
+            <MacroSummary values={servingMacros(food)} />
           </button>
           <QueueButton
             name={food.name}

@@ -459,6 +459,8 @@ struct RecentFood {
     portions: Vec<Portion>,
     default_portion_id: String,
     default_quantity: f64,
+    /// Recorded per-100 g core macros; unrecorded values are absent.
+    macros: Vec<NutrientAmount>,
 }
 
 #[derive(Deserialize)]
@@ -470,7 +472,8 @@ const RECENT_LIMIT: usize = 30;
 
 /// Foods to re-log at the caller's local clock `time` (see
 /// `diary::recent_foods`), each with the serving and quantity its detail
-/// view would offer, so it can be queued without another request.
+/// view would offer and its core macros, so it can be shown and queued
+/// without another request.
 async fn recent_foods(
     state: Owner,
     Query(params): Query<RecentParams>,
@@ -479,19 +482,35 @@ async fn recent_foods(
     let now = chrono::Utc::now();
     let recent = state
         .db(move |conn, user_id| {
-            tracker_db::diary::recent_foods(conn, user_id, now, minute, RECENT_LIMIT)?
+            let recent = tracker_db::diary::recent_foods(conn, user_id, now, minute, RECENT_LIMIT)?;
+            let ids: Vec<&str> = recent
+                .iter()
+                .map(|recent| recent.food.id.as_str())
+                .collect();
+            let mut macros = foods::core_macros(conn, &ids)?;
+            recent
                 .into_iter()
                 .map(|recent| {
                     let id = &recent.food.id;
                     let portions = loggable_portions(conn, id)?;
                     let (default_portion_id, default_quantity) =
                         default_amount(conn, user_id, id, Some(minute))?;
+                    let macros = macros
+                        .remove(id)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|(key, amount_per_100g)| NutrientAmount {
+                            key,
+                            amount_per_100g,
+                        })
+                        .collect();
                     Ok(RecentFood {
                         food: recent.food.into(),
                         near_time: recent.near_time,
                         portions,
                         default_portion_id,
                         default_quantity,
+                        macros,
                     })
                 })
                 .collect()

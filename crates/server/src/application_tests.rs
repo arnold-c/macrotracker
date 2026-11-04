@@ -394,6 +394,8 @@ async fn recent_foods_carry_the_amount_to_queue() {
         "INSERT INTO users(id) VALUES ('test');
          INSERT INTO foods(id,source,name,brand) VALUES ('oats','custom','Oats','Mill');
          INSERT INTO portions(id,food_id,name,grams) VALUES ('cup','oats','1 cup',80);
+         INSERT INTO food_nutrients(food_id,nutrient_key,amount_per_100g)
+         VALUES ('oats','energy',380),('oats','protein',13),('oats','fibre',10);
          INSERT INTO log_entries(id,user_id,food_id,portion_id,quantity,grams,eaten_at,local_date,time_zone)
          VALUES ('entry','test','oats','cup',1.5,120,'{}','{}','UTC');",
         eaten.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
@@ -429,6 +431,14 @@ async fn recent_foods_carry_the_amount_to_queue() {
     assert_eq!(oats["default_portion_id"], "cup");
     assert_eq!(oats["default_quantity"], 1.5);
     assert_eq!(oats["portions"][0]["name"], "1 cup");
+    // Core macros only, per 100 g; unrecorded ones are absent.
+    assert_eq!(
+        oats["macros"],
+        serde_json::json!([
+            {"key": "energy", "amount_per_100g": 380.0},
+            {"key": "protein", "amount_per_100g": 13.0}
+        ])
+    );
     let response = get("/api/v1/foods/recent?time=25%3A00".into())
         .await
         .unwrap();
