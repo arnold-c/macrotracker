@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { get } from 'svelte/store';
 import { render } from 'svelte/server';
 import DiaryQueue from './DiaryQueue.svelte';
+import source from './DiaryQueue.svelte?raw';
 import { diaryQueue, type QueuedFood } from './diary-queue';
 
 const date = '2026-11-03';
@@ -37,5 +38,27 @@ describe('queue view', () => {
     expect(body).toContain('Banana');
     expect(body).not.toContain('Queue for');
     expect(body).not.toContain('Log queued foods');
+  });
+
+  it('selects all queued foods or each one for removal together', () => {
+    diaryQueue.add([banana, { ...banana, name: 'Apple' }]);
+    const body = view({ standalone: false });
+    expect(body).toContain('Select all');
+    expect(body).toContain('aria-label="Select Banana"');
+    expect(body).toContain('aria-label="Select Apple"');
+    // Removal appears only once something is selected.
+    expect(body).not.toContain('selected</button>');
+    expect(source).toContain('diaryQueue.remove(...chosen);');
+    expect(source).toContain('selected = allChosen ? [] : items.map((item) => item.id);');
+  });
+
+  it('selects on touch by holding a food, then tapping others', () => {
+    expect(source).toContain('use:holdToSelect={() => toggle(item.id, true)}');
+    expect(source).toContain('onclick={(event) => tapFood(event, item.id)}');
+    const tap = source.split('function tapFood')[1].split('\n  }\n')[0];
+    expect(tap).toContain('!chosen.length ||');
+    // Holds are ignored inside forms, so foods must sit outside the log form.
+    const form = source.split('<form')[1].split('</form>')[0];
+    expect(form).not.toContain('queued-food');
   });
 });

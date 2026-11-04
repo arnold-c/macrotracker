@@ -53,6 +53,14 @@ describe('diary queue', () => {
     expect(get(restored).items).toHaveLength(1);
   });
 
+  it('removes several selected foods at once', () => {
+    const queue = createDiaryQueue();
+    queue.add([banana, banana, banana]);
+    const [first, second, third] = get(queue).items;
+    queue.remove(first.id, third.id);
+    expect(get(queue).items).toEqual([second]);
+  });
+
   it('commits only the chosen date and sends only diary fields', async () => {
     const queue = createDiaryQueue();
     queue.add([banana, { ...banana, local_date: '2026-10-01' }]);

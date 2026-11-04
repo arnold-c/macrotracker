@@ -152,8 +152,10 @@ export function createDiaryQueue() {
           ),
         );
     },
-    remove(id: string) {
-      if (!state.busy) publish(state.items.filter((item) => item.id !== id));
+    /** Remove one or more queued foods in a single save. */
+    remove(...ids: string[]) {
+      if (!state.busy)
+        publish(state.items.filter((item) => !ids.includes(item.id)));
     },
     async commit(date: string, log: (draft: DiaryDraft) => Promise<unknown>) {
       if (state.busy) return;

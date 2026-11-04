@@ -65,7 +65,9 @@ describe('add food page layout', () => {
     expect(queueSource).toContain(
       '{#if standalone}<h2>Queue for {date} · {items.length}</h2>{/if}',
     );
-    expect(queueSource).toContain('{#if standalone}<div class="queue-actions">');
+    expect(queueSource).toContain(
+      '{#if standalone}\n        <form class="queue-actions" onsubmit={log}>',
+    );
     expect(foodsPage).toContain('<DiaryQueue {date} standalone={false} />');
     expect(foodsPage).not.toContain('Create a custom food');
   });

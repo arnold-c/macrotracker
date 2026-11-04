@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { diaryQueue, logQueuedFoods } from './diary-queue';
+  import { holdToSelect } from './hold-to-select';
   import { amountLabel } from '../foods/portions';
   import PortionPicker from '../foods/PortionPicker.svelte';
   import EditDeleteAction from '../ui/EditDeleteAction.svelte';
@@ -21,6 +22,46 @@
   const items = $derived(
     $diaryQueue.items.filter((item) => item.local_date === date),
   );
+  // Selection for removing several foods at once: checkboxes on desktop;
+  // on touch, hold a food to start, then tap others, as in the diary.
+  let selected = $state<string[]>([]);
+  const chosen = $derived(
+    selected.filter((id) => items.some((item) => item.id === id)),
+  );
+  const allChosen = $derived(items.length > 0 && chosen.length === items.length);
+  function toggle(id: string, adding = !chosen.includes(id)) {
+    selected = adding
+      ? [...new Set([...chosen, id])]
+      : chosen.filter((other) => other !== id);
+  }
+  function toggleAll() {
+    selected = allChosen ? [] : items.map((item) => item.id);
+  }
+  /** In selection mode, a tap on a food (not its controls) toggles it. */
+  function tapFood(event: MouseEvent, id: string) {
+    if (
+      !chosen.length ||
+      (event.target as HTMLElement).closest(
+        'input, button, a, label, .portion-picker',
+      )
+    )
+      return;
+    toggle(id);
+  }
+  /** Indeterminate is a property only, never an attribute. */
+  function mixed(node: HTMLInputElement, value: boolean) {
+    node.indeterminate = value;
+    return { update: (next: boolean) => (node.indeterminate = next) };
+  }
+  function removeChosen() {
+    try {
+      diaryQueue.remove(...chosen);
+      selected = [];
+    } catch (cause) {
+      error =
+        cause instanceof Error ? cause.message : 'Could not save the queue';
+    }
+  }
   onMount(() => {
     try {
       diaryQueue.hydrate(sessionStorage);
@@ -65,11 +106,44 @@
   <section class="card" aria-label="Queued foods">
     {#if standalone}<h2>Queue for {date} · {items.length}</h2>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <form onsubmit={log}>
-      <fieldset disabled={$diaryQueue.busy}>
-        {#each items as item (item.id)}
-          {@const portion = item.portions.find((p) => p.id === item.portion_id)}
-          <section class="queued-food">
+    <fieldset disabled={$diaryQueue.busy}>
+      {#if items.length}
+        <div class="queue-selection">
+          <label
+            ><input
+              type="checkbox"
+              checked={allChosen}
+              use:mixed={chosen.length > 0 && !allChosen}
+              onchange={toggleAll}
+            /> Select all</label
+          >
+          {#if chosen.length}
+            <button type="button" class="remove-chosen" onclick={removeChosen}
+              >Remove {chosen.length} selected</button
+            >
+          {/if}
+        </div>
+      {/if}
+      {#each items as item (item.id)}
+        {@const portion = item.portions.find((p) => p.id === item.portion_id)}
+        <!-- Touch selection starts with a hold; keyboard users have the checkbox. -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+        <section
+          class="queued-food"
+          class:selected={chosen.includes(item.id)}
+          aria-label={item.name}
+          use:holdToSelect={() => toggle(item.id, true)}
+          onclick={(event) => tapFood(event, item.id)}
+        >
+          <label class="item-selection"
+            ><input
+              type="checkbox"
+              checked={chosen.includes(item.id)}
+              onchange={() => toggle(item.id)}
+              aria-label={`Select ${item.name}`}
+            /></label
+          >
+          <div class="queued-food-body">
             <strong>{item.name}</strong>
             {#if item.brand}<small>{item.brand}</small>{/if}
             <p>
@@ -111,17 +185,19 @@
                 />
               </div>
             {/if}
-          </section>
-        {/each}
-        {#if standalone}<div class="queue-actions">
+          </div>
+        </section>
+      {/each}
+      {#if standalone}
+        <form class="queue-actions" onsubmit={log}>
           <button class="action" type="submit" disabled={!items.length}
             >{$diaryQueue.busy ? 'Logging…' : 'Log queued foods'}</button
           >
           <a href={`/foods?date=${encodeURIComponent(date)}`}>Add more food</a>
           <a href={`/scan?date=${encodeURIComponent(date)}`}>Scan barcode</a>
-        </div>{/if}
-      </fieldset>
-    </form>
+        </form>
+      {/if}
+    </fieldset>
   </section>
 {/if}
 
@@ -132,9 +208,56 @@
     padding: 0;
     min-width: 0;
   }
+  .queue-selection {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .queue-selection label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+  }
+  .remove-chosen {
+    border: 1px solid var(--error);
+    border-radius: var(--radius);
+    padding: 0.5rem 0.9rem;
+    background: transparent;
+    color: var(--error);
+    font-size: 0.85rem;
+  }
   .queued-food {
+    display: flex;
+    gap: 0.75rem;
     border-bottom: 1px solid var(--hairline);
     padding: 0.75rem 0;
+  }
+  .queued-food.selected {
+    background: var(--tint);
+    box-shadow: inset 3px 0 0 var(--ink);
+  }
+  .queued-food-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .item-selection {
+    display: flex;
+    align-items: flex-start;
+    padding-top: 0.15rem;
+  }
+  /* Touch selects by holding a food, as in the diary. */
+  @media (max-width: 899.98px) {
+    .item-selection {
+      display: none;
+    }
+    .queued-food {
+      padding-left: 0.5rem;
+    }
   }
   small {
     display: block;
