@@ -16,10 +16,14 @@ export function loadRecentFoods(time: string): Promise<RecentFood[]> {
   return api<RecentFood[]>(`/foods/recent?time=${encodeURIComponent(time)}`);
 }
 
+/** A food's portions and offered serving, from its detail or recents. */
+export type Offer = Pick<
+  RecentFood,
+  'portions' | 'default_portion_id' | 'default_quantity'
+>;
+
 /** The serving and quantity a quick add queues, as the detail view would. */
-export function offeredAmount(
-  food: Pick<RecentFood, 'portions' | 'default_portion_id' | 'default_quantity'>,
-): { id: string; quantity: number } {
+export function offeredAmount(food: Offer): { id: string; quantity: number } {
   return initialPortion(
     food.portions,
     food.default_portion_id,

@@ -24,6 +24,7 @@
   } from './food-search';
   import { liveResults, type SearchPart } from './live-search';
   import LastUsed from './LastUsed.svelte';
+  import QueueButton from './QueueButton.svelte';
   import { foodTimeQuery } from './food-time';
   import AiTrace from '../ai/AiTrace.svelte';
   import { classifierLabel, type ClassifierReport } from '../ai/ai-diagnostics';
@@ -32,6 +33,7 @@
     query = $bindable(''),
     results = $bindable<Results | null>(null),
     onSelect,
+    onQueue,
     onInput = () => {},
     showResults = true,
     barcode = false,
@@ -45,6 +47,8 @@
     query: string;
     results: Results | null;
     onSelect: (food: Food) => void;
+    /** Adds a + to each result that queues it without opening it. */
+    onQueue?: (food: Food) => void | Promise<void>;
     onInput?: () => void;
     showResults?: boolean;
     barcode?: boolean;
@@ -441,6 +445,9 @@
                   {:else}<small>Loading nutrition…</small>{/if}
                 {/if}
               </button>
+              {#if onQueue}
+                <QueueButton name={food.name} onQueue={() => onQueue?.(food)} />
+              {/if}
               <div class="food-search-actions">
                 <button
                   type="button"

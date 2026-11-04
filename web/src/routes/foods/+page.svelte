@@ -9,9 +9,9 @@
   import FoodLogSheet from '$lib/foods/FoodLogSheet.svelte';
   import { isMobileViewport } from '$lib/ui/viewport';
   import type { Food, Results, SearchTools } from '$lib/foods/food-search';
-  import { initialPortion } from '$lib/foods/portions';
   import {
     createFoodDetailRequest,
+    loadFoodDetail,
     validQuantity,
     type FoodDetail,
   } from '$lib/foods/food-detail';
@@ -32,6 +32,7 @@
   import {
     loadRecentFoods,
     offeredAmount,
+    type Offer,
     type RecentFood,
   } from '$lib/foods/recent-foods';
   import { swipe } from '$lib/ui/swipe';
@@ -72,11 +73,16 @@
   const swipeIgnore =
     'input, textarea, select, a, details, [contenteditable], .queue-button, .queued-food';
 
-  /** Queue a food at the amount its detail view would offer. */
-  function quickQueue(food: RecentFood) {
+  /** Queue a food at the amount its detail view would offer: its last use
+   * near this time, else its latest, else its default serving. Recent foods
+   * carry that offer; search results load it. */
+  async function quickQueue(food: Food, offer?: Offer) {
     error = '';
     try {
-      enqueue(queuedFood(food, food.portions, offeredAmount(food), date, time));
+      const chosen = offer ?? (await loadFoodDetail(food.id, { time }));
+      enqueue(
+        queuedFood(food, chosen.portions, offeredAmount(chosen), date, time),
+      );
     } catch (cause) {
       error = cause instanceof Error ? cause.message : 'Could not queue food';
       throw cause;
@@ -175,11 +181,7 @@
       const found = await detailRequest.load(food.id, { time });
       if (found && selected?.id === food.id) {
         detail = found;
-        const initial = initialPortion(
-          found.portions,
-          found.default_portion_id,
-          found.default_quantity,
-        );
+        const initial = offeredAmount(found);
         portionId = initial.id;
         quantity = initial.quantity;
       }
@@ -283,6 +285,7 @@
     header={searchHeader}
     children={afterResults}
     onSelect={tap}
+    onQueue={replaceId ? undefined : (food) => quickQueue(food)}
     onInput={searchInput}
     showResults={!selected && !onRecent}
     barcode={!!scannedBarcode}
@@ -336,7 +339,7 @@
         showingRecent = false;
         tap(food);
       }}
-      onQueue={quickQueue}
+      onQueue={(food) => quickQueue(food, food)}
     />
   {:else if recentError}<p class="error">{recentError}</p>
   {:else}<p>Loading recent foods…</p>{/if}
