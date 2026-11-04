@@ -23,9 +23,18 @@
     diaryQueue,
     diaryTime,
     logQueuedFoods,
+    queuedFood,
     queuedRecipeIngredients,
+    type QueuedFood,
   } from '$lib/diary/diary-queue';
   import AddFoodActions from '$lib/foods/AddFoodActions.svelte';
+  import RecentFoods from '$lib/foods/RecentFoods.svelte';
+  import {
+    loadRecentFoods,
+    offeredAmount,
+    type RecentFood,
+  } from '$lib/foods/recent-foods';
+  import { swipe } from '$lib/ui/swipe';
   import { writeDescribedIngredients } from '$lib/recipes/recipe-handoff';
   const detailRequest = createFoodDetailRequest();
   onDestroy(() => detailRequest.invalidate());
@@ -49,6 +58,30 @@
   const queued = $derived(
     $diaryQueue.items.filter((item) => item.local_date === date),
   );
+  let recent = $state<RecentFood[] | null>(null);
+  let recentError = $state('');
+  let showingRecent = $state(false);
+  // Recent foods greet an empty page; once foods are queued they move to
+  // their own tab, reached by a button or (on mobile) a swipe.
+  const recentTab = $derived(!replaceId && queued.length > 0);
+  const onRecent = $derived(recentTab && showingRecent);
+  const recentInline = $derived(
+    !replaceId && !recentTab && !query.trim() && !selected && !scannedBarcode,
+  );
+  // Swipes may start on food rows, but not on controls with gestures of their own.
+  const swipeIgnore =
+    'input, textarea, select, a, details, [contenteditable], .queue-button, .queued-food';
+
+  /** Queue a food at the amount its detail view would offer. */
+  function quickQueue(food: RecentFood) {
+    error = '';
+    try {
+      enqueue(queuedFood(food, food.portions, offeredAmount(food), date, time));
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Could not queue food';
+      throw cause;
+    }
+  }
 
   async function logQueue() {
     error = '';
@@ -78,6 +111,10 @@
     date = params.get('date') || localDay(new Date());
     replaceId = params.get('replace') || '';
     time = params.get('time') || clockTime();
+    if (!replaceId)
+      loadRecentFoods(clockTime())
+        .then((foods) => (recent = foods))
+        .catch(() => (recentError = 'Could not load recent foods'));
     const barcode = params.get('barcode');
     const saved = params.get('selected');
     if (saved)
@@ -114,6 +151,7 @@
   }
 
   function searchInput() {
+    showingRecent = false;
     detailRequest.invalidate();
     scannedBarcode = '';
     selected = null;
@@ -150,6 +188,11 @@
     }
   }
 
+  function enqueue(item: Omit<QueuedFood, 'id'>) {
+    diaryQueue.hydrate(sessionStorage);
+    diaryQueue.add([item]);
+  }
+
   let portion = $derived(
     detail?.portions.find((item) => item.id === portionId),
   );
@@ -168,22 +211,9 @@
     busy = true;
     error = '';
     try {
-      const draft = {
-        food_id: selected.id,
-        portion_id: portion.id,
-        quantity,
-        ...diaryTime(date, time),
-      };
+      const amount = { id: portion.id, quantity };
       if (queue) {
-        diaryQueue.hydrate(sessionStorage);
-        diaryQueue.add([
-          {
-            ...draft,
-            name: selected.name,
-            brand: selected.brand,
-            portions: detail.portions,
-          },
-        ]);
+        enqueue(queuedFood(selected, detail.portions, amount, date, time));
         selected = null;
         detail = null;
         query = '';
@@ -192,6 +222,12 @@
         // Straight back to searching for the next food.
         search.focus();
       } else {
+        const draft = {
+          food_id: selected.id,
+          portion_id: amount.id,
+          quantity,
+          ...diaryTime(date, time),
+        };
         await api(
           replaceId ? `/diary/${encodeURIComponent(replaceId)}` : '/diary',
           {
@@ -248,7 +284,7 @@
     children={afterResults}
     onSelect={tap}
     onInput={searchInput}
-    showResults={!selected}
+    showResults={!selected && !onRecent}
     barcode={!!scannedBarcode}
   />
 </main>
@@ -280,12 +316,52 @@
         onRecipe={queueToRecipe}
         {classify}
         {classifying}
+        recent={recentTab
+          ? {
+              showing: showingRecent,
+              toggle: () => (showingRecent = !showingRecent),
+            }
+          : null}
       />
     </div>
   {/if}
 {/snippet}
 
+{#snippet recentList()}
+  {#if recent}
+    <RecentFoods
+      foods={recent}
+      disabled={busy || $diaryQueue.busy}
+      onSelect={(food) => {
+        showingRecent = false;
+        tap(food);
+      }}
+      onQueue={quickQueue}
+    />
+  {:else if recentError}<p class="error">{recentError}</p>
+  {:else}<p>Loading recent foods…</p>{/if}
+{/snippet}
+
 {#snippet afterResults()}
+  <div
+    class="add-food-panel"
+    use:swipe={{
+      enabled: recentTab && !selected,
+      ignore: swipeIgnore,
+      navigate: (direction) => (showingRecent = direction === 1),
+    }}
+  >
+    {#if onRecent}
+      {#if error}<p class="error" role="alert">{error}</p>{/if}
+      {@render recentList()}
+    {:else}
+      {@render searchPanel()}
+      {#if recentInline}{@render recentList()}{/if}
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet searchPanel()}
   {#if error}<p class="error" role="alert">{error}</p>
     {#if scannedBarcode && !selected}<p>
         <a
@@ -354,6 +430,10 @@
   }
   .add-food-top :global(.diary-date-time input) {
     max-width: none;
+  }
+  .add-food-panel {
+    min-height: 50vh;
+    touch-action: pan-y pinch-zoom;
   }
   .keypad-proxy {
     position: fixed;

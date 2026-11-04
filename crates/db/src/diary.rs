@@ -346,6 +346,89 @@ pub fn last_used(conn: &Connection, input: &UsageQuery<'_>) -> Result<Option<Las
     Ok(latest)
 }
 
+/// A food in the user's recent diary, and whether it was eaten near the
+/// requested clock time.
+#[derive(Debug, PartialEq)]
+pub struct RecentFood {
+    pub food: foods::FoodSummary,
+    pub near_time: bool,
+}
+
+/// Recent foods for quick re-logging: foods eaten within an hour of
+/// `minute` (on each entry's own local clock) during the past week come
+/// first, most often eaten first; then any other food eaten in the past
+/// three days, likewise. Ties go to the most recently eaten. Only live
+/// foods still visible to the user are offered.
+pub fn recent_foods(
+    conn: &Connection,
+    user_id: &str,
+    now: chrono::DateTime<chrono::Utc>,
+    minute: u16,
+    limit: usize,
+) -> Result<Vec<RecentFood>> {
+    let since = |days| {
+        (now - chrono::Duration::days(days)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    };
+    let mut stmt = conn.prepare_cached(
+        "SELECT f.id,f.name,f.brand,f.source,e.eaten_at,e.time_zone,
+                julianday(e.eaten_at) >= julianday(?3)
+         FROM log_entries e JOIN foods f ON f.id=e.food_id
+         WHERE e.user_id=?1 AND e.deleted_at IS NULL AND f.deleted_at IS NULL
+           AND (f.user_id IS NULL OR f.user_id=?1)
+           AND julianday(e.eaten_at) >= julianday(?2)
+         ORDER BY julianday(e.eaten_at) DESC,e.id DESC",
+    )?;
+    let rows = stmt.query_map(params![user_id, since(7), since(3)], |row| {
+        Ok((
+            foods::FoodSummary {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                brand: row.get(2)?,
+                source: row.get(3)?,
+            },
+            row.get::<_, String>(4)?,
+            row.get::<_, String>(5)?,
+            row.get::<_, bool>(6)?,
+        ))
+    })?;
+    // (food, eaten near the time, near-time count, past-three-days count),
+    // in order of most recent use.
+    let mut tallies: Vec<(foods::FoodSummary, u32, u32)> = Vec::new();
+    for row in rows {
+        let (food, eaten_at, zone, within_days) = row?;
+        let near = local_minute(&eaten_at, &zone)
+            .is_some_and(|used| clock_distance(used, minute) <= 60);
+        if !near && !within_days {
+            continue;
+        }
+        let index = match tallies.iter().position(|(seen, ..)| seen.id == food.id) {
+            Some(index) => index,
+            None => {
+                tallies.push((food, 0, 0));
+                tallies.len() - 1
+            }
+        };
+        tallies[index].1 += u32::from(near);
+        tallies[index].2 += u32::from(within_days);
+    }
+    let mut recent: Vec<_> = tallies
+        .into_iter()
+        .enumerate()
+        .map(|(recency, (food, near, within_days))| {
+            let near_time = near > 0;
+            let count = if near_time { near } else { within_days };
+            (std::cmp::Reverse((near_time, count)), recency, food)
+        })
+        .collect();
+    // Stable sort: equal tallies keep their recency order.
+    recent.sort_by_key(|(rank, recency, _)| (*rank, *recency));
+    Ok(recent
+        .into_iter()
+        .take(limit)
+        .map(|(std::cmp::Reverse((near_time, _)), _, food)| RecentFood { food, near_time })
+        .collect())
+}
+
 /// Replace food and nutrients in place, preserving timestamp and local day.
 pub fn replace_food(
     conn: &mut Connection,
@@ -539,6 +622,62 @@ mod tests {
             first_date_through(&conn, "user", "2026-01-02").unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn recent_foods_put_this_hour_first_then_the_last_three_days() {
+        let conn = open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO users(id) VALUES ('user'),('other');
+            INSERT INTO foods(id,source,name) VALUES ('oats','custom','Oats'),('milk','custom','Milk'),
+                ('tea','custom','Tea'),('apple','custom','Apple'),('cake','custom','Cake'),
+                ('soup','custom','Soup'),('gone','custom','Gone');
+            INSERT INTO foods(id,source,name,user_id) VALUES ('private','custom','Private','other');
+            UPDATE foods SET deleted_at='2026-01-01' WHERE id='gone';
+            INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
+            VALUES ('o1','user','oats',1,40,'2026-01-08T12:30:00Z','2026-01-08','UTC'),
+                   ('o2','user','oats',1,40,'2026-01-06T12:30:00Z','2026-01-06','UTC'),
+                   ('o3','user','oats',1,40,'2026-01-04T12:30:00Z','2026-01-04','UTC'),
+                   ('m1','user','milk',1,250,'2026-01-09T11:10:00Z','2026-01-09','UTC'),
+                   ('t1','user','tea',1,250,'2026-01-09T13:30:00Z','2026-01-09','UTC'),
+                   ('a1','user','apple',1,150,'2026-01-08T18:00:00Z','2026-01-08','UTC'),
+                   ('c1','user','cake',1,90,'2026-01-05T18:00:00Z','2026-01-05','UTC'),
+                   ('s1','user','soup',1,300,'2026-01-02T12:00:00Z','2026-01-02','UTC'),
+                   ('g1','user','gone',1,10,'2026-01-09T12:00:00Z','2026-01-09','UTC'),
+                   ('d1','user','cake',1,90,'2026-01-09T12:00:00Z','2026-01-09','UTC'),
+                   ('x1','other','apple',1,90,'2026-01-09T12:00:00Z','2026-01-09','UTC'),
+                   ('p1','user','private',1,90,'2026-01-09T12:00:00Z','2026-01-09','UTC');",
+        )
+        .unwrap();
+        delete_entry(&conn, "user", "d1").unwrap();
+        let now = "2026-01-10T12:00:00Z".parse().unwrap();
+        let recent = |limit| {
+            recent_foods(&conn, "user", now, 12 * 60, limit)
+                .unwrap()
+                .into_iter()
+                .map(|recent| (recent.food.id, recent.near_time))
+                .collect::<Vec<_>>()
+        };
+        let expected = [
+            ("oats", true),  // three times near noon this week
+            ("milk", true),  // once, 50 minutes away
+            ("tea", false),  // 90 minutes away, but yesterday
+            ("apple", false), // two days ago
+        ];
+        assert_eq!(
+            recent(10),
+            expected.map(|(id, near)| (id.to_string(), near))
+        );
+        assert_eq!(recent(1), vec![("oats".to_string(), true)]);
+        // Midnight wraps: 23:30 local is near 00:10.
+        conn.execute_batch(
+            "INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
+             VALUES ('late','user','cake',1,90,'2026-01-06T04:30:00Z','2026-01-05','America/Toronto');",
+        )
+        .unwrap();
+        let late = recent_foods(&conn, "user", now, 10, 10).unwrap();
+        assert_eq!(late[0].food.id, "cake");
+        assert!(late[0].near_time);
     }
 
     #[test]

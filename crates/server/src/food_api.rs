@@ -425,35 +425,7 @@ async fn food_detail(
                 .map(serde_json::from_str)
                 .transpose()
                 .map_err(|_| tracker_db::rusqlite::Error::InvalidQuery)?;
-            let mut portions: Vec<_> = foods::portions(conn, &id)?
-                .into_iter()
-                .map(|p| Portion {
-                    id: p.id,
-                    name: p.name,
-                    grams: p.grams,
-                    is_label_serving: p.is_label_serving,
-                })
-                .collect();
-            portions.push(Portion {
-                id: foods::GRAMS_1_ID.into(),
-                name: "1 g".into(),
-                grams: 1.0,
-                is_label_serving: false,
-            });
-            portions.push(Portion {
-                id: foods::OUNCES_1_ID.into(),
-                name: "1 oz".into(),
-                grams: tracker_core::units::FoodUnit::Ounce
-                    .to_grams(1.0, None)
-                    .unwrap(),
-                is_label_serving: false,
-            });
-            portions.push(Portion {
-                id: foods::GRAMS_100_ID.into(),
-                name: "100 g".into(),
-                grams: 100.0,
-                is_label_serving: false,
-            });
+            let portions = loggable_portions(conn, &id)?;
             let nutrients = foods::nutrients(conn, &id)?
                 .into_iter()
                 .map(|(key, amount_per_100g)| NutrientAmount {
@@ -461,29 +433,8 @@ async fn food_detail(
                     amount_per_100g,
                 })
                 .collect();
-            let usage = tracker_db::diary::last_used(
-                conn,
-                &tracker_db::diary::UsageQuery {
-                    minute: minute,
-                    ..tracker_db::diary::UsageQuery::latest(user_id, &id)
-                },
-            )?;
-            let default_portion_id = foods::default_portion_for_usage(
-                conn,
-                &id,
-                usage.as_ref().map(|usage| usage.portion_id.as_str()),
-            )?
-            .map_or_else(|| foods::GRAMS_1_ID.into(), |p| p.id);
-            let default_quantity = usage
-                .filter(|usage| usage.portion_id == default_portion_id)
-                .map_or(
-                    if default_portion_id == foods::GRAMS_1_ID {
-                        100.0
-                    } else {
-                        1.0
-                    },
-                    |usage| usage.quantity,
-                );
+            let (default_portion_id, default_quantity) =
+                default_amount(conn, user_id, &id, minute)?;
             let barcodes = foods::barcodes(conn, &id)?;
             Ok(Some(FoodDetail {
                 portion_reference,
@@ -498,6 +449,127 @@ async fn food_detail(
         })
         .await?;
     detail.map(Json).ok_or(StatusCode::NOT_FOUND)
+}
+
+#[derive(Serialize)]
+struct RecentFood {
+    #[serde(flatten)]
+    food: Food,
+    near_time: bool,
+    portions: Vec<Portion>,
+    default_portion_id: String,
+    default_quantity: f64,
+}
+
+#[derive(Deserialize)]
+struct RecentParams {
+    time: String,
+}
+
+const RECENT_LIMIT: usize = 30;
+
+/// Foods to re-log at the caller's local clock `time` (see
+/// `diary::recent_foods`), each with the serving and quantity its detail
+/// view would offer, so it can be queued without another request.
+async fn recent_foods(
+    state: Owner,
+    Query(params): Query<RecentParams>,
+) -> Result<Json<Vec<RecentFood>>, StatusCode> {
+    let minute =
+        tracker_db::diary::clock_minute(&params.time).ok_or(StatusCode::BAD_REQUEST)?;
+    let now = chrono::Utc::now();
+    let recent = state
+        .db(move |conn, user_id| {
+            tracker_db::diary::recent_foods(conn, user_id, now, minute, RECENT_LIMIT)?
+                .into_iter()
+                .map(|recent| {
+                    let id = &recent.food.id;
+                    let portions = loggable_portions(conn, id)?;
+                    let (default_portion_id, default_quantity) =
+                        default_amount(conn, user_id, id, Some(minute))?;
+                    Ok(RecentFood {
+                        food: recent.food.into(),
+                        near_time: recent.near_time,
+                        portions,
+                        default_portion_id,
+                        default_quantity,
+                    })
+                })
+                .collect()
+        })
+        .await?;
+    Ok(Json(recent))
+}
+
+/// A food's stored portions followed by the virtual 1 g, 1 oz and 100 g.
+fn loggable_portions(
+    conn: &tracker_db::rusqlite::Connection,
+    id: &str,
+) -> tracker_db::rusqlite::Result<Vec<Portion>> {
+    let mut portions: Vec<_> = foods::portions(conn, id)?
+        .into_iter()
+        .map(|p| Portion {
+            id: p.id,
+            name: p.name,
+            grams: p.grams,
+            is_label_serving: p.is_label_serving,
+        })
+        .collect();
+    portions.push(Portion {
+        id: foods::GRAMS_1_ID.into(),
+        name: "1 g".into(),
+        grams: 1.0,
+        is_label_serving: false,
+    });
+    portions.push(Portion {
+        id: foods::OUNCES_1_ID.into(),
+        name: "1 oz".into(),
+        grams: tracker_core::units::FoodUnit::Ounce
+            .to_grams(1.0, None)
+            .unwrap(),
+        is_label_serving: false,
+    });
+    portions.push(Portion {
+        id: foods::GRAMS_100_ID.into(),
+        name: "100 g".into(),
+        grams: 100.0,
+        is_label_serving: false,
+    });
+    Ok(portions)
+}
+
+/// The serving and quantity to offer: the last use near `minute` (else the
+/// latest), otherwise the food's default serving.
+fn default_amount(
+    conn: &tracker_db::rusqlite::Connection,
+    user_id: &str,
+    id: &str,
+    minute: Option<u16>,
+) -> tracker_db::rusqlite::Result<(String, f64)> {
+    let usage = tracker_db::diary::last_used(
+        conn,
+        &tracker_db::diary::UsageQuery {
+            minute,
+            ..tracker_db::diary::UsageQuery::latest(user_id, id)
+        },
+    )?;
+    let portion_id = foods::default_portion_for_usage(
+        conn,
+        id,
+        usage.as_ref().map(|usage| usage.portion_id.as_str()),
+    )?
+    .map_or_else(|| foods::GRAMS_1_ID.into(), |p| p.id);
+    let quantity = usage
+        .filter(|usage| usage.portion_id == portion_id)
+        .map_or(
+            if portion_id == foods::GRAMS_1_ID {
+                100.0
+            } else {
+                1.0
+            },
+            |usage| usage.quantity,
+        );
+    Ok((portion_id, quantity))
 }
 
 /// Reject client dates that disagree with the timestamp and IANA zone.
@@ -555,6 +627,7 @@ pub(crate) fn route() -> Router<AppState> {
         .route("/api/v1/foods/barcode/{code}", get(barcode))
         .route("/api/v1/foods/{id}", get(food_detail))
         .route("/api/v1/foods/usage", get(food_usage))
+        .route("/api/v1/foods/recent", get(recent_foods))
 }
 
 #[cfg(test)]

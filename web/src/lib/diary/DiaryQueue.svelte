@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { diaryQueue, logQueuedFoods } from './diary-queue';
-  import { portionLabel } from '../foods/portions';
+  import { amountLabel } from '../foods/portions';
   import PortionPicker from '../foods/PortionPicker.svelte';
   import EditDeleteAction from '../ui/EditDeleteAction.svelte';
 
@@ -72,10 +72,7 @@
             <strong>{item.name}</strong>
             {#if item.brand}<small>{item.brand}</small>{/if}
             <p>
-              {item.quantity}
-              {portion && ['1g', '1oz'].includes(portion.id)
-                ? portionLabel(portion)
-                : `× ${portion?.name ?? 'Choose a serving'}`} · {new Date(
+              {amountLabel(portion, item.quantity)} · {new Date(
                 item.eaten_at,
               ).toLocaleTimeString([], {
                 hour: 'numeric',

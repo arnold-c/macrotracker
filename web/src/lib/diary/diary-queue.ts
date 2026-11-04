@@ -61,6 +61,25 @@ export function diaryDraft(item: QueuedFood): DiaryDraft {
   };
 }
 
+/** A queue draft for `food` at a chosen serving, date and local time. */
+export function queuedFood(
+  food: { id: string; name: string; brand: string | null },
+  portions: Portion[],
+  amount: { id: string; quantity: number },
+  date: string,
+  time: string,
+): Omit<QueuedFood, 'id'> {
+  return {
+    food_id: food.id,
+    portion_id: amount.id,
+    quantity: amount.quantity,
+    ...diaryTime(date, time),
+    name: food.name,
+    brand: food.brand,
+    portions,
+  };
+}
+
 /** Recipe ingredients keep each queued food's serving and quantity for review. */
 export function queuedRecipeIngredients(items: QueuedFood[]) {
   return items.map((item) => {

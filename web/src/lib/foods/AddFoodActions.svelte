@@ -3,7 +3,9 @@
     ChefHat,
     EllipsisVertical,
     Plus,
+    RotateCcwClock,
     ScanBarcode,
+    Search,
     Sparkles,
     WandSparkles,
   } from '@lucide/svelte';
@@ -19,6 +21,7 @@
     onRecipe,
     classify = null,
     classifying = false,
+    recent = null,
   }: {
     date: string;
     time: string;
@@ -30,6 +33,8 @@
     /** Present only while search results can be ranked by AI. */
     classify?: (() => void) | null;
     classifying?: boolean;
+    /** Switches between search and recent foods once foods are queued. */
+    recent?: { showing: boolean; toggle: () => void } | null;
   } = $props();
 
   // Mobile folds the secondary actions behind the ellipsis; desktop shows them.
@@ -81,6 +86,23 @@
       <EllipsisVertical size={22} strokeWidth={1.5} aria-hidden="true" />
     </button>
     <div id="add-food-more" class="more-options" class:open>
+      {#if recent}
+        {@const { showing, toggle } = recent}
+        <button
+          type="button"
+          class="add-food-action"
+          onclick={() => run(toggle)}
+          >{#if showing}<Search
+              size={18}
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />Search{:else}<RotateCcwClock
+              size={18}
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />Recent foods{/if}</button
+        >
+      {/if}
       <a class="add-food-action" href={dated('/scan')}
         ><ScanBarcode size={18} strokeWidth={1.5} aria-hidden="true" />Scan
         barcode</a
