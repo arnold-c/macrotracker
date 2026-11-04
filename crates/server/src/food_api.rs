@@ -475,8 +475,7 @@ async fn recent_foods(
     state: Owner,
     Query(params): Query<RecentParams>,
 ) -> Result<Json<Vec<RecentFood>>, StatusCode> {
-    let minute =
-        tracker_db::diary::clock_minute(&params.time).ok_or(StatusCode::BAD_REQUEST)?;
+    let minute = tracker_db::diary::clock_minute(&params.time).ok_or(StatusCode::BAD_REQUEST)?;
     let now = chrono::Utc::now();
     let recent = state
         .db(move |conn, user_id| {
@@ -559,16 +558,14 @@ fn default_amount(
         usage.as_ref().map(|usage| usage.portion_id.as_str()),
     )?
     .map_or_else(|| foods::GRAMS_1_ID.into(), |p| p.id);
-    let quantity = usage
-        .filter(|usage| usage.portion_id == portion_id)
-        .map_or(
-            if portion_id == foods::GRAMS_1_ID {
-                100.0
-            } else {
-                1.0
-            },
-            |usage| usage.quantity,
-        );
+    let quantity = usage.filter(|usage| usage.portion_id == portion_id).map_or(
+        if portion_id == foods::GRAMS_1_ID {
+            100.0
+        } else {
+            1.0
+        },
+        |usage| usage.quantity,
+    );
     Ok((portion_id, quantity))
 }
 

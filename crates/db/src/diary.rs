@@ -396,8 +396,8 @@ pub fn recent_foods(
     let mut tallies: Vec<(foods::FoodSummary, u32, u32)> = Vec::new();
     for row in rows {
         let (food, eaten_at, zone, within_days) = row?;
-        let near = local_minute(&eaten_at, &zone)
-            .is_some_and(|used| clock_distance(used, minute) <= 60);
+        let near =
+            local_minute(&eaten_at, &zone).is_some_and(|used| clock_distance(used, minute) <= 60);
         if !near && !within_days {
             continue;
         }
@@ -659,9 +659,9 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let expected = [
-            ("oats", true),  // three times near noon this week
-            ("milk", true),  // once, 50 minutes away
-            ("tea", false),  // 90 minutes away, but yesterday
+            ("oats", true),   // three times near noon this week
+            ("milk", true),   // once, 50 minutes away
+            ("tea", false),   // 90 minutes away, but yesterday
             ("apple", false), // two days ago
         ];
         assert_eq!(

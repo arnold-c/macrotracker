@@ -410,9 +410,12 @@ async fn recent_foods_carry_the_amount_to_queue() {
             .clone()
             .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
     };
-    let response = get(format!("/api/v1/foods/recent?time={}", eaten.format("%H%%3A%M")))
-        .await
-        .unwrap();
+    let response = get(format!(
+        "/api/v1/foods/recent?time={}",
+        eaten.format("%H%%3A%M")
+    ))
+    .await
+    .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let recent: serde_json::Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 100_000).await.unwrap()).unwrap();
@@ -426,7 +429,9 @@ async fn recent_foods_carry_the_amount_to_queue() {
     assert_eq!(oats["default_portion_id"], "cup");
     assert_eq!(oats["default_quantity"], 1.5);
     assert_eq!(oats["portions"][0]["name"], "1 cup");
-    let response = get("/api/v1/foods/recent?time=25%3A00".into()).await.unwrap();
+    let response = get("/api/v1/foods/recent?time=25%3A00".into())
+        .await
+        .unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 
