@@ -412,7 +412,7 @@
     />
   {/if}
   {#if !replaceId && date}
-    <DiaryQueue {date} actions={false} />
+    <DiaryQueue {date} standalone={false} />
   {/if}
 {/snippet}
 

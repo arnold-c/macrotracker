@@ -61,9 +61,12 @@ describe('add food page layout', () => {
     expect(foodsPage).toContain('layout="page"');
   });
 
-  it('drops the queue footer and custom food link from the add food page', () => {
-    expect(queueSource).toContain('{#if actions}');
-    expect(foodsPage).toContain('<DiaryQueue {date} actions={false} />');
+  it('drops the queue heading, footer and custom food link from the add food page', () => {
+    expect(queueSource).toContain(
+      '{#if standalone}<h2>Queue for {date} · {items.length}</h2>{/if}',
+    );
+    expect(queueSource).toContain('{#if standalone}<div class="queue-actions">');
+    expect(foodsPage).toContain('<DiaryQueue {date} standalone={false} />');
     expect(foodsPage).not.toContain('Create a custom food');
   });
 });

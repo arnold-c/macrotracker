@@ -8,12 +8,13 @@
   let {
     date,
     onLogged,
-    actions = true,
+    standalone = true,
   }: {
     date: string;
     onLogged?: (complete: boolean) => void | Promise<void>;
-    /** Hide the log/add links when the page supplies its own. */
-    actions?: boolean;
+    /** Show its own date heading and log/add actions; false when the page
+     * already supplies the date, time and logging controls. */
+    standalone?: boolean;
   } = $props();
   let expanded = $state<string[]>([]);
   let error = $state('');
@@ -62,7 +63,7 @@
 
 {#if items.length || error}
   <section class="card" aria-label="Queued foods">
-    <h2>Queue for {date} · {items.length}</h2>
+    {#if standalone}<h2>Queue for {date} · {items.length}</h2>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <form onsubmit={log}>
       <fieldset disabled={$diaryQueue.busy}>
@@ -112,7 +113,7 @@
             {/if}
           </section>
         {/each}
-        {#if actions}<div class="queue-actions">
+        {#if standalone}<div class="queue-actions">
           <button class="action" type="submit" disabled={!items.length}
             >{$diaryQueue.busy ? 'Logging…' : 'Log queued foods'}</button
           >
