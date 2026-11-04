@@ -13,6 +13,7 @@
     quantity = $bindable(),
     busy = false,
     replacing = false,
+    queueOnly = false,
     correctionHref = null,
     focusQuantity = false,
     onBack,
@@ -25,6 +26,8 @@
     quantity: number;
     busy?: boolean;
     replacing?: boolean;
+    /** Once foods are queued, more foods join the queue rather than the diary. */
+    queueOnly?: boolean;
     /** Offered after a barcode match, to correct its nutrition or serving. */
     correctionHref?: string | null;
     focusQuantity?: boolean;
@@ -117,12 +120,13 @@
         {focusQuantity}
       />
       <div class="logging-actions">
-        <button
-          class="action"
-          type="submit"
-          value="log"
-          disabled={busy || !portion}>{replacing ? 'Replace food' : 'Log'}</button
-        >
+        {#if replacing || !queueOnly}<button
+            class="action"
+            type="submit"
+            value="log"
+            disabled={busy || !portion}
+            >{replacing ? 'Replace food' : 'Log'}</button
+          >{/if}
         {#if !replacing}<button
             class="action queue-action"
             type="submit"
@@ -166,6 +170,14 @@
   }
   .queue-action:hover {
     background: var(--surface);
+  }
+  /* The only way forward once foods are queued. */
+  .queue-action:only-child {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .queue-action:only-child:hover {
+    background: var(--ink-hover);
   }
   @media (max-width: 899.98px) {
     .food-sheet {

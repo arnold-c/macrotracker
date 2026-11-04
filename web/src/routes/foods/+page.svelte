@@ -209,7 +209,8 @@
       return;
     const queue =
       !replaceId &&
-      (event.submitter as HTMLButtonElement | null)?.value === 'queue';
+      (queued.length > 0 ||
+        (event.submitter as HTMLButtonElement | null)?.value === 'queue');
     busy = true;
     error = '';
     try {
@@ -394,6 +395,7 @@
       bind:quantity
       busy={busy || $diaryQueue.busy}
       replacing={!!replaceId}
+      queueOnly={queued.length > 0}
       correctionHref={scannedBarcode
         ? withReplacement(
             `/custom-food?date=${date}&barcode=${encodeURIComponent(scannedBarcode)}&from=${encodeURIComponent(selected.id)}&name=${encodeURIComponent(selected.name)}&brand=${encodeURIComponent(selected.brand || '')}`,

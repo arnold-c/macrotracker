@@ -47,6 +47,22 @@ describe('food log sheet', () => {
     expect(body).not.toContain('value="queue"');
   });
 
+  it('only queues once foods are queued', () => {
+    const { body } = render(FoodLogSheet, {
+      props: { ...props, queueOnly: true },
+    });
+    expect(body).toContain('value="queue"');
+    expect(body).not.toContain('value="log"');
+    // Replacing never queues.
+    const replacing = render(FoodLogSheet, {
+      props: { ...props, queueOnly: true, replacing: true },
+    }).body;
+    expect(replacing).toContain('Replace food');
+    expect(foodsPage).toContain('queueOnly={queued.length > 0}');
+    const log = foodsPage.split('async function log(')[1];
+    expect(log).toContain('(queued.length > 0 ||');
+  });
+
   it('waits for the food before showing the amount', () => {
     const { body } = render(FoodLogSheet, { props: { ...props, detail: null } });
     expect(body).toContain('Loading food…');
