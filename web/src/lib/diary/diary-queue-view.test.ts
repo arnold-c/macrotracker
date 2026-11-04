@@ -52,6 +52,17 @@ describe('queue view', () => {
     expect(source).toContain('selected = allChosen ? [] : items.map((item) => item.id);');
   });
 
+  it('heads the queue with its main macro totals', () => {
+    diaryQueue.add([banana]);
+    const body = view({ standalone: false });
+    const totals = body.indexOf('aria-label="Queued food totals"');
+    expect(totals).toBeGreaterThan(-1);
+    expect(totals).toBeLessThan(body.indexOf('Select all'));
+    for (const macro of ['calories', 'protein', 'carbs', 'fat'])
+      expect(body).toContain(`<span class="sr-only">${macro}</span>`);
+    expect(source).toContain('const macros = $derived(queueMacros(items, per100g));');
+  });
+
   it('selects on touch by holding a food, then tapping others', () => {
     expect(source).toContain('use:holdToSelect={() => toggle(item.id, true)}');
     expect(source).toContain('onclick={(event) => tapFood(event, item.id)}');

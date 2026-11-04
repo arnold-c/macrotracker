@@ -2,6 +2,10 @@
   import { onMount } from 'svelte';
   import { diaryQueue, logQueuedFoods } from './diary-queue';
   import { holdToSelect } from './hold-to-select';
+  import { queueMacros } from './queue-macros';
+  import { loadFoodDetail } from '../foods/food-detail';
+  import type { NutrientPer100g } from '../foods/nutrition';
+  import MacroSummary from '../progress/MacroSummary.svelte';
   import { amountLabel } from '../foods/portions';
   import PortionPicker from '../foods/PortionPicker.svelte';
   import EditDeleteAction from '../ui/EditDeleteAction.svelte';
@@ -22,6 +26,21 @@
   const items = $derived(
     $diaryQueue.items.filter((item) => item.local_date === date),
   );
+  // Per-100 g nutrition of each queued food, loaded once per food for the
+  // queue's macro summary.
+  let per100g = $state<Record<string, NutrientPer100g[]>>({});
+  const loading = new Set<string>();
+  $effect(() => {
+    for (const id of new Set(items.map((item) => item.food_id))) {
+      if (per100g[id] || loading.has(id)) continue;
+      loading.add(id);
+      loadFoodDetail(id)
+        .then((detail) => (per100g = { ...per100g, [id]: detail.nutrients }))
+        .catch(() => (error = 'Could not load nutrition for queued foods'))
+        .finally(() => loading.delete(id));
+    }
+  });
+  const macros = $derived(queueMacros(items, per100g));
   // Selection for removing several foods at once: checkboxes on desktop;
   // on touch, hold a food to start, then tap others, as in the diary.
   let selected = $state<string[]>([]);
@@ -106,6 +125,11 @@
   <section class="card" aria-label="Queued foods">
     {#if standalone}<h2>Queue for {date} · {items.length}</h2>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
+    {#if items.length}
+      <div class="queue-macros" role="group" aria-label="Queued food totals">
+        <MacroSummary values={macros} />
+      </div>
+    {/if}
     <fieldset disabled={$diaryQueue.busy}>
       {#if items.length}
         <div class="queue-selection">
@@ -207,6 +231,9 @@
     margin: 0;
     padding: 0;
     min-width: 0;
+  }
+  .queue-macros {
+    padding-bottom: 0.5rem;
   }
   .queue-selection {
     display: flex;
