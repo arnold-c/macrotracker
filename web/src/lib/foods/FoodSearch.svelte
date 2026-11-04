@@ -445,10 +445,13 @@
                   {:else}<small>Loading nutrition…</small>{/if}
                 {/if}
               </button>
-              {#if onQueue}
-                <QueueButton name={food.name} onQueue={() => onQueue?.(food)} />
-              {/if}
               <div class="food-search-actions">
+                {#if onQueue}
+                  <QueueButton
+                    name={food.name}
+                    onQueue={() => onQueue?.(food)}
+                  />
+                {/if}
                 <button
                   type="button"
                   class="quiet"
@@ -513,10 +516,28 @@
     padding-top: 1rem;
     border-top: 1px solid var(--hairline);
   }
+  /* Desktop: + beside the favourite/hide pair. Mobile: + above them,
+     leaving the result's macros more width. */
   .food-search-actions {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-rows: auto auto;
+    grid-auto-flow: column;
     align-items: center;
+    justify-items: center;
+    column-gap: 0.5rem;
+  }
+  .food-search-actions :global(.queue-button) {
+    grid-row: span 2;
+  }
+  @media (max-width: 899.98px) {
+    .food-search-actions {
+      grid-template-rows: none;
+      grid-auto-flow: row;
+      row-gap: 0.25rem;
+    }
+    .food-search-actions :global(.queue-button) {
+      grid-row: auto;
+    }
   }
   .food-search-actions button {
     min-width: 2.75rem;

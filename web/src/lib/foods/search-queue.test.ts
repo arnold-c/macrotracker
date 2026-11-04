@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import FoodSearch from './FoodSearch.svelte';
+import source from './FoodSearch.svelte?raw';
 import foodsPage from '../../routes/foods/+page.svelte?raw';
 import type { Results } from './food-search';
 
@@ -19,6 +20,18 @@ describe('queuing straight from search results', () => {
   it('adds a + to each result only where queuing is offered', () => {
     expect(search({ onQueue: () => {} })).toContain('aria-label="Queue Oats"');
     expect(search({})).not.toContain('aria-label="Queue Oats"');
+  });
+
+  it('stacks the + above the favourite and hide buttons on mobile', () => {
+    const body = search({ onQueue: () => {} });
+    const actions = body.split('food-search-actions')[1];
+    const queue = actions.indexOf('aria-label="Queue Oats"');
+    expect(queue).toBeGreaterThan(-1);
+    expect(queue).toBeLessThan(actions.indexOf('favourites'));
+    expect(queue).toBeLessThan(actions.indexOf('Hide Oats'));
+    const mobile = source.split('@media (max-width: 899.98px)')[1];
+    expect(mobile).toContain('grid-auto-flow: row;');
+    expect(source).toContain(':global(.queue-button) {\n    grid-row: span 2;');
   });
 
   it('adds a + to barcode matches too', () => {
