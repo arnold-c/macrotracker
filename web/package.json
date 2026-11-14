@@ -11,7 +11,7 @@
     "test": "vitest run && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && vite build"
   },
   "devDependencies": {
-    "@sveltejs/adapter-static": "^3.0.0",
+    "@sveltejs/adapter-static": "^3.0.11",
     "@sveltejs/kit": "^2.0.0",
     "@sveltejs/vite-plugin-svelte": "^6.0.0",
     "prettier": "^3.9.9",
