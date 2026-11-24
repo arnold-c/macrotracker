@@ -69,20 +69,10 @@ describe('the search box between queued foods', () => {
     );
   });
 
-  it('draws its own clear button so phones get one too', () => {
+  it('clearing the box resets the search and the select-on-tap', () => {
     expect(search({})).toContain('aria-label="Clear search"');
-    expect(search({ query: '' })).not.toContain('aria-label="Clear search"');
-    expect(source).toContain('::-webkit-search-cancel-button');
-    const clear = source.split('function clearSearch()')[1];
-    expect(clear).toContain("query = '';");
-    expect(clear).toContain('search();');
-    expect(clear).toContain('searchField?.focus();');
-  });
-
-  it('keeps the box labelled now that the clear button sits beside it', () => {
-    const body = search({});
-    const id = body.match(/<label for="([^"]+)">Search foods<\/label>/)?.[1];
-    expect(id).toBeTruthy();
-    expect(body).toContain(`id="${id}"`);
+    expect(source).toContain('onClear={cleared}');
+    const cleared = source.split('function cleared()')[1];
+    expect(cleared).toContain('selectOnTap = false;\n    search();');
   });
 });

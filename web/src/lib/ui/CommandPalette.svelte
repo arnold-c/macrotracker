@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { moveSelection } from './command-palette';
+  import SearchInput from './SearchInput.svelte';
   let { onShowShortcuts }: { onShowShortcuts: () => void } = $props();
   let dialog: HTMLDialogElement;
   let query = $state('');
@@ -46,16 +47,17 @@
 
 <dialog bind:this={dialog} aria-label="Command palette">
   <form onsubmit={(event) => { event.preventDefault(); filtered[active]?.run(); }}>
-    <label>Find a page or action<input
-        type="search"
-        role="combobox"
-        aria-expanded="true"
-        aria-controls="command-palette-options"
-        aria-activedescendant={filtered.length ? optionId(active) : undefined}
-        bind:value={query}
-        oninput={() => (active = 0)}
-        onkeydown={keydown}
-      /></label>
+    <SearchInput
+      label="Find a page or action"
+      role="combobox"
+      aria-expanded="true"
+      aria-controls="command-palette-options"
+      aria-activedescendant={filtered.length ? optionId(active) : undefined}
+      bind:value={query}
+      oninput={() => (active = 0)}
+      onkeydown={keydown}
+      onClear={() => (active = 0)}
+    />
   </form>
   <ul id="command-palette-options" role="listbox" aria-label="Commands">
     {#each filtered as action, index}

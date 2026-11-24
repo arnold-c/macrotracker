@@ -4,6 +4,7 @@
   import LibraryFoodItem from '$lib/foods/LibraryFoodItem.svelte';
   import SearchVisibilityAction from '$lib/foods/SearchVisibilityAction.svelte';
   import { api } from '$lib/api';
+  import SearchInput from '$lib/ui/SearchInput.svelte';
   import {
     databaseSourceLabel,
     filterLibraryFoods,
@@ -86,15 +87,14 @@
 <svelte:head><title>Database foods · Library · Fitness Tracker</title></svelte:head>
 <main>
   <AppHeader title="Database foods" />
-  <label class="library-search"
-    >Search database foods
-    <input
-      type="search"
+  <div class="library-search">
+    <SearchInput
+      label="Search database foods"
       bind:value={query}
       placeholder="Filter by name or brand…"
       aria-controls="library-foods ignored-foods"
     />
-  </label>
+  </div>
   <p><a href="/library">Back to library</a></p>
   <p>
     Foods from the Canadian Nutrient File, USDA FoodData Central and Open Food
@@ -140,12 +140,9 @@
     margin-top: 0.25rem;
   }
   .library-search {
-    display: block;
     margin: 1rem 0;
   }
-  .library-search input {
-    display: block;
-    width: 100%;
+  .library-search :global(.search-input) {
     margin-top: 0.5rem;
   }
   .ignored-items {

@@ -13,6 +13,7 @@
   import ShareItems from '$lib/foods/ShareItems.svelte';
   import { libraryShareItems } from '$lib/foods/sharing';
   import { api } from '$lib/api';
+  import SearchInput from '$lib/ui/SearchInput.svelte';
   import type { Food } from '$lib/foods/food-search';
   import {
     categories,
@@ -265,15 +266,14 @@
       >
     </div>
   {/if}
-  <label class="library-search"
-    >Search {category.label.toLowerCase()}
-    <input
-      type="search"
+  <div class="library-search">
+    <SearchInput
+      label={`Search ${category.label.toLowerCase()}`}
       bind:value={query}
       placeholder="Filter by name or brand…"
       aria-controls="library-foods ignored-foods"
     />
-  </label>
+  </div>
   <p><a href="/library">Back to library</a></p>
   {#if source === 'import'}
     <p>
@@ -430,12 +430,9 @@
     margin-bottom: 0.5rem;
   }
   .library-search {
-    display: block;
     margin: 1rem 0;
   }
-  .library-search input {
-    display: block;
-    width: 100%;
+  .library-search :global(.search-input) {
     margin-top: 0.5rem;
   }
   .library-item-actions {

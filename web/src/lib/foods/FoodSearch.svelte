@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CircleX, X } from '@lucide/svelte';
+  import { CircleX } from '@lucide/svelte';
   import { json } from '$lib/api';
   import { onDestroy, onMount, type Snippet } from 'svelte';
   import {
@@ -27,6 +27,7 @@
   import QueueButton from './QueueButton.svelte';
   import { foodTimeQuery } from './food-time';
   import AiTrace from '../ai/AiTrace.svelte';
+  import SearchInput from '../ui/SearchInput.svelte';
   import { classifierLabel, type ClassifierReport } from '../ai/ai-diagnostics';
 
   let {
@@ -211,8 +212,7 @@
     order = moveSource(order, source, direction);
     saveSources(order, enabled);
   }
-  let searchField: HTMLInputElement | undefined;
-  const searchId = $props.id();
+  let searchField = $state<HTMLInputElement>();
   /** Return the cursor to the search box, e.g. after queuing a food. */
   export function focus() {
     searchField?.focus();
@@ -234,12 +234,9 @@
     selectOnTap = false;
     search();
   }
-  /** Our own clear button, so phones get the one desktop browsers draw. */
-  function clearSearch() {
-    query = '';
+  function cleared() {
     selectOnTap = false;
     search();
-    searchField?.focus();
   }
   onDestroy(() => {
     pending?.abort();
@@ -379,30 +376,16 @@
 {/snippet}
 
 {#snippet searchBox()}
-  <label for={searchId}>{label}</label>
-  <div class="search-input">
-    <!-- svelte-ignore a11y_autofocus -->
-    <input
-      {autofocus}
-      id={searchId}
-      bind:this={searchField}
-      type="search"
-      placeholder="Banana, eggs, protein bar…"
-      bind:value={query}
-      oninput={typed}
-      onclick={tapSearch}
-    />
-    {#if query}
-      <button
-        type="button"
-        class="clear-search"
-        aria-label="Clear search"
-        title="Clear search"
-        onpointerdown={(event) => event.preventDefault()}
-        onclick={clearSearch}><X size={18} aria-hidden="true" /></button
-      >
-    {/if}
-  </div>
+  <SearchInput
+    {autofocus}
+    {label}
+    bind:value={query}
+    bind:input={searchField}
+    placeholder="Banana, eggs, protein bar…"
+    oninput={typed}
+    onclick={tapSearch}
+    onClear={cleared}
+  />
 {/snippet}
 
 {#if layout === 'page'}
@@ -542,43 +525,8 @@
     background: var(--paper);
     box-shadow: 0 0.75rem 0.75rem -0.5rem var(--paper);
   }
-  .search-bar .search-input {
+  .search-bar :global(.search-input) {
     margin-bottom: 0;
-  }
-  /* The input sits beside its label rather than inside it, so mirror the
-     label's size it used to inherit. */
-  .search-input {
-    position: relative;
-    margin: 0.4rem 0 1rem;
-    font-size: 0.85rem;
-  }
-  .search-input input {
-    margin: 0;
-    padding-right: 2.75rem;
-  }
-  /* Every browser gets the same clear button: hide WebKit's own. */
-  .search-input input::-webkit-search-cancel-button {
-    -webkit-appearance: none;
-    appearance: none;
-    display: none;
-  }
-  .clear-search {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: 2.75rem;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--ink-soft);
-    cursor: pointer;
-  }
-  .clear-search:hover,
-  .clear-search:focus-visible {
-    color: var(--ink);
   }
   .search-settings {
     display: grid;
