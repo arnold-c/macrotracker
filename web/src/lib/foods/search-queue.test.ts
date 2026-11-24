@@ -55,3 +55,24 @@ describe('queuing straight from search results', () => {
     expect(foodsPage).toContain('const initial = offeredAmount(found);');
   });
 });
+
+describe('the search box between queued foods', () => {
+  it('selects the old text on the next tap after queuing with +', () => {
+    const queue = source.split('async function queueResult(')[1];
+    expect(queue).toContain('await onQueue?.(food);\n    selectOnTap = true;');
+    expect(source).toContain('onQueue={() => queueResult(food)}');
+    expect(source).toContain('onclick={tapSearch}');
+    expect(source).toContain('searchField?.setSelectionRange(0, query.length)');
+    // Typing or clearing first means the tap is just a tap.
+    expect(source.split('function typed()')[1]).toContain(
+      'selectOnTap = false;',
+    );
+  });
+
+  it('clearing the box resets the search and the select-on-tap', () => {
+    expect(search({})).toContain('aria-label="Clear search"');
+    expect(source).toContain('onClear={cleared}');
+    const cleared = source.split('function cleared()')[1];
+    expect(cleared).toContain('selectOnTap = false;\n    search();');
+  });
+});

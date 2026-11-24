@@ -27,6 +27,7 @@
   import QueueButton from './QueueButton.svelte';
   import { foodTimeQuery } from './food-time';
   import AiTrace from '../ai/AiTrace.svelte';
+  import SearchInput from '../ui/SearchInput.svelte';
   import { classifierLabel, type ClassifierReport } from '../ai/ai-diagnostics';
 
   let {
@@ -211,10 +212,31 @@
     order = moveSource(order, source, direction);
     saveSources(order, enabled);
   }
-  let searchField: HTMLInputElement | undefined;
+  let searchField = $state<HTMLInputElement>();
   /** Return the cursor to the search box, e.g. after queuing a food. */
   export function focus() {
     searchField?.focus();
+  }
+  // After a result is queued with +, the next tap on the box selects its
+  // text so typing replaces it with the next food.
+  let selectOnTap = false;
+  async function queueResult(food: Food) {
+    await onQueue?.(food);
+    selectOnTap = true;
+  }
+  function tapSearch() {
+    if (!selectOnTap) return;
+    selectOnTap = false;
+    // Deferred so the tap's own caret placement (notably iOS) doesn't undo it.
+    setTimeout(() => searchField?.setSelectionRange(0, query.length));
+  }
+  function typed() {
+    selectOnTap = false;
+    search();
+  }
+  function cleared() {
+    selectOnTap = false;
+    search();
   }
   onDestroy(() => {
     pending?.abort();
@@ -354,18 +376,16 @@
 {/snippet}
 
 {#snippet searchBox()}
-  <label
-    >{label}
-    <!-- svelte-ignore a11y_autofocus -->
-    <input
-      {autofocus}
-      bind:this={searchField}
-      type="search"
-      placeholder="Banana, eggs, protein bar…"
-      bind:value={query}
-      oninput={search}
-    /></label
-  >
+  <SearchInput
+    {autofocus}
+    {label}
+    bind:value={query}
+    bind:input={searchField}
+    placeholder="Banana, eggs, protein bar…"
+    oninput={typed}
+    onclick={tapSearch}
+    onClear={cleared}
+  />
 {/snippet}
 
 {#if layout === 'page'}
@@ -449,7 +469,7 @@
                 {#if onQueue}
                   <QueueButton
                     name={food.name}
-                    onQueue={() => onQueue?.(food)}
+                    onQueue={() => queueResult(food)}
                   />
                 {/if}
                 <button
@@ -505,7 +525,7 @@
     background: var(--paper);
     box-shadow: 0 0.75rem 0.75rem -0.5rem var(--paper);
   }
-  .search-bar :global(input[type='search']) {
+  .search-bar :global(.search-input) {
     margin-bottom: 0;
   }
   .search-settings {
