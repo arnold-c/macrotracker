@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CircleX } from '@lucide/svelte';
+  import { CircleX, X } from '@lucide/svelte';
   import { json } from '$lib/api';
   import { onDestroy, onMount, type Snippet } from 'svelte';
   import {
@@ -212,8 +212,33 @@
     saveSources(order, enabled);
   }
   let searchField: HTMLInputElement | undefined;
+  const searchId = $props.id();
   /** Return the cursor to the search box, e.g. after queuing a food. */
   export function focus() {
+    searchField?.focus();
+  }
+  // After a result is queued with +, the next tap on the box selects its
+  // text so typing replaces it with the next food.
+  let selectOnTap = false;
+  async function queueResult(food: Food) {
+    await onQueue?.(food);
+    selectOnTap = true;
+  }
+  function tapSearch() {
+    if (!selectOnTap) return;
+    selectOnTap = false;
+    // Deferred so the tap's own caret placement (notably iOS) doesn't undo it.
+    setTimeout(() => searchField?.setSelectionRange(0, query.length));
+  }
+  function typed() {
+    selectOnTap = false;
+    search();
+  }
+  /** Our own clear button, so phones get the one desktop browsers draw. */
+  function clearSearch() {
+    query = '';
+    selectOnTap = false;
+    search();
     searchField?.focus();
   }
   onDestroy(() => {
@@ -354,18 +379,30 @@
 {/snippet}
 
 {#snippet searchBox()}
-  <label
-    >{label}
+  <label for={searchId}>{label}</label>
+  <div class="search-input">
     <!-- svelte-ignore a11y_autofocus -->
     <input
       {autofocus}
+      id={searchId}
       bind:this={searchField}
       type="search"
       placeholder="Banana, eggs, protein bar…"
       bind:value={query}
-      oninput={search}
-    /></label
-  >
+      oninput={typed}
+      onclick={tapSearch}
+    />
+    {#if query}
+      <button
+        type="button"
+        class="clear-search"
+        aria-label="Clear search"
+        title="Clear search"
+        onpointerdown={(event) => event.preventDefault()}
+        onclick={clearSearch}><X size={18} aria-hidden="true" /></button
+      >
+    {/if}
+  </div>
 {/snippet}
 
 {#if layout === 'page'}
@@ -449,7 +486,7 @@
                 {#if onQueue}
                   <QueueButton
                     name={food.name}
-                    onQueue={() => onQueue?.(food)}
+                    onQueue={() => queueResult(food)}
                   />
                 {/if}
                 <button
@@ -505,8 +542,43 @@
     background: var(--paper);
     box-shadow: 0 0.75rem 0.75rem -0.5rem var(--paper);
   }
-  .search-bar :global(input[type='search']) {
+  .search-bar .search-input {
     margin-bottom: 0;
+  }
+  /* The input sits beside its label rather than inside it, so mirror the
+     label's size it used to inherit. */
+  .search-input {
+    position: relative;
+    margin: 0.4rem 0 1rem;
+    font-size: 0.85rem;
+  }
+  .search-input input {
+    margin: 0;
+    padding-right: 2.75rem;
+  }
+  /* Every browser gets the same clear button: hide WebKit's own. */
+  .search-input input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
+  .clear-search {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 2.75rem;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink-soft);
+    cursor: pointer;
+  }
+  .clear-search:hover,
+  .clear-search:focus-visible {
+    color: var(--ink);
   }
   .search-settings {
     display: grid;

@@ -55,3 +55,34 @@ describe('queuing straight from search results', () => {
     expect(foodsPage).toContain('const initial = offeredAmount(found);');
   });
 });
+
+describe('the search box between queued foods', () => {
+  it('selects the old text on the next tap after queuing with +', () => {
+    const queue = source.split('async function queueResult(')[1];
+    expect(queue).toContain('await onQueue?.(food);\n    selectOnTap = true;');
+    expect(source).toContain('onQueue={() => queueResult(food)}');
+    expect(source).toContain('onclick={tapSearch}');
+    expect(source).toContain('searchField?.setSelectionRange(0, query.length)');
+    // Typing or clearing first means the tap is just a tap.
+    expect(source.split('function typed()')[1]).toContain(
+      'selectOnTap = false;',
+    );
+  });
+
+  it('draws its own clear button so phones get one too', () => {
+    expect(search({})).toContain('aria-label="Clear search"');
+    expect(search({ query: '' })).not.toContain('aria-label="Clear search"');
+    expect(source).toContain('::-webkit-search-cancel-button');
+    const clear = source.split('function clearSearch()')[1];
+    expect(clear).toContain("query = '';");
+    expect(clear).toContain('search();');
+    expect(clear).toContain('searchField?.focus();');
+  });
+
+  it('keeps the box labelled now that the clear button sits beside it', () => {
+    const body = search({});
+    const id = body.match(/<label for="([^"]+)">Search foods<\/label>/)?.[1];
+    expect(id).toBeTruthy();
+    expect(body).toContain(`id="${id}"`);
+  });
+});
