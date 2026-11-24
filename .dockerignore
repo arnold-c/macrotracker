@@ -13,4 +13,6 @@
 **/data/
 **/.env
 **/.env.*
+**/.pi/sessions/
+**/.sbx/sessions/
 # END pi-sbx: sensitive build-context exclusions
