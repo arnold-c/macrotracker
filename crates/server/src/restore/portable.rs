@@ -620,7 +620,7 @@ async fn export_handler(state: Owner) -> Result<impl axum::response::IntoRespons
     Ok((
         [(
             axum::http::header::CONTENT_DISPOSITION,
-            crate::personal_export::export_disposition("fitness-tracker-personal-data.json"),
+            crate::personal_export::export_disposition("macro-tracker-personal-data.json"),
         )],
         Json(backup),
     ))

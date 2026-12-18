@@ -150,7 +150,7 @@
       const link = document.createElement('a');
       link.href = url;
       const timestamp = new Date().toISOString().slice(0, 19).replace('T', '_').replaceAll(':', '-');
-      link.download = `${timestamp}Z_fitness-tracker-${account.user_id}.json`;
+      link.download = `${timestamp}Z_macro-tracker-${account.user_id}.json`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       message = `Exported personal records for ${account.username}; credentials and sessions are excluded.`;

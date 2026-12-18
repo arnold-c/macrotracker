@@ -150,7 +150,7 @@ fn write_backup(database: &Path, user_id: &str, directory: &Path) -> Result<Path
     }
     temporary.as_file().sync_all()?;
     let name = format!(
-        "fitness-tracker-{}-{}.json",
+        "macro-tracker-{}-{}.json",
         chrono::Utc::now().format("%Y%m%dT%H%M%SZ"),
         uuid::Uuid::now_v7()
     );

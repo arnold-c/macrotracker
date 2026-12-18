@@ -94,12 +94,12 @@ from the personal request extractor. Embedded web fallback is feature-gated.
 ## Export format names and boundaries
 
 - `macro-tracker-user-backup-v1`: original-owner JSON export/recovery and
-  CLI backup/disaster restore. Default downloads `fitness-tracker-backup.json`;
+  CLI backup/disaster restore. Default downloads `macro-tracker-backup.json`;
   server export in `personal_export.rs`, recovery in `restore.rs`.
 - `macro-tracker-personal-data-v1`: portable selective personal merge into
-  the verified destination owner; default `fitness-tracker-personal-data.json`;
+  the verified destination owner; default `macro-tracker-personal-data.json`;
   `restore/portable.rs`.
-- `fitness-tracker-csv-backup.zip`: CSV ZIP download; distinct from portable
+- `macro-tracker-csv-backup.zip`: CSV ZIP download; distinct from portable
   JSON and not the canonical JSON restore input.
 - Pre-rename `fitness-tracker-*-v1` tags remain accepted on import.
 - Whole-instance SQLite backup is a separate operational policy, documented

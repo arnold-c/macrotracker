@@ -61,7 +61,9 @@ remain running: a read transaction exports a consistent SQLite snapshot,
 including when other connections write. Commands wait up to 30 seconds for
 SQLite locks, then fail rather than publishing an incomplete backup.
 
-Each successful run prints a unique UTC-timestamped `.json` filename. It writes
+Each successful run prints a unique UTC-timestamped `.json` filename
+(`macro-tracker-…`; backups from before the rename are named
+`fitness-tracker-…` and restore the same way). It writes
 and syncs a same-directory temporary file before publishing without overwrite.
 On Unix/macOS, new backup directories are mode `0700`, and files are `0600`.
 Existing directory permissions are not changed. Protect existing directories
@@ -157,7 +159,7 @@ HTTP server:
    ```sh
    /absolute/path/tracker-server restore-backup \
      --database '/absolute/path/recovery/tracker.sqlite' \
-     --input '/absolute/path/private-backups/fitness/fitness-tracker-TIMESTAMP-ID.json'
+     --input '/absolute/path/private-backups/fitness/macro-tracker-TIMESTAMP-ID.json'
    ```
 
    The command validates the backup and applies the existing transactional
@@ -203,7 +205,7 @@ owner ID is `single-user`; substitute the actual ID if different.
    ```sh
    ./target/release/tracker-server restore-backup \
      --database "$PWD/restore-test/tracker.sqlite" \
-     --input '/absolute/path/to/fitness-tracker-backup.json'
+     --input '/absolute/path/to/macro-tracker-backup.json'
    ```
 
    Success prints the restored path and original user ID. The JSON source and
