@@ -9,7 +9,7 @@ Decision: ADR 0011. Setup and build steps: `docs/tauri-app.md`.
 - [x] `just` recipes for icons, desktop and Android builds; setup docs.
 - [x] Native barcode scanner on Android/iOS via
       `tauri-plugin-barcode-scanner`, granted only to the server origin.
-- [ ] Web scanner uses the native scanner when the shell advertises it,
+- [x] Web scanner uses the native scanner when the shell advertises it,
       otherwise `zxing-wasm`.
 - [ ] First build on the Mac: commit `apps/tauri/Cargo.lock`; run
       `cargo test` in `apps/tauri/`.
