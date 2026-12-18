@@ -110,7 +110,7 @@
   }
 </script>
 
-<svelte:head><title>Start a new program · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Start a new program · Macro Tracker</title></svelte:head>
 <main>
   <AppHeader title="Start a new program" />
   <a href="/goals">← Goals &amp; Programs</a>

@@ -473,7 +473,7 @@
 
 <svelte:head
   ><title
-    >{editId || stagingId ? 'Edit' : 'Create'} food · Fitness Tracker</title
+    >{editId || stagingId ? 'Edit' : 'Create'} food · Macro Tracker</title
   ></svelte:head
 >
 <main>

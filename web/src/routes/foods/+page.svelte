@@ -248,7 +248,7 @@
   }
 </script>
 
-<svelte:head><title>Add food · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Add food · Macro Tracker</title></svelte:head>
 <main>
   <AppHeader title={replaceId ? 'Replace diary food' : 'Add food'} {date} />
   {#if replaceId}<p>

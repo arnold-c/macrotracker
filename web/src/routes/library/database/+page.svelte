@@ -84,7 +84,7 @@
   </ul>
 {/snippet}
 
-<svelte:head><title>Database foods · Library · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Database foods · Library · Macro Tracker</title></svelte:head>
 <main>
   <AppHeader title="Database foods" />
   <div class="library-search">

@@ -14,8 +14,8 @@ export function iconSize(param: string): number | undefined {
 
 export const manifest = {
   id: '/',
-  name: 'Fitness Tracker',
-  short_name: 'Fitness',
+  name: 'Macro Tracker',
+  short_name: 'Macros',
   start_url: '/',
   scope: '/',
   display: 'standalone',

@@ -179,7 +179,7 @@
   ]);
 </script>
 
-<svelte:head><title>Weight · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Weight · Macro Tracker</title></svelte:head>
 <main>
   <AppHeader title="Weight" />
   <ProgressTabs current="weight" />

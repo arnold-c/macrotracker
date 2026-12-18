@@ -51,7 +51,7 @@
   });
 </script>
 
-<svelte:head><title>Library · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Library · Macro Tracker</title></svelte:head>
 <main>
   <AppHeader title="Library" />
   {#if error}<p class="error" role="alert">{error}</p>{/if}

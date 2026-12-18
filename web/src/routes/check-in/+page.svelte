@@ -116,7 +116,7 @@
     </p>{/if}
 {/snippet}
 
-<svelte:head><title>Weekly check-in · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Weekly check-in · Macro Tracker</title></svelte:head>
 <main>
   <AppHeader title="Weekly check-in" />
   {#if error}<p class="error" role="alert">{error}</p>{/if}

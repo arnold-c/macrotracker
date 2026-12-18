@@ -214,7 +214,7 @@
 {/snippet}
 
 <svelte:head
-  ><title>{category.label} · Library · Fitness Tracker</title></svelte:head
+  ><title>{category.label} · Library · Macro Tracker</title></svelte:head
 >
 <main>
   <AppHeader title={category.label} />

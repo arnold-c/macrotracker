@@ -39,7 +39,7 @@
 </script>
 
 <svelte:head
-  ><title>Macronutrient progress · Fitness Tracker</title></svelte:head
+  ><title>Macronutrient progress · Macro Tracker</title></svelte:head
 >
 <main>
   <AppHeader title="Macronutrient progress" />

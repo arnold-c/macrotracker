@@ -133,7 +133,7 @@
   </div>
 {/snippet}
 
-<svelte:head><title>Progress Reports · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Progress Reports · Macro Tracker</title></svelte:head>
 <svelte:window onkeydown={rangeKey} />
 <main>
   <AppHeader title="Progress Reports" />

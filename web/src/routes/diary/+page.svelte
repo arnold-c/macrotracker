@@ -781,7 +781,7 @@
   </div>
 {/snippet}
 
-<svelte:head><title>Diary · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Diary · Macro Tracker</title></svelte:head>
 <svelte:window onscroll={onScroll} onresize={onScroll} />
 <main
   class="diary-page"

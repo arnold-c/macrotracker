@@ -23,7 +23,7 @@
 
 </script>
 
-<svelte:head><title>Settings · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Settings · Macro Tracker</title></svelte:head>
 <main>
   <AppHeader title={administrative ? 'Administration' : 'Settings'} />
   {#if administrative}

@@ -6,7 +6,7 @@
   });
 </script>
 
-<svelte:head><title>Settings · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Settings · Macro Tracker</title></svelte:head>
 <main>
   <p>Import and backups have moved to <a href="/settings">Settings</a>.</p>
 </main>

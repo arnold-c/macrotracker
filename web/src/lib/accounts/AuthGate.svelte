@@ -36,12 +36,12 @@
 
 {#if !$authentication.ready}
   <main class="auth-shell">
-    <h1>Fitness Tracker</h1>
+    <h1>Macro Tracker</h1>
     <p role="status">Checking your session…</p>
   </main>
 {:else if !$authentication.account}
   <main class="auth-shell">
-    <h1>Fitness Tracker</h1>
+    <h1>Macro Tracker</h1>
     <p>Sign in to your personal diary.</p>
     {#if $authentication.error}
       <p role="alert" class="error">{$authentication.error}</p>

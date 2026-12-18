@@ -9,7 +9,7 @@
   );
 </script>
 
-<svelte:head><title>Goals &amp; Programs · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Goals &amp; Programs · Macro Tracker</title></svelte:head>
 <main>
   <AppHeader title="Goals & Programs" />
   <div class="program-navigation">

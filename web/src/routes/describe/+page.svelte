@@ -388,7 +388,7 @@
   }
 </script>
 
-<svelte:head><title>Describe food · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Describe food · Macro Tracker</title></svelte:head>
 <main>
   <AppHeader title="Describe food" {date} />
   {#if !recipeMode}<DiaryDateTime bind:date bind:time disabled={busy} />{/if}

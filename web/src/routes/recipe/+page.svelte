@@ -605,7 +605,7 @@
 </script>
 
 <svelte:head
-  ><title>{id ? 'Edit' : 'Create'} recipe · Fitness Tracker</title></svelte:head
+  ><title>{id ? 'Edit' : 'Create'} recipe · Macro Tracker</title></svelte:head
 >
 <main>
   <AppHeader title={id ? 'Edit recipe' : 'Create recipe'} />
