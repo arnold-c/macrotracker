@@ -18,7 +18,7 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running the Fitness Tracker app");
+        .expect("error while running the Macro Tracker app");
 }
 
 fn open_main_window(app: &App, origin: Url) -> tauri::Result<()> {
@@ -27,7 +27,7 @@ fn open_main_window(app: &App, origin: Url) -> tauri::Result<()> {
     // Phone-shaped by default: the UI is mobile-first.
     #[cfg(desktop)]
     let window = window
-        .title("Fitness Tracker")
+        .title("Macro Tracker")
         .inner_size(480.0, 900.0)
         .min_inner_size(360.0, 560.0);
     window.build()?;

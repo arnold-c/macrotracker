@@ -52,7 +52,7 @@ just app_build_mac
 ```
 
 The app and a `.dmg` are written under
-`apps/tauri/target/release/bundle/`. Drag **Fitness Tracker** into
+`apps/tauri/target/release/bundle/`. Drag **Macro Tracker** into
 Applications. A locally built app is not quarantined, so Gatekeeper lets
 it open; a copy downloaded from elsewhere needs **System Settings →
 Privacy & Security → Open Anyway**. The app is unsigned and not notarized.
