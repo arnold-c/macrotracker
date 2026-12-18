@@ -363,6 +363,10 @@ header {
   flex: 1;
   min-width: 0;
 }
+/* Report pages: their tab bar replaces the visible title. */
+.app-header.with-tabs > .report-tabs {
+  margin: 0 auto 0 0;
+}
 nav {
   margin: 1rem 0;
 }
@@ -2130,22 +2134,138 @@ th {
 .range-controls button:hover:not(:disabled) {
   background: var(--surface-2);
 }
-.range-controls button.active {
+
+/* Chart toolbar: quick presets, a date-range picker and a Today jump. */
+.chart-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.chart-toolbar .range-presets {
+  order: -1;
+  margin: 0;
+}
+.range-presets {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.15rem;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.75rem 0;
+  padding: 0.2rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+}
+.range-presets::-webkit-scrollbar {
+  display: none;
+}
+.range-presets button {
+  flex: none;
+  padding: 0.35rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.range-presets button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--ink);
+}
+.range-presets button.active {
   background: var(--accent);
   color: var(--on-accent);
-  border-color: transparent;
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
 }
-.range-controls label {
-  margin-right: 0.75rem;
+.chart-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
 }
-.range-controls label input {
-  margin-bottom: 0;
+.date-picker {
+  position: relative;
 }
-.custom-range {
-  padding: 0.35rem 0.6rem;
+.date-picker > summary {
+  width: 2.25rem;
+  height: 2.25rem;
+  list-style: none;
+  cursor: pointer;
+}
+.date-picker > summary::-webkit-details-marker {
+  display: none;
+}
+.date-picker > summary.active,
+.date-picker[open] > summary {
+  border-color: var(--accent);
+  background: var(--accent-soft);
   color: var(--accent-ink);
-  font-weight: 700;
-  font-size: 0.8rem;
+}
+.date-picker-panel {
+  position: absolute;
+  z-index: 15;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  width: min(18rem, calc(100vw - 2rem));
+  display: grid;
+  padding: 0.9rem 1rem 0.1rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+}
+.date-picker-panel input[type='date'] {
+  max-width: none;
+}
+.today-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.25rem;
+  padding: 0.4rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.today-button:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+/* Greyed out, not hidden, when the chart already ends there. */
+.today-button:disabled {
+  opacity: 1;
+  background: var(--surface-2);
+  color: var(--ink-faint);
+}
+@media (max-width: 899.98px) {
+  .chart-step {
+    display: none;
+  }
+}
+@media (max-width: 599.98px) {
+  .chart-toolbar .range-presets {
+    order: 0;
+  }
+  .range-presets {
+    width: 100%;
+  }
+  .range-presets button {
+    flex: 1 1 auto;
+    padding: 0.35rem 0.4rem;
+  }
 }
 .time-chart {
   min-width: 0;

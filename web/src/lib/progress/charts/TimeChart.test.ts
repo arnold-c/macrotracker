@@ -1,5 +1,47 @@
 import { expect, it } from 'vitest';
 import chart from './TimeChart.svelte?raw';
+import { chartRanges } from './chart-ranges';
+// The browser project's types omit Node; Vitest provides this test-only API.
+// @ts-expect-error Node type declarations are not installed in this project.
+import { readFileSync } from 'node:fs';
+
+const styles = readFileSync(
+  new URL('../../../app.css', import.meta.url),
+  'utf8',
+);
+
+it('offers every preset, including All time, on one unwrapped line', () => {
+  expect(chartRanges).toContain('All time');
+  expect(chart).toContain('{#each ranges as option}');
+  const presets = styles.match(/\n\.range-presets \{([^}]+)\}/)?.[1];
+  expect(presets).toContain('flex-wrap: nowrap');
+});
+
+it('picks start and end dates together from one calendar control', () => {
+  const picker = chart.slice(
+    chart.indexOf('<details class="date-picker"'),
+    chart.indexOf('</details>'),
+  );
+  expect(picker).toContain('<CalendarRange');
+  expect(picker).toContain('setStart(event.currentTarget.value)');
+  expect(picker).toContain('setEnd(event.currentTarget.value)');
+});
+
+it('greys out the Today jump when the chart already ends there', () => {
+  expect(chart).toContain('class="today-button"');
+  expect(chart).toContain('disabled={end >= latest}');
+  expect(chart).toContain('onclick={() => setEnd(latest, true)}');
+});
+
+it('hides the Earlier/Later buttons on phones', () => {
+  expect(chart).toContain('class="range-controls chart-step"');
+  const rule = styles.indexOf('.chart-step {');
+  const before = styles.slice(0, rule);
+  expect(before.slice(before.lastIndexOf('@media'))).toMatch(
+    /^@media \(max-width: 899\.98px\) \{\s*$/,
+  );
+  expect(styles.slice(rule)).toMatch(/^\.chart-step \{\s*display: none;/);
+});
 
 it('requires spans from its caller rather than loading report data', () => {
   expect(chart).not.toContain('/programs?');

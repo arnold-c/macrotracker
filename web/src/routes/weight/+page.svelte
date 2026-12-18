@@ -181,11 +181,9 @@
 
 <svelte:head><title>Weight · Macro Tracker</title></svelte:head>
 <main>
-  <AppHeader title="Weight" />
-  <ProgressTabs current="weight" />
+  <AppHeader title="Weight"><ProgressTabs current="weight" /></AppHeader>
   {#if error && !editing}<p role="alert" class="error">{error}</p>{/if}
   <section aria-label="Weight trend">
-    <h2>Weight over time</h2>
     {#if trend.length}
       <TimeChart
         {...chartOptions}

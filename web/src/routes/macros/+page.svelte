@@ -42,8 +42,9 @@
   ><title>Macronutrient progress · Macro Tracker</title></svelte:head
 >
 <main>
-  <AppHeader title="Macronutrient progress" />
-  <ProgressTabs current="macros" />
+  <AppHeader title="Macronutrient progress"
+    ><ProgressTabs current="macros" /></AppHeader
+  >
   <button
     type="button"
     class="quiet"

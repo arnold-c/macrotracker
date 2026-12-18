@@ -9,6 +9,8 @@
   import { arrowDirection } from '$lib/ui/arrow-keys';
   import { axisTicks } from '$lib/progress/charts/chart-axis';
   import { localDay } from '$lib/api';
+  import { ArrowRight, CalendarRange } from '@lucide/svelte';
+  import { dismissOnOutsidePress } from '$lib/ui/add-menu';
   import { visiblePrograms, type ProgramSpan } from '$lib/progress/programs';
   import { wheelZoomScale } from '$lib/progress/charts/chart-window';
   import { pointRuns, withNeighbours } from '$lib/progress/charts/chart-lines';
@@ -146,6 +148,9 @@
       window.removeEventListener('resize', resize);
     };
   });
+  let datePicker: HTMLDetailsElement;
+  /** The newest date a chart can end on: the program end or today. */
+  const latest = $derived(endDate ?? today);
   const setEnd = interaction.setEnd;
   const setStart = interaction.setStart;
   const setRange = interaction.setRange;
@@ -473,39 +478,70 @@
 </script>
 
 <svelte:window onkeydown={arrowKey} />
+<svelte:document
+  onpointerdown={(event) => dismissOnOutsidePress(datePicker, event.target)}
+/>
 <div class="time-chart" bind:this={chartElement}>
-  <div class="range-controls">
-    <label
-      >Start date <input
-        type="date"
-        min={earliest}
-        max={format(windowEnd - dayMs)}
-        disabled={earliest >= end}
-        value={start < earliest ? earliest : start}
-        onchange={(event) => setStart(event.currentTarget.value)}
-      /></label
-    ><label
-      >End date <input
-        type="date"
-        min={earliest}
-        max={endDate ?? today}
-        value={end}
-        onchange={(event) => setEnd(event.currentTarget.value)}
-      /></label
-    ><button type="button" onclick={() => setEnd(endDate ?? today, true)}
-      >{endDate ? 'Program end' : 'Today'}</button
-    >
-  </div>
-  <div class="range-controls" aria-label="Chart date range">
-    {#each ranges as option}<button
+  <!-- Phones: actions sit top right, presets fill the next line. -->
+  <div class="chart-toolbar">
+    <div class="chart-toolbar-actions">
+      <details class="date-picker" bind:this={datePicker}>
+        <summary
+          class="icon-button"
+          class:active={range === 'Custom'}
+          aria-label={`Choose start and end dates (showing ${start} to ${end})`}
+          title="Choose start and end dates"
+          ><CalendarRange size={18} strokeWidth={1.75} aria-hidden="true" /></summary
+        >
+        <div class="date-picker-panel">
+          <label
+            >Start date <input
+              type="date"
+              min={earliest}
+              max={format(windowEnd - dayMs)}
+              disabled={earliest >= end}
+              value={start < earliest ? earliest : start}
+              onchange={(event) => setStart(event.currentTarget.value)}
+            /></label
+          >
+          <label
+            >End date <input
+              type="date"
+              min={earliest}
+              max={latest}
+              value={end}
+              onchange={(event) => setEnd(event.currentTarget.value)}
+            /></label
+          >
+        </div>
+      </details>
+      <button
         type="button"
-        class:active={range === option}
-        onclick={() => setRange(option)}>{option}</button
-      >{/each}{#if range === 'Custom'}<span class="custom-range">Custom</span
-      >{/if}
+        class="today-button"
+        disabled={end >= latest}
+        title={end >= latest
+          ? `Already showing ${endDate ? 'the program end' : 'today'}`
+          : undefined}
+        onclick={() => setEnd(latest, true)}
+        >{endDate ? 'Program end' : 'Today'}<ArrowRight
+          size={16}
+          strokeWidth={2}
+          aria-hidden="true"
+        /></button
+      >
+    </div>
+    <div class="range-presets" role="group" aria-label="Chart date range">
+      {#each ranges as option}<button
+          type="button"
+          class:active={range === option}
+          aria-pressed={range === option}
+          onclick={() => setRange(option)}>{option}</button
+        >{/each}
+    </div>
   </div>
   {#if range !== 'All time'}
-    <div class="range-controls" aria-label="Navigate chart timeline">
+    <!-- Desktop only: phones browse by dragging the chart. -->
+    <div class="range-controls chart-step" aria-label="Navigate chart timeline">
       <button
         type="button"
         disabled={!canGoBack}

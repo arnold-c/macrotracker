@@ -47,8 +47,9 @@
 
 <svelte:head><title>Calorie Balance · Macro Tracker</title></svelte:head>
 <main>
-  <AppHeader title="Calorie Balance" />
-  <ProgressTabs current="balance" />
+  <AppHeader title="Calorie Balance"
+    ><ProgressTabs current="balance" /></AppHeader
+  >
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loading}<p>Loading…</p>{:else if !days.length}<p>
       Start a program and log food to see your calorie balance.
