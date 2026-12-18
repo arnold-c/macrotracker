@@ -27,7 +27,10 @@
 
 <svelte:head><title>Settings · Macro Tracker</title></svelte:head>
 <main>
-  <AppHeader title={administrative ? 'Administration' : 'Settings'} />
+  <AppHeader
+    title={administrative ? 'Administration' : 'Settings'}
+    themeToggle
+  />
   {#if administrative}
     <AdminTabs current={section} />
     {#if !$authentication.account?.is_admin}<p class="error" role="alert">

@@ -55,6 +55,8 @@ it('offers light/dark mode and colour scheme editing under Appearance', () => {
   expect(body).toContain('Default light');
   expect(body).toContain('Default dark');
   expect(body).toContain('Duplicate');
+  // The light/dark toggle lives in the Settings header.
+  expect(body).toContain('theme-toggle');
   // Device-local: nothing is loaded from the server.
   expect(fetch).not.toHaveBeenCalled();
 });
