@@ -4,7 +4,7 @@
   import { localDay } from '$lib/api';
   import CommandPalette from './CommandPalette.svelte';
   import ShortcutHelp from './ShortcutHelp.svelte';
-  import { acceptsShortcut, helpKey, matchShortcut } from './shortcuts';
+  import { acceptsShortcut, helpKey, matchChord, matchShortcut } from './shortcuts';
 
   let palette: CommandPalette;
   let help: ShortcutHelp;
@@ -22,9 +22,11 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !event.isComposing) {
+    const chord = matchChord(event);
+    if (chord) {
       event.preventDefault();
-      palette.toggle();
+      if (chord === 'palette') palette.toggle();
+      else void goto(chord.href);
       return;
     }
     if (!acceptsShortcut(event)) return;

@@ -7,6 +7,10 @@ export { chartRanges };
 export const helpKey = '?';
 /** Handled by the diary calendar and charts, which own their selected dates. */
 export const todayKey = 'T';
+/** With ⌘ or Ctrl: open the command palette, or Settings as in native Mac apps. */
+export const paletteKey = 'K';
+export const settingsKey = ',';
+const chord = (key: string) => `\u2318/Ctrl ${key}`;
 
 /**
  * Keys are pressed one after another; `href` makes the shortcut navigate.
@@ -34,7 +38,8 @@ export const shortcutGroups: ShortcutGroup[] = [
     appliesTo: () => true,
     shortcuts: [
       { keys: [helpKey], label: 'Show keyboard shortcuts' },
-      { keys: ['\u2318/Ctrl K'], label: 'Command palette' },
+      { keys: [chord(paletteKey)], label: 'Command palette' },
+      { keys: [chord(settingsKey)], label: 'Settings' },
     ],
   },
   {
@@ -138,6 +143,20 @@ export function matchShortcut(
   const exact = candidates.find((entry) => entry.keys.length === keys.length);
   if (exact?.href) return { href: exact.href(date) };
   return candidates.length ? 'pending' : null;
+}
+
+/** The palette, a destination, or no match. */
+export type ChordMatch = 'palette' | { href: string } | null;
+
+/** A ⌘/Ctrl chord, which works even while typing, as in native apps. */
+export function matchChord(
+  event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'isComposing'>,
+): ChordMatch {
+  if (!(event.metaKey || event.ctrlKey) || event.isComposing) return null;
+  const key = event.key.toUpperCase();
+  if (key === paletteKey) return 'palette';
+  if (key === settingsKey) return { href: '/settings' };
+  return null;
 }
 
 export function ignoresShortcuts(event: KeyboardEvent): boolean {
