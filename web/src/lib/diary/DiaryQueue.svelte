@@ -251,10 +251,10 @@
     min-height: 2.75rem;
   }
   .remove-chosen {
-    border: 1px solid var(--error);
-    border-radius: var(--radius);
+    border: 1px solid var(--danger);
+    border-radius: var(--radius-pill);
     padding: 0.5rem 0.9rem;
-    background: transparent;
+    background: var(--danger-soft);
     color: var(--error);
     font-size: 0.85rem;
   }
@@ -265,8 +265,8 @@
     padding: 0.75rem 0;
   }
   .queued-food.selected {
-    background: var(--tint);
-    box-shadow: inset 3px 0 0 var(--ink);
+    background: var(--accent-soft);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
   .queued-food-body {
     flex: 1;

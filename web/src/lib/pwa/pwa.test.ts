@@ -40,8 +40,8 @@ describe('iconPng', () => {
     expect(new TextDecoder().decode(png.subarray(-8, -4))).toBe('IEND');
   });
   it('fills the corners for maskable launchers and draws a centred glyph', () => {
-    expect(iconColour(512, 0, 0)).toEqual([0x17, 0x25, 0x19]);
-    expect(iconColour(512, 255, 255)).toEqual([0xa3, 0x7d, 0x22]);
-    expect(iconColour(512, 256, 256 - 0.26 * 512)).toEqual([0xf6, 0xf4, 0xef]);
+    expect(iconColour(512, 0, 0)).toEqual([0x5b, 0x4c, 0xf0]);
+    expect(iconColour(512, 255, 255)).toEqual([0xff, 0xb2, 0x24]);
+    expect(iconColour(512, 256, 256 - 0.26 * 512)).toEqual([0xff, 0xff, 0xff]);
   });
 });

@@ -52,14 +52,15 @@
     place-items: center;
     width: 2.75rem;
     height: 2.75rem;
-    border: 1px solid var(--hairline-strong);
-    border-radius: var(--radius);
-    background: var(--surface);
-    color: var(--ink);
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
   }
   .queue-button:hover:not(:disabled),
   .queue-button:focus-visible {
-    background: var(--tint);
-    border-color: var(--ink);
+    background: var(--accent);
+    color: var(--on-accent);
   }
 </style>

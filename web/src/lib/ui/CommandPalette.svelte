@@ -77,9 +77,8 @@
 </dialog>
 
 <style>
-  dialog { width: min(36rem, 90vw); max-height: 80vh; border: 1px solid var(--line); border-radius: 1rem; background: var(--paper); color: var(--ink); }
-  dialog::backdrop { background: #0008; }
+  dialog { width: min(36rem, 90vw); max-height: 80vh; }
   ul { list-style: none; padding: 0; }
-  li { padding: 0.5rem 0.75rem; border-radius: 0.5rem; cursor: pointer; }
-  li[aria-selected='true'] { background: var(--tint); font-weight: 600; }
+  li { padding: 0.55rem 0.75rem; border-radius: var(--radius-sm); cursor: pointer; }
+  li[aria-selected='true'] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 </style>

@@ -146,15 +146,16 @@
     margin-top: 0.5rem;
   }
   .ignored-items {
-    border: 2px solid #3976b8;
-    background: #f0f6ff;
-    padding: 1rem;
+    border: 1px solid var(--info);
+    border-radius: var(--radius);
+    background: var(--info-soft);
+    padding: 1rem 1.25rem;
     margin-bottom: 1.5rem;
   }
   .ignored-items summary {
     font-weight: 600;
     cursor: pointer;
-    color: #194c80;
+    color: var(--info-ink);
   }
   .ignored-items[open] summary {
     margin-bottom: 1rem;

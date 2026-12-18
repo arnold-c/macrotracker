@@ -153,7 +153,7 @@
   let chartSeries = $derived([
     {
       label: 'Scale weight',
-      color: '#607f99',
+      color: reportColors.scale,
       background: true,
       markers: true,
       points: weighIns.map((p) => ({

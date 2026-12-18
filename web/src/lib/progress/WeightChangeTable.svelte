@@ -84,7 +84,7 @@
   td {
     text-align: left;
     padding: 0.55rem 0.35rem;
-    border-bottom: 1px solid var(--border, #ddd);
+    border-bottom: 1px solid var(--hairline);
   }
   td small {
     display: block;

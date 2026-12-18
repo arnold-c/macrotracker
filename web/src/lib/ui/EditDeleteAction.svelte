@@ -53,11 +53,11 @@
 <style>
   .danger {
     margin: 0;
-    background: #661b32;
-    color: #fff;
+    background: var(--danger);
+    color: var(--on-status);
   }
   .danger:hover,
   .danger:focus-visible {
-    background: #4c1123;
+    background: var(--danger-hover);
   }
 </style>

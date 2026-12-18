@@ -414,10 +414,11 @@
     align-items: center;
     gap: 0.5rem 1rem;
     margin: 1rem 0;
-    padding: 0.75rem;
-    background: var(--paper);
-    border: 1px solid var(--ink);
-    box-shadow: 0 4px 12px #0002;
+    padding: 0.75rem 1rem;
+    background: var(--raised);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-md);
   }
   .selection-actions button {
     margin: 0;
@@ -454,19 +455,18 @@
     min-height: 3rem;
     margin: 0;
     padding: 0.75rem 1.5rem;
-    border: 1px solid var(--ink);
-    border-radius: 0;
-    font-size: 0.85rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    border-radius: var(--radius-sm);
+    font-size: 0.95rem;
+    font-weight: 600;
   }
   .library-ai-import {
-    background: var(--ink);
-    color: var(--paper);
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--on-accent);
   }
   .library-ai-import:hover:not(:disabled),
   .library-ai-import:focus-visible {
-    background: var(--ink-hover);
+    background: var(--accent-hover);
   }
   pre {
     white-space: pre-wrap;
@@ -474,17 +474,18 @@
   }
   .attention,
   .ignored-items {
-    border: 2px solid;
-    padding: 1rem;
+    border: 1px solid;
+    border-radius: var(--radius);
+    padding: 1rem 1.25rem;
     margin-bottom: 1.5rem;
   }
   .attention {
-    border-color: #d9730d;
-    background: #fff1e0;
+    border-color: var(--warning);
+    background: var(--warning-soft);
   }
   .ignored-items {
-    border-color: #3976b8;
-    background: #f0f6ff;
+    border-color: var(--info);
+    background: var(--info-soft);
   }
   .attention summary,
   .ignored-items summary {
@@ -492,10 +493,10 @@
     cursor: pointer;
   }
   .attention summary {
-    color: #8a3f00;
+    color: var(--warning-ink);
   }
   .ignored-items summary {
-    color: #194c80;
+    color: var(--info-ink);
   }
   .attention[open] summary,
   .ignored-items[open] summary {

@@ -188,10 +188,11 @@
     padding: 0.75rem;
     margin: 0.5rem 0;
     border: 1px solid var(--hairline);
+    border-radius: var(--radius-sm);
     overflow-wrap: anywhere;
   }
   .view-ingredients li.alternate {
-    background: var(--tint);
+    background: var(--surface-2);
   }
   .ingredient-summary {
     display: flex;

@@ -36,13 +36,6 @@
   dialog {
     width: min(32rem, 90vw);
     max-height: 80vh;
-    border: 1px solid var(--line);
-    border-radius: 1rem;
-    background: var(--paper);
-    color: var(--ink);
-  }
-  dialog::backdrop {
-    background: #0008;
   }
   header {
     display: flex;

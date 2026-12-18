@@ -522,8 +522,8 @@
     z-index: 5;
     margin: 0 -0.5rem 1rem;
     padding: 0.5rem 0.5rem 0.25rem;
-    background: var(--paper);
-    box-shadow: 0 0.75rem 0.75rem -0.5rem var(--paper);
+    background: var(--bg);
+    box-shadow: 0 0.75rem 0.75rem -0.5rem var(--bg);
   }
   .search-bar :global(.search-input) {
     margin-bottom: 0;

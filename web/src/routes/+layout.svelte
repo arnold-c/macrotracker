@@ -1,6 +1,6 @@
 <script lang="ts">
-  import '@fontsource-variable/inter';
-  import '@fontsource-variable/cormorant-garamond';
+  // Inter with its optical-size axis: display cuts for headings and figures.
+  import '@fontsource-variable/inter/opsz.css';
   import '../app.css';
   import KeyboardShortcuts from '$lib/ui/KeyboardShortcuts.svelte';
   import { provideShortcutHelp } from '$lib/ui/shortcut-help';

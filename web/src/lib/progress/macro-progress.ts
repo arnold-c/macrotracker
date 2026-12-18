@@ -1,3 +1,5 @@
+import { reportColors } from './report-colors';
+
 export type MacroKey = 'protein_g' | 'carbohydrate_g' | 'fat_g';
 export interface MacroDay {
   date: string;
@@ -5,9 +7,9 @@ export interface MacroDay {
   target: Record<MacroKey, number | null>;
 }
 export const macroReports: { key: MacroKey; label: string; color: string }[] = [
-  { key: 'protein_g', label: 'Protein', color: '#8a3b2e' },
-  { key: 'carbohydrate_g', label: 'Carbohydrate', color: '#a37d22' },
-  { key: 'fat_g', label: 'Fat', color: '#3f6785' },
+  { key: 'protein_g', label: 'Protein', color: 'var(--macro-protein)' },
+  { key: 'carbohydrate_g', label: 'Carbohydrate', color: 'var(--macro-carbs)' },
+  { key: 'fat_g', label: 'Fat', color: 'var(--macro-fat)' },
 ];
 
 /** Missing intake/targets remain gaps, never fabricated zero consumption. */
@@ -41,7 +43,7 @@ export function macroSeries(
     },
     {
       label: 'Daily target',
-      color: '#4d5b51',
+      color: reportColors.target,
       dashed: true,
       points: days.map((day) => ({ date: day.date, value: day.target[key] })),
     },

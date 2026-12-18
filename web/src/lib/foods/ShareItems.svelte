@@ -172,13 +172,7 @@
     width: min(34rem, calc(100vw - 2rem));
     max-height: calc(100dvh - 2rem);
     overflow: auto;
-    border: 1px solid var(--ink);
-    background: var(--paper);
-    color: var(--ink);
     padding: 1.5rem;
-  }
-  dialog::backdrop {
-    background: #0008;
   }
   h2 {
     margin-top: 0;
@@ -205,10 +199,10 @@
     color: var(--ink-soft);
   }
   .delivery {
-    border-top: 1px solid var(--ink);
+    border-top: 1px solid var(--hairline);
   }
   .warning {
-    border-left: 3px solid #d9730d;
+    border-left: 3px solid var(--warning);
     padding-left: 0.75rem;
   }
   .actions {

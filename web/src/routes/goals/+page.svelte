@@ -13,7 +13,7 @@
 <main>
   <AppHeader title="Goals & Programs" />
   <div class="program-navigation">
-    <nav aria-label="Program views">
+    <nav class="report-tabs" aria-label="Program views">
       <a href="/goals" aria-current={!history ? 'page' : undefined}
         >Current program</a
       >
@@ -22,7 +22,7 @@
       >
     </nav>
     <a
-      class="new-program"
+      class="icon-button accent new-program"
       href="/programs/new"
       aria-label="Start a new program"
       title="Start a new program">+</a
@@ -41,27 +41,14 @@
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    margin-bottom: 1rem;
+    margin-bottom: 1.25rem;
   }
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem;
-  }
-  nav a {
-    padding: 0.6rem 0.2rem;
-    border-bottom: 2px solid transparent;
-  }
-  nav a[aria-current='page'] {
-    border-color: currentColor;
-    font-weight: bold;
+  .program-navigation nav {
+    margin: 0;
   }
   .new-program {
-    display: grid;
-    place-items: center;
-    min-width: 44px;
-    min-height: 44px;
-    font-size: 2rem;
-    text-decoration: none;
+    font-size: 1.5rem;
+    font-weight: 400;
+    line-height: 1;
   }
 </style>

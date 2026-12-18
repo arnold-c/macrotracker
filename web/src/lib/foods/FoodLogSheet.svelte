@@ -152,7 +152,9 @@
     margin: 1rem 0;
     padding: 1.25rem;
     border: 1px solid var(--hairline);
+    border-radius: var(--radius);
     background: var(--surface);
+    box-shadow: var(--shadow-sm);
   }
   .logging-actions {
     display: flex;
@@ -162,22 +164,24 @@
     flex: 1;
     min-width: 0;
     width: auto;
-    border-radius: 0;
   }
   .queue-action {
-    background: var(--paper);
-    color: var(--ink);
-  }
-  .queue-action:hover {
     background: var(--surface);
+    border-color: var(--hairline-strong);
+    color: var(--ink);
+    box-shadow: var(--shadow-sm);
+  }
+  .queue-action:hover:not(:disabled) {
+    background: var(--surface-2);
   }
   /* The only way forward once foods are queued. */
   .queue-action:only-child {
-    background: var(--ink);
-    color: var(--paper);
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--on-accent);
   }
-  .queue-action:only-child:hover {
-    background: var(--ink-hover);
+  .queue-action:only-child:hover:not(:disabled) {
+    background: var(--accent-hover);
   }
   @media (max-width: 899.98px) {
     .food-sheet {
@@ -187,7 +191,7 @@
       right: 0;
       top: var(--viewport-top, 0);
       height: var(--viewport-height, 100dvh);
-      background: var(--paper);
+      background: var(--bg);
     }
     .sheet-top,
     .sheet-controls {
@@ -212,7 +216,9 @@
       padding: 0.75rem 1rem calc(var(--safe-bottom) + 0.75rem);
       border: 0;
       border-top: 1px solid var(--hairline);
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
       background: var(--surface);
+      box-shadow: 0 -8px 24px -12px rgb(0 0 0 / 0.18);
     }
     .sheet-controls :global(.portion-picker) {
       margin-bottom: 0.5rem;

@@ -85,17 +85,31 @@
     position: relative;
   }
   .hour-add summary {
-    color: inherit;
-    padding: 0.35rem;
-    min-width: 2.75rem;
-    min-height: 2.75rem;
+    flex: none;
+    width: 2.5rem;
+    height: 2.5rem;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+  .hour-add summary:hover {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .hour-add[open] summary {
+    background: var(--accent);
+    color: var(--on-accent);
   }
   .hour-add .add-options {
     color: var(--ink);
-    top: 100%;
+    top: calc(100% + 0.35rem);
     bottom: auto;
     right: 0;
     left: auto;
+    translate: none;
     z-index: 10;
   }
   @media (max-width: 899.98px) {

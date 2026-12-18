@@ -104,13 +104,14 @@
 
 <style>
   .attention {
-    border: 2px solid #d9730d;
-    background: #fff1e0;
-    padding: 1rem;
+    border: 1px solid var(--warning);
+    border-radius: var(--radius);
+    background: var(--warning-soft);
+    padding: 1rem 1.25rem;
     margin-bottom: 1.5rem;
   }
   .attention h2 {
-    color: #8a3f00;
+    color: var(--warning-ink);
     margin-top: 0;
   }
   .categories {
@@ -124,9 +125,11 @@
     justify-content: space-between;
   }
   .badge {
-    background: #d9730d;
-    color: #fff;
-    padding: 0.15rem 0.5rem;
-    font-size: 0.85rem;
+    background: var(--warning);
+    color: var(--on-status);
+    border-radius: 999px;
+    padding: 0.1rem 0.55rem;
+    font-size: 0.8rem;
+    font-weight: 700;
   }
 </style>
