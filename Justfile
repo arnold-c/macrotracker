@@ -31,6 +31,14 @@ app_dev: _app_icons_present
 app_build_mac: _app_icons_present
 	cd apps/tauri && cargo tauri build --bundles app,dmg
 
+# Quit the app first; the bundle is replaced, not merged.
+
+# Build the macOS app and install it in /Applications
+app_install_mac: _app_icons_present
+	cd apps/tauri && cargo tauri build --bundles app
+	rm -rf "/Applications/Macro Tracker.app"
+	ditto "apps/tauri/target/release/bundle/macos/Macro Tracker.app" "/Applications/Macro Tracker.app"
+
 # Create the Android project in apps/tauri/gen/android
 app_android_init:
 	cd apps/tauri && cargo tauri android init

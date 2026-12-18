@@ -57,7 +57,18 @@ Applications. A locally built app is not quarantined, so Gatekeeper lets
 it open; a copy downloaded from elsewhere needs **System Settings →
 Privacy & Security → Open Anyway**. The app is unsigned and not notarized.
 
-`just app_dev` runs it without bundling.
+To update the installed app after a change, quit it and run
+`just app_install_mac`: it builds only the `.app` and replaces
+`/Applications/Macro Tracker.app`. `app_build_mac` alone never touches
+the installed copy.
+
+`just app_dev` runs a debug build directly, without bundling or
+installing; right-click → **Reload** reloads the page there.
+
+Web UI changes need no app rebuild: the app loads the UI from the
+server, so deploy the server and reload the page or reopen the app.
+Rebuild only for changes under `apps/tauri/` or a new
+`TRACKER_APP_URL`.
 
 ## Android
 
