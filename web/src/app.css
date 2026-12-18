@@ -594,18 +594,21 @@ a.quiet:hover {
   box-shadow: var(--shadow-md);
   transition: transform var(--ease);
 }
-/* Phone order: three sections, a centred Add button, then the rest. */
-.main-nav > * {
-  order: 3;
-}
-.main-nav > .nav-primary {
-  order: 1;
-}
-.main-nav > .add-with-reminder {
-  order: 2;
-}
-.main-nav .nav-settings {
-  order: 3;
+/* Phone order: three sections, a centred Add button, then the rest.
+   Desktop keeps the markup order. */
+@media (max-width: 899.98px) {
+  .main-nav > * {
+    order: 3;
+  }
+  .main-nav > .nav-primary {
+    order: 1;
+  }
+  .main-nav > .add-with-reminder {
+    order: 2;
+  }
+  .main-nav .nav-settings {
+    order: 3;
+  }
 }
 .nav-brand {
   display: contents;
@@ -630,9 +633,6 @@ a.quiet:hover {
 }
 .main-nav .goals-with-reminder > .icon-action {
   height: 100%;
-}
-.nav-spacer {
-  display: none;
 }
 :root[data-nav='hidden'] .main-nav {
   transform: translateY(calc(100% + var(--nav-gap) + var(--safe-bottom)));
@@ -790,9 +790,6 @@ a.quiet:hover {
     border-radius: 0;
     box-shadow: none;
   }
-  .main-nav > * {
-    order: 0;
-  }
   .nav-brand {
     display: flex;
     align-items: center;
@@ -860,14 +857,9 @@ a.quiet:hover {
     color: var(--accent-ink);
     background: var(--accent-soft);
   }
-  .nav-spacer {
-    display: block;
-    flex: 1;
-    min-height: 1rem;
-  }
   .main-nav .add-menu > summary.icon-action {
     justify-content: center;
-    margin-top: 0.5rem;
+    margin-bottom: 0.75rem;
     min-height: 2.85rem;
     border-radius: var(--radius-sm);
     background: var(--accent);
@@ -879,15 +871,15 @@ a.quiet:hover {
     background: var(--accent-hover);
     color: var(--on-accent);
   }
-  /* Add sits at the foot of the sidebar: open upwards so every option
-     stays on screen. */
+  /* Add sits just under the brand row: open downwards beside it,
+     scrolling if a short window cannot fit every option. */
   .add-options {
     right: auto;
     left: calc(100% + 0.75rem);
     translate: none;
-    bottom: 0;
-    top: auto;
-    max-height: calc(100dvh - 1rem);
+    top: 0;
+    bottom: auto;
+    max-height: calc(100dvh - 6rem);
   }
   :root[data-nav='hidden'] .main-nav {
     transform: translateX(-100%);

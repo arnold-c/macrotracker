@@ -103,6 +103,18 @@
       <span class="icon-label" data-label="Settings">Settings</span>
     </a>
   </div>
+  <!-- First on desktop; the phone bar centres it with CSS order. -->
+  <div class="add-with-reminder">
+    {#if missingWeighIn}
+      <a
+        class="weigh-in-reminder"
+        href="/weight/new"
+        aria-label="No weigh-in today. Add a weigh-in"
+        title="No weigh-in today — add a weigh-in">!</a
+      >
+    {/if}
+    <AddMenu date={selectedDate} />
+  </div>
   <a
     class="icon-action nav-primary"
     href={dated('/diary')}
@@ -157,7 +169,6 @@
     <BookOpen size={20} strokeWidth={1.75} aria-hidden="true" />
     <span class="icon-label" data-label="Help">Tutorials</span>
   </a>
-  <span class="nav-spacer"></span>
   <button
     type="button"
     class="icon-action shortcuts-help"
@@ -169,17 +180,6 @@
     <CircleQuestionMark size={20} strokeWidth={1.75} aria-hidden="true" />
     <span class="icon-label" data-label="Shortcuts">Shortcuts</span>
   </button>
-  <div class="add-with-reminder">
-    {#if missingWeighIn}
-      <a
-        class="weigh-in-reminder"
-        href="/weight/new"
-        aria-label="No weigh-in today. Add a weigh-in"
-        title="No weigh-in today — add a weigh-in">!</a
-      >
-    {/if}
-    <AddMenu date={selectedDate} />
-  </div>
 </nav>
 <button
   class="nav-toggle"
