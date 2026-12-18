@@ -801,7 +801,8 @@ week**; support that as well as kg/week.
     - Rounded design system with semantic colour tokens (`web/src/app.css`):
       Inter with optical sizing, orange accent, pill tabs and chips, a
       branded desktop sidebar and a floating phone tab bar with a centred Add.
-    - Diary calories show as a ring beside the macro bars; each hour is a card.
+    - Diary calories show as an arch gauge beside the macro bars, with the
+      figure in a solid box in its opening; each hour is a card.
     - Sun/moon toggle in the Settings header and Settings → Appearance (Light, Dark,
       System), saved per device and applied before first paint.
     - Custom colour schemes: duplicate a built-in light or dark scheme, edit

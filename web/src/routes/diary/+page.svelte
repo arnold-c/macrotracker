@@ -781,12 +781,12 @@
   </div>
 {/snippet}
 
-<!-- The day's calories as a ring; the figure inside follows the Remaining/Consumed tab. -->
-{#snippet ring(fraction: number | undefined, tone?: string)}
-  {@const circumference = 2 * Math.PI * 52}
-  {@const filled = Math.min(1, fraction ?? 0) * circumference}
+<!-- The day's calories as an arch filling left to right; the figure beneath
+     follows the Remaining/Consumed tab. -->
+{#snippet arch(fraction: number | undefined, tone?: string)}
+  {@const filled = Math.min(1, fraction ?? 0) * 100}
   <div
-    class="calorie-ring"
+    class="calorie-arch"
     style:--tone={tone}
     role={fraction === undefined ? undefined : 'progressbar'}
     aria-label={fraction === undefined ? undefined : 'Calories consumed'}
@@ -799,31 +799,33 @@
       ? undefined
       : `${Math.round(fraction * 100)}% of target`}
   >
-    <svg viewBox="0 0 120 120" aria-hidden="true">
-      <circle
-        class="ring-track"
-        cx="60"
-        cy="60"
-        r="52"
+    <!-- A half circle; pathLength makes the dash a percentage of it. -->
+    <svg viewBox="0 0 120 66" aria-hidden="true">
+      <path
+        class="arch-track"
+        d="M 8 60 A 52 52 0 0 1 112 60"
         fill="none"
         stroke-width="11"
+        pathLength="100"
       />
-      {#if filled > 0}<circle
-          class="ring-value"
-          cx="60"
-          cy="60"
-          r="52"
+      {#if filled > 0}<path
+          class="arch-value"
+          d="M 8 60 A 52 52 0 0 1 112 60"
           fill="none"
           stroke-width="11"
-          stroke-dasharray={`${filled} ${circumference}`}
+          pathLength="100"
+          stroke-dasharray={`${filled} 100`}
         />{/if}
     </svg>
-    <div class="ring-centre">
-      <Flame size={18} strokeWidth={2} aria-hidden="true" />
-      <strong class="hero-number toned">{show(dailyValues[0])}</strong>
-      <span class="ring-unit"
-        >kcal {totalsView === 'remaining' ? 'left' : 'eaten'}</span
-      >
+    <!-- A solid box keeps the figure readable inside the arch. -->
+    <div class="arch-centre">
+      <div class="arch-box">
+        <strong class="hero-number toned">{show(dailyValues[0])}</strong>
+        <span class="arch-unit">
+          <Flame size={12} strokeWidth={2.25} aria-hidden="true" />
+          kcal {totalsView === 'remaining' ? 'left' : 'eaten'}
+        </span>
+      </div>
     </div>
   </div>
 {/snippet}
@@ -930,7 +932,7 @@
             >
               <div class="overview-hero">
                 <div class="energy">
-                  {@render ring(progress[0], caloriesTone)}
+                  {@render arch(progress[0], caloriesTone)}
                   <p class="calorie-target">
                     {summary.target
                       ? `of ${show(summary.target.calories)} kcal target`

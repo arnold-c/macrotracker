@@ -1117,49 +1117,61 @@ input[type='date'] {
   gap: 1.5rem 2rem;
   margin: 0.75rem 0 0.5rem;
 }
-.calorie-ring {
-  position: relative;
-  width: 10rem;
-  aspect-ratio: 1;
+/* A half-circle gauge. The figure's box straddles the arch's opening: its
+   top half tucks inside, so the arch itself is never covered. */
+.calorie-arch {
+  display: grid;
+  justify-items: center;
+  width: 11rem;
   color: var(--tone, var(--accent));
 }
-.calorie-ring svg {
+.calorie-arch > svg {
   display: block;
   width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
+  height: auto;
 }
-.ring-track {
+.arch-track {
   stroke: var(--surface-2);
+  stroke-linecap: round;
 }
-.ring-value {
+.arch-value {
   stroke: currentColor;
   stroke-linecap: round;
   transition:
     stroke-dasharray 500ms ease-out,
     stroke 400ms ease-out;
 }
-.ring-centre {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 0.2rem;
+.arch-centre {
+  position: relative;
+  margin-top: -2.75rem;
   text-align: center;
   color: var(--ink);
 }
-.ring-centre .hero-number {
-  font-size: 2.25rem;
+/* Opaque, so the figure is always legible. */
+.arch-box {
+  display: grid;
+  justify-items: center;
+  gap: 0.1rem;
+  padding: 0.35rem 0.65rem 0.4rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  box-shadow: var(--shadow-sm);
 }
-.ring-centre .ring-unit {
+.arch-centre .hero-number {
+  font-size: 2rem;
+}
+.arch-centre .arch-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
   font-size: 0.68rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-soft);
 }
-.ring-centre svg {
+.arch-unit svg {
   color: var(--tone, var(--accent));
 }
 .calories {
@@ -1378,21 +1390,27 @@ input[type='date'] {
   .overview-hero {
     gap: 1rem 1.25rem;
   }
-  .calorie-ring {
-    width: 7.75rem;
+  .calorie-arch {
+    width: 8.5rem;
   }
-  .ring-centre .hero-number {
-    font-size: 1.7rem;
+  .arch-centre {
+    margin-top: -2rem;
   }
-  .ring-centre .ring-unit {
+  .arch-centre .hero-number {
+    font-size: 1.6rem;
+  }
+  .arch-centre .arch-unit {
     font-size: 0.6rem;
+  }
+  .arch-box {
+    padding: 0.25rem 0.45rem 0.3rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .overview-details,
   .compact-progress,
   .selection-details,
-  .ring-value {
+  .arch-value {
     transition: none;
   }
 }
