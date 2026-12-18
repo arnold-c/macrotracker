@@ -297,7 +297,7 @@
   .grid button.selected {
     background: var(--accent) !important;
     color: var(--on-accent);
-    box-shadow: 0 8px 18px -8px var(--accent);
+    box-shadow: none;
   }
   .selected small {
     color: var(--on-accent);

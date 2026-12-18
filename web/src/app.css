@@ -27,7 +27,6 @@
   --accent-soft: #fdeee4;
   --accent-ink: #9a3412;
   --on-accent: #ffffff;
-  --accent-glow: rgb(194 65 12 / 0.45);
   --tint: rgb(194 65 12 / 0.07);
   --focus-ring: 0 0 0 3px rgb(194 65 12 / 0.3);
 
@@ -123,7 +122,6 @@
   --accent-soft: rgb(232 101 28 / 0.16);
   --accent-ink: #ff9a5c;
   --on-accent: #1a0c03;
-  --accent-glow: rgb(232 101 28 / 0.35);
   --tint: rgb(232 101 28 / 0.09);
   --focus-ring: 0 0 0 3px rgb(232 101 28 / 0.4);
 
@@ -658,9 +656,7 @@ a.quiet:hover {
     border-radius: var(--radius-pill);
     background: var(--accent);
     color: var(--on-accent);
-    box-shadow:
-      0 10px 22px -6px var(--accent-glow),
-      0 0 0 4px var(--bg);
+    box-shadow: 0 0 0 4px var(--bg);
   }
   .main-nav .add-menu > summary .icon-label {
     position: absolute;
@@ -870,7 +866,7 @@ a.quiet:hover {
     background: var(--accent);
     color: var(--on-accent);
     font-weight: 600;
-    box-shadow: 0 8px 18px -8px var(--accent-glow);
+    box-shadow: none;
   }
   .main-nav .add-menu > summary.icon-action:hover {
     background: var(--accent-hover);
