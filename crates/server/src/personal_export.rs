@@ -70,9 +70,7 @@ pub(crate) fn backup_tables(conn: &Connection, user_id: &str) -> Result<serde_js
     ] {
         tables.insert(name.into(), table_rows(conn, sql, user_id)?);
     }
-    Ok(
-        serde_json::json!({"format": "fitness-tracker-user-backup-v1", "user_id": user_id, "tables": tables}),
-    )
+    Ok(serde_json::json!({"format": crate::restore::FORMAT, "user_id": user_id, "tables": tables}))
 }
 
 pub(super) fn row_to_object(

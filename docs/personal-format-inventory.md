@@ -18,10 +18,13 @@ import operation.
 
 ## Formats and identity
 
-- `fitness-tracker-user-backup-v1`: recovery snapshot, original owner retained.
-- `fitness-tracker-personal-data-v1`: portable export, destination always the
+- `macro-tracker-user-backup-v1`: recovery snapshot, original owner retained.
+- `macro-tracker-personal-data-v1`: portable export, destination always the
   authenticated owner. Either supported format can be selected for portable
   import; the original owner field never grants access to that account.
+- Files written before the Macro Tracker rename carry the same contents under
+  `fitness-tracker-user-backup-v1` and `fitness-tracker-personal-data-v1`;
+  both are still accepted wherever the new tag is. Exports write the new tags.
 - CSV archive: one table per file including headers for empty tables; derived
   from the same JSON snapshot, not a second ownership implementation.
 - Export excludes credentials, sessions, roles, AI secrets and share/access

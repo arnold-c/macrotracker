@@ -693,6 +693,23 @@ fn late_foreign_key_failure_rolls_back_every_insert() {
 }
 
 #[test]
+fn backups_tagged_before_the_macro_tracker_rename_still_restore() {
+    let mut conn = tracker_db::open_in_memory().unwrap();
+    conn.execute_batch(
+        "INSERT INTO users(id) VALUES ('test');
+        INSERT INTO weigh_ins(id,user_id,measured_at,local_date,time_zone,kg)
+            VALUES ('weight','test','2026-01-01T12:00:00Z','2026-01-01','UTC',70);",
+    )
+    .unwrap();
+    let mut backup = crate::personal_export::backup(&conn, "test").unwrap();
+    assert_eq!(backup["format"], "macro-tracker-user-backup-v1");
+    backup["format"] = "fitness-tracker-user-backup-v1".into();
+    assert!(restore(&mut conn, "test", &backup, &keep_all()).is_ok());
+    backup["format"] = "other-tracker-user-backup-v1".into();
+    assert!(restore(&mut conn, "test", &backup, &keep_all()).is_err());
+}
+
+#[test]
 fn malformed_or_cross_user_backup_cannot_partially_restore() {
     let mut conn = tracker_db::open_in_memory().unwrap();
     conn.execute("INSERT INTO users(id) VALUES ('test')", [])
