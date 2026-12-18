@@ -15,16 +15,20 @@ app_icons:
 	cd web && corepack yarn build
 	cd apps/tauri && cargo tauri icon ../../web/build/icons/icon-512.png
 
+# tauri::generate_context! embeds the icons, so every build needs them.
+_app_icons_present:
+	test -f apps/tauri/icons/32x32.png || just app_icons
+
 # Run the app crate's tests
-app_test:
+app_test: _app_icons_present
 	cd apps/tauri && cargo test
 
 # Run the desktop app without bundling
-app_dev:
+app_dev: _app_icons_present
 	cd apps/tauri && cargo tauri dev
 
 # Build the macOS .app and .dmg
-app_build_mac:
+app_build_mac: _app_icons_present
 	cd apps/tauri && cargo tauri build --bundles app,dmg
 
 # Create the Android project in apps/tauri/gen/android
@@ -35,7 +39,7 @@ app_android_init:
 # debug build costs nothing noticeable.
 
 # Build a debug-signed APK for sideloading
-app_android_build:
+app_android_build: _app_icons_present
 	cd apps/tauri && cargo tauri android build --debug --apk --target aarch64
 
 # Install the debug APK on the USB-connected phone

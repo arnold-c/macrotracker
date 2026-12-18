@@ -11,7 +11,8 @@ Build on the Mac. The `just` recipes below run from the repository root.
 ## One-time setup
 
 1. Rust via `rustup`, Xcode Command Line Tools (`xcode-select --install`)
-   and Node with Corepack (already needed for `web/`).
+   and Node with Corepack. Run `corepack yarn install` once from `web/`
+   (icons are generated from the web build).
 2. The Tauri CLI: `cargo install tauri-cli --version "^2" --locked`.
 3. For Android:
    - Install Android Studio. In **Settings → Languages & Frameworks →
@@ -45,7 +46,7 @@ the server). Changing servers means rebuilding.
 ## macOS
 
 ```sh
-just app_icons        # once, and when the icon changes
+just app_icons        # when the icon changes; builds create missing icons
 just app_test
 just app_build_mac
 ```
