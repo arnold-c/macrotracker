@@ -797,3 +797,11 @@ week**; support that as well as kg/week.
     - also get ride of the text in the diary summary box that says "Today’s log is provisional; it will count after today."
     - Mark day incomplete is offered for today and past days with entries;
       the marker persists so today stays excluded once it is in the past.
+- [x] Redesign the UI to look modern and sleek, with a light/dark toggle
+    - Rounded design system with semantic colour tokens (`web/src/app.css`):
+      Inter with optical sizing, violet accent, pill tabs and chips, a
+      branded desktop sidebar and a floating phone tab bar with a centred Add.
+    - Diary calories show as a ring beside the macro bars; each hour is a card.
+    - Header sun/moon toggle and Settings → User → Appearance (Light, Dark,
+      System), saved per device and applied before first paint.
+- [ ] Swipe actions on phone diary rows (later).

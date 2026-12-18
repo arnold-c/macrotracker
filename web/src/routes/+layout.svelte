@@ -5,7 +5,8 @@
   import KeyboardShortcuts from '$lib/ui/KeyboardShortcuts.svelte';
   import { provideShortcutHelp } from '$lib/ui/shortcut-help';
   import AuthGate from '$lib/accounts/AuthGate.svelte';
-  import { setContext } from 'svelte';
+  import { onMount, setContext } from 'svelte';
+  import { startTheme } from '$lib/ui/theme';
   import { beforeNavigate } from '$app/navigation';
   import {
     enterProgressReports,
@@ -22,6 +23,7 @@
       to?.url.pathname ?? '',
     );
   });
+  onMount(startTheme);
   let shortcuts: KeyboardShortcuts;
   provideShortcutHelp(() => shortcuts.showHelp());
   let { children } = $props();

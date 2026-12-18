@@ -52,7 +52,8 @@
   // The selected day lives in the diary, not the URL, so day keys are handled here.
   function dayKey(event: KeyboardEvent) {
     const direction = arrowDirection(event);
-    const today = acceptsShortcut(event) && event.key.toUpperCase() === todayKey;
+    const today =
+      acceptsShortcut(event) && event.key.toUpperCase() === todayKey;
     if (!direction && !today) return;
     event.preventDefault();
     onSelect(direction ? moveDay(date, direction) : localDay(new Date()));
@@ -279,7 +280,11 @@
     --tone-color: var(--tone-surplus);
   }
   [data-tone] {
-    background: color-mix(in srgb, var(--tone-color) 18%, transparent) !important;
+    background: color-mix(
+      in srgb,
+      var(--tone-color) 18%,
+      transparent
+    ) !important;
   }
   .logged {
     background: var(--surface-3) !important;
@@ -306,7 +311,11 @@
     vertical-align: middle;
   }
   .key[data-tone] {
-    background: color-mix(in srgb, var(--tone-color) 45%, transparent) !important;
+    background: color-mix(
+      in srgb,
+      var(--tone-color) 45%,
+      transparent
+    ) !important;
   }
   .key.logged {
     background: var(--surface-3);

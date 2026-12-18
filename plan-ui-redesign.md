@@ -4,7 +4,14 @@ Goal: move the web app (`web/`, SvelteKit) from a basic Bootstrap-like look
 to a clean, luxury editorial look. Inspirations: Elyse Residence, VineWinner,
 open-source AI tool landing page, DoubleZero, Veggy AI nutrition (Dribbble).
 
-Status: historical proposal, not a current implementation checklist. Fonts,
+Status: superseded. The editorial look below (square corners, Cormorant,
+dark green, no dark mode) was replaced by a rounded, modern design system:
+Inter with optical sizing, a violet accent, semantic colour tokens in
+`web/src/app.css`, and light/dark themes chosen in the header or Settings →
+User (`web/src/lib/ui/theme.ts`). Layout decisions that still hold (sidebar /
+bottom bar, hidden-by-default row actions, drag and drop) are kept.
+
+Earlier status: historical proposal, not a current implementation checklist. Fonts,
 editorial tokens, navigation and substantial diary/chart changes now exist;
 this document's findings and suggested implementation mechanisms describe
 the pre-redesign code. Do not rerun it as if unstarted. Current behavior is

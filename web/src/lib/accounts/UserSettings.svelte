@@ -2,6 +2,7 @@
   import { json } from '$lib/api';
   import { onMount } from 'svelte';
   import AccountSettings from './AccountSettings.svelte';
+  import ThemeSettings from '../ui/ThemeSettings.svelte';
   import { api, apiOptional } from '../api';
   import type { WeekStart } from '../diary/diary-calendar';
   import { diaryHourLabel, type DiaryHourPreferences } from '../diary/diary-hours';
@@ -112,6 +113,7 @@
   }
 </script>
 
+<ThemeSettings />
 <AccountSettings />
 {#if error}<p role="alert" class="error">{error}</p>{/if}
 {#if message}<p role="status">{message}</p>{/if}
