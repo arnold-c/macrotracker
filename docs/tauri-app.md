@@ -95,6 +95,20 @@ out). A release signing key is a later step in `plan-tauri.md`.
 An emulator cannot reach the Mac's loopback server and Android blocks
 plain HTTP, so use the HTTPS server for emulator and phone testing.
 
+## Bundle identifier
+
+The app is `io.github.arnoldc.macrotracker`. Builds before the Macro
+Tracker rename used `io.github.arnoldc.fitnesstracker`, so the first new
+build is a separate app to the operating system:
+
+- **macOS**: sign in once more (cookies are stored per identifier). Old
+  webview data can be removed from `~/Library/WebKit/` and
+  `~/Library/Caches/` under the old identifier.
+- **Android**: the new APK installs alongside the old app; uninstall the old
+  one. If `apps/tauri/gen/android/` exists, delete it and run
+  `just app_android_init` again, since its package path follows the
+  identifier.
+
 ## What is generated, not committed
 
 `apps/tauri/icons/`, `apps/tauri/gen/schemas/` and `apps/tauri/target/`
