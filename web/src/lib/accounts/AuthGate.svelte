@@ -8,7 +8,15 @@
     watchAuthentication,
   } from './auth';
   import AccountSettings from './AccountSettings.svelte';
+  import { syncColourSchemes } from '../ui/theme';
   let { children }: { children: Snippet } = $props();
+  // Colour schemes follow the account. Session checks (e.g. on focus) also
+  // pick up changes made on another device.
+  $effect(() => {
+    const account = $authentication.account;
+    if (account && !account.must_change_password)
+      void syncColourSchemes(account.user_id);
+  });
   let username = $state('');
   let password = $state('');
   let busy = $state(false);

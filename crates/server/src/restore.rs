@@ -846,6 +846,12 @@ fn with_additive_defaults(backup: &Value) -> Value {
         for table in ["favorite_foods", "hidden_search_foods", "library_imports"] {
             tables.entry(table).or_insert_with(|| Value::Array(vec![]));
         }
+        // Backups before shared colour schemes have none.
+        if let Some(preferences) = tables.get_mut("preferences").and_then(Value::as_array_mut) {
+            for row in preferences.iter_mut().filter_map(Value::as_object_mut) {
+                row.entry("colour_schemes").or_insert(Value::Null);
+            }
+        }
         // Earlier check-ins have no recorded decision.
         if let Some(targets) = tables.get_mut("targets").and_then(Value::as_array_mut) {
             for target in targets.iter_mut().filter_map(Value::as_object_mut) {

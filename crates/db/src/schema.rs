@@ -395,6 +395,10 @@ ALTER TABLE targets ADD COLUMN previous_protein_g REAL CHECK (previous_protein_g
 ALTER TABLE targets ADD COLUMN previous_fat_g REAL CHECK (previous_fat_g >= 0);
 ALTER TABLE targets ADD COLUMN previous_carbohydrate_g REAL CHECK (previous_carbohydrate_g >= 0);
 "#,
+    // The web app's colour schemes: an opaque JSON document it validates itself.
+    "ALTER TABLE preferences ADD COLUMN colour_schemes TEXT
+     CHECK (colour_schemes IS NULL OR
+       (json_valid(colour_schemes) AND length(colour_schemes) <= 65536));",
 ];
 
 /// Applies every migration newer than the database's `user_version`.

@@ -238,6 +238,28 @@ fn check_in_decisions_round_trip_and_older_backups_restore_without_them() {
 }
 
 #[test]
+fn colour_schemes_round_trip_and_older_backups_restore_without_them() {
+    let source = tracker_db::open_in_memory().unwrap();
+    seeded(&source);
+    tracker_db::preferences::set_colour_schemes(&source, "test", r#"{"custom":[]}"#).unwrap();
+    let backup = crate::personal_export::backup(&source, "test").unwrap();
+    let restored = |backup: &Value| {
+        let mut target = tracker_db::open_in_memory().unwrap();
+        target
+            .execute("INSERT INTO users(id) VALUES ('test')", [])
+            .unwrap();
+        restore(&mut target, "test", backup, &keep_all()).unwrap();
+        tracker_db::preferences::colour_schemes(&target, "test").unwrap()
+    };
+    assert_eq!(restored(&backup).as_deref(), Some(r#"{"custom":[]}"#));
+    let mut legacy = backup;
+    for row in legacy["tables"]["preferences"].as_array_mut().unwrap() {
+        row.as_object_mut().unwrap().remove("colour_schemes");
+    }
+    assert_eq!(restored(&legacy), None);
+}
+
+#[test]
 fn restores_library_queue_and_upgrades_pre_library_backups() {
     let source = tracker_db::open_in_memory().unwrap();
     seeded(&source);

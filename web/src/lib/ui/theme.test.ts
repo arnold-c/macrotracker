@@ -4,6 +4,7 @@ import {
   oppositeTheme,
   parseThemePreference,
   resolveTheme,
+  syncAction,
   themeColours,
   themeStorageKey,
 } from './theme';
@@ -32,6 +33,38 @@ describe('theme preference', () => {
   it('toggles to the opposite of the shown theme', () => {
     expect(oppositeTheme('light')).toBe('dark');
     expect(oppositeTheme('dark')).toBe('light');
+  });
+});
+
+describe('syncing colour schemes with the account', () => {
+  const base = {
+    remote: null,
+    localOwner: 'me',
+    owner: 'me',
+    hasCustom: false,
+    unsaved: false,
+  };
+  it('uses the account copy over this device copy', () => {
+    expect(syncAction({ ...base, remote: {}, hasCustom: true })).toBe(
+      'adopt-remote',
+    );
+  });
+  it('uploads edits not yet saved, even over an older account copy', () => {
+    expect(syncAction({ ...base, remote: {}, unsaved: true })).toBe(
+      'upload-local',
+    );
+  });
+  it('adopts schemes made before syncing into the first account to load', () => {
+    expect(syncAction({ ...base, localOwner: null, hasCustom: true })).toBe(
+      'upload-local',
+    );
+    expect(syncAction(base)).toBe('keep');
+  });
+  it('never shares another account’s schemes', () => {
+    const other = { ...base, localOwner: 'them', hasCustom: true };
+    expect(syncAction(other)).toBe('reset-local');
+    expect(syncAction({ ...other, unsaved: true })).toBe('reset-local');
+    expect(syncAction({ ...other, remote: {} })).toBe('adopt-remote');
   });
 });
 

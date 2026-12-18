@@ -25,6 +25,7 @@
   import {
     activeTheme,
     colourSchemes,
+    schemeSync,
     setColourSchemes,
     setThemePreference,
   } from './theme';
@@ -272,10 +273,19 @@
       </div>
     </fieldset>
   {/each}
+  <p class="sync-status" role="status">
+    <small class:error={$schemeSync === 'error'}
+      >{$schemeSync === 'error'
+        ? 'Couldn’t save to your account. Changes are kept on this device and saved with your next change.'
+        : $schemeSync === 'saving'
+          ? 'Saving to your account…'
+          : 'Colour schemes are saved to your account and shared with your other devices.'}</small
+    >
+  </p>
   <p>
     <small
-      >Colour schemes are saved on this device. Lighter tints, focus rings and
-      status backgrounds are worked out from these colours.</small
+      >Lighter tints, focus rings and status backgrounds are worked out from
+      these colours.</small
     >
   </p>
 </section>

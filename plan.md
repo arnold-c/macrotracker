@@ -806,6 +806,9 @@ week**; support that as well as kg/week.
       System), saved per device and applied before first paint.
     - Custom colour schemes: duplicate a built-in light or dark scheme, edit
       its base colours (surfaces, accent, status, macros, calorie tones,
-      charts) and choose which scheme each mode uses. Saved per device;
-      tints and focus rings are derived from the base colours in CSS.
+      charts) and choose which scheme each mode uses. Saved to the account
+      (`preferences.colour_schemes`, included in backups) and shared across
+      devices, with a local copy for first paint; the Light/Dark/System
+      choice stays per device. Tints and focus rings derive from base
+      colours in CSS. Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z undo/redo edits.
 - [ ] Swipe actions on phone diary rows (later).
