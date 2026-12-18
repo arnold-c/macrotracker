@@ -781,7 +781,57 @@
   </div>
 {/snippet}
 
-<svelte:head><title>Diary · Fitness Tracker</title></svelte:head>
+<!-- The day's calories as an arch filling left to right; the figure beneath
+     follows the Remaining/Consumed tab. -->
+{#snippet arch(fraction: number | undefined, tone?: string)}
+  {@const filled = Math.min(1, fraction ?? 0) * 100}
+  <div
+    class="calorie-arch"
+    style:--tone={tone}
+    role={fraction === undefined ? undefined : 'progressbar'}
+    aria-label={fraction === undefined ? undefined : 'Calories consumed'}
+    aria-valuemin={fraction === undefined ? undefined : 0}
+    aria-valuemax={fraction === undefined ? undefined : 100}
+    aria-valuenow={fraction === undefined
+      ? undefined
+      : Math.round(fraction * 100)}
+    aria-valuetext={fraction === undefined
+      ? undefined
+      : `${Math.round(fraction * 100)}% of target`}
+  >
+    <!-- A half circle; pathLength makes the dash a percentage of it. -->
+    <svg viewBox="0 0 120 66" aria-hidden="true">
+      <path
+        class="arch-track"
+        d="M 8 60 A 52 52 0 0 1 112 60"
+        fill="none"
+        stroke-width="11"
+        pathLength="100"
+      />
+      {#if filled > 0}<path
+          class="arch-value"
+          d="M 8 60 A 52 52 0 0 1 112 60"
+          fill="none"
+          stroke-width="11"
+          pathLength="100"
+          stroke-dasharray={`${filled} 100`}
+        />{/if}
+    </svg>
+    <!-- The figure sits in the arch's opening; its size shrinks with its
+         length so it never reaches the arch. -->
+    <div class="arch-centre">
+      <div class="arch-box" style:--chars={show(dailyValues[0]).length}>
+        <strong class="hero-number toned">{show(dailyValues[0])}</strong>
+        <span class="arch-unit">
+          <Flame size={12} strokeWidth={2.25} aria-hidden="true" />
+          kcal {totalsView === 'remaining' ? 'left' : 'eaten'}
+        </span>
+      </div>
+    </div>
+  </div>
+{/snippet}
+
+<svelte:head><title>Diary · Macro Tracker</title></svelte:head>
 <svelte:window onscroll={onScroll} onresize={onScroll} />
 <main
   class="diary-page"
@@ -881,53 +931,50 @@
                 ? 'Remaining nutrition'
                 : 'Consumed nutrition'}
             >
-              <div class="calories energy" style:--tone={caloriesTone}>
-                <Flame size={28} strokeWidth={1.25} aria-hidden="true" />
-                <strong class="hero-number toned">{show(dailyValues[0])}</strong
-                >
-                <span
-                  >kcal {totalsView}{summary.target
-                    ? ` / ${show(summary.target.calories)} target`
-                    : ''}</span
-                >
-              </div>
-              {#if progress[0] !== undefined}<div class="energy">
-                  {@render meter(progress[0], 'Calories', caloriesTone)}
-                </div>{/if}
-              <div class="macro-bars">
-                {#each macroRows as macro (macro.name)}
-                  <div class={`macro ${macro.cls}`}>
-                    <div class="macro-head">
-                      <macro.icon
-                        size={18}
-                        strokeWidth={1.5}
-                        aria-hidden="true"
-                      />
-                      <span class="label">{macro.name}</span>
-                    </div>
-                    <span class="macro-value"
-                      >{show(dailyValues[macro.index], ' g')}{totalsView ===
-                        'remaining' && summary.target
-                        ? ' left'
-                        : ''}</span
-                    >
-                    {#if progress[macro.index] !== undefined}
-                      {@render meter(progress[macro.index]!, macro.name)}
-                      <span class="macro-sub"
-                        >{show(consumedValues[macro.index], ' g')} of {show(
-                          summary.target?.[
-                            ['', 'protein_g', 'carbohydrate_g', 'fat_g'][
-                              macro.index
-                            ] as 'protein_g'
-                          ],
-                          ' g',
-                        )}{progress[macro.index]! > 1
-                          ? ` \u00b7 ${show((progress[macro.index]! - 1) * (summary.target?.[['', 'protein_g', 'carbohydrate_g', 'fat_g'][macro.index] as 'protein_g'] ?? 0), ' g')} over`
+              <div class="overview-hero">
+                <div class="energy">
+                  {@render arch(progress[0], caloriesTone)}
+                  <p class="calorie-target">
+                    {summary.target
+                      ? `of ${show(summary.target.calories)} kcal target`
+                      : 'No calorie target'}
+                  </p>
+                </div>
+                <div class="macro-bars">
+                  {#each macroRows as macro (macro.name)}
+                    <div class={`macro ${macro.cls}`}>
+                      <div class="macro-head">
+                        <macro.icon
+                          size={18}
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        <span class="label">{macro.name}</span>
+                      </div>
+                      <span class="macro-value"
+                        >{show(dailyValues[macro.index], ' g')}{totalsView ===
+                          'remaining' && summary.target
+                          ? ' left'
                           : ''}</span
                       >
-                    {/if}
-                  </div>
-                {/each}
+                      {#if progress[macro.index] !== undefined}
+                        {@render meter(progress[macro.index]!, macro.name)}
+                        <span class="macro-sub"
+                          >{show(consumedValues[macro.index], ' g')} of {show(
+                            summary.target?.[
+                              ['', 'protein_g', 'carbohydrate_g', 'fat_g'][
+                                macro.index
+                              ] as 'protein_g'
+                            ],
+                            ' g',
+                          )}{progress[macro.index]! > 1
+                            ? ` \u00b7 ${show((progress[macro.index]! - 1) * (summary.target?.[['', 'protein_g', 'carbohydrate_g', 'fat_g'][macro.index] as 'protein_g'] ?? 0), ' g')} over`
+                            : ''}</span
+                        >
+                      {/if}
+                    </div>
+                  {/each}
+                </div>
               </div>
               {#if totalsView === 'remaining' && !summary.target}<small
                   >Add a profile and weigh-in to estimate maintenance targets,

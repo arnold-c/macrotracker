@@ -220,6 +220,26 @@ fn foreign_dependencies_invalid_categories_and_mixed_ownership_are_rejected() {
 }
 
 #[test]
+fn files_tagged_before_the_macro_tracker_rename_still_import() {
+    let backup = crate::personal_export::backup(&source(), "alice").unwrap();
+    let conn = destination();
+    let selected = categories(&["weights"]);
+    for tag in [
+        "macro-tracker-personal-data-v1",
+        "macro-tracker-user-backup-v1",
+        "fitness-tracker-personal-data-v1",
+        "fitness-tracker-user-backup-v1",
+    ] {
+        let mut file = backup.clone();
+        file["format"] = tag.into();
+        assert!(prepare(&conn, "bob", &file, &selected).is_ok(), "{tag}");
+    }
+    let mut unknown = backup;
+    unknown["format"] = "other-tracker-personal-data-v1".into();
+    assert!(prepare(&conn, "bob", &unknown, &selected).is_err());
+}
+
+#[test]
 fn cyclic_recipes_are_rejected_and_program_duplicates_are_reviewed() {
     let source = source();
     source

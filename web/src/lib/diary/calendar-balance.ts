@@ -25,12 +25,13 @@ export function balanceTone({
   return 'surplus';
 }
 
-/** Saturated shades of the calendar hues, readable as text and bars in the diary overview. */
+/** Saturated shades of the calendar hues, readable as text and bars in the diary overview.
+ * CSS variables, so they follow the active theme. */
 export const toneColors: Record<BalanceTone, string> = {
-  deficit: '#2c6aa6',
-  'on-target': '#2b7a4b',
-  'mild-surplus': '#b08400',
-  surplus: '#b3262f',
+  deficit: 'var(--tone-deficit)',
+  'on-target': 'var(--tone-on-target)',
+  'mild-surplus': 'var(--tone-mild-surplus)',
+  surplus: 'var(--tone-surplus)',
 };
 
 /** First day of the previous month to last day of the next month (at most 93 days). */

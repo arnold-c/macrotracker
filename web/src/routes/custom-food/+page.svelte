@@ -473,7 +473,7 @@
 
 <svelte:head
   ><title
-    >{editId || stagingId ? 'Edit' : 'Create'} food · Fitness Tracker</title
+    >{editId || stagingId ? 'Edit' : 'Create'} food · Macro Tracker</title
   ></svelte:head
 >
 <main>
@@ -842,10 +842,12 @@
     width: auto;
   }
   .secondary-save {
-    background: var(--paper);
-    color: var(--ink);
-  }
-  .secondary-save:hover {
     background: var(--surface);
+    border-color: var(--hairline-strong);
+    color: var(--ink);
+    box-shadow: var(--shadow-sm);
+  }
+  .secondary-save:hover:not(:disabled) {
+    background: var(--surface-2);
   }
 </style>

@@ -8,7 +8,15 @@
     watchAuthentication,
   } from './auth';
   import AccountSettings from './AccountSettings.svelte';
+  import { syncColourSchemes } from '../ui/theme';
   let { children }: { children: Snippet } = $props();
+  // Colour schemes follow the account. Session checks (e.g. on focus) also
+  // pick up changes made on another device.
+  $effect(() => {
+    const account = $authentication.account;
+    if (account && !account.must_change_password)
+      void syncColourSchemes(account.user_id);
+  });
   let username = $state('');
   let password = $state('');
   let busy = $state(false);
@@ -36,12 +44,12 @@
 
 {#if !$authentication.ready}
   <main class="auth-shell">
-    <h1>Fitness Tracker</h1>
+    <h1>Macro Tracker</h1>
     <p role="status">Checking your session…</p>
   </main>
 {:else if !$authentication.account}
   <main class="auth-shell">
-    <h1>Fitness Tracker</h1>
+    <h1>Macro Tracker</h1>
     <p>Sign in to your personal diary.</p>
     {#if $authentication.error}
       <p role="alert" class="error">{$authentication.error}</p>

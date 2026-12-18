@@ -30,7 +30,10 @@ pub(crate) const MAX_BACKUP: usize = 512 * 1024 * 1024;
 const MAX_ROWS: usize = 5_000_000;
 /// Conflicts beyond this are counted but not listed; use a bulk choice.
 const MAX_LISTED_CONFLICTS: usize = 500;
-const FORMAT: &str = "fitness-tracker-user-backup-v1";
+pub(crate) const FORMAT: &str = "macro-tracker-user-backup-v1";
+/// Written before the Macro Tracker rename; the contents are identical, so
+/// these files still restore.
+const LEGACY_FORMAT: &str = "fitness-tracker-user-backup-v1";
 /// Columns that differ between otherwise identical rows.
 const VOLATILE: &[&str] = &["seq", "created_at", "updated_at", "id"];
 
@@ -267,8 +270,13 @@ fn rows<'a>(tables: &'a Map<String, Value>, name: &str) -> Result<&'a Vec<Value>
         .ok_or_else(|| format!("Missing or invalid table: {name}"))
 }
 
+/// Whether `tag` names the original-owner recovery format, old or new.
+fn is_user_backup(tag: Option<&str>) -> bool {
+    matches!(tag, Some(FORMAT | LEGACY_FORMAT))
+}
+
 fn validate(conn: &Connection, backup: &Value, user_id: &str) -> Result<(), String> {
-    if backup.get("format").and_then(Value::as_str) != Some(FORMAT) {
+    if !is_user_backup(backup.get("format").and_then(Value::as_str)) {
         return Err("Unsupported backup format".into());
     }
     // Backups cannot be reassigned to another user without rewriting every
@@ -837,6 +845,12 @@ fn with_additive_defaults(backup: &Value) -> Value {
     if let Some(tables) = normalized.get_mut("tables").and_then(Value::as_object_mut) {
         for table in ["favorite_foods", "hidden_search_foods", "library_imports"] {
             tables.entry(table).or_insert_with(|| Value::Array(vec![]));
+        }
+        // Backups before shared colour schemes have none.
+        if let Some(preferences) = tables.get_mut("preferences").and_then(Value::as_array_mut) {
+            for row in preferences.iter_mut().filter_map(Value::as_object_mut) {
+                row.entry("colour_schemes").or_insert(Value::Null);
+            }
         }
         // Earlier check-ins have no recorded decision.
         if let Some(targets) = tables.get_mut("targets").and_then(Value::as_array_mut) {

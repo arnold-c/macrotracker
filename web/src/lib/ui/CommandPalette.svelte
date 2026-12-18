@@ -12,7 +12,7 @@
     ['Diary', '/diary'], ['Goals & Programs', '/goals'], ['Progress', '/progress'],
     ['Weight', '/weight'], ['Expenditure', '/expenditure'], ['Calorie balance', '/balance'],
     ['Macros', '/macros'], ['Library / food search', '/foods'], ['Weekly check-in', '/check-in'],
-    ['Settings / profile', '/settings'], ['Import', '/import'], ['Library', '/library'], ['Tutorials', '/tutorials'],
+    ['Settings / profile', '/settings'], ['Appearance / colour schemes', '/settings/appearance'], ['Import', '/import'], ['Library', '/library'], ['Tutorials', '/tutorials'],
     ['Add weigh-in', '/weight/new'], ['Describe food', '/describe'], ['Scan barcode', '/scan'],
     ['Scan food label', '/custom-food?scan=label'],
     ['Create custom food', '/custom-food'], ['Create recipe', '/recipe'], ['Create program', '/programs/new'],
@@ -77,9 +77,8 @@
 </dialog>
 
 <style>
-  dialog { width: min(36rem, 90vw); max-height: 80vh; border: 1px solid var(--line); border-radius: 1rem; background: var(--paper); color: var(--ink); }
-  dialog::backdrop { background: #0008; }
+  dialog { width: min(36rem, 90vw); max-height: 80vh; }
   ul { list-style: none; padding: 0; }
-  li { padding: 0.5rem 0.75rem; border-radius: 0.5rem; cursor: pointer; }
-  li[aria-selected='true'] { background: var(--tint); font-weight: 600; }
+  li { padding: 0.55rem 0.75rem; border-radius: var(--radius-sm); cursor: pointer; }
+  li[aria-selected='true'] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 </style>

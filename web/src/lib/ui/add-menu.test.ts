@@ -28,14 +28,32 @@ it('raises the open mobile hour menu above later empty-hour headers', () => {
   expect(source).toContain('class:hour-add={compact}');
 });
 
-it('keeps every option on screen from the foot of the desktop sidebar', () => {
+it('opens the desktop menu downwards beside Add, at the top of the sidebar', () => {
   const desktop = styles.slice(styles.indexOf('@media (min-width: 900px) {'));
   const options = desktop.match(/\n  \.add-options \{([^}]+)\}/)?.[1];
-  expect(options).toContain('bottom: 0');
-  expect(options).toContain('top: auto');
+  expect(options).toContain('top: 0');
+  expect(options).toContain('bottom: auto');
+  expect(options).toContain('max-height:');
+  expect(nav).not.toContain('nav-spacer');
+  // Add comes straight after the brand row, before the sections.
+  expect(nav.indexOf('<AddMenu date={selectedDate} />')).toBeLessThan(
+    nav.indexOf("href={dated('/diary')}"),
+  );
   const base = styles.match(/\n\.add-options \{([^}]+)\}/)?.[1];
   expect(base).toContain('overflow-y: auto');
   expect(base).toContain('max-height:');
+});
+
+it('reorders the nav only on phones, so the desktop sidebar follows the markup', () => {
+  const orderRules = [...styles.matchAll(/\.main-nav[^{]*\{[^}]*\border:/g)];
+  expect(orderRules.length).toBeGreaterThan(0);
+  for (const rule of orderRules) {
+    const before = styles.slice(0, rule.index);
+    const media = before.slice(before.lastIndexOf('@media'));
+    expect(media.startsWith('@media (max-width: 899.98px) {')).toBe(true);
+    // Still inside that block: no top-level rule closed it.
+    expect(media).not.toMatch(/\n\}/);
+  }
 });
 
 it('offers a label scan that opens the custom food camera at once', () => {

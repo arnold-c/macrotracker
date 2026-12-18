@@ -1,4 +1,4 @@
-# Fitness Tracker — Domain Context
+# Macro Tracker — Domain Context
 
 A self-hosted replacement for MacroFactor: log food and body weight,
 estimate energy expenditure from the trends, and adjust calorie and

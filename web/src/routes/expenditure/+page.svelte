@@ -60,10 +60,11 @@
   let latest = $derived(points.findLast((point) => point.kcal !== null));
 </script>
 
-<svelte:head><title>Expenditure · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Expenditure · Macro Tracker</title></svelte:head>
 <main>
-  <AppHeader title="Expenditure" />
-  <ProgressTabs current="expenditure" />
+  <AppHeader title="Expenditure"
+    ><ProgressTabs current="expenditure" /></AppHeader
+  >
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if loading}<p>Loading…</p>{:else if !points.length}<p>
       Log weigh-ins to see your expenditure.

@@ -158,8 +158,8 @@ describe('folded ignored section', () => {
     expect(item).toContain('<li class="card">');
     expect(source).not.toContain('class:ignored-food');
     expect(source).not.toContain('.ignored-food {');
-    expect(source).toContain('border-color: #3976b8;');
-    expect(source).toContain('background: #f0f6ff;');
+    expect(source).toContain('border-color: var(--info);');
+    expect(source).toContain('background: var(--info-soft);');
     expect(source).toContain('{category.label} ({groups.active.length})');
     expect(source).toContain('are in Ignored items above');
   });

@@ -2,9 +2,9 @@
 // repository. The glyph stays inside the maskable safe zone (radius 0.4).
 type Rgb = readonly [number, number, number];
 
-const BACKGROUND: Rgb = [0x17, 0x25, 0x19];
-const RING: Rgb = [0xf6, 0xf4, 0xef];
-const DOT: Rgb = [0xa3, 0x7d, 0x22];
+const BACKGROUND: Rgb = [0xc2, 0x41, 0x0c];
+const RING: Rgb = [0xff, 0xff, 0xff];
+const DOT: Rgb = [0x10, 0x13, 0x1a];
 const RING_OUTER = 0.3;
 const RING_INNER = 0.22;
 const DOT_RADIUS = 0.09;

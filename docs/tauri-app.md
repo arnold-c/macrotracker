@@ -1,0 +1,117 @@
+# Tauri app (macOS and Android)
+
+The app in `apps/tauri/` is a Tauri 2 shell. Its window opens your
+server's own HTTPS origin, so it signs in and behaves like the web app.
+On Android it adds the native barcode scanner (ADR 0011, `plan-tauri.md`).
+It needs the server to be reachable (Tailscale connected); there is no
+offline mode yet.
+
+Build on the Mac. The `just` recipes below run from the repository root.
+
+## One-time setup
+
+1. Rust via `rustup`, Xcode Command Line Tools (`xcode-select --install`)
+   and Node with Corepack. Run `corepack yarn install` once from `web/`
+   (icons are generated from the web build).
+2. The Tauri CLI: `cargo install tauri-cli --version "^2" --locked`.
+3. For Android:
+   - Install Android Studio. In **Settings → Languages & Frameworks →
+     Android SDK**, install an SDK Platform and, under SDK Tools, the
+     Android SDK Platform-Tools, Build-Tools, Command-line Tools and
+     NDK (Side by side).
+   - Add to your shell profile (paths are Android Studio's defaults):
+
+     ```sh
+     export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+     export ANDROID_HOME="$HOME/Library/Android/sdk"
+     export NDK_HOME="$ANDROID_HOME/ndk/$(ls -1 "$ANDROID_HOME/ndk" | tail -n 1)"
+     export PATH="$ANDROID_HOME/platform-tools:$PATH"
+     ```
+
+   - `rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`
+
+## Choose the server
+
+The server origin is compiled into the app. It must match the server's
+`TRACKER_AUTH_ORIGIN` exactly, or sign-in and saving fail the Origin check:
+
+```sh
+export TRACKER_APP_URL=https://fitness.example.com
+```
+
+Only HTTPS is accepted, except `http://localhost`, `127.0.0.1` or `[::1]`
+for a local development server (with `TRACKER_AUTH_ALLOW_HTTP=true` on
+the server). Changing servers means rebuilding.
+
+## macOS
+
+```sh
+just app_icons        # when the icon changes; builds create missing icons
+just app_test
+just app_build_mac
+```
+
+The app and a `.dmg` are written under
+`apps/tauri/target/release/bundle/`. Drag **Macro Tracker** into
+Applications. A locally built app is not quarantined, so Gatekeeper lets
+it open; a copy downloaded from elsewhere needs **System Settings →
+Privacy & Security → Open Anyway**. The app is unsigned and not notarized.
+
+To update the installed app after a change, quit it and run
+`just app_install_mac`: it builds only the `.app` and replaces
+`/Applications/Macro Tracker.app`. `app_build_mac` alone never touches
+the installed copy.
+
+`just app_dev` runs a debug build directly, without bundling or
+installing; right-click → **Reload** reloads the page there.
+
+Web UI changes need no app rebuild: the app loads the UI from the
+server, so deploy the server and reload the page or reopen the app.
+Rebuild only for changes under `apps/tauri/` or a new
+`TRACKER_APP_URL`.
+
+## Android
+
+1. On the phone, install Tailscale and sign in to your tailnet. Enable
+   **Developer options → USB debugging** and connect it by USB
+   (`adb devices` should list it).
+2. Build and install:
+
+   ```sh
+   just app_android_init   # once; creates apps/tauri/gen/android
+   just app_icons          # after init, so Android gets the icons
+   just app_android_build
+   just app_android_install
+   ```
+
+   Instead of `adb`, you can copy the `.apk` shown by the build to the
+   phone and open it, allowing installs from that app when asked.
+
+The APK is debug-signed, which is fine for sideloading onto your own
+phone. Each machine has its own debug key, so an APK built on another Mac
+cannot update this install without uninstalling first (which signs you
+out). A release signing key is a later step in `plan-tauri.md`.
+
+An emulator cannot reach the Mac's loopback server and Android blocks
+plain HTTP, so use the HTTPS server for emulator and phone testing.
+
+## Bundle identifier
+
+The app is `io.github.arnoldc.macrotracker`. Builds before the Macro
+Tracker rename used `io.github.arnoldc.fitnesstracker`, so the first new
+build is a separate app to the operating system:
+
+- **macOS**: sign in once more (cookies are stored per identifier). Old
+  webview data can be removed from `~/Library/WebKit/` and
+  `~/Library/Caches/` under the old identifier.
+- **Android**: the new APK installs alongside the old app; uninstall the old
+  one. If `apps/tauri/gen/android/` exists, delete it and run
+  `just app_android_init` again, since its package path follows the
+  identifier.
+
+## What is generated, not committed
+
+`apps/tauri/icons/`, `apps/tauri/gen/schemas/` and `apps/tauri/target/`
+are ignored. Commit `apps/tauri/Cargo.lock` after the first build.
+Whether to commit `apps/tauri/gen/android/` is still open in
+`plan-tauri.md`.

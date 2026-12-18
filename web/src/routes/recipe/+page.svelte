@@ -605,7 +605,7 @@
 </script>
 
 <svelte:head
-  ><title>{id ? 'Edit' : 'Create'} recipe · Fitness Tracker</title></svelte:head
+  ><title>{id ? 'Edit' : 'Create'} recipe · Macro Tracker</title></svelte:head
 >
 <main>
   <AppHeader title={id ? 'Edit recipe' : 'Create recipe'} />
@@ -1136,26 +1136,28 @@
     justify-content: center;
     min-height: 3rem;
     padding: 0.75rem 1.5rem;
-    border: 1px solid var(--ink);
-    border-radius: 0;
-    background: var(--ink);
-    color: var(--paper);
-    font-size: 0.85rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-decoration: none;
   }
   .recipe-describe:hover,
   .recipe-describe:focus-visible {
-    background: var(--ink-hover);
+    background: var(--accent-hover);
   }
   .ingredient-card {
     border: 1px solid var(--hairline);
+    border-radius: var(--radius);
     padding: 0;
-    margin: 1rem 0;
-    background: var(--paper);
+    margin: 0.75rem 0;
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
   }
   .ingredient-card.alternate {
-    background: color-mix(in srgb, var(--ink) 7%, var(--paper));
+    background: var(--surface-2);
   }
   .ingredient-card > summary {
     padding: 1rem;
@@ -1182,10 +1184,11 @@
     border-top: 1px solid var(--hairline);
   }
   .nutrition-warning {
-    border-left: 3px solid var(--ink-soft);
+    border-left: 3px solid var(--warning);
+    border-radius: var(--radius-sm);
     padding: 1rem;
     margin-top: 1rem;
-    background: color-mix(in srgb, var(--ink) 7%, var(--paper));
+    background: var(--warning-soft);
   }
   .nutrition-warning p:last-child,
   .nutrition-warning ul {

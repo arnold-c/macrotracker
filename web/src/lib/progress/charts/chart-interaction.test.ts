@@ -35,6 +35,34 @@ it('clamps bounded programs at mount and rejects impossible/future end dates', (
   expect(report.selectedEnd).toBe('2026-10-03');
 });
 
+it('shows a calendar-picked period in either order, clamped to the data', () => {
+  const state = fixture();
+  state.setPeriod('2026-06-30', '2026-06-01');
+  expect(state.range).toBe('Custom');
+  expect(state.customWindow).toEqual({
+    start: time('2026-06-01'),
+    end: time('2026-06-30'),
+  });
+  expect(state.selectedEnd).toBe('2026-06-30');
+  state.setPeriod('2025-12-01', '2026-01-10');
+  expect(state.customWindow?.start).toBe(time('2026-01-01'));
+  const program = fixture('All time', false, '2026-09-01');
+  program.setPeriod('2026-08-01', '2026-09-20');
+  expect(program.customWindow?.end).toBe(time('2026-09-01'));
+});
+
+it('ignores single-day, invalid or future calendar periods', () => {
+  const state = fixture();
+  const before = state.view;
+  for (const [start, end] of [
+    ['2026-06-01', '2026-06-01'],
+    ['2026-06-01', '2026-02-30'],
+    ['2026-06-01', '2026-11-01'],
+  ])
+    state.setPeriod(start, end);
+  expect(state.view).toEqual(before);
+});
+
 it('resizes around the existing window, with exact day-number policy', () => {
   const state = fixture();
   const expected = resizeWindow(

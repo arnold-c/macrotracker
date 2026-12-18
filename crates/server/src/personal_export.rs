@@ -70,9 +70,7 @@ pub(crate) fn backup_tables(conn: &Connection, user_id: &str) -> Result<serde_js
     ] {
         tables.insert(name.into(), table_rows(conn, sql, user_id)?);
     }
-    Ok(
-        serde_json::json!({"format": "fitness-tracker-user-backup-v1", "user_id": user_id, "tables": tables}),
-    )
+    Ok(serde_json::json!({"format": crate::restore::FORMAT, "user_id": user_id, "tables": tables}))
 }
 
 pub(super) fn row_to_object(
@@ -165,10 +163,10 @@ pub(crate) fn export_disposition(filename: &str) -> String {
 
 #[test]
 fn export_filename_starts_with_utc_timestamp() {
-    let disposition = export_disposition("fitness-tracker-backup.json");
+    let disposition = export_disposition("macro-tracker-backup.json");
     let filename = disposition.strip_prefix("attachment; filename=").unwrap();
     let timestamp = filename
-        .strip_suffix("_fitness-tracker-backup.json")
+        .strip_suffix("_macro-tracker-backup.json")
         .unwrap();
     assert!(chrono::NaiveDateTime::parse_from_str(timestamp, "%Y-%m-%d_%H-%M-%SZ").is_ok());
 }
@@ -184,7 +182,7 @@ async fn export_csv(state: Owner) -> Result<impl IntoResponse, StatusCode> {
             (header::CONTENT_TYPE, "application/zip".to_string()),
             (
                 header::CONTENT_DISPOSITION,
-                export_disposition("fitness-tracker-csv-backup.zip"),
+                export_disposition("macro-tracker-csv-backup.zip"),
             ),
         ],
         archive,
@@ -202,7 +200,7 @@ async fn export(state: Owner) -> Result<impl IntoResponse, StatusCode> {
             (header::CONTENT_TYPE, "application/json".to_string()),
             (
                 header::CONTENT_DISPOSITION,
-                export_disposition("fitness-tracker-backup.json"),
+                export_disposition("macro-tracker-backup.json"),
             ),
         ],
         Json(data),

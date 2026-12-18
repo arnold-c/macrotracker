@@ -18,7 +18,7 @@ export function expenditureSeries(points: ExpenditurePoint[]) {
   return [
     {
       label: 'Logged calories',
-      color: '#7951a8',
+      color: reportColors.intake,
       intake: true,
       points: points.map((p) => ({ date: p.date, value: p.intake_kcal })),
     },
@@ -53,7 +53,7 @@ export function expenditureSeries(points: ExpenditurePoint[]) {
       label: 'MacroFactor export (reference only)',
       hoverLabel: 'MacroFactor reference',
       optional: true,
-      color: '#45719a',
+      color: reportColors.reference,
       background: true,
       points: points.map((p) => ({
         date: p.date,
@@ -92,7 +92,7 @@ export function balanceSeries(
       label: 'Program goal surplus (+) / deficit (−)',
       hoverLabel: 'Program goal balance',
       signed: true,
-      color: '#4d5b51',
+      color: reportColors.target,
       dashed: true,
       points: balanceTargetPoints(days, programs),
     },

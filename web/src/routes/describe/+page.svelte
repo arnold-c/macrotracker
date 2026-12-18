@@ -388,7 +388,7 @@
   }
 </script>
 
-<svelte:head><title>Describe food · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Describe food · Macro Tracker</title></svelte:head>
 <main>
   <AppHeader title="Describe food" {date} />
   {#if !recipeMode}<DiaryDateTime bind:date bind:time disabled={busy} />{/if}
@@ -669,16 +669,15 @@
     width: 100%;
     margin-top: 0.75rem;
     padding: 0.75rem 1rem;
-    border: 1px solid var(--ink);
-    border-radius: 0;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--ink);
-    font-size: 0.85rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    color: var(--accent-ink);
+    font-size: 0.95rem;
+    font-weight: 600;
   }
   .recipe-option:hover:not(:disabled),
   .recipe-option:focus-visible {
-    background: var(--tint);
+    background: var(--accent-soft);
   }
 </style>

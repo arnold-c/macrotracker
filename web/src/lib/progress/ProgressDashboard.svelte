@@ -133,12 +133,13 @@
   </div>
 {/snippet}
 
-<svelte:head><title>Progress Reports · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Progress Reports · Macro Tracker</title></svelte:head>
 <svelte:window onkeydown={rangeKey} />
 <main>
-  <AppHeader title="Progress Reports" />
-  <ProgressTabs current="overview" />
-  <div class="range-controls" aria-label="Overview period">
+  <AppHeader title="Progress Reports"
+    ><ProgressTabs current="overview" /></AppHeader
+  >
+  <div class="range-presets" role="group" aria-label="Overview period">
     {#each chartRanges as option}<button
         type="button"
         class:active={range === option}

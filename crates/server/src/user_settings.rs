@@ -39,10 +39,14 @@ struct PreferencesPayload {
     diary_start_hour: Option<u8>,
     #[serde(default)]
     diary_end_hour: Option<u8>,
+    /// The web app's colour schemes, shared across the user's devices. The
+    /// server only checks that it is a bounded JSON object.
+    #[serde(default)]
+    colour_schemes: Option<serde_json::Value>,
 }
 
 async fn get_preferences(state: Owner) -> Result<Json<PreferencesPayload>, StatusCode> {
-    let (unit, week_start, diary_show_all_hours, mobile, (start_hour, end_hour)) = state
+    let (unit, week_start, diary_show_all_hours, mobile, (start_hour, end_hour), schemes) = state
         .db(move |conn, user_id| {
             Ok((
                 tracker_db::preferences::weight_unit(conn, user_id)?,
@@ -50,6 +54,7 @@ async fn get_preferences(state: Owner) -> Result<Json<PreferencesPayload>, Statu
                 tracker_db::preferences::diary_show_all_hours(conn, user_id)?,
                 tracker_db::preferences::diary_show_all_hours_mobile(conn, user_id)?,
                 tracker_db::preferences::diary_hour_range(conn, user_id)?,
+                tracker_db::preferences::colour_schemes(conn, user_id)?,
             ))
         })
         .await?;
@@ -66,6 +71,7 @@ async fn get_preferences(state: Owner) -> Result<Json<PreferencesPayload>, Statu
         diary_show_all_hours_mobile: Some(mobile),
         diary_start_hour: Some(start_hour),
         diary_end_hour: Some(end_hour),
+        colour_schemes: schemes.and_then(|text| serde_json::from_str(&text).ok()),
     }))
 }
 
@@ -91,6 +97,17 @@ async fn put_preferences(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
+    let colour_schemes = match &payload.colour_schemes {
+        None => None,
+        Some(value @ serde_json::Value::Object(_)) => {
+            let text = value.to_string();
+            if text.len() > tracker_db::preferences::MAX_COLOUR_SCHEMES_BYTES {
+                return Err(StatusCode::PAYLOAD_TOO_LARGE);
+            }
+            Some(text)
+        }
+        Some(_) => return Err(StatusCode::BAD_REQUEST),
+    };
     state
         .db(move |conn, user_id| {
             let tx = conn.transaction()?;
@@ -114,6 +131,9 @@ async fn put_preferences(
                     payload.diary_start_hour.unwrap_or(start),
                     payload.diary_end_hour.unwrap_or(end),
                 )?;
+            }
+            if let Some(text) = colour_schemes {
+                tracker_db::preferences::set_colour_schemes(&tx, user_id, &text)?;
             }
             tx.commit()
         })
@@ -303,6 +323,69 @@ mod tests {
         assert_eq!(saved["diary_start_hour"], 7);
         assert_eq!(saved["diary_end_hour"], 0);
         assert_eq!(saved["weight_unit"], "kg");
+    }
+    #[tokio::test]
+    async fn colour_schemes_round_trip_and_reject_non_objects() {
+        let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);
+        tracker_db::preferences::set_week_start(&conn, "test-user", "sunday").unwrap();
+        drop(conn);
+        let router = crate::request_context::fixture_app(crate::Owner {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
+        let put = |body: String| {
+            Request::builder()
+                .method("PUT")
+                .uri("/api/v1/preferences")
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap()
+        };
+        let get = || {
+            Request::builder()
+                .uri("/api/v1/preferences")
+                .body(Body::empty())
+                .unwrap()
+        };
+        let read = |response: axum::response::Response| async {
+            serde_json::from_slice::<serde_json::Value>(
+                &to_bytes(response.into_body(), 100_000).await.unwrap(),
+            )
+            .unwrap()
+        };
+        let initial = read(router.clone().oneshot(get()).await.unwrap()).await;
+        assert!(initial["colour_schemes"].is_null());
+        let schemes = serde_json::json!({
+            "custom": [{"id": "a", "name": "Mine", "base": "dark",
+                        "colours": {"accent": "#123456"}}],
+            "selected": {"light": "default-light", "dark": "a"},
+        });
+        let body = serde_json::json!({ "colour_schemes": schemes }).to_string();
+        let response = router.clone().oneshot(put(body)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        for (body, status) in [
+            (
+                r#"{"colour_schemes":[1,2]}"#.to_string(),
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                r#"{"colour_schemes":"text"}"#.to_string(),
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                serde_json::json!({ "colour_schemes": {
+                    "x": "a".repeat(tracker_db::preferences::MAX_COLOUR_SCHEMES_BYTES)
+                }})
+                .to_string(),
+                StatusCode::PAYLOAD_TOO_LARGE,
+            ),
+        ] {
+            let response = router.clone().oneshot(put(body)).await.unwrap();
+            assert_eq!(response.status(), status);
+        }
+        let saved = read(router.oneshot(get()).await.unwrap()).await;
+        assert_eq!(saved["colour_schemes"], schemes);
+        assert_eq!(saved["week_start"], "sunday");
     }
     #[tokio::test]
     async fn profile_can_be_revised() {

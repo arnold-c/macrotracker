@@ -2,8 +2,8 @@
 //! credential/account restore. Reuse the transactional review/merge engine.
 use super::{
     ApiError, Choice, Conflict, FORMAT, Report, Resolutions, RestoreResult, SPECS, add_conflict,
-    blocking, find, process, row_ownership, rows, sql_value, undated_configuration, validate,
-    with_additive_defaults,
+    blocking, find, is_user_backup, process, row_ownership, rows, sql_value, undated_configuration,
+    validate, with_additive_defaults,
 };
 use crate::AppState;
 use crate::Owner;
@@ -15,7 +15,9 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use tracker_db::rusqlite::{Connection, TransactionBehavior, params_from_iter};
 
-const PORTABLE_FORMAT: &str = "fitness-tracker-personal-data-v1";
+const PORTABLE_FORMAT: &str = "macro-tracker-personal-data-v1";
+/// Written before the Macro Tracker rename; still importable.
+const LEGACY_PORTABLE_FORMAT: &str = "fitness-tracker-personal-data-v1";
 const CATEGORIES: &[&str] = &[
     "diary",
     "library",
@@ -69,7 +71,8 @@ fn prepare(
     }
     let mut backup = with_additive_defaults(input);
     let format = text(&backup, "format")?;
-    if !matches!(format, PORTABLE_FORMAT | FORMAT) {
+    if !matches!(format, PORTABLE_FORMAT | LEGACY_PORTABLE_FORMAT) && !is_user_backup(Some(format))
+    {
         return Err("Unsupported personal data format".into());
     }
     backup["format"] = FORMAT.into();
@@ -617,7 +620,7 @@ async fn export_handler(state: Owner) -> Result<impl axum::response::IntoRespons
     Ok((
         [(
             axum::http::header::CONTENT_DISPOSITION,
-            crate::personal_export::export_disposition("fitness-tracker-personal-data.json"),
+            crate::personal_export::export_disposition("macro-tracker-personal-data.json"),
         )],
         Json(backup),
     ))

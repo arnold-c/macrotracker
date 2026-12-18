@@ -4,7 +4,7 @@
   import ProgramDashboard from '$lib/progress/ProgramDashboard.svelte';
 </script>
 
-<svelte:head><title>Program dashboard · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Program dashboard · Macro Tracker</title></svelte:head>
 <main>
   <AppHeader title="Program dashboard" />
   <a href="/goals?view=programs">← All programs</a> ·

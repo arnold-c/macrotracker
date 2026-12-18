@@ -416,9 +416,11 @@
     overflow: hidden;
   }
   .import-form input[type='text'] {
-    padding: 0.7rem;
+    padding: 0.7rem 0.85rem;
     border: 1px solid var(--hairline-strong);
-    border-radius: 0;
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
   }
   .table-scroll {
     overflow-x: auto;
@@ -432,7 +434,7 @@
   td,
   th {
     padding: 0.3rem;
-    border-bottom: 1px solid #aaa5;
+    border-bottom: 1px solid var(--hairline);
     text-align: left;
   }
   td input {

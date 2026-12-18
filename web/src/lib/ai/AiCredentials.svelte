@@ -306,7 +306,7 @@
   td,
   th {
     padding: 0.3rem;
-    border-bottom: 1px solid #aaa5;
+    border-bottom: 1px solid var(--hairline);
     text-align: left;
   }
 </style>

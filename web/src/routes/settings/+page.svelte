@@ -6,6 +6,8 @@
   import MacroFactorImport from '$lib/data-transfer/MacroFactorImport.svelte';
   import { authentication } from '$lib/accounts/auth';
   import UserSettings from '$lib/accounts/UserSettings.svelte';
+  import ThemeSettings from '$lib/ui/ThemeSettings.svelte';
+  import ColourSchemes from '$lib/ui/ColourSchemes.svelte';
   import RecoveryImport from '$lib/data-transfer/RecoveryImport.svelte';
   import ResetData from '$lib/data-transfer/ResetData.svelte';
   import ExportData from '$lib/data-transfer/ExportData.svelte';
@@ -23,9 +25,12 @@
 
 </script>
 
-<svelte:head><title>Settings · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Settings · Macro Tracker</title></svelte:head>
 <main>
-  <AppHeader title={administrative ? 'Administration' : 'Settings'} />
+  <AppHeader
+    title={administrative ? 'Administration' : 'Settings'}
+    themeToggle
+  />
   {#if administrative}
     <AdminTabs current={section} />
     {#if !$authentication.account?.is_admin}<p class="error" role="alert">
@@ -45,6 +50,10 @@
     {/if}
   {:else}<SettingsTabs current={section} />{/if}
   {#if section === 'user'}<UserSettings />{/if}
+  {#if section === 'appearance'}
+    <ThemeSettings />
+    <ColourSchemes />
+  {/if}
   {#if section === 'accounts' && $authentication.account?.is_admin}<AdminAccounts
     />{/if}
   {#if section === 'ai' && $authentication.account?.is_admin}

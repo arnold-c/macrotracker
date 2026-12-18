@@ -52,7 +52,7 @@
   }
 </script>
 
-<svelte:head><title>Add weigh-in · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Add weigh-in · Macro Tracker</title></svelte:head>
 <main>
   <AppHeader title="Add weigh-in" />
   {#if error}<p role="alert" class="error">{error}</p>{/if}

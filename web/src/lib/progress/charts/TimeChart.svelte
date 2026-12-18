@@ -9,6 +9,9 @@
   import { arrowDirection } from '$lib/ui/arrow-keys';
   import { axisTicks } from '$lib/progress/charts/chart-axis';
   import { localDay } from '$lib/api';
+  import { ArrowRight, CalendarRange } from '@lucide/svelte';
+  import { dismissOnOutsidePress } from '$lib/ui/add-menu';
+  import DateRangePicker from './DateRangePicker.svelte';
   import { visiblePrograms, type ProgramSpan } from '$lib/progress/programs';
   import { wheelZoomScale } from '$lib/progress/charts/chart-window';
   import { pointRuns, withNeighbours } from '$lib/progress/charts/chart-lines';
@@ -146,8 +149,11 @@
       window.removeEventListener('resize', resize);
     };
   });
+  let datePicker: HTMLDetailsElement;
+  let pickerOpen = $state(false);
+  /** The newest date a chart can end on: the program end or today. */
+  const latest = $derived(endDate ?? today);
   const setEnd = interaction.setEnd;
-  const setStart = interaction.setStart;
   const setRange = interaction.setRange;
   const navigate = interaction.navigate;
   const hovered = $derived(interaction.hovered);
@@ -473,39 +479,67 @@
 </script>
 
 <svelte:window onkeydown={arrowKey} />
+<svelte:document
+  onpointerdown={(event) => dismissOnOutsidePress(datePicker, event.target)}
+/>
 <div class="time-chart" bind:this={chartElement}>
-  <div class="range-controls">
-    <label
-      >Start date <input
-        type="date"
-        min={earliest}
-        max={format(windowEnd - dayMs)}
-        disabled={earliest >= end}
-        value={start < earliest ? earliest : start}
-        onchange={(event) => setStart(event.currentTarget.value)}
-      /></label
-    ><label
-      >End date <input
-        type="date"
-        min={earliest}
-        max={endDate ?? today}
-        value={end}
-        onchange={(event) => setEnd(event.currentTarget.value)}
-      /></label
-    ><button type="button" onclick={() => setEnd(endDate ?? today, true)}
-      >{endDate ? 'Program end' : 'Today'}</button
-    >
-  </div>
-  <div class="range-controls" aria-label="Chart date range">
-    {#each ranges as option}<button
+  <!-- One line on every screen: presets, then the date picker and Today. -->
+  <div class="chart-toolbar">
+    <div class="range-presets" role="group" aria-label="Chart date range">
+      {#each ranges as option}<button
+          type="button"
+          class:active={range === option}
+          aria-pressed={range === option}
+          onclick={() => setRange(option)}>{option}</button
+        >{/each}
+    </div>
+    <div class="chart-toolbar-actions">
+      <details
+        class="date-picker"
+        bind:this={datePicker}
+        ontoggle={(event) => (pickerOpen = event.currentTarget.open)}
+      >
+        <summary
+          class="icon-button"
+          class:active={range === 'Custom'}
+          aria-label={`Choose start and end dates (showing ${start} to ${end})`}
+          title="Choose start and end dates"
+          ><CalendarRange size={18} strokeWidth={1.75} aria-hidden="true" /></summary
+        >
+        <!-- Rendered only while open, so it reopens on the chart's dates.
+             It stays open after a change so either end can be adjusted. -->
+        {#if pickerOpen}
+          <div class="date-picker-panel">
+            <DateRangePicker
+              start={start < earliest ? earliest : start}
+              {end}
+              min={earliest}
+              max={latest}
+              onSelect={(from, to) => interaction.setPeriod(from, to)}
+              onDone={() => (datePicker.open = false)}
+            />
+          </div>
+        {/if}
+      </details>
+      <button
         type="button"
-        class:active={range === option}
-        onclick={() => setRange(option)}>{option}</button
-      >{/each}{#if range === 'Custom'}<span class="custom-range">Custom</span
-      >{/if}
+        class="today-button"
+        disabled={end >= latest}
+        title={end >= latest
+          ? `Already showing ${endDate ? 'the program end' : 'today'}`
+          : undefined}
+        onclick={() => setEnd(latest, true)}
+        >{endDate ? 'Program end' : 'Today'}<ArrowRight
+          size={16}
+          strokeWidth={2}
+          aria-hidden="true"
+        /></button
+      >
+    </div>
   </div>
   {#if range !== 'All time'}
-    <div class="range-controls" aria-label="Navigate chart timeline">
+    <!-- Desktop only: phones browse by dragging the chart. -->
+    <div class="range-controls chart-step" aria-label="Navigate chart timeline">
       <button
         type="button"
         disabled={!canGoBack}
@@ -545,7 +579,7 @@
               width={((month.until - month.from) / dayMs / span) *
                 (width - left - right)}
               height={height - top - bottom}
-              fill="#efece4"
+              class="chart-month-band"
             />{/if}
         {/each}
         {#each years as year}
@@ -558,7 +592,7 @@
                   (width - left - right)}
               y1={top}
               y2={height - bottom}
-              stroke="#b5b0a2"
+              class="chart-year-line"
               stroke-dasharray="3 5"
             />{/if}
           {#if ((year.until - year.from) / dayMs / span) * (width - left - right) > 50}<text
@@ -568,6 +602,7 @@
               y={top + 18}
               text-anchor="middle"
               font-size={fontSize}
+              class="chart-year-label"
               font-weight="bold">{year.year}</text
             >{/if}
         {/each}
@@ -577,7 +612,7 @@
             x2={width - right}
             y1={y(value)}
             y2={y(value)}
-            stroke="#d9d5ca"
+            class="chart-grid-line"
             stroke-dasharray="4 4"
           />
           {#if !compact}<text
@@ -604,7 +639,7 @@
             markerWidth="7"
             markerHeight="7"
             orient="auto-start-reverse"
-            ><path d="M0 0L10 5L0 10z" fill="#0f2a1a" /></marker
+            ><path class="chart-axis-arrow" d="M0 0L10 5L0 10z" /></marker
           >
         </defs>
         {#if compact}
@@ -613,7 +648,7 @@
             x2={width - right}
             y1={height - bottom}
             y2={height - bottom}
-            stroke="#0f2a1a"
+            class="chart-axis-line"
             stroke-width="1.25"
           />
         {:else}
@@ -622,7 +657,7 @@
             x2={left}
             y1={height - bottom}
             y2={Math.max(6, top - 14)}
-            stroke="#0f2a1a"
+            class="chart-axis-line"
             stroke-width="1.25"
             marker-end="url(#axis-arrow)"
           />
@@ -631,7 +666,7 @@
             x2={width - 3}
             y1={height - bottom}
             y2={height - bottom}
-            stroke="#0f2a1a"
+            class="chart-axis-line"
             stroke-width="1.25"
             marker-end="url(#axis-arrow)"
           />
@@ -671,15 +706,12 @@
             cx={axisButtonX}
             cy={axisButtonY}
             r="11"
-            fill="var(--paper)"
-            stroke="#0f2a1a"
             stroke-width="1.25"
           />
           {#if fixedAxis}
             <path
               d={`M${axisButtonX} ${axisButtonY - 6}v4m0 0-2-2m2 2 2-2M${axisButtonX} ${axisButtonY + 6}v-4m0 0-2 2m2-2 2 2`}
               fill="none"
-              stroke="#0f2a1a"
               stroke-width="1.4"
               stroke-linecap="round"
               stroke-linejoin="round"
@@ -688,7 +720,6 @@
             <path
               d={`M${axisButtonX} ${axisButtonY - 1}v-5m0 0-2 2m2-2 2 2M${axisButtonX} ${axisButtonY + 1}v5m0 0-2-2m2 2 2-2`}
               fill="none"
-              stroke="#0f2a1a"
               stroke-width="1.4"
               stroke-linecap="round"
               stroke-linejoin="round"
@@ -706,19 +737,19 @@
           {#each shown as s}
             {#if s.band}{#each bandPolygons(s.band) as polygon}<polygon
                   points={polygon}
-                  fill={s.color}
+                  style:fill={s.color}
                   fill-opacity="0.16"
                 />{/each}{/if}
             {#if s.innerBand}{#each bandPolygons(s.innerBand) as polygon}<polygon
                   points={polygon}
-                  fill={s.color}
+                  style:fill={s.color}
                   fill-opacity="0.28"
                 />{/each}{/if}
             {@const line = stroke(s)}
             {#each pointRuns(s.points).lines as run}<polyline
                 points={polyline(run)}
                 fill="none"
-                stroke={s.color}
+                style:stroke={s.color}
                 stroke-opacity={line.opacity}
                 stroke-width={line.width}
                 stroke-dasharray={line.dash}
@@ -733,7 +764,6 @@
             x2={width - right}
             y1={y(0)}
             y2={y(0)}
-            stroke="#807b70"
             stroke-width="1.5"
           />
         {/if}
@@ -743,8 +773,8 @@
               cx={x(p.date)}
               cy={y(p.value)}
               r={compact ? 2.5 : 4}
-              fill="white"
-              stroke={s.color}
+              class="chart-marker"
+              style:stroke={s.color}
               stroke-width={compact ? 1.2 : 2}
             />{/each}
         {/each}
@@ -806,7 +836,7 @@
             x2={x(dates[hovered])}
             y1={top}
             y2={height - bottom}
-            stroke="#333"
+            class="chart-hover-line"
             stroke-dasharray="4 4"
           />{/if}
       </svg>
@@ -867,7 +897,7 @@
                 y="1"
                 width="32"
                 height="12"
-                fill={s.color}
+                style:fill={s.color}
                 fill-opacity="0.22"
               />{/if}
             <line
@@ -875,7 +905,7 @@
               x2="31"
               y1="7"
               y2="7"
-              stroke={s.color}
+              style:stroke={s.color}
               stroke-opacity={line.opacity}
               stroke-width={Math.min(line.width, 3)}
               stroke-dasharray={line.dash}
@@ -884,8 +914,8 @@
                 cx="16"
                 cy="7"
                 r="3.5"
-                fill="white"
-                stroke={s.color}
+                class="chart-marker"
+                style:stroke={s.color}
                 stroke-width="1.5"
               />{/if}
           </svg>

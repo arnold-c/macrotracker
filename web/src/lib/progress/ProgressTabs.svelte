@@ -1,11 +1,19 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   let {
     current,
   }: { current: 'overview' | 'weight' | 'expenditure' | 'balance' | 'macros' } =
     $props();
+  let tabs: HTMLElement;
+  // On phones the bar scrolls sideways: keep the active report visible.
+  onMount(() =>
+    tabs
+      .querySelector('[aria-current="page"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+  );
 </script>
 
-<nav class="report-tabs" aria-label="Progress reports">
+<nav class="report-tabs" aria-label="Progress reports" bind:this={tabs}>
   <a href="/progress" aria-current={current === 'overview' ? 'page' : undefined}
     >Overview</a
   >

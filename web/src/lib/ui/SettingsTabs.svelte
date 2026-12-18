@@ -3,6 +3,7 @@
   let { current }: { current: string } = $props();
   const tabs = [
     { id: 'user', label: 'User' },
+    { id: 'appearance', label: 'Appearance' },
     { id: 'export', label: 'Export' },
     { id: 'import', label: 'Import' },
     { id: 'reset', label: 'Reset' },

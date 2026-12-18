@@ -4,6 +4,7 @@
   import { page } from '$app/state';
   import {
     BookOpen,
+    NotebookPen,
     ChartLine,
     Target,
     Library,
@@ -85,35 +86,52 @@
 </script>
 
 <nav class="main-nav" id="main-nav" aria-label="Main navigation" inert={hidden}>
+  <!-- On phones the brand dissolves (display: contents) and Settings joins the bar. -->
+  <div class="nav-brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span class="brand-name">Macro Tracker</span>
+    <a
+      class="icon-action nav-settings"
+      href="/settings"
+      aria-label="Settings"
+      title="Settings"
+      aria-current={page.url.pathname.startsWith('/settings')
+        ? 'page'
+        : undefined}
+    >
+      <Settings size={20} strokeWidth={1.75} aria-hidden="true" />
+      <span class="icon-label" data-label="Settings">Settings</span>
+    </a>
+  </div>
+  <!-- First on desktop; the phone bar centres it with CSS order. -->
+  <div class="add-with-reminder">
+    {#if missingWeighIn}
+      <a
+        class="weigh-in-reminder"
+        href="/weight/new"
+        aria-label="No weigh-in today. Add a weigh-in"
+        title="No weigh-in today — add a weigh-in">!</a
+      >
+    {/if}
+    <AddMenu date={selectedDate} />
+  </div>
   <a
-    class="icon-action"
-    href="/settings"
-    aria-label="Settings"
-    title="Settings"
-    aria-current={page.url.pathname.startsWith('/settings')
-      ? 'page'
-      : undefined}
-  >
-    <Settings size={22} strokeWidth={1.5} aria-hidden="true" />
-    <span class="icon-label" data-label="Settings">Settings</span>
-  </a>
-  <a
-    class="icon-action"
+    class="icon-action nav-primary"
     href={dated('/diary')}
     aria-current={section === 'diary' ? 'page' : undefined}
   >
-    <BookOpen size={22} strokeWidth={1.5} aria-hidden="true" />
+    <NotebookPen size={20} strokeWidth={1.75} aria-hidden="true" />
     <span class="icon-label" data-label="Diary">Diary</span>
   </a>
   <a
-    class="icon-action"
+    class="icon-action nav-primary"
     href="/progress"
     aria-current={section === 'progress' ? 'page' : undefined}
   >
-    <ChartLine size={22} strokeWidth={1.5} aria-hidden="true" />
+    <ChartLine size={20} strokeWidth={1.75} aria-hidden="true" />
     <span class="icon-label" data-label="Progress">Progress</span>
   </a>
-  <div class="goals-with-reminder">
+  <div class="goals-with-reminder nav-primary">
     {#if weeklyReminder}
       <a
         class="weekly-reminder"
@@ -127,8 +145,10 @@
       href="/goals"
       aria-current={section === 'goals' ? 'page' : undefined}
     >
-      <Target size={22} strokeWidth={1.5} aria-hidden="true" />
-      <span class="icon-label" data-label="Goals">Goals &amp; Programs</span>
+      <Target size={20} strokeWidth={1.75} aria-hidden="true" />
+      <span class="icon-label" data-label="Goals"
+        >Goals<span class="label-extra"> &amp; Programs</span></span
+      >
     </a>
   </div>
   <a
@@ -136,7 +156,7 @@
     href="/library"
     aria-current={section === 'library' ? 'page' : undefined}
   >
-    <Library size={22} strokeWidth={1.5} aria-hidden="true" />
+    <Library size={20} strokeWidth={1.75} aria-hidden="true" />
     <span class="icon-label" data-label="Library">Library</span>
   </a>
   <a
@@ -146,7 +166,7 @@
       ? 'page'
       : undefined}
   >
-    <BookOpen size={22} strokeWidth={1.5} aria-hidden="true" />
+    <BookOpen size={20} strokeWidth={1.75} aria-hidden="true" />
     <span class="icon-label" data-label="Help">Tutorials</span>
   </a>
   <button
@@ -157,21 +177,9 @@
     aria-keyshortcuts="?"
     title="Keyboard shortcuts (?)"
   >
-    <CircleQuestionMark size={22} strokeWidth={1.5} aria-hidden="true" />
+    <CircleQuestionMark size={20} strokeWidth={1.75} aria-hidden="true" />
     <span class="icon-label" data-label="Shortcuts">Shortcuts</span>
   </button>
-  <span class="nav-spacer"></span>
-  <div class="add-with-reminder">
-    {#if missingWeighIn}
-      <a
-        class="weigh-in-reminder"
-        href="/weight/new"
-        aria-label="No weigh-in today. Add a weigh-in"
-        title="No weigh-in today — add a weigh-in">!</a
-      >
-    {/if}
-    <AddMenu date={selectedDate} />
-  </div>
 </nav>
 <button
   class="nav-toggle"
@@ -206,30 +214,58 @@
       display: inline-flex;
     }
   }
-  .add-with-reminder,
   .goals-with-reminder {
     position: relative;
   }
+  /* Phones anchor the Add menu to the whole bar so it can open centred. */
+  .add-with-reminder {
+    position: static;
+  }
+  @media (min-width: 900px) {
+    .add-with-reminder {
+      position: relative;
+    }
+  }
   .weekly-reminder {
-    background: #2463a2;
+    background: var(--info);
   }
   .weigh-in-reminder {
-    background: #234b3b;
+    background: var(--accent);
   }
   .weigh-in-reminder,
   .weekly-reminder {
     position: absolute;
-    top: -0.65rem;
-    right: 0;
+    top: 0.1rem;
+    right: 0.35rem;
     z-index: 1;
     display: grid;
     place-items: center;
-    width: 1.25rem;
-    height: 1.25rem;
+    width: 1.2rem;
+    height: 1.2rem;
     border-radius: 50%;
-    color: white;
+    box-shadow: 0 0 0 2px var(--surface);
+    color: var(--on-accent);
     font-weight: 700;
-    font-size: 0.9rem;
+    font-size: 0.75rem;
     text-decoration: none;
+  }
+  /* Mobile: the Add button is centred in the bar, so is its badge. */
+  @media (max-width: 899.98px) {
+    .weigh-in-reminder {
+      top: -1rem;
+      left: calc(50% + 0.75rem);
+      right: auto;
+    }
+  }
+  @media (min-width: 900px) {
+    .weekly-reminder {
+      top: 50%;
+      right: 0.6rem;
+      transform: translateY(-50%);
+    }
+    .weigh-in-reminder {
+      top: 0.1rem;
+      right: -0.4rem;
+    }
   }
 </style>

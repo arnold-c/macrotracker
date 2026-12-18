@@ -52,7 +52,8 @@
   // The selected day lives in the diary, not the URL, so day keys are handled here.
   function dayKey(event: KeyboardEvent) {
     const direction = arrowDirection(event);
-    const today = acceptsShortcut(event) && event.key.toUpperCase() === todayKey;
+    const today =
+      acceptsShortcut(event) && event.key.toUpperCase() === todayKey;
     if (!direction && !today) return;
     event.preventDefault();
     onSelect(direction ? moveDay(date, direction) : localDay(new Date()));
@@ -166,34 +167,65 @@
   header {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: 0.35rem;
+  }
+  nav {
+    margin: 0 0 0.5rem;
   }
   nav > button {
     flex: none;
     display: grid;
     place-items: center;
-    padding: 0.4rem;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink-soft);
+    box-shadow: var(--shadow-sm);
+  }
+  nav > button:hover {
+    color: var(--ink);
+    background: var(--surface-2);
   }
   .week {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     flex: 1;
     min-width: 0;
-    gap: 0.25rem;
+    gap: 0.35rem;
   }
   button {
-    border-radius: 0;
     color: var(--ink);
   }
   .week button,
   .grid button {
     min-width: 0;
-    padding: 0.4rem 0.1rem;
-    font-family: var(--font-serif);
-    font-size: 1.6rem;
-    border: 1px solid transparent;
+    border: 0;
+    border-radius: 14px;
     background: transparent;
-    transition: background 160ms ease-out;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    transition:
+      background-color 180ms ease-out,
+      color 180ms ease-out,
+      box-shadow 180ms ease-out;
+  }
+  .week button {
+    display: grid;
+    justify-items: center;
+    gap: 0.15rem;
+    padding: 0.5rem 0.1rem 0.55rem;
+    font-size: 1.15rem;
+    line-height: 1.1;
+  }
+  .grid button {
+    aspect-ratio: 1;
+    padding: 0;
+    font-size: 0.95rem;
+    border-radius: 999px;
   }
   .week button:hover,
   .grid button:hover {
@@ -201,92 +233,105 @@
   }
   .week small {
     display: block;
-    font-family: var(--font-sans);
-    font-size: 0.7rem;
-    letter-spacing: 0.1em;
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     overflow-wrap: anywhere;
   }
   @media (max-width: 480px) {
     nav {
-      gap: 0.1rem;
+      gap: 0.15rem;
     }
     nav > button {
-      font-size: 1.5rem;
+      width: 2.1rem;
+      height: 2.1rem;
+    }
+    .week {
+      gap: 0.15rem;
     }
     .week button {
-      font-size: 1.15rem;
+      font-size: 1rem;
       min-height: 2.75rem;
+      border-radius: 12px;
     }
     .week small {
-      font-size: 0.75rem;
+      font-size: 0.6rem;
+      letter-spacing: 0.02em;
     }
   }
   .grid {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
-    gap: 0.2rem;
+    gap: 0.3rem;
     text-align: center;
   }
-  .week button,
-  .grid button {
-    font-weight: 700;
-  }
-  /* Days are coloured by calories against target; logged days without a target use neutral grey. */
+  /* Days are tinted by calories against target; logged days without a target use neutral grey. */
   [data-tone='deficit'] {
-    --tone-color: #c4d9ef;
+    --tone-color: var(--tone-deficit);
   }
   [data-tone='on-target'] {
-    --tone-color: #cfe3d3;
+    --tone-color: var(--tone-on-target);
   }
   [data-tone='mild-surplus'] {
-    --tone-color: #f4e3a0;
+    --tone-color: var(--tone-mild-surplus);
   }
   [data-tone='surplus'] {
-    --tone-color: #eab3b3;
+    --tone-color: var(--tone-surplus);
   }
   [data-tone] {
-    background: var(--tone-color) !important;
+    background: color-mix(
+      in srgb,
+      var(--tone-color) 18%,
+      transparent
+    ) !important;
   }
   .logged {
-    background: #e4e1d8 !important;
+    background: var(--surface-3) !important;
   }
+  /* Today is ringed so it stays visible on top of any tint. */
   .today {
-    background: #f9dce4 !important;
-  }
-  /* Today stays pink; its band shows along the bottom edge. */
-  .today[data-tone] {
-    box-shadow: inset 0 -5px 0 var(--tone-color);
+    box-shadow: inset 0 0 0 2px var(--accent);
   }
   .week button.selected,
   .grid button.selected {
-    background: var(--ink) !important;
-    color: var(--paper);
+    background: var(--accent) !important;
+    color: var(--on-accent);
+    box-shadow: none;
   }
   .selected small {
-    color: var(--paper);
+    color: var(--on-accent);
   }
   .key {
     display: inline-block;
     width: 0.8rem;
     height: 0.8rem;
-    margin: 0 0.25rem 0 0.5rem;
+    margin: 0 0.25rem 0 0.6rem;
+    border-radius: 999px;
     vertical-align: middle;
   }
   .key[data-tone] {
-    background: var(--tone-color);
+    background: color-mix(
+      in srgb,
+      var(--tone-color) 45%,
+      transparent
+    ) !important;
   }
   .key.logged {
-    background: #e4e1d8;
+    background: var(--surface-3);
   }
   .key.today {
-    background: #f9dce4;
+    background: transparent;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .legend {
+    line-height: 2;
   }
   .jump {
     display: flex;
     flex-wrap: wrap;
     align-items: end;
-    gap: 1rem;
+    gap: 0.75rem;
   }
   .jump label {
     flex: 1;
@@ -294,41 +339,44 @@
   }
   .jump-today,
   .close {
-    border: 1px solid var(--ink);
-    background: transparent;
-    padding: 0.6rem 1rem;
+    padding: 0.65rem 1.1rem;
     margin-bottom: 1rem;
-    font-size: 0.8rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    transition: background 160ms ease-out;
+    font-size: 0.9rem;
+    font-weight: 600;
   }
   .jump-today {
-    background: var(--ink);
-    color: var(--paper);
+    border: 1px solid transparent;
+    background: var(--accent);
+    color: var(--on-accent);
   }
   .jump-today:hover {
-    background: var(--ink-hover);
+    background: var(--accent-hover);
   }
   .close {
-    border-color: var(--hairline-strong);
     margin-bottom: 0;
   }
-  .close:hover {
-    background: var(--tint);
-  }
   .grid small {
-    font-size: 0.7rem;
-    letter-spacing: 0.1em;
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
+    color: var(--ink-faint);
     padding: 0.25rem 0;
   }
   section header strong {
-    font-family: var(--font-serif);
-    font-size: 1.5rem;
+    font-size: 1.15rem;
+    letter-spacing: -0.02em;
   }
   header {
     justify-content: space-between;
     margin-bottom: 0.75rem;
+  }
+  header button {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border-radius: 999px;
   }
 </style>

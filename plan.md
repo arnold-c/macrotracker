@@ -21,7 +21,9 @@ decisions in `docs/adr/`.
 - Days follow the phone's local date and time zone (midnight boundary).
 - Web app first (mobile-first, installable), over Tailscale HTTPS.
 - Multiple password accounts and independent food/recipe sharing; passkeys later.
-- Later: Tauri iOS app, iPhone widgets and offline logging.
+- Tauri apps for macOS and Android (iOS and iPhone widgets later) over
+  the hosted web app; opt-in offline logging later (ADR 0011,
+  `plan-tauri.md`).
 
 Out of scope for now: quick add, exercise tracking, social features.
 
@@ -35,7 +37,8 @@ crates/db/            SQLite schema, migrations, queries (rusqlite)
 crates/server/        axum HTTP API, AI adapters, serves web/build
 crates/import/        CLI: USDA FDC, CNF, MacroFactor CSV importers
 web/                  SvelteKit + TypeScript, adapter-static
-apps/ios/             later: Tauri 2 shell + WidgetKit extension
+apps/tauri/           Tauri 2 shell (own Cargo workspace); later
+                      WidgetKit extension
 data/                 raw downloads and exports (gitignored)
 ```
 
@@ -71,7 +74,7 @@ data/                 raw downloads and exports (gitignored)
   See `docs/simplification-inventory.md` and `docs/report-date-policy.md`.
 - **Frontend**: SvelteKit, mobile-first; barcode scanning via
   `zxing-wasm` (Safari lacks `BarcodeDetector`); Tauri's barcode
-  plugin replaces it in the iOS app.
+  plugin replaces it in the Android and iOS apps.
 - **AI** (ADR 0006): user-supplied key for OpenAI, Anthropic, Gemini or
   OpenRouter, held in server config. One `AiProvider` interface with
   OpenAI-compatible, Anthropic and Gemini adapters (evaluate the
@@ -317,8 +320,9 @@ configurable):
 - [x] Add/change/remove a saved recipe's reference URL independently of its
       original import source, ingredients, nutrition and diary history.
 
-### 7. iOS
-- [ ] Tauri 2 iOS shell, native barcode scanner.
+### 7. Native apps (`plan-tauri.md`)
+- [ ] Tauri 2 shell for macOS and Android, native barcode scanner.
+- [ ] Tauri 2 iOS shell.
 - [ ] WidgetKit widget (today's calories/macros, trend weight).
 
 ### 8. Additional users and later work
@@ -334,7 +338,7 @@ configurable):
       no usage history. Repeated shares skip with warnings; cookbook photos
       require explicit inclusion. `docs/sharing.md`, ADR 0010.
 - [ ] Passkeys; published catalogue later.
-- [ ] Offline logging and sync.
+- [ ] Opt-in offline logging and sync in the app (ADR 0011).
 
 ## Food data spike (results)
 
@@ -793,3 +797,20 @@ week**; support that as well as kg/week.
     - also get ride of the text in the diary summary box that says "Today’s log is provisional; it will count after today."
     - Mark day incomplete is offered for today and past days with entries;
       the marker persists so today stays excluded once it is in the past.
+- [x] Redesign the UI to look modern and sleek, with a light/dark toggle
+    - Rounded design system with semantic colour tokens (`web/src/app.css`):
+      Inter with optical sizing, orange accent, pill tabs and chips, a
+      branded desktop sidebar and a floating phone tab bar with a centred Add.
+    - Diary calories show as an arch gauge beside the macro bars, with the
+      figure in its opening, sized to stay clear of the arch; each hour is
+      a card.
+    - Sun/moon toggle in the Settings header and Settings → Appearance (Light, Dark,
+      System), saved per device and applied before first paint.
+    - Custom colour schemes: duplicate a built-in light or dark scheme, edit
+      its base colours (surfaces, accent, status, macros, calorie tones,
+      charts) and choose which scheme each mode uses. Saved to the account
+      (`preferences.colour_schemes`, included in backups) and shared across
+      devices, with a local copy for first paint; the Light/Dark/System
+      choice stays per device. Tints and focus rings derive from base
+      colours in CSS. Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z undo/redo edits.
+- [ ] Swipe actions on phone diary rows (later).

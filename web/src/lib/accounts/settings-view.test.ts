@@ -45,6 +45,22 @@ it('allows the legacy own-account restore URL without administrative access', ()
   expect(body).toContain('Restore JSON backup');
   expect(body).not.toContain('Administrator access is required.');
 });
+it('offers light/dark mode and colour scheme editing under Appearance', () => {
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const body = view('/settings/appearance', false);
+  expect(body).toContain('aria-label="Appearance"');
+  expect(body).toContain('Light mode uses');
+  expect(body).toContain('Dark mode uses');
+  expect(body).toContain('Default light');
+  expect(body).toContain('Default dark');
+  expect(body).toContain('Duplicate');
+  // The light/dark toggle lives in the Settings header.
+  expect(body).toContain('theme-toggle');
+  // Device-local: nothing is loaded from the server.
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it('keeps personal import available without administrative UI', () => {
   const body = view('/settings/import', false);
   expect(body).toContain('Import MacroFactor history');

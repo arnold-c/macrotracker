@@ -149,32 +149,37 @@
     min-height: 2.75rem;
     padding: 0.5rem 0.75rem;
     border: 1px solid var(--hairline-strong);
-    border-radius: var(--radius);
+    border-radius: var(--radius-pill);
     background: var(--surface);
     color: var(--ink);
     font-size: 0.85rem;
+    font-weight: 500;
     text-decoration: none;
     white-space: nowrap;
+    box-shadow: var(--shadow-sm);
   }
   .add-food-action:hover:not(:disabled),
   .add-food-action:focus-visible {
-    background: var(--tint);
-    border-color: var(--ink);
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent-ink);
   }
   .log-queued {
     position: relative;
-    background: var(--ink);
-    border-color: var(--ink);
-    color: var(--paper);
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--on-accent);
   }
   .log-queued:hover:not(:disabled) {
-    background: var(--ink-hover);
+    background: var(--accent-hover);
+    color: var(--on-accent);
   }
   .queued-count {
     min-width: 1.25rem;
     padding: 0 0.3rem;
-    background: var(--paper);
-    color: var(--ink);
+    border-radius: var(--radius-pill);
+    background: var(--on-accent);
+    color: var(--accent-ink);
     font-size: 0.75rem;
     font-weight: 700;
     text-align: center;
@@ -204,7 +209,7 @@
       position: absolute;
       top: -0.5rem;
       right: -0.5rem;
-      border: 1px solid var(--ink);
+      border: 1px solid var(--accent);
     }
     .more-toggle {
       display: inline-flex;
@@ -219,17 +224,20 @@
       flex-wrap: nowrap;
       gap: 0;
       padding: 0.35rem;
-      border: 1px solid var(--hairline-strong);
-      background: var(--surface);
-      box-shadow: 0 0.5rem 1.5rem rgb(15 42 26 / 0.12);
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius);
+      background: var(--raised);
+      box-shadow: var(--shadow-pop);
     }
     .more-options:not(.open) {
       display: none;
     }
     .more-options .add-food-action {
       border: 0;
+      border-radius: var(--radius-sm);
       padding: 0.7rem;
       font-size: 1rem;
+      box-shadow: none;
     }
   }
 </style>

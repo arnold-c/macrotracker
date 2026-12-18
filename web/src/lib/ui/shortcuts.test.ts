@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchShortcut, chartRanges, helpKey, shortcutKeysFor, shortcutsFor, todayKey } from './shortcuts';
+import { matchChord, matchShortcut, chartRanges, helpKey, shortcutKeysFor, shortcutsFor, todayKey } from './shortcuts';
 import calendar from '../diary/DiaryCalendar.svelte?raw';
 
 const go = (keys: string, path: string, date = '') =>
@@ -65,6 +65,30 @@ describe('go-to sequences', () => {
   });
   it('drops unknown sequences', () => {
     expect(go('g x', '/diary')).toBeNull();
+  });
+});
+
+describe('⌘/Ctrl chords', () => {
+  const press = (key: string, modifiers: { metaKey?: boolean; ctrlKey?: boolean; isComposing?: boolean } = {}) =>
+    matchChord({ key, metaKey: false, ctrlKey: false, isComposing: false, ...modifiers });
+  it('opens Settings with ⌘ or Ctrl comma, as in native Mac apps', () => {
+    expect(press(',', { metaKey: true })).toEqual({ href: '/settings' });
+    expect(press(',', { ctrlKey: true })).toEqual({ href: '/settings' });
+  });
+  it('toggles the command palette with ⌘ or Ctrl K', () => {
+    expect(press('k', { metaKey: true })).toBe('palette');
+    expect(press('K', { ctrlKey: true })).toBe('palette');
+  });
+  it('ignores plain keys, composition and other chords', () => {
+    expect(press(',')).toBeNull();
+    expect(press(',', { metaKey: true, isComposing: true })).toBeNull();
+    expect(press('s', { metaKey: true })).toBeNull();
+  });
+  it('lists the Settings chord in the help', () => {
+    const labels = shortcutsFor('/diary')
+      .find((group) => group.title === 'Anywhere')
+      ?.shortcuts.map((entry) => `${entry.keys.join(' ')}: ${entry.label}`);
+    expect(labels).toContain('\u2318/Ctrl ,: Settings');
   });
 });
 

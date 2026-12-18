@@ -28,7 +28,7 @@
   }
 </script>
 
-<svelte:head><title>Scan barcode · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Scan barcode · Macro Tracker</title></svelte:head>
 <main>
   <AppHeader title="Scan barcode" {date} />
   {#if !replaceId}<DiaryDateTime bind:date showTime={false} />{/if}

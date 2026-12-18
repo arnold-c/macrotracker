@@ -13,7 +13,7 @@ fn client() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
             .user_agent(
-                "FitnessTracker/0.1 (self-hosted food diary; contact: server administrator)",
+                "MacroTracker/0.1 (self-hosted food diary; contact: server administrator)",
             )
             .timeout(Duration::from_secs(8))
             .build()

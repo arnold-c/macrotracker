@@ -122,10 +122,67 @@ pub fn set_diary_hour_range(conn: &Connection, user_id: &str, start: u8, end: u8
     Ok(())
 }
 
+/// Largest colour-scheme document accepted, in bytes of JSON text.
+pub const MAX_COLOUR_SCHEMES_BYTES: usize = 65_536;
+
+/// The web app's colour schemes as stored JSON text, if any were saved.
+pub fn colour_schemes(conn: &Connection, user_id: &str) -> Result<Option<String>> {
+    Ok(conn
+        .query_row(
+            "SELECT colour_schemes FROM preferences WHERE user_id=?1 AND deleted_at IS NULL",
+            [user_id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .flatten())
+}
+
+pub fn set_colour_schemes(conn: &Connection, user_id: &str, json: &str) -> Result<()> {
+    if json.len() > MAX_COLOUR_SCHEMES_BYTES {
+        return Err(Error::InvalidParameterName("colour_schemes".into()));
+    }
+    conn.execute(
+        "INSERT INTO preferences(user_id,weight_unit,colour_schemes) VALUES (?1,'kg',?2)
+         ON CONFLICT(user_id) DO UPDATE SET colour_schemes=excluded.colour_schemes,
+         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),deleted_at=NULL",
+        params![user_id, json],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::open_in_memory;
+
+    #[test]
+    fn colour_schemes_are_owner_scoped_and_preserve_other_preferences() {
+        let conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user'), ('other')", [])
+            .unwrap();
+        assert_eq!(colour_schemes(&conn, "user").unwrap(), None);
+        set_week_start(&conn, "user", "sunday").unwrap();
+        set_colour_schemes(&conn, "user", r#"{"custom":[]}"#).unwrap();
+        assert_eq!(
+            colour_schemes(&conn, "user").unwrap().as_deref(),
+            Some(r#"{"custom":[]}"#)
+        );
+        assert_eq!(colour_schemes(&conn, "other").unwrap(), None);
+        assert_eq!(week_start(&conn, "user").unwrap(), "sunday");
+        set_weight_unit(&conn, "user", WeightUnit::Pound).unwrap();
+        assert!(colour_schemes(&conn, "user").unwrap().is_some());
+    }
+
+    #[test]
+    fn colour_schemes_must_be_bounded_json() {
+        let conn = open_in_memory().unwrap();
+        conn.execute("INSERT INTO users(id) VALUES ('user')", [])
+            .unwrap();
+        assert!(set_colour_schemes(&conn, "user", "not json").is_err());
+        let huge = format!(r#"{{"x":"{}"}}"#, "a".repeat(MAX_COLOUR_SCHEMES_BYTES));
+        assert!(set_colour_schemes(&conn, "user", &huge).is_err());
+        assert_eq!(colour_schemes(&conn, "user").unwrap(), None);
+    }
 
     #[test]
     fn mobile_hours_are_independent_and_owner_scoped() {

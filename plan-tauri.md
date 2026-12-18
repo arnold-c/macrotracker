@@ -1,0 +1,41 @@
+# Plan: Tauri apps (macOS, Android; iOS later)
+
+Decision: ADR 0011. Setup and build steps: `docs/tauri-app.md`.
+
+## Stage 1 – connected shell (in progress)
+
+- [x] `apps/tauri/` crate in its own Cargo workspace; window opens the
+      server origin given by `TRACKER_APP_URL` (HTTPS, loopback HTTP only).
+- [x] `just` recipes for icons, desktop and Android builds; setup docs.
+- [x] Native barcode scanner on Android/iOS via
+      `tauri-plugin-barcode-scanner`, granted only to the server origin.
+- [x] Web scanner uses the native scanner when the shell advertises it,
+      otherwise `zxing-wasm`.
+- [ ] First build on the Mac: commit `apps/tauri/Cargo.lock`; run
+      `cargo test` in `apps/tauri/`.
+- [ ] Verify on macOS: login persists across restarts, web barcode and
+      label-scan cameras, recipe photo upload, CSV import/export downloads.
+- [ ] Verify on Android: same checks, plus the native scanner, the back
+      button and the camera permission prompt.
+- [ ] `android init` output: decide which generated files to commit and
+      set a release signing key (debug-signed APKs are fine for sideloading).
+
+## Stage 2 – shell polish
+
+- [ ] Open other origins (recipe sources, Open Food Facts) in the system
+      browser instead of the app window.
+- [ ] A local "cannot reach server" page with retry, instead of the
+      webview's error page.
+- [ ] Downloads (exports, backups) save to a user-visible folder.
+
+## Stage 3 – iOS and widgets (plan milestone 7)
+
+- [ ] iOS target with the same shell; WidgetKit extension reading
+      `GET /api/v1/summary/today`.
+
+## Stage 4 – opt-in offline mode (needs its own ADR)
+
+- [ ] Choose a mode in the app: Connected (default) or Offline.
+- [ ] Bundle the UI; device-scoped authentication for sync.
+- [ ] Local SQLite through `tracker-db`; sync protocol and conflict policy
+      on the ADR 0004 schema; decide whether the server database changes.

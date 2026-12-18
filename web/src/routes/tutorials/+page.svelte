@@ -4,7 +4,7 @@
   let topic = $derived(page.params.topic);
 </script>
 
-<svelte:head><title>Tutorials · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Tutorials · Macro Tracker</title></svelte:head>
 <main>
   <AppHeader title="Tutorials" />
   <nav class="report-tabs" aria-label="Tutorial topics">

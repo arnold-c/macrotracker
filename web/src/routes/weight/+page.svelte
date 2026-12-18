@@ -153,7 +153,7 @@
   let chartSeries = $derived([
     {
       label: 'Scale weight',
-      color: '#607f99',
+      color: reportColors.scale,
       background: true,
       markers: true,
       points: weighIns.map((p) => ({
@@ -179,13 +179,11 @@
   ]);
 </script>
 
-<svelte:head><title>Weight · Fitness Tracker</title></svelte:head>
+<svelte:head><title>Weight · Macro Tracker</title></svelte:head>
 <main>
-  <AppHeader title="Weight" />
-  <ProgressTabs current="weight" />
+  <AppHeader title="Weight"><ProgressTabs current="weight" /></AppHeader>
   {#if error && !editing}<p role="alert" class="error">{error}</p>{/if}
   <section aria-label="Weight trend">
-    <h2>Weight over time</h2>
     {#if trend.length}
       <TimeChart
         {...chartOptions}

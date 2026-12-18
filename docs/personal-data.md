@@ -71,8 +71,9 @@ and time zone, program start date, saved-target week, etc.), not guesses from
 food names. Two independently created manual diary entries with different IDs
 are not automatically treated as duplicates merely because their times match.
 
-Both `fitness-tracker-personal-data-v1` exports and original-owner JSON recovery
-backups can be selected for personal import. Old files that omitted required
+Both `macro-tracker-personal-data-v1` exports and original-owner JSON recovery
+backups can be selected for personal import, including files written before
+the Macro Tracker rename (`fitness-tracker-*-v1` tags). Old files that omitted required
 catalogue dependencies fail safely; create a new export instead. Files must
 match the current schema or its supported additive legacy upgrades. Limit:
 512 MiB and five million source rows; recipe graphs must be acyclic and bounded

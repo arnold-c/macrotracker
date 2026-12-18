@@ -5,6 +5,7 @@ export const load: PageLoad = ({ params }) => {
   if (
     ![
       'user',
+      'appearance',
       'ai',
       'accounts',
       'export',
