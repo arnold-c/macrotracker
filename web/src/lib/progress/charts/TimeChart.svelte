@@ -11,6 +11,7 @@
   import { localDay } from '$lib/api';
   import { ArrowRight, CalendarRange } from '@lucide/svelte';
   import { dismissOnOutsidePress } from '$lib/ui/add-menu';
+  import DateRangePicker from './DateRangePicker.svelte';
   import { visiblePrograms, type ProgramSpan } from '$lib/progress/programs';
   import { wheelZoomScale } from '$lib/progress/charts/chart-window';
   import { pointRuns, withNeighbours } from '$lib/progress/charts/chart-lines';
@@ -149,10 +150,10 @@
     };
   });
   let datePicker: HTMLDetailsElement;
+  let pickerOpen = $state(false);
   /** The newest date a chart can end on: the program end or today. */
   const latest = $derived(endDate ?? today);
   const setEnd = interaction.setEnd;
-  const setStart = interaction.setStart;
   const setRange = interaction.setRange;
   const navigate = interaction.navigate;
   const hovered = $derived(interaction.hovered);
@@ -482,10 +483,22 @@
   onpointerdown={(event) => dismissOnOutsidePress(datePicker, event.target)}
 />
 <div class="time-chart" bind:this={chartElement}>
-  <!-- Phones: actions sit top right, presets fill the next line. -->
+  <!-- One line on every screen: presets, then the date picker and Today. -->
   <div class="chart-toolbar">
+    <div class="range-presets" role="group" aria-label="Chart date range">
+      {#each ranges as option}<button
+          type="button"
+          class:active={range === option}
+          aria-pressed={range === option}
+          onclick={() => setRange(option)}>{option}</button
+        >{/each}
+    </div>
     <div class="chart-toolbar-actions">
-      <details class="date-picker" bind:this={datePicker}>
+      <details
+        class="date-picker"
+        bind:this={datePicker}
+        ontoggle={(event) => (pickerOpen = event.currentTarget.open)}
+      >
         <summary
           class="icon-button"
           class:active={range === 'Custom'}
@@ -493,27 +506,21 @@
           title="Choose start and end dates"
           ><CalendarRange size={18} strokeWidth={1.75} aria-hidden="true" /></summary
         >
-        <div class="date-picker-panel">
-          <label
-            >Start date <input
-              type="date"
-              min={earliest}
-              max={format(windowEnd - dayMs)}
-              disabled={earliest >= end}
-              value={start < earliest ? earliest : start}
-              onchange={(event) => setStart(event.currentTarget.value)}
-            /></label
-          >
-          <label
-            >End date <input
-              type="date"
+        <!-- Rendered only while open, so it reopens on the chart's dates. -->
+        {#if pickerOpen}
+          <div class="date-picker-panel">
+            <DateRangePicker
+              start={start < earliest ? earliest : start}
+              {end}
               min={earliest}
               max={latest}
-              value={end}
-              onchange={(event) => setEnd(event.currentTarget.value)}
-            /></label
-          >
-        </div>
+              onSelect={(from, to) => {
+                interaction.setPeriod(from, to);
+                datePicker.open = false;
+              }}
+            />
+          </div>
+        {/if}
       </details>
       <button
         type="button"
@@ -529,14 +536,6 @@
           aria-hidden="true"
         /></button
       >
-    </div>
-    <div class="range-presets" role="group" aria-label="Chart date range">
-      {#each ranges as option}<button
-          type="button"
-          class:active={range === option}
-          aria-pressed={range === option}
-          onclick={() => setRange(option)}>{option}</button
-        >{/each}
     </div>
   </div>
   {#if range !== 'All time'}

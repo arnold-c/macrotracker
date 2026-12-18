@@ -164,6 +164,21 @@ export function createChartInteraction(options: Options) {
       range = 'Custom';
       hovered = null;
     },
+    /** Show an exact period, e.g. two dates picked in a calendar (either order).
+     * Dates outside the data or program are clamped; a single day is ignored. */
+    setPeriod(start: string, end: string) {
+      if (!validEnd(start) || !validEnd(end)) return;
+      const [from, to] = start <= end ? [start, end] : [end, start];
+      const limit = options.endDate();
+      const last = limit && to > limit ? limit : to;
+      const first = from < earliest() ? earliest() : from;
+      if (first >= last) return;
+      selectedEnd = last;
+      offset = 0;
+      customWindow = { start: timestamp(first), end: timestamp(last) };
+      range = 'Custom';
+      hovered = null;
+    },
     hasPointer(id: number) { return pointers.has(id); },
     pointerDown(id: number, x: number) {
       pointers.set(id, x);

@@ -19,12 +19,25 @@ it('offers every preset, including All time, on one unwrapped line', () => {
 
 it('picks start and end dates together from one calendar control', () => {
   const picker = chart.slice(
-    chart.indexOf('<details class="date-picker"'),
+    chart.indexOf('class="date-picker"'),
     chart.indexOf('</details>'),
   );
   expect(picker).toContain('<CalendarRange');
-  expect(picker).toContain('setStart(event.currentTarget.value)');
-  expect(picker).toContain('setEnd(event.currentTarget.value)');
+  expect(picker).toContain('<DateRangePicker');
+  expect(picker).toContain('interaction.setPeriod(from, to)');
+  expect(picker).not.toContain('type="date"');
+});
+
+it('keeps presets, the calendar and Today on one line', () => {
+  const toolbar = chart.slice(
+    chart.indexOf('<div class="chart-toolbar">'),
+    chart.indexOf('class="range-controls chart-step"'),
+  );
+  expect(toolbar.indexOf('class="range-presets"')).toBeLessThan(
+    toolbar.indexOf('class="chart-toolbar-actions"'),
+  );
+  const rule = styles.match(/\n\.chart-toolbar \{([^}]+)\}/)?.[1];
+  expect(rule).toContain('flex-wrap: nowrap');
 });
 
 it('greys out the Today jump when the chart already ends there', () => {
