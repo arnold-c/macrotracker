@@ -1,0 +1,23 @@
+[package]
+name = "tracker-app"
+version = "0.1.0"
+description = "Tauri shell for the Fitness Tracker web app"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# Own workspace: Tauri's dependency tree stays out of the server's lockfile
+# and `cargo test` at the repository root (ADR 0011).
+[workspace]
+
+[lib]
+# The `_lib` suffix avoids a name clash with the binary on Windows; mobile
+# targets need the static and dynamic library types.
+name = "tracker_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

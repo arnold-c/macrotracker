@@ -4,7 +4,7 @@ Decision: ADR 0011. Setup and build steps: `docs/tauri-app.md`.
 
 ## Stage 1 – connected shell (in progress)
 
-- [ ] `apps/tauri/` crate in its own Cargo workspace; window opens the
+- [x] `apps/tauri/` crate in its own Cargo workspace; window opens the
       server origin given by `TRACKER_APP_URL` (HTTPS, loopback HTTP only).
 - [ ] `just` recipes for icons, desktop and Android builds; setup docs.
 - [ ] Native barcode scanner on Android/iOS via
