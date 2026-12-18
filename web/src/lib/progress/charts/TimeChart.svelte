@@ -506,7 +506,8 @@
           title="Choose start and end dates"
           ><CalendarRange size={18} strokeWidth={1.75} aria-hidden="true" /></summary
         >
-        <!-- Rendered only while open, so it reopens on the chart's dates. -->
+        <!-- Rendered only while open, so it reopens on the chart's dates.
+             It stays open after a change so either end can be adjusted. -->
         {#if pickerOpen}
           <div class="date-picker-panel">
             <DateRangePicker
@@ -514,10 +515,8 @@
               {end}
               min={earliest}
               max={latest}
-              onSelect={(from, to) => {
-                interaction.setPeriod(from, to);
-                datePicker.open = false;
-              }}
+              onSelect={(from, to) => interaction.setPeriod(from, to)}
+              onDone={() => (datePicker.open = false)}
             />
           </div>
         {/if}

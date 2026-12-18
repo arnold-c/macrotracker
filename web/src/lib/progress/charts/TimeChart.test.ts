@@ -26,6 +26,11 @@ it('picks start and end dates together from one calendar control', () => {
   expect(picker).toContain('<DateRangePicker');
   expect(picker).toContain('interaction.setPeriod(from, to)');
   expect(picker).not.toContain('type="date"');
+  // It stays open after a change; Done (or tapping outside) closes it.
+  expect(picker).toContain('onDone={() => (datePicker.open = false)}');
+  expect(
+    picker.slice(picker.indexOf('onSelect'), picker.indexOf('onDone')),
+  ).not.toContain('open = false');
 });
 
 it('keeps presets, the calendar and Today on one line', () => {
