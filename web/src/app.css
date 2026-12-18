@@ -22,14 +22,14 @@
   --hairline-strong: #d0d4dc;
 
   /* Brand */
-  --accent: #ea580c;
-  --accent-hover: #c2410c;
-  --accent-soft: #fff1e6;
-  --accent-ink: #b93d0a;
+  --accent: #c2410c;
+  --accent-hover: #9a3412;
+  --accent-soft: #fdeee4;
+  --accent-ink: #9a3412;
   --on-accent: #ffffff;
-  --accent-glow: rgb(234 88 12 / 0.45);
-  --tint: rgb(234 88 12 / 0.07);
-  --focus-ring: 0 0 0 3px rgb(234 88 12 / 0.3);
+  --accent-glow: rgb(194 65 12 / 0.45);
+  --tint: rgb(194 65 12 / 0.07);
+  --focus-ring: 0 0 0 3px rgb(194 65 12 / 0.3);
 
   /* Status */
   --danger: #e03e45;
@@ -118,14 +118,14 @@
   --hairline: #242832;
   --hairline-strong: #363b47;
 
-  --accent: #ff8a3d;
-  --accent-hover: #ffa366;
-  --accent-soft: rgb(255 138 61 / 0.16);
-  --accent-ink: #ffb27a;
+  --accent: #e8651c;
+  --accent-hover: #f27a33;
+  --accent-soft: rgb(232 101 28 / 0.16);
+  --accent-ink: #ff9a5c;
   --on-accent: #1a0c03;
-  --accent-glow: rgb(255 138 61 / 0.35);
-  --tint: rgb(255 138 61 / 0.09);
-  --focus-ring: 0 0 0 3px rgb(255 138 61 / 0.4);
+  --accent-glow: rgb(232 101 28 / 0.35);
+  --tint: rgb(232 101 28 / 0.09);
+  --focus-ring: 0 0 0 3px rgb(232 101 28 / 0.4);
 
   --danger: #ff5c63;
   --danger-hover: #ff7a80;

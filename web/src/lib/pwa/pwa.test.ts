@@ -40,7 +40,7 @@ describe('iconPng', () => {
     expect(new TextDecoder().decode(png.subarray(-8, -4))).toBe('IEND');
   });
   it('fills the corners for maskable launchers and draws a centred glyph', () => {
-    expect(iconColour(512, 0, 0)).toEqual([0xea, 0x58, 0x0c]);
+    expect(iconColour(512, 0, 0)).toEqual([0xc2, 0x41, 0x0c]);
     expect(iconColour(512, 255, 255)).toEqual([0x10, 0x13, 0x1a]);
     expect(iconColour(512, 256, 256 - 0.26 * 512)).toEqual([0xff, 0xff, 0xff]);
   });
