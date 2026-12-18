@@ -1,0 +1,91 @@
+# Tauri app (macOS and Android)
+
+The app in `apps/tauri/` is a Tauri 2 shell. Its window opens your
+server's own HTTPS origin, so it signs in and behaves like the web app.
+On Android it adds the native barcode scanner (ADR 0011, `plan-tauri.md`).
+It needs the server to be reachable (Tailscale connected); there is no
+offline mode yet.
+
+Build on the Mac. The `just` recipes below run from the repository root.
+
+## One-time setup
+
+1. Rust via `rustup`, Xcode Command Line Tools (`xcode-select --install`)
+   and Node with Corepack (already needed for `web/`).
+2. The Tauri CLI: `cargo install tauri-cli --version "^2" --locked`.
+3. For Android:
+   - Install Android Studio. In **Settings → Languages & Frameworks →
+     Android SDK**, install an SDK Platform and, under SDK Tools, the
+     Android SDK Platform-Tools, Build-Tools, Command-line Tools and
+     NDK (Side by side).
+   - Add to your shell profile (paths are Android Studio's defaults):
+
+     ```sh
+     export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+     export ANDROID_HOME="$HOME/Library/Android/sdk"
+     export NDK_HOME="$ANDROID_HOME/ndk/$(ls -1 "$ANDROID_HOME/ndk" | tail -n 1)"
+     export PATH="$ANDROID_HOME/platform-tools:$PATH"
+     ```
+
+   - `rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`
+
+## Choose the server
+
+The server origin is compiled into the app. It must match the server's
+`TRACKER_AUTH_ORIGIN` exactly, or sign-in and saving fail the Origin check:
+
+```sh
+export TRACKER_APP_URL=https://fitness.example.com
+```
+
+Only HTTPS is accepted, except `http://localhost`, `127.0.0.1` or `[::1]`
+for a local development server (with `TRACKER_AUTH_ALLOW_HTTP=true` on
+the server). Changing servers means rebuilding.
+
+## macOS
+
+```sh
+just app_icons        # once, and when the icon changes
+just app_test
+just app_build_mac
+```
+
+The app and a `.dmg` are written under
+`apps/tauri/target/release/bundle/`. Drag **Fitness Tracker** into
+Applications. A locally built app is not quarantined, so Gatekeeper lets
+it open; a copy downloaded from elsewhere needs **System Settings →
+Privacy & Security → Open Anyway**. The app is unsigned and not notarized.
+
+`just app_dev` runs it without bundling.
+
+## Android
+
+1. On the phone, install Tailscale and sign in to your tailnet. Enable
+   **Developer options → USB debugging** and connect it by USB
+   (`adb devices` should list it).
+2. Build and install:
+
+   ```sh
+   just app_android_init   # once; creates apps/tauri/gen/android
+   just app_icons          # after init, so Android gets the icons
+   just app_android_build
+   just app_android_install
+   ```
+
+   Instead of `adb`, you can copy the `.apk` shown by the build to the
+   phone and open it, allowing installs from that app when asked.
+
+The APK is debug-signed, which is fine for sideloading onto your own
+phone. Each machine has its own debug key, so an APK built on another Mac
+cannot update this install without uninstalling first (which signs you
+out). A release signing key is a later step in `plan-tauri.md`.
+
+An emulator cannot reach the Mac's loopback server and Android blocks
+plain HTTP, so use the HTTPS server for emulator and phone testing.
+
+## What is generated, not committed
+
+`apps/tauri/icons/`, `apps/tauri/gen/schemas/` and `apps/tauri/target/`
+are ignored. Commit `apps/tauri/Cargo.lock` after the first build.
+Whether to commit `apps/tauri/gen/android/` is still open in
+`plan-tauri.md`.
