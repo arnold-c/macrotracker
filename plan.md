@@ -802,7 +802,8 @@ week**; support that as well as kg/week.
       Inter with optical sizing, orange accent, pill tabs and chips, a
       branded desktop sidebar and a floating phone tab bar with a centred Add.
     - Diary calories show as an arch gauge beside the macro bars, with the
-      figure in a solid box in its opening; each hour is a card.
+      figure in its opening, sized to stay clear of the arch; each hour is
+      a card.
     - Sun/moon toggle in the Settings header and Settings → Appearance (Light, Dark,
       System), saved per device and applied before first paint.
     - Custom colour schemes: duplicate a built-in light or dark scheme, edit

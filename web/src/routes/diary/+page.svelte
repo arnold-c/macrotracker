@@ -817,9 +817,10 @@
           stroke-dasharray={`${filled} 100`}
         />{/if}
     </svg>
-    <!-- A solid box keeps the figure readable inside the arch. -->
+    <!-- The figure sits in the arch's opening; its size shrinks with its
+         length so it never reaches the arch. -->
     <div class="arch-centre">
-      <div class="arch-box">
+      <div class="arch-box" style:--chars={show(dailyValues[0]).length}>
         <strong class="hero-number toned">{show(dailyValues[0])}</strong>
         <span class="arch-unit">
           <Flame size={12} strokeWidth={2.25} aria-hidden="true" />

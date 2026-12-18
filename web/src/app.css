@@ -1117,8 +1117,8 @@ input[type='date'] {
   gap: 1.5rem 2rem;
   margin: 0.75rem 0 0.5rem;
 }
-/* A half-circle gauge. The figure's box straddles the arch's opening: its
-   top half tucks inside, so the arch itself is never covered. */
+/* A half-circle gauge. The figure sits in the arch's opening and its label
+   just below; both stay clear of the stroke (see .arch-box sizing). */
 .calorie-arch {
   display: grid;
   justify-items: center;
@@ -1147,19 +1147,16 @@ input[type='date'] {
   text-align: center;
   color: var(--ink);
 }
-/* Opaque, so the figure is always legible. */
+/* The number's top sits 2.2rem above the arch's baseline, where the opening
+   is about 7.3rem wide, so it is capped at ~11rem / characters (digits are
+   ~0.6em) and can never reach the stroke. */
 .arch-box {
   display: grid;
   justify-items: center;
   gap: 0.1rem;
-  padding: 0.35rem 0.65rem 0.4rem;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm);
-  background: var(--raised);
-  box-shadow: var(--shadow-sm);
 }
 .arch-centre .hero-number {
-  font-size: 2rem;
+  font-size: min(2rem, calc(11rem / var(--chars, 4)));
 }
 .arch-centre .arch-unit {
   display: inline-flex;
@@ -1396,14 +1393,12 @@ input[type='date'] {
   .arch-centre {
     margin-top: -2rem;
   }
+  /* Scaled with the arch: the opening is ~5.8rem wide at the number's top. */
   .arch-centre .hero-number {
-    font-size: 1.6rem;
+    font-size: min(1.6rem, calc(8.5rem / var(--chars, 4)));
   }
   .arch-centre .arch-unit {
     font-size: 0.6rem;
-  }
-  .arch-box {
-    padding: 0.25rem 0.45rem 0.3rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
