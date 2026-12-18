@@ -7,7 +7,7 @@ Decision: ADR 0011. Setup and build steps: `docs/tauri-app.md`.
 - [x] `apps/tauri/` crate in its own Cargo workspace; window opens the
       server origin given by `TRACKER_APP_URL` (HTTPS, loopback HTTP only).
 - [x] `just` recipes for icons, desktop and Android builds; setup docs.
-- [ ] Native barcode scanner on Android/iOS via
+- [x] Native barcode scanner on Android/iOS via
       `tauri-plugin-barcode-scanner`, granted only to the server origin.
 - [ ] Web scanner uses the native scanner when the shell advertises it,
       otherwise `zxing-wasm`.
