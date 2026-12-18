@@ -22,14 +22,14 @@
   --hairline-strong: #d0d4dc;
 
   /* Brand */
-  --accent: #5b4cf0;
-  --accent-hover: #4a3bd9;
-  --accent-soft: #edebfe;
-  --accent-ink: #4334c4;
+  --accent: #ea580c;
+  --accent-hover: #c2410c;
+  --accent-soft: #fff1e6;
+  --accent-ink: #b93d0a;
   --on-accent: #ffffff;
-  --accent-glow: rgb(91 76 240 / 0.5);
-  --tint: rgb(91 76 240 / 0.07);
-  --focus-ring: 0 0 0 3px rgb(91 76 240 / 0.3);
+  --accent-glow: rgb(234 88 12 / 0.45);
+  --tint: rgb(234 88 12 / 0.07);
+  --focus-ring: 0 0 0 3px rgb(234 88 12 / 0.3);
 
   /* Status */
   --danger: #e03e45;
@@ -47,7 +47,7 @@
   /* Nutrition */
   --macro-energy: var(--accent);
   --macro-protein: #e5484d;
-  --macro-carbs: #e09400;
+  --macro-carbs: #d9a400;
   --macro-fat: #12a594;
 
   /* Calories against target, shared by the calendar and diary overview */
@@ -57,7 +57,7 @@
   --tone-surplus: #e5484d;
 
   /* Charts */
-  --chart-weight: var(--accent);
+  --chart-weight: #16a34a;
   --chart-scale: #8b93a7;
   --chart-expenditure: #f2711c;
   --chart-intake: #a855f7;
@@ -118,14 +118,14 @@
   --hairline: #242832;
   --hairline-strong: #363b47;
 
-  --accent: #8f85ff;
-  --accent-hover: #a69eff;
-  --accent-soft: rgb(143 133 255 / 0.16);
-  --accent-ink: #bdb7ff;
-  --on-accent: #0b0a1a;
-  --accent-glow: rgb(143 133 255 / 0.35);
-  --tint: rgb(143 133 255 / 0.09);
-  --focus-ring: 0 0 0 3px rgb(143 133 255 / 0.4);
+  --accent: #ff8a3d;
+  --accent-hover: #ffa366;
+  --accent-soft: rgb(255 138 61 / 0.16);
+  --accent-ink: #ffb27a;
+  --on-accent: #1a0c03;
+  --accent-glow: rgb(255 138 61 / 0.35);
+  --tint: rgb(255 138 61 / 0.09);
+  --focus-ring: 0 0 0 3px rgb(255 138 61 / 0.4);
 
   --danger: #ff5c63;
   --danger-hover: #ff7a80;
@@ -140,7 +140,7 @@
   --on-status: #0a0b0f;
 
   --macro-protein: #ff6b70;
-  --macro-carbs: #ffbf3c;
+  --macro-carbs: #ffd43b;
   --macro-fat: #2ed3b7;
 
   --tone-deficit: #4ea4ff;
@@ -148,6 +148,7 @@
   --tone-mild-surplus: #ffbf3c;
   --tone-surplus: #ff6b70;
 
+  --chart-weight: #4ade80;
   --chart-scale: #737b8c;
   --chart-expenditure: #ff8a3d;
   --chart-intake: #c58cff;
@@ -815,7 +816,7 @@ a.quiet:hover {
         var(--on-accent) 32% 44%,
         transparent 45%
       ),
-      linear-gradient(135deg, var(--accent), var(--chart-intake));
+      linear-gradient(135deg, var(--accent), var(--macro-carbs));
   }
   .brand-name {
     display: block;
@@ -949,8 +950,8 @@ a.quiet:hover {
 }
 .report-tabs a[aria-current='page'],
 .tabs button[aria-selected='true'] {
-  background: var(--raised);
-  color: var(--ink);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
   box-shadow: var(--shadow-sm);
 }

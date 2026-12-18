@@ -6,7 +6,7 @@ open-source AI tool landing page, DoubleZero, Veggy AI nutrition (Dribbble).
 
 Status: superseded. The editorial look below (square corners, Cormorant,
 dark green, no dark mode) was replaced by a rounded, modern design system:
-Inter with optical sizing, a violet accent, semantic colour tokens in
+Inter with optical sizing, an orange accent, semantic colour tokens in
 `web/src/app.css`, and light/dark themes chosen in the header or Settings →
 User (`web/src/lib/ui/theme.ts`). Layout decisions that still hold (sidebar /
 bottom bar, hidden-by-default row actions, drag and drop) are kept.

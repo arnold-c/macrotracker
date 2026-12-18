@@ -799,7 +799,7 @@ week**; support that as well as kg/week.
       the marker persists so today stays excluded once it is in the past.
 - [x] Redesign the UI to look modern and sleek, with a light/dark toggle
     - Rounded design system with semantic colour tokens (`web/src/app.css`):
-      Inter with optical sizing, violet accent, pill tabs and chips, a
+      Inter with optical sizing, orange accent, pill tabs and chips, a
       branded desktop sidebar and a floating phone tab bar with a centred Add.
     - Diary calories show as a ring beside the macro bars; each hour is a card.
     - Header sun/moon toggle and Settings → User → Appearance (Light, Dark,
