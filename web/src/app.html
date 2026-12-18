@@ -7,10 +7,12 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#f3f4f7" />
-    <!-- Apply the saved or system theme before first paint (see lib/ui/theme.ts). -->
+    <!-- Apply the saved or system theme and any custom colour scheme before
+         first paint (see lib/ui/theme.ts). -->
     <script>
       (function () {
         var saved = null;
+        var colours = null;
         try {
           saved = localStorage.getItem('theme');
         } catch (e) {}
@@ -18,11 +20,23 @@
           saved === 'dark' ||
           (saved !== 'light' &&
             matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-        if (dark)
-          document
-            .querySelector('meta[name="theme-color"]')
-            .setAttribute('content', '#0a0b0f');
+        var root = document.documentElement;
+        root.dataset.theme = dark ? 'dark' : 'light';
+        var chrome = dark ? '#0a0b0f' : '#f3f4f7';
+        try {
+          colours = JSON.parse(
+            localStorage.getItem('theme-colours-' + root.dataset.theme) ||
+              'null',
+          );
+        } catch (e) {}
+        if (colours)
+          for (var name in colours) {
+            root.style.setProperty(name, colours[name]);
+            if (name === '--bg') chrome = colours[name];
+          }
+        document
+          .querySelector('meta[name="theme-color"]')
+          .setAttribute('content', chrome);
       })();
     </script>
     <link rel="manifest" href="/manifest.webmanifest" />

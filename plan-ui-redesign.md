@@ -8,7 +8,8 @@ Status: superseded. The editorial look below (square corners, Cormorant,
 dark green, no dark mode) was replaced by a rounded, modern design system:
 Inter with optical sizing, an orange accent, semantic colour tokens in
 `web/src/app.css`, and light/dark themes chosen in the header or Settings →
-User (`web/src/lib/ui/theme.ts`). Layout decisions that still hold (sidebar /
+Appearance (`web/src/lib/ui/theme.ts`), with user-defined colour schemes
+(`web/src/lib/ui/colour-schemes.ts`). Layout decisions that still hold (sidebar /
 bottom bar, hidden-by-default row actions, drag and drop) are kept.
 
 Earlier status: historical proposal, not a current implementation checklist. Fonts,

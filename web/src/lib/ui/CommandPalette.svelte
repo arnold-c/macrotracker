@@ -12,7 +12,7 @@
     ['Diary', '/diary'], ['Goals & Programs', '/goals'], ['Progress', '/progress'],
     ['Weight', '/weight'], ['Expenditure', '/expenditure'], ['Calorie balance', '/balance'],
     ['Macros', '/macros'], ['Library / food search', '/foods'], ['Weekly check-in', '/check-in'],
-    ['Settings / profile', '/settings'], ['Import', '/import'], ['Library', '/library'], ['Tutorials', '/tutorials'],
+    ['Settings / profile', '/settings'], ['Appearance / colour schemes', '/settings/appearance'], ['Import', '/import'], ['Library', '/library'], ['Tutorials', '/tutorials'],
     ['Add weigh-in', '/weight/new'], ['Describe food', '/describe'], ['Scan barcode', '/scan'],
     ['Scan food label', '/custom-food?scan=label'],
     ['Create custom food', '/custom-food'], ['Create recipe', '/recipe'], ['Create program', '/programs/new'],

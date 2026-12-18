@@ -802,6 +802,10 @@ week**; support that as well as kg/week.
       Inter with optical sizing, orange accent, pill tabs and chips, a
       branded desktop sidebar and a floating phone tab bar with a centred Add.
     - Diary calories show as a ring beside the macro bars; each hour is a card.
-    - Header sun/moon toggle and Settings → User → Appearance (Light, Dark,
+    - Header sun/moon toggle and Settings → Appearance (Light, Dark,
       System), saved per device and applied before first paint.
+    - Custom colour schemes: duplicate a built-in light or dark scheme, edit
+      its base colours (surfaces, accent, status, macros, calorie tones,
+      charts) and choose which scheme each mode uses. Saved per device;
+      tints and focus rings are derived from the base colours in CSS.
 - [ ] Swipe actions on phone diary rows (later).

@@ -8,13 +8,15 @@
   --font-sans:
     'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
+  /* Editable base colours: these match the built-in schemes in
+     lib/ui/colour-schemes.ts, and custom schemes override them inline. */
+
   /* Surfaces and text */
   --bg: #f3f4f7;
   --surface: #ffffff;
   --surface-2: #eef0f4;
   --surface-3: #e2e5eb;
   --raised: #ffffff;
-  --glass: rgb(255 255 255 / 0.8);
   --ink: #10131a;
   --ink-soft: #5d6472;
   --ink-faint: #8a909c;
@@ -24,27 +26,15 @@
   /* Brand */
   --accent: #c2410c;
   --accent-hover: #9a3412;
-  --accent-soft: #fdeee4;
   --accent-ink: #9a3412;
   --on-accent: #ffffff;
-  --tint: rgb(194 65 12 / 0.07);
-  --focus-ring: 0 0 0 3px rgb(194 65 12 / 0.3);
 
   /* Status */
   --danger: #e03e45;
-  --danger-hover: #c22e35;
-  --danger-soft: #fdecec;
-  --error: #c42b33;
   --warning: #e08a00;
-  --warning-soft: #fff5e0;
-  --warning-ink: #8a5200;
   --info: #1f7ae0;
-  --info-soft: #e8f2fd;
-  --info-ink: #13589f;
-  --on-status: #ffffff;
 
   /* Nutrition */
-  --macro-energy: var(--accent);
   --macro-protein: #e5484d;
   --macro-carbs: #d9a400;
   --macro-fat: #12a594;
@@ -62,8 +52,38 @@
   --chart-intake: #a855f7;
   --chart-balance: #1f8fe0;
   --chart-reference: #5a7fa6;
+
+  /* Fixed per theme */
+  --soft-mix: 11%;
+  --on-status: #ffffff;
+
+  /* Derived from the base colours, so they follow any scheme. */
+  --glass: color-mix(in srgb, var(--surface) 82%, transparent);
+  --accent-soft: color-mix(
+    in srgb,
+    var(--accent) var(--soft-mix),
+    var(--surface)
+  );
+  --tint: color-mix(in srgb, var(--accent) 8%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+  --danger-hover: color-mix(in srgb, var(--danger) 85%, var(--ink));
+  --danger-soft: color-mix(
+    in srgb,
+    var(--danger) var(--soft-mix),
+    var(--surface)
+  );
+  --error: color-mix(in srgb, var(--danger) 80%, var(--ink));
+  --warning-soft: color-mix(
+    in srgb,
+    var(--warning) var(--soft-mix),
+    var(--surface)
+  );
+  --warning-ink: color-mix(in srgb, var(--warning) 55%, var(--ink));
+  --info-soft: color-mix(in srgb, var(--info) var(--soft-mix), var(--surface));
+  --info-ink: color-mix(in srgb, var(--info) 65%, var(--ink));
+  --macro-energy: var(--accent);
   --chart-target: var(--ink-soft);
-  --chart-band: rgb(16 19 26 / 0.035);
+  --chart-band: color-mix(in srgb, var(--ink) 3.5%, transparent);
   --chart-grid: var(--hairline);
   --chart-axis: var(--ink-faint);
 
@@ -110,7 +130,6 @@
   --surface-2: #1c1f27;
   --surface-3: #282c36;
   --raised: #2a2f3a;
-  --glass: rgb(24 26 33 / 0.82);
   --ink: #eceef3;
   --ink-soft: #9ca3b0;
   --ink-faint: #6c7380;
@@ -119,23 +138,12 @@
 
   --accent: #e8651c;
   --accent-hover: #f27a33;
-  --accent-soft: rgb(232 101 28 / 0.16);
   --accent-ink: #ff9a5c;
   --on-accent: #1a0c03;
-  --tint: rgb(232 101 28 / 0.09);
-  --focus-ring: 0 0 0 3px rgb(232 101 28 / 0.4);
 
   --danger: #ff5c63;
-  --danger-hover: #ff7a80;
-  --danger-soft: rgb(255 92 99 / 0.14);
-  --error: #ff8085;
   --warning: #ffb224;
-  --warning-soft: rgb(255 178 36 / 0.1);
-  --warning-ink: #ffcb66;
   --info: #4ea4ff;
-  --info-soft: rgb(78 164 255 / 0.1);
-  --info-ink: #8cc4ff;
-  --on-status: #0a0b0f;
 
   --macro-protein: #ff6b70;
   --macro-carbs: #ffd43b;
@@ -152,7 +160,9 @@
   --chart-intake: #c58cff;
   --chart-balance: #4ea4ff;
   --chart-reference: #7ea3cc;
-  --chart-band: rgb(255 255 255 / 0.03);
+
+  --soft-mix: 16%;
+  --on-status: #0a0b0f;
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
   --shadow-md:

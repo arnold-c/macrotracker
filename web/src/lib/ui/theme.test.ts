@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  coloursStorageKey,
   oppositeTheme,
   parseThemePreference,
   resolveTheme,
@@ -43,6 +44,11 @@ describe('first paint', () => {
     expect(script).toContain(`localStorage.getItem('${themeStorageKey}')`);
     expect(script).toContain('prefers-color-scheme: dark');
     expect(script).toContain('dataset.theme');
+    // Custom colour schemes are applied before paint from the same keys.
+    expect(coloursStorageKey('dark')).toBe('theme-colours-dark');
+    expect(script).toContain(
+      "localStorage.getItem('theme-colours-' + root.dataset.theme)",
+    );
     expect(html.indexOf('<script>')).toBeLessThan(
       html.indexOf('%sveltekit.head%'),
     );
