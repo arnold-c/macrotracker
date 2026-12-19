@@ -17,8 +17,10 @@ Decision: ADR 0011. Setup and build steps: `docs/tauri-app.md`.
       label-scan cameras, recipe photo upload, CSV import/export downloads.
 - [ ] Verify on Android: same checks, plus the native scanner, the back
       button and the camera permission prompt.
-- [ ] `android init` output: decide which generated files to commit and
-      set a release signing key (debug-signed APKs are fine for sideloading).
+- [x] `android init` output stays uncommitted; changes live in
+      `apps/tauri/android/` and `just` copies them in (so far the
+      `MainActivity` that passes the status bar height as `--safe-top`).
+- [ ] Release signing key (debug-signed APKs are fine for sideloading).
 
 ## Stage 2 – shell polish
 

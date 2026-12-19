@@ -14,20 +14,36 @@ Build on the Mac. The `just` recipes below run from the repository root.
    and Node with Corepack. Run `corepack yarn install` once from `web/`
    (icons are generated from the web build).
 2. The Tauri CLI: `cargo install tauri-cli --version "^2" --locked`.
-3. For Android:
-   - Install Android Studio. In **Settings → Languages & Frameworks →
-     Android SDK**, install an SDK Platform and, under SDK Tools, the
-     Android SDK Platform-Tools, Build-Tools, Command-line Tools and
-     NDK (Side by side).
-   - Add to your shell profile (paths are Android Studio's defaults):
+3. For Android, a JDK (17 or newer) and the SDK command-line tools are
+   enough; Android Studio is optional.
+   - `brew install --cask temurin@21 android-commandlinetools`. A JDK from
+     the `openjdk` formula works too once linked as its caveats describe,
+     so that `/usr/libexec/java_home` finds it.
+   - Add to your shell profile:
 
      ```sh
-     export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+     export JAVA_HOME="$(/usr/libexec/java_home)"
      export ANDROID_HOME="$HOME/Library/Android/sdk"
      export NDK_HOME="$ANDROID_HOME/ndk/$(ls -1 "$ANDROID_HOME/ndk" | tail -n 1)"
      export PATH="$ANDROID_HOME/platform-tools:$PATH"
      ```
 
+   - In a new shell, accept the SDK licences (otherwise the first build
+     fails with "some licences have not been accepted") and install
+     `adb` and the NDK. Gradle installs the platform and build tools it
+     needs on the first build. `--sdk_root` keeps Homebrew's
+     `sdkmanager` on the SDK above rather than its own directory:
+
+     ```sh
+     sdkmanager --sdk_root="$ANDROID_HOME" --licenses
+     sdkmanager --sdk_root="$ANDROID_HOME" platform-tools "ndk;29.0.13846066"
+     ```
+
+     (`sdkmanager --sdk_root="$ANDROID_HOME" --list` shows other NDK
+     versions.) With Android Studio instead, install the same packages
+     in **Settings → Languages & Frameworks → Android SDK** and use
+     `/Applications/Android Studio.app/Contents/jbr/Contents/Home` as
+     `JAVA_HOME`.
    - `rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`
 
 ## Choose the server
@@ -100,6 +116,14 @@ out). A release signing key is a later step in `plan-tauri.md`.
 An emulator cannot reach the Mac's loopback server and Android blocks
 plain HTTP, so use the HTTPS server for emulator and phone testing.
 
+Android draws the app under the status bar and camera cutout, and its
+WebView leaves the status bar out of `env(safe-area-inset-top)`. The
+app's own `MainActivity` (`apps/tauri/android/MainActivity.kt`) passes
+the real height to the page as the `--safe-top` CSS variable, which
+`web/src/app.css` uses for the page's top padding and sticky bars.
+`just app_android_init` and `just app_android_build` copy it over the
+generated activity.
+
 ## Bundle identifier
 
 The app is `io.github.arnoldc.macrotracker`. Builds before the Macro
@@ -116,7 +140,12 @@ build is a separate app to the operating system:
 
 ## What is generated, not committed
 
-`apps/tauri/icons/`, `apps/tauri/gen/schemas/` and `apps/tauri/target/`
-are ignored. Commit `apps/tauri/Cargo.lock` after the first build.
-Whether to commit `apps/tauri/gen/android/` is still open in
-`plan-tauri.md`.
+`apps/tauri/icons/`, `apps/tauri/gen/schemas/`, `apps/tauri/gen/android/`
+and `apps/tauri/target/` are ignored. Commit `apps/tauri/Cargo.lock`
+after the first build.
+
+`cargo tauri android init` overwrites `gen/android/`, so changes to the
+Android project live outside it and `just` copies them in: so far only
+`apps/tauri/android/MainActivity.kt`. It is Tauri's template plus the
+status bar inset; if a Tauri upgrade changes the template, carry those
+changes into it.

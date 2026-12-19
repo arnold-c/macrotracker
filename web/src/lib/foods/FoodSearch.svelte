@@ -518,7 +518,7 @@
   /* Keep the search box reachable while scrolling results. */
   .search-bar {
     position: sticky;
-    top: 0;
+    top: var(--safe-top);
     z-index: 5;
     margin: 0 -0.5rem 1rem;
     padding: 0.5rem 0.5rem 0.25rem;

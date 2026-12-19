@@ -198,7 +198,7 @@
       order: 0;
     }
     .sheet-top {
-      padding: calc(env(safe-area-inset-top, 0px) + 0.5rem) 1rem 0.5rem;
+      padding: calc(var(--safe-top) + 0.5rem) 1rem 0.5rem;
       border-bottom: 1px solid var(--hairline);
     }
     .sheet-top h2 {

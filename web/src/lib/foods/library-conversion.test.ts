@@ -21,7 +21,8 @@ describe('library bulk actions', () => {
     expect(source).toContain('{#if selected.length}');
     expect(source).toContain('role="toolbar"');
     expect(source).toContain('position: sticky;');
-    expect(source).toContain('top: 0;');
+    // Below the status bar in the Android app, at the very top elsewhere.
+    expect(source).toContain('top: var(--safe-top);');
     expect(source).toMatch(
       /\{#if source === 'import'\}[\s\S]*?applyBulkAction\('convert'\)/,
     );
