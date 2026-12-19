@@ -25,6 +25,7 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
 /// Grants the native plugins to pages from `origin` in `window` only.
 #[cfg(mobile)]
 pub fn grant(app: &App, origin: &Url, window: &str) -> tauri::Result<()> {
+    use tauri::Manager;
     app.add_capability(
         tauri::ipc::CapabilityBuilder::new("hosted-origin-native")
             .remote(remote_pattern(origin))
