@@ -3,7 +3,7 @@ import { holdToSelect, selectionHoldMs } from './hold-to-select';
 import {
   deleteDistance,
   revealWidth,
-  swipeDelete,
+  swipeDeleteRows,
   swipeDeleteIds,
   swipeRelease,
 } from './swipe-delete';
@@ -53,21 +53,39 @@ function click(target: EventTarget, row: Row) {
   row.dispatchEvent(event);
   return event;
 }
-function setup(enabled = true) {
+const sender =
+  (row: Row) =>
+  (type: string, values: Record<string, unknown> = {}) =>
+    row.dispatchEvent(pointer(type, values));
+function setup(enabled = true, peers: Row[] = []) {
+  const swipeDelete = swipeDeleteRows();
   const row = new Row();
   const remove = vi.fn();
   const action = swipeDelete(row as unknown as HTMLElement, {
     enabled,
+    group: () => peers as unknown as HTMLElement[],
     remove,
   });
-  const send = (type: string, values: Record<string, unknown> = {}) =>
-    row.dispatchEvent(pointer(type, values));
+  const send = sender(row);
   const swipe = (x: number, values: Record<string, unknown> = {}) => {
     send('pointerdown', values);
     send('pointermove', { clientX: x / 2, ...values });
     send('pointerup', { clientX: x, ...values });
   };
-  return { row, remove, action, send, swipe };
+  return { swipeDelete, row, remove, action, send, swipe };
+}
+/** A selected row and two selected peers, each with its own action. */
+function selection() {
+  const peers = [new Row(), new Row()];
+  const rows = setup(true, peers);
+  const peerRemove = vi.fn();
+  for (const peer of peers)
+    rows.swipeDelete(peer as unknown as HTMLElement, {
+      enabled: true,
+      group: () => [rows.row, ...peers] as unknown as HTMLElement[],
+      remove: peerRemove,
+    });
+  return { ...rows, peers, peerRemove };
 }
 
 beforeEach(() => {
@@ -257,14 +275,19 @@ describe('diary swipe to delete', () => {
     swipe(-200);
     expect(remove).not.toHaveBeenCalled();
     const updated = vi.fn();
-    action.update({ enabled: true, remove: updated });
+    const options = (enabled: boolean) => ({
+      enabled,
+      group: () => [],
+      remove: updated,
+    });
+    action.update(options(true));
     swipe(-60);
-    action.update({ enabled: false, remove: updated });
+    action.update(options(false));
     expect(row.dataset.swipe).toBe('settle');
-    action.update({ enabled: true, remove: updated });
+    action.update(options(true));
     send('pointerdown');
     send('pointermove', { clientX: -200 });
-    action.update({ enabled: false, remove: updated });
+    action.update(options(false));
     expect(row.offset).toBe('0px');
     send('pointerup', { clientX: -200 });
     expect(updated).not.toHaveBeenCalled();
@@ -272,8 +295,9 @@ describe('diary swipe to delete', () => {
 
   it('settles back once a delete resolves or fails', async () => {
     const row = new Row();
-    swipeDelete(row as unknown as HTMLElement, {
+    swipeDeleteRows()(row as unknown as HTMLElement, {
       enabled: true,
+      group: () => [],
       remove: () => Promise.reject(new Error('offline')),
     });
     row.dispatchEvent(pointer('pointerdown'));
@@ -284,14 +308,83 @@ describe('diary swipe to delete', () => {
     expect(row.offset).toBe('0px');
   });
 
-  it('removes its listeners when destroyed', () => {
+  it('closes and removes its listeners when destroyed', () => {
     const { swipe, remove, action, row } = setup();
     swipe(-60);
     action.destroy();
-    window.dispatchEvent(new Event('pointerdown'));
-    expect(row.dataset.swipe).toBe('open');
+    expect(row.dataset.swipe).toBe('settle');
     swipe(-200);
     expect(click(row.button, row).defaultPrevented).toBe(false);
+    expect(remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('swiping a selection', () => {
+  it('moves, arms and deletes the selected rows together', async () => {
+    const { send, row, peers, remove, peerRemove } = selection();
+    send('pointerdown');
+    send('pointermove', { clientX: -50 });
+    for (const each of [row, ...peers]) {
+      expect(each.dataset.swipe).toBe('drag');
+      expect(each.offset).toBe('-50px');
+    }
+    send('pointermove', { clientX: -200 });
+    expect(peers.every((peer) => peer.attributes.has('data-swipe-armed'))).toBe(
+      true,
+    );
+    send('pointerup', { clientX: -200 });
+    expect(peers.map((peer) => peer.offset)).toEqual(['-300px', '-300px']);
+    expect(remove).toHaveBeenCalledOnce();
+    expect(peerRemove).not.toHaveBeenCalled();
+    await vi.runAllTimersAsync();
+    expect(peers.map((peer) => peer.dataset.swipe)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('opens together, and any revealed Delete deletes the selection', () => {
+    const { swipe, row, peers, remove, peerRemove } = selection();
+    swipe(-60);
+    expect([row, ...peers].map((each) => each.dataset.swipe)).toEqual([
+      'open',
+      'open',
+      'open',
+    ]);
+    const inside = new Event('pointerdown');
+    Object.defineProperty(inside, 'target', { value: peers[1].button });
+    window.dispatchEvent(inside);
+    expect(click(peers[1].button, peers[1]).defaultPrevented).toBe(true);
+    expect(remove).toHaveBeenCalledOnce();
+    expect(peerRemove).not.toHaveBeenCalled();
+    expect(row.offset).toBe('-300px');
+  });
+
+  it('closes together on a tap on any selected row, without opening it', () => {
+    const { swipe, row, peers } = selection();
+    swipe(-60);
+    const tap = sender(peers[0]);
+    tap('pointerdown');
+    tap('pointerup');
+    expect([row, ...peers].map((each) => each.offset)).toEqual([
+      '0px',
+      '0px',
+      '0px',
+    ]);
+    expect(click(peers[0], peers[0]).defaultPrevented).toBe(true);
+  });
+
+  it('continues an open selection from whichever row is swiped', () => {
+    const { swipe, row, peers, remove } = selection();
+    swipe(-60);
+    const send = sender(peers[1]);
+    send('pointerdown');
+    send('pointermove', { clientX: -20 });
+    expect([row, ...peers].map((each) => each.offset)).toEqual(
+      Array(3).fill(`-${revealWidth + 20}px`),
+    );
+    send('pointerup', { clientX: 90 });
+    expect(row.dataset.swipe).toBe('settle');
     expect(remove).not.toHaveBeenCalled();
   });
 });

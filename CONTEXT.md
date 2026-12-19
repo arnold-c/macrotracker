@@ -314,8 +314,10 @@ macro targets weekly.
   over a burgundy **Delete** button, in two levels: a deep swipe (60% of the
   row, at least 160 px) deletes on release; a short one (at least 40 px)
   leaves the button open, and tapping it is the confirmation. Tapping the row
-  or elsewhere, or swiping it back, closes it. Swiping a selected food deletes
-  the whole selection (**Delete N**); an unselected food is deleted alone.
+  or elsewhere, or swiping it back, closes it. Swiping a selected food slides
+  and deletes the whole selection together (**Delete N** on each row); any
+  of its revealed buttons confirms, and a tap or swipe on any of its rows
+  closes or continues them all. An unselected food moves and is deleted alone.
   Desktop, mouse and pen input keep checkboxes and **Remove** (which still
   asks for confirmation). After any diary deletion, an undo arrow floats in
   the bottom-right corner for 10 s; it restores the latest deletion's
