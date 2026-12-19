@@ -38,7 +38,7 @@
   import { holdToSelect, selectionHoldMs } from '$lib/diary/hold-to-select';
   import { armDiaryDrag, beginHeldDiaryDrag } from '$lib/diary/held-diary-drag';
   import { swipeDays } from '$lib/diary/swipe-days';
-  import { swipeDelete, swipeDeleteIds } from '$lib/diary/swipe-delete';
+  import { swipeDeleteRows, swipeDeleteIds } from '$lib/diary/swipe-delete';
   import {
     Flame,
     Drumstick,
@@ -711,6 +711,16 @@
   }
   // Touch only, on the mobile layout: desktop keeps checkboxes and Remove.
   const swipeDeletes = $derived(mobileLayout && !transferring && !dropHour);
+  const swipeDelete = swipeDeleteRows();
+  /** Rows that slide with a swiped entry: the rest of its selection. */
+  const swipeGroup = (entry: DiaryEntry) => () => {
+    const ids = swipeDeleteIds(entry.id, selected);
+    const rows = timeline?.querySelectorAll<HTMLElement>('[data-entry-id]');
+    return [...(rows ?? [])].filter(
+      ({ dataset: { entryId } }) =>
+        entryId !== entry.id && ids.includes(entryId ?? ''),
+    );
+  };
   const swipeDeleteLabel = (entry: DiaryEntry) => {
     const count = swipeDeleteIds(entry.id, selected).length;
     return count > 1 ? `Delete ${count}` : 'Delete';
@@ -1254,6 +1264,7 @@
                 use:holdItems={{ items: [entry], draggable: true }}
                 use:swipeDelete={{
                   enabled: swipeDeletes,
+                  group: swipeGroup(entry),
                   remove: () => removeBySwipe(entry),
                 }}
                 onmousedown={(event) => startMouseDrag(event, entry)}

@@ -3,12 +3,15 @@ import { interactive } from './swipe-days';
 
 export type SwipeDeleteOptions = {
   enabled: boolean;
-  /** Deletes the swiped entries and reports its own failures; the row
-   * slides back once it finishes. */
+  /** Other rows that move and are deleted with this one (its selection). */
+  group: () => HTMLElement[];
+  /** Deletes the swiped entries and reports its own failures; the rows
+   * slide back once it finishes. */
   remove: () => Promise<void> | void;
 };
 const movementTolerance = 10;
 const settleMs = 200;
+const ignoreClickMs = 800;
 /** Width of the Delete button a short swipe leaves open. */
 export const revealWidth = 96;
 /** Release distance that opens the Delete button instead of settling back. */
@@ -29,159 +32,198 @@ export function swipeDeleteIds(id: string, selected: string[]): string[] {
   return selected.includes(id) ? [...selected] : [id];
 }
 
-/** Right-to-left touch swipes slide a row over a delete action, in two
- * levels: a deep swipe deletes at once; a short one leaves the row open on a
- * `[data-swipe-confirm]` button, which deletes when tapped. Tapping the row or
- * elsewhere, or swiping it back, closes it. Scrolls, holds and controls are
- * left alone. Styling reads `data-swipe` (drag/open/settle),
- * `data-swipe-armed` and `--swipe-x` (px, <= 0). */
-export function swipeDelete(node: HTMLElement, options: SwipeDeleteOptions) {
-  let current = options;
-  let open = false;
-  let pointer:
-    | {
-        id: number;
-        x: number;
-        y: number;
-        base: number;
-        started: number;
-        state: 'pending' | 'swiping' | 'canceled';
-      }
-    | undefined;
-  let settling: ReturnType<typeof setTimeout> | undefined;
-  let ignoreClickUntil = 0;
+type Mode = 'drag' | 'open' | 'settle';
+type Group = { rows: HTMLElement[]; remove: SwipeDeleteOptions['remove'] };
 
-  const width = () => node.offsetWidth;
-  function slide(offset: number, mode: 'drag' | 'open' | 'settle') {
-    clearTimeout(settling);
-    node.dataset.swipe = mode;
-    node.style.setProperty('--swipe-x', `${offset}px`);
-    node.toggleAttribute(
-      'data-swipe-armed',
-      mode === 'drag' && -offset >= deleteDistance(width()),
-    );
+/** Creates a swipe-to-delete action for a list of rows; its rows share
+ * which group, if any, is open.
+ *
+ * Right-to-left touch swipes slide a row, with its `group`, over a delete
+ * action in two levels: a deep swipe deletes at once; a short one leaves the
+ * rows open on `[data-swipe-confirm]` buttons, any of which deletes when
+ * tapped. Tapping a row or elsewhere, or swiping back, closes them. Scrolls,
+ * holds and controls are left alone. Styling reads `data-swipe`
+ * (drag/open/settle), `data-swipe-armed` and `--swipe-x` (px, <= 0). */
+export function swipeDeleteRows() {
+  let opened: Group | undefined;
+  const settling = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+
+  function slide(
+    rows: HTMLElement[],
+    offset: number,
+    mode: Mode,
+    armed = false,
+  ) {
+    for (const row of rows) {
+      clearTimeout(settling.get(row));
+      row.dataset.swipe = mode;
+      row.style.setProperty('--swipe-x', `${offset}px`);
+      row.toggleAttribute('data-swipe-armed', armed);
+    }
   }
-  function setOpen(next: boolean) {
-    open = next;
-    if (next) window.addEventListener('pointerdown', outside, true);
+  function settle(rows: HTMLElement[]) {
+    slide(rows, 0, 'settle');
+    for (const row of rows) {
+      const timer = setTimeout(() => {
+        delete row.dataset.swipe;
+        row.removeAttribute('data-swipe-armed');
+        row.style.removeProperty('--swipe-x');
+      }, settleMs);
+      settling.set(row, timer);
+    }
+  }
+  function setOpened(group: Group | undefined) {
+    opened = group;
+    if (group) window.addEventListener('pointerdown', outside, true);
     else window.removeEventListener('pointerdown', outside, true);
   }
+  function open(group: Group) {
+    setOpened(group);
+    slide(group.rows, -revealWidth, 'open');
+  }
   function close() {
-    setOpen(false);
-    slide(0, 'settle');
-    settling = setTimeout(() => {
-      delete node.dataset.swipe;
-      node.removeAttribute('data-swipe-armed');
-      node.style.removeProperty('--swipe-x');
-    }, settleMs);
+    if (!opened) return;
+    const { rows } = opened;
+    setOpened(undefined);
+    settle(rows);
   }
-  function reveal() {
-    setOpen(true);
-    slide(-revealWidth, 'open');
-  }
-  async function commit() {
-    setOpen(false);
-    slide(-width(), 'settle');
+  async function commit({ rows, remove }: Group, width: number) {
+    if (opened) setOpened(undefined);
+    slide(rows, -width, 'settle');
     try {
-      await current.remove();
+      await remove();
     } catch {
-      // `remove` reports failures; the row just returns.
+      // `remove` reports failures; the rows just return.
     }
-    close();
+    settle(rows);
   }
+  const inOpened = (row: HTMLElement) => !!opened?.rows.includes(row);
   function outside(event: Event) {
-    if (!node.contains(event.target as Node)) close();
+    const target = event.target as Node;
+    if (!opened?.rows.some((row) => row.contains(target))) close();
   }
 
-  function start(event: PointerEvent) {
-    if (event.pointerType !== 'touch') return;
-    if (!event.isPrimary) {
-      if (pointer?.state === 'swiping') close();
-      pointer = undefined;
-      return;
+  return function swipeDelete(node: HTMLElement, options: SwipeDeleteOptions) {
+    let current = options;
+    let pointer:
+      | {
+          id: number;
+          x: number;
+          y: number;
+          started: number;
+          state: 'pending' | 'swiping' | 'canceled';
+          base: number;
+          group: Group;
+        }
+      | undefined;
+    let ignoreClickUntil = 0;
+    const groupOf = (): Group => ({
+      rows: [node, ...current.group().filter((row) => row !== node)],
+      remove: current.remove,
+    });
+
+    function start(event: PointerEvent) {
+      if (event.pointerType !== 'touch') return;
+      if (!event.isPrimary) {
+        if (pointer?.state === 'swiping') settle(pointer.group.rows);
+        pointer = undefined;
+        return;
+      }
+      if (!current.enabled || (event.target as Element).closest(interactive))
+        return;
+      const reopening = opened && inOpened(node);
+      pointer = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        started: Date.now(),
+        state: 'pending',
+        base: reopening ? -revealWidth : 0,
+        group: reopening && opened ? opened : groupOf(),
+      };
     }
-    if (!current.enabled || (event.target as Element).closest(interactive))
-      return;
-    pointer = {
-      id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      base: open ? -revealWidth : 0,
-      started: Date.now(),
-      state: 'pending',
+    function move(event: PointerEvent) {
+      if (!pointer || event.pointerId !== pointer.id) return;
+      const x = event.clientX - pointer.x;
+      const y = event.clientY - pointer.y;
+      if (pointer.state === 'pending') {
+        if (Math.hypot(x, y) <= movementTolerance) return;
+        // Holds belong to selection, scrolls to the page and, unless the
+        // rows are open, rightward swipes to day navigation.
+        const held = Date.now() - pointer.started >= selectionHoldMs;
+        const rightward = x >= 0 && pointer.base === 0;
+        pointer.state =
+          held || rightward || Math.abs(y) >= Math.abs(x)
+            ? 'canceled'
+            : 'swiping';
+      }
+      if (pointer.state !== 'swiping') return;
+      const width = node.offsetWidth;
+      const offset = Math.max(-width, Math.min(0, pointer.base + x));
+      slide(
+        pointer.group.rows,
+        offset,
+        'drag',
+        -offset >= deleteDistance(width),
+      );
+    }
+    function finish(event: PointerEvent) {
+      if (!pointer || event.pointerId !== pointer.id) return;
+      if (event.type === 'pointerup') move(event);
+      const gesture = pointer;
+      pointer = undefined;
+      const tapped = gesture.state === 'pending' && event.type === 'pointerup';
+      if (tapped && gesture.base < 0) {
+        // A tap on an open row only closes the rows.
+        ignoreClickUntil = Date.now() + ignoreClickMs;
+        close();
+        return;
+      }
+      if (gesture.state !== 'swiping') return;
+      if (event.type === 'pointercancel' || !current.enabled) {
+        if (gesture.base < 0) close();
+        else settle(gesture.group.rows);
+        return;
+      }
+      const distance = -(gesture.base + event.clientX - gesture.x);
+      const release = swipeRelease(distance, node.offsetWidth);
+      if (release === 'delete') void commit(gesture.group, node.offsetWidth);
+      else if (release === 'open') open(gesture.group);
+      else if (gesture.base < 0) close();
+      else settle(gesture.group.rows);
+    }
+    function click(event: MouseEvent) {
+      const confirm = (event.target as Element).closest('[data-swipe-confirm]');
+      if (confirm || Date.now() < ignoreClickUntil) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      if (confirm && opened && inOpened(node))
+        void commit(opened, node.offsetWidth);
+    }
+
+    node.addEventListener('pointerdown', start);
+    node.addEventListener('pointermove', move);
+    node.addEventListener('pointerup', finish);
+    node.addEventListener('pointercancel', finish);
+    node.addEventListener('click', click, true);
+    return {
+      update(options: SwipeDeleteOptions) {
+        current = options;
+        if (options.enabled) return;
+        if (inOpened(node)) close();
+        if (pointer?.state === 'swiping') settle(pointer.group.rows);
+        pointer = undefined;
+      },
+      destroy() {
+        if (inOpened(node)) close();
+        clearTimeout(settling.get(node));
+        node.removeEventListener('pointerdown', start);
+        node.removeEventListener('pointermove', move);
+        node.removeEventListener('pointerup', finish);
+        node.removeEventListener('pointercancel', finish);
+        node.removeEventListener('click', click, true);
+      },
     };
-  }
-  function move(event: PointerEvent) {
-    if (!pointer || event.pointerId !== pointer.id) return;
-    const x = event.clientX - pointer.x;
-    const y = event.clientY - pointer.y;
-    if (pointer.state === 'pending') {
-      if (Math.hypot(x, y) <= movementTolerance) return;
-      // Holds belong to selection, scrolls to the page and, unless the row
-      // is open, rightward swipes to day navigation.
-      const held = Date.now() - pointer.started >= selectionHoldMs;
-      const rightward = x >= 0 && !open;
-      pointer.state =
-        held || rightward || Math.abs(y) >= Math.abs(x)
-          ? 'canceled'
-          : 'swiping';
-    }
-    if (pointer.state === 'swiping')
-      slide(Math.max(-width(), Math.min(0, pointer.base + x)), 'drag');
-  }
-  function finish(event: PointerEvent) {
-    if (!pointer || event.pointerId !== pointer.id) return;
-    if (event.type === 'pointerup') move(event);
-    const gesture = pointer;
-    pointer = undefined;
-    if (gesture.state === 'pending' && open && event.type === 'pointerup') {
-      // A tap on an open row only closes it.
-      ignoreClickUntil = Date.now() + 800;
-      close();
-      return;
-    }
-    if (gesture.state !== 'swiping') return;
-    if (event.type === 'pointercancel' || !current.enabled) {
-      close();
-      return;
-    }
-    const distance = -(gesture.base + event.clientX - gesture.x);
-    const release = swipeRelease(distance, width());
-    if (release === 'delete') void commit();
-    else if (release === 'open') reveal();
-    else close();
-  }
-  function click(event: MouseEvent) {
-    if ((event.target as Element).closest('[data-swipe-confirm]')) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (open) void commit();
-    } else if (Date.now() < ignoreClickUntil) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }
-  }
-
-  node.addEventListener('pointerdown', start);
-  node.addEventListener('pointermove', move);
-  node.addEventListener('pointerup', finish);
-  node.addEventListener('pointercancel', finish);
-  node.addEventListener('click', click, true);
-  return {
-    update(options: SwipeDeleteOptions) {
-      current = options;
-      if (options.enabled) return;
-      if (open || pointer?.state === 'swiping') close();
-      pointer = undefined;
-    },
-    destroy() {
-      clearTimeout(settling);
-      setOpen(false);
-      node.removeEventListener('pointerdown', start);
-      node.removeEventListener('pointermove', move);
-      node.removeEventListener('pointerup', finish);
-      node.removeEventListener('pointercancel', finish);
-      node.removeEventListener('click', click, true);
-    },
   };
 }
