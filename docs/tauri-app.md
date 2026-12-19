@@ -32,8 +32,13 @@ Build on the Mac. The `just` recipes below run from the repository root.
 
 ## Choose the server
 
-The server origin is compiled into the app. It must match the server's
-`TRACKER_AUTH_ORIGIN` exactly, or sign-in and saving fail the Origin check:
+The server origin is compiled into the app as `TRACKER_APP_URL`. It must
+match the server's `TRACKER_AUTH_ORIGIN` exactly, or sign-in and saving
+fail the Origin check, so the `just` recipes read `TRACKER_AUTH_ORIGIN`
+from `.env/server.env` and nothing else from that file. The installed
+app cannot read `.env`; the origin is fixed when the app is built.
+
+To build for a different server, export the variable; it wins:
 
 ```sh
 export TRACKER_APP_URL=https://fitness.example.com
