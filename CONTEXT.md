@@ -309,7 +309,18 @@ macro targets weekly.
   Clearing selection returns to editing. Desktop retains food/hour
   checkboxes, and keyboard activation also selects while selection is active.
   Horizontal touch swipes navigate one local day: right goes back, left
-  goes forward, without selecting foods or opening editors. Vertical scrolls,
+  goes forward, without selecting foods or opening editors. On the mobile
+  layout, a right-to-left touch swipe starting on a food instead slides it
+  over a burgundy **Delete** button, in two levels: a deep swipe (60% of the
+  row, at least 160 px) deletes on release; a short one (at least 40 px)
+  leaves the button open, and tapping it is the confirmation. Tapping the row
+  or elsewhere, or swiping it back, closes it. Swiping a selected food deletes
+  the whole selection (**Delete N**); an unselected food is deleted alone.
+  Desktop, mouse and pen input keep checkboxes and **Remove** (which still
+  asks for confirmation). After any diary deletion, an undo arrow floats in
+  the bottom-right corner for 10 s; it restores the latest deletion's
+  entries (clearing their tombstones atomically, with their original
+  snapshots). A later deletion replaces the undo offer. Vertical scrolls,
   stationary holds, form controls and the keyboard Move action do not navigate. Left/Right
   keyboard arrows and the preview's arrow buttons also move one day; typing
   in an input retains its normal keyboard behavior. The rolling seven-day

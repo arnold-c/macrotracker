@@ -503,11 +503,7 @@ pub fn transfer_entries(conn: &mut Connection, input: &TransferInput<'_>) -> Res
         }
         TransferTimes::PerEntry(times) => times,
     };
-    if ids.is_empty()
-        || ids.len() != eaten_ats.len()
-        || ids.len() > 500
-        || ids.iter().collect::<std::collections::HashSet<_>>().len() != ids.len()
-    {
+    if !valid_batch(ids) || ids.len() != eaten_ats.len() {
         return Err(Error::InvalidParameterName("entry ids".into()));
     }
     let tx = conn.transaction()?;
@@ -541,6 +537,36 @@ pub fn transfer_entries(conn: &mut Connection, input: &TransferInput<'_>) -> Res
                 params![eaten_at, local_date, time_zone, id],
             )?;
         }
+    }
+    tx.commit()?;
+    Ok(true)
+}
+
+/// A batch of 1-500 distinct entry IDs.
+fn valid_batch(ids: &[String]) -> bool {
+    !ids.is_empty()
+        && ids.len() <= 500
+        && ids.iter().collect::<std::collections::HashSet<_>>().len() == ids.len()
+}
+
+/// Undo deletions: clear this user's tombstones on `ids`, all or nothing.
+/// Returns false, restoring none, if any entry is missing or not deleted.
+pub fn restore_entries(conn: &mut Connection, user_id: &str, ids: &[String]) -> Result<bool> {
+    if !valid_batch(ids) {
+        return Err(Error::InvalidParameterName("entry ids".into()));
+    }
+    let tx = conn.transaction()?;
+    let mut restored = 0;
+    for id in ids {
+        restored += tx.execute(
+            "UPDATE log_entries SET deleted_at = NULL,
+            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            WHERE id = ?1 AND user_id = ?2 AND deleted_at IS NOT NULL",
+            params![id, user_id],
+        )?;
+    }
+    if restored != ids.len() {
+        return Ok(false);
     }
     tx.commit()?;
     Ok(true)
@@ -622,6 +648,43 @@ mod tests {
             first_date_through(&conn, "user", "2026-01-02").unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn restoring_deleted_entries_is_owner_scoped_and_all_or_nothing() {
+        let mut conn = open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO users(id) VALUES ('user'),('other');
+            INSERT INTO foods(id,source,name) VALUES ('food','custom','Food');
+            INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
+            VALUES ('a','user','food',1,100,'2026-01-02T10:00:00Z','2026-01-02','UTC'),
+                   ('b','user','food',1,100,'2026-01-02T11:00:00Z','2026-01-02','UTC'),
+                   ('live','user','food',1,100,'2026-01-02T12:00:00Z','2026-01-02','UTC'),
+                   ('theirs','other','food',1,100,'2026-01-02T12:00:00Z','2026-01-02','UTC');",
+        )
+        .unwrap();
+        for (user, id) in [("user", "a"), ("user", "b"), ("other", "theirs")] {
+            assert!(delete_entry(&conn, user, id).unwrap());
+        }
+        let ids = |list: &[&str]| list.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        let live = |conn: &Connection| {
+            entries_for_day(conn, "user", "2026-01-02")
+                .unwrap()
+                .into_iter()
+                .map(|entry| entry.id)
+                .collect::<Vec<_>>()
+        };
+        // A live, foreign or unknown entry aborts the whole batch.
+        for batch in [&["a", "live"][..], &["a", "theirs"], &["a", "missing"]] {
+            assert!(!restore_entries(&mut conn, "user", &ids(batch)).unwrap());
+            assert_eq!(live(&conn), vec!["live"]);
+        }
+        for batch in [&[][..], &["a", "a"]] {
+            assert!(restore_entries(&mut conn, "user", &ids(batch)).is_err());
+        }
+        assert!(restore_entries(&mut conn, "user", &ids(&["a", "b"])).unwrap());
+        assert_eq!(live(&conn), vec!["a", "b", "live"]);
+        assert!(!restore_entries(&mut conn, "user", &ids(&["a"])).unwrap());
     }
 
     #[test]

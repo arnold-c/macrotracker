@@ -38,6 +38,7 @@
   import { holdToSelect, selectionHoldMs } from '$lib/diary/hold-to-select';
   import { armDiaryDrag, beginHeldDiaryDrag } from '$lib/diary/held-diary-drag';
   import { swipeDays } from '$lib/diary/swipe-days';
+  import { swipeDelete, swipeDeleteIds } from '$lib/diary/swipe-delete';
   import {
     Flame,
     Drumstick,
@@ -51,6 +52,7 @@
   import DiaryCalendar from '$lib/diary/DiaryCalendar.svelte';
   import DiaryQueue from '$lib/diary/DiaryQueue.svelte';
   import ShareItems from '$lib/foods/ShareItems.svelte';
+  import UndoButton from '$lib/ui/UndoButton.svelte';
   import { diaryShareItems } from '$lib/foods/sharing';
   import DiaryRecipeEdit from '$lib/recipes/DiaryRecipeEdit.svelte';
   import {
@@ -699,35 +701,63 @@
     }
   }
 
+  const confirmRemoval = (ids: string[]) =>
+    confirm(
+      `Remove ${ids.length} selected food ${ids.length === 1 ? 'entry' : 'entries'}?`,
+    );
   async function removeSelected() {
     const ids = [...selected];
-    if (
-      !ids.length ||
-      !confirm(
-        `Remove ${ids.length} selected food ${ids.length === 1 ? 'entry' : 'entries'}?`,
-      )
-    )
-      return;
+    if (ids.length && confirmRemoval(ids)) await removeEntries(ids);
+  }
+  // Touch only, on the mobile layout: desktop keeps checkboxes and Remove.
+  const swipeDeletes = $derived(mobileLayout && !transferring && !dropHour);
+  const swipeDeleteLabel = (entry: DiaryEntry) => {
+    const count = swipeDeleteIds(entry.id, selected).length;
+    return count > 1 ? `Delete ${count}` : 'Delete';
+  };
+  /** A swiped row deletes itself, or the whole selection it belongs to. A
+   * deep swipe or tapping the revealed Delete is the confirmation; undo is
+   * offered instead of a dialog. */
+  const removeBySwipe = (entry: DiaryEntry) =>
+    removeEntries(swipeDeleteIds(entry.id, selected));
+  const errorMessage = (cause: unknown, fallback: string) =>
+    cause instanceof Error ? cause.message : fallback;
+  /** Deletes entries and offers to undo those that were deleted. */
+  async function removeEntries(ids: string[]) {
     transferring = true;
     error = '';
+    const results = await Promise.allSettled(
+      ids.map((id) => api<void>(`/diary/${id}`, { method: 'DELETE' })),
+    );
+    const deleted = ids.filter((_, i) => results[i].status === 'fulfilled');
+    if (deleted.length) undoable = { ids: deleted, key: ++undoKey };
+    const failed = results.find((result) => result.status === 'rejected');
+    await load(date, true);
+    if (failed)
+      error = errorMessage(failed.reason, 'Could not remove selected entries');
+    transferring = false;
+  }
+
+  // The latest deletion can be undone for 10 s.
+  let undoable = $state<{ ids: string[]; key: number } | null>(null);
+  let undoKey = 0;
+  const entryCount = (count: number) =>
+    `${count} food ${count === 1 ? 'entry' : 'entries'}`;
+  async function undoRemoval() {
+    if (!undoable || transferring) return;
+    const { ids } = undoable;
+    undoable = null;
+    transferring = true;
+    error = '';
+    let failure = '';
     try {
-      await Promise.all(
-        ids.map((id) => api<void>(`/diary/${id}`, { method: 'DELETE' })),
-      );
-      await load(date, true);
+      await api<void>('/diary/restore', { method: 'POST', ...json({ ids }) });
     } catch (cause) {
-      error =
-        cause instanceof Error
-          ? cause.message
-          : 'Could not remove selected entries';
-      await load(date, true);
-      error =
-        cause instanceof Error
-          ? cause.message
-          : 'Could not remove selected entries';
-    } finally {
-      transferring = false;
+      failure = errorMessage(cause, 'Could not undo the deletion');
     }
+    await load(date, true);
+    error = failure || error;
+    transferring = false;
   }
 
   async function setIncomplete(incomplete: boolean) {
@@ -839,6 +869,16 @@
   use:swipeDays={{
     enabled: !!date && !transferring,
     navigate: (direction) => selectDay(moveDay(date, direction)),
+    // Leftward swipes on foods delete them instead of moving forward a day;
+    // swipes on a row that is open or settling only move that row.
+    claimed: (direction, start) => {
+      const row = start.closest('[data-entry-id]');
+      return (
+        swipeDeletes &&
+        !!row &&
+        (direction === 1 || row.hasAttribute('data-swipe'))
+      );
+    },
   }}
 >
   <AppHeader title="Diary" {date} />
@@ -1212,9 +1252,24 @@
                 class:selected={selected.includes(entry.id)}
                 aria-label={entry.food_name}
                 use:holdItems={{ items: [entry], draggable: true }}
+                use:swipeDelete={{
+                  enabled: swipeDeletes,
+                  remove: () => removeBySwipe(entry),
+                }}
                 onmousedown={(event) => startMouseDrag(event, entry)}
                 onclick={(event) => clickRow(event, entry)}
               >
+                <!-- Touch-only: revealed by swiping; keyboard users have Remove. -->
+                <button
+                  type="button"
+                  class="swipe-delete"
+                  data-swipe-confirm
+                  tabindex="-1"
+                  aria-hidden="true"
+                  ><Trash2 size={18} aria-hidden="true" />{swipeDeleteLabel(
+                    entry,
+                  )}</button
+                >
                 {#if selected.includes(entry.id)}
                   <!-- No visible grip/spacer; retain a keyboard-accessible move action. -->
                   <span
@@ -1374,5 +1429,15 @@
         </section>
       {/each}
     </section>
+  {/if}
+  {#if undoable}
+    {#key undoable.key}
+      <UndoButton
+        message={`Deleted ${entryCount(undoable.ids.length)}`}
+        disabled={transferring}
+        onUndo={undoRemoval}
+        onExpire={() => (undoable = null)}
+      />
+    {/key}
   {/if}
 </main>
