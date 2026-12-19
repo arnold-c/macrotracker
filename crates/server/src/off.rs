@@ -12,9 +12,7 @@ static LAST_REQUEST: tokio::sync::Mutex<Option<Instant>> = tokio::sync::Mutex::c
 fn client() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
-            .user_agent(
-                "MacroTracker/0.1 (self-hosted food diary; contact: server administrator)",
-            )
+            .user_agent("MacroTracker/0.1 (self-hosted food diary; contact: server administrator)")
             .timeout(Duration::from_secs(8))
             .build()
             .expect("valid HTTP client")

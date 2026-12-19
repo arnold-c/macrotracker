@@ -6,6 +6,8 @@ export type SwipeOptions = {
   enabled: boolean;
   /** Gestures starting on these elements are left to them. */
   ignore: string;
+  /** Swipes another gesture owns in this direction from this start element. */
+  claimed?: (direction: Direction, start: Element) => boolean;
 };
 const movementTolerance = 10;
 const swipeDistance = 60;
@@ -19,6 +21,7 @@ export function swipe(node: HTMLElement, options: SwipeOptions) {
         id: number;
         x: number;
         y: number;
+        target: Element;
         started: number;
         moved: boolean;
         canceled: boolean;
@@ -38,6 +41,7 @@ export function swipe(node: HTMLElement, options: SwipeOptions) {
       id: event.pointerId,
       x: event.clientX,
       y: event.clientY,
+      target: event.target as Element,
       started: Date.now(),
       moved: false,
       canceled: false,
@@ -65,9 +69,10 @@ export function swipe(node: HTMLElement, options: SwipeOptions) {
       return;
     const x = event.clientX - gesture.x;
     const y = event.clientY - gesture.y;
-    if (Math.abs(x) >= swipeDistance && Math.abs(x) > Math.abs(y) * 1.5) {
-      current.navigate(x > 0 ? -1 : 1);
-    }
+    if (Math.abs(x) < swipeDistance || Math.abs(x) <= Math.abs(y) * 1.5) return;
+    const direction = x > 0 ? -1 : 1;
+    if (!current.claimed?.(direction, gesture.target))
+      current.navigate(direction);
   }
   function click(event: MouseEvent) {
     if (

@@ -165,9 +165,7 @@ pub(crate) fn export_disposition(filename: &str) -> String {
 fn export_filename_starts_with_utc_timestamp() {
     let disposition = export_disposition("macro-tracker-backup.json");
     let filename = disposition.strip_prefix("attachment; filename=").unwrap();
-    let timestamp = filename
-        .strip_suffix("_macro-tracker-backup.json")
-        .unwrap();
+    let timestamp = filename.strip_suffix("_macro-tracker-backup.json").unwrap();
     assert!(chrono::NaiveDateTime::parse_from_str(timestamp, "%Y-%m-%d_%H-%M-%SZ").is_ok());
 }
 

@@ -184,6 +184,26 @@ async fn delete_diary_entry(
     )
 }
 
+#[derive(Deserialize)]
+struct DiaryRestore {
+    ids: Vec<String>,
+}
+
+/// Undo deletions: restores all the deleted entries, or none. Invalid
+/// batches are rejected as bad requests by the database layer.
+async fn restore_diary_entries(
+    state: Owner,
+    Json(restore): Json<DiaryRestore>,
+) -> Result<StatusCode, StatusCode> {
+    no_content_or_not_found(
+        state
+            .db(move |conn, user_id| {
+                tracker_db::diary::restore_entries(conn, user_id, &restore.ids)
+            })
+            .await?,
+    )
+}
+
 async fn day_summary(
     state: Owner,
     Path(date): Path<String>,
@@ -244,6 +264,10 @@ pub(crate) fn route() -> Router<AppState> {
         .route(
             "/api/v1/diary/transfer",
             axum::routing::post(transfer_diary_entries),
+        )
+        .route(
+            "/api/v1/diary/restore",
+            axum::routing::post(restore_diary_entries),
         )
         .route(
             "/api/v1/diary/{id}/recipe",
@@ -368,6 +392,51 @@ mod tests {
             StatusCode::BAD_REQUEST
         );
     }
+    #[tokio::test]
+    async fn deleted_entries_can_be_restored_once() {
+        let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);
+        conn.execute_batch(
+            "INSERT INTO foods(id,source,name) VALUES ('food','custom','Food');
+            INSERT INTO log_entries(id,user_id,food_id,quantity,grams,eaten_at,local_date,time_zone)
+            VALUES ('a','test-user','food',1,100,'2026-01-01T12:00:00Z','2026-01-01','UTC');",
+        )
+        .unwrap();
+        drop(conn);
+        let router = crate::request_context::fixture_app(crate::Owner {
+            database: Arc::new(database),
+            user_id: "test-user".into(),
+        });
+        let send = |method: &'static str, uri: &'static str, body: &'static str| {
+            let router = router.clone();
+            async move {
+                router
+                    .oneshot(
+                        Request::builder()
+                            .method(method)
+                            .uri(uri)
+                            .header("content-type", "application/json")
+                            .body(Body::from(body))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        };
+        let restore = || send("POST", "/api/v1/diary/restore", r#"{"ids":["a"]}"#);
+        assert_eq!(restore().await, StatusCode::NOT_FOUND);
+        assert_eq!(
+            send("DELETE", "/api/v1/diary/a", "").await,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(restore().await, StatusCode::NO_CONTENT);
+        assert_eq!(restore().await, StatusCode::NOT_FOUND);
+        assert_eq!(
+            send("POST", "/api/v1/diary/restore", r#"{"ids":[]}"#).await,
+            StatusCode::BAD_REQUEST
+        );
+    }
+
     #[tokio::test]
     async fn widget_summary_uses_phone_date() {
         let (_dir, database, conn) = crate::fixtures::database(&["test-user"]);

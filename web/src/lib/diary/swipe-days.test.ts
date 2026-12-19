@@ -148,6 +148,23 @@ describe('diary day swipes', () => {
     );
   });
 
+  it('leaves directions claimed by row gestures to them', () => {
+    const surface = new Surface();
+    const navigate = vi.fn();
+    const claimed = vi.fn((direction: number) => direction === 1);
+    swipeDays(surface as unknown as HTMLElement, {
+      navigate,
+      enabled: true,
+      claimed,
+    });
+    for (const x of [-100, 100]) {
+      surface.dispatchEvent(pointer('pointerdown'));
+      surface.dispatchEvent(pointer('pointerup', { clientX: x }));
+    }
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(-1);
+    expect(claimed).toHaveBeenCalledWith(1, surface);
+  });
+
   it('does not block a separate control tap after a swipe', () => {
     const { surface, send } = setup();
     send('pointerdown');
