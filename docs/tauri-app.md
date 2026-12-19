@@ -116,6 +116,14 @@ out). A release signing key is a later step in `plan-tauri.md`.
 An emulator cannot reach the Mac's loopback server and Android blocks
 plain HTTP, so use the HTTPS server for emulator and phone testing.
 
+Android draws the app under the status bar and camera cutout, and its
+WebView leaves the status bar out of `env(safe-area-inset-top)`. The
+app's own `MainActivity` (`apps/tauri/android/MainActivity.kt`) passes
+the real height to the page as the `--safe-top` CSS variable, which
+`web/src/app.css` uses for the page's top padding and sticky bars.
+`just app_android_init` and `just app_android_build` copy it over the
+generated activity.
+
 ## Bundle identifier
 
 The app is `io.github.arnoldc.macrotracker`. Builds before the Macro
@@ -132,7 +140,12 @@ build is a separate app to the operating system:
 
 ## What is generated, not committed
 
-`apps/tauri/icons/`, `apps/tauri/gen/schemas/` and `apps/tauri/target/`
-are ignored. Commit `apps/tauri/Cargo.lock` after the first build.
-Whether to commit `apps/tauri/gen/android/` is still open in
-`plan-tauri.md`.
+`apps/tauri/icons/`, `apps/tauri/gen/schemas/`, `apps/tauri/gen/android/`
+and `apps/tauri/target/` are ignored. Commit `apps/tauri/Cargo.lock`
+after the first build.
+
+`cargo tauri android init` overwrites `gen/android/`, so changes to the
+Android project live outside it and `just` copies them in: so far only
+`apps/tauri/android/MainActivity.kt`. It is Tauri's template plus the
+status bar inset; if a Tauri upgrade changes the template, carry those
+changes into it.

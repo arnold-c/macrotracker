@@ -45,14 +45,22 @@ app_install_mac: _app_url _app_icons_present
 	ditto "apps/tauri/target/release/bundle/macos/Macro Tracker.app" "/Applications/Macro Tracker.app"
 
 # Create the Android project in apps/tauri/gen/android
-app_android_init:
+app_android_init: && _app_android_activity
 	cd apps/tauri && cargo tauri android init
+
+android_activity := "apps/tauri/gen/android/app/src/main/java/io/github/arnoldc/macrotracker/MainActivity.kt"
+
+# gen/android is generated, so our MainActivity (status bar inset) is kept
+# in apps/tauri/android and copied over the template's.
+_app_android_activity:
+	@test -d apps/tauri/gen/android || { echo 'Run just app_android_init first' >&2; exit 1; }
+	cp apps/tauri/android/MainActivity.kt {{android_activity}}
 
 # The shell's Rust code is tiny and the UI comes from the server, so a
 # debug build costs nothing noticeable.
 
 # Build a debug-signed APK for sideloading
-app_android_build: _app_url _app_icons_present
+app_android_build: _app_url _app_icons_present _app_android_activity
 	cd apps/tauri && cargo tauri android build --debug --apk --target aarch64
 
 # Install the debug APK on the USB-connected phone
