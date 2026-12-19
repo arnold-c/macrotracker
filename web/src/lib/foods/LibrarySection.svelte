@@ -407,7 +407,7 @@
 <style>
   .selection-actions {
     position: sticky;
-    top: 0;
+    top: var(--safe-top);
     z-index: 20;
     display: flex;
     flex-wrap: wrap;

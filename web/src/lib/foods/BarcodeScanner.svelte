@@ -181,7 +181,8 @@
   :global(html.native-scanning body) {
     background: transparent;
   }
-  :global(html.native-scanning body *) {
+  :global(html.native-scanning body *),
+  :global(html.native-scanning body::before) {
     visibility: hidden;
   }
   .native-scan,

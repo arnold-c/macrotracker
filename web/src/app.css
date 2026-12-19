@@ -106,6 +106,9 @@
   --nav-left: 0px;
   --nav-bottom: calc(var(--nav-height) + var(--nav-gap));
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* The Android app overrides this with the status bar height, which its
+     WebView leaves out of env() (apps/tauri/android/MainActivity.kt). */
+  --safe-top: env(safe-area-inset-top, 0px);
   --ease: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
   font-family: var(--font-sans);
@@ -118,6 +121,7 @@
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  scroll-padding-top: var(--safe-top);
   scroll-padding-bottom: calc(var(--nav-bottom) + var(--safe-bottom) + 1rem);
 }
 
@@ -192,11 +196,23 @@ body {
   margin: 0;
   min-height: 100dvh;
   background: var(--bg);
+  padding-top: var(--safe-top);
   padding-left: var(--nav-left);
   padding-bottom: calc(var(--nav-bottom) + var(--safe-bottom));
   transition:
     padding var(--ease),
     background-color var(--ease);
+}
+/* Opaque strip behind the status bar, so content scrolling under it
+   stays out of the way of the clock and icons. */
+body::before {
+  content: '';
+  position: fixed;
+  z-index: 25;
+  inset: 0 0 auto;
+  height: var(--safe-top);
+  background: var(--bg);
+  pointer-events: none;
 }
 :where(button, input, select, textarea) {
   font: inherit;
@@ -781,7 +797,7 @@ a.quiet:hover {
 
 @media (min-width: 900px) {
   .main-nav {
-    top: 0;
+    top: var(--safe-top);
     left: 0;
     right: auto;
     bottom: 0;
@@ -1102,7 +1118,7 @@ input[type='date'] {
 }
 .overview {
   position: sticky;
-  top: 0.5rem;
+  top: calc(var(--safe-top) + 0.5rem);
   z-index: 5;
   margin: 0.5rem 0 1.25rem;
   padding: 1.25rem 1.5rem;
