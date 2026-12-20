@@ -1,5 +1,32 @@
 import { expect, it } from 'vitest';
-import { attentionLinks, connectionInput, type TandoorLinked } from './tandoor';
+import {
+  attentionLinks,
+  connectionInput,
+  reviewLink,
+  updateNotice,
+  type TandoorLinked,
+} from './tandoor';
+
+it('summarizes what a pulled update keeps, drops and needs reviewed', () => {
+  const notice = updateNotice(
+    {
+      name: 'Soup',
+      servings: 4,
+      ingredients: [{ reviewed_grams: 480 }, {}, {}],
+      removed: ['100 ml cream'],
+      local: [{ food_id: 'pepper', name: 'Pepper', grams: 2 }],
+    },
+    612.345,
+  );
+  expect(notice).toContain('1 unchanged line keeps your matches');
+  expect(notice).toContain('2 new or changed lines need review');
+  expect(notice).toContain('Removed in Tandoor: 100 ml cream.');
+  expect(notice).toContain('Kept ingredients you added: Pepper.');
+  expect(notice).toContain('still 612.3 g');
+  expect(reviewLink('food 1', 'u/1')).toBe(
+    '/recipe?edit=food%201&tandoorUpdate=u%2F1',
+  );
+});
 
 it('lists changed then removed links, omitting current ones', () => {
   const link = (food_id: string, state: TandoorLinked['state']) => ({
@@ -8,6 +35,7 @@ it('lists changed then removed links, omitting current ones', () => {
     tandoor_id: 1,
     state,
     checked_at: null,
+    pending_update: null,
   });
   expect(
     attentionLinks([

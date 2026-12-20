@@ -72,6 +72,75 @@ export interface TandoorLinked {
   tandoor_id: number;
   state: TandoorLinkState;
   checked_at: string | null;
+  /** A pulled version awaiting review. */
+  pending_update: string | null;
+}
+
+/** Pull Tandoor's current version of each recipe into review. */
+export function pullTandoor(
+  foodIds: string[],
+  reviseHistory: boolean,
+): Promise<TandoorLinked[]> {
+  return api<TandoorLinked[]>('/tandoor/pull', {
+    method: 'POST',
+    ...json({ food_ids: foodIds, revise_history: reviseHistory }),
+  });
+}
+
+export interface UpdateProposal<I> {
+  name: string;
+  servings: number;
+  ingredients: I[];
+  /** Reviewed lines Tandoor no longer has; they are dropped. */
+  removed: string[];
+  /** Ingredients added in the tracker; they are kept. */
+  local: { food_id: string; name: string; grams: number }[];
+}
+
+export interface TandoorUpdate<I> {
+  id: string;
+  food_id: string;
+  revise_history: boolean;
+  proposal: UpdateProposal<I>;
+}
+
+export function tandoorUpdate<I>(id: string): Promise<TandoorUpdate<I>> {
+  return api<TandoorUpdate<I>>(`/tandoor/updates/${encodeURIComponent(id)}`);
+}
+
+/** Keep the recipe as it is and accept the pulled version as seen. */
+export function dismissTandoorUpdate(id: string): Promise<void> {
+  return api<void>(`/tandoor/updates/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function reviewLink(foodId: string, updateId: string): string {
+  return `/recipe?edit=${encodeURIComponent(foodId)}&tandoorUpdate=${encodeURIComponent(updateId)}`;
+}
+
+/** What the review of a pulled update keeps, drops and needs checked. */
+export function updateNotice(
+  proposal: UpdateProposal<{ reviewed_grams?: number }>,
+  cookedGrams: number,
+): string {
+  const unchanged = proposal.ingredients.filter(
+    (item) => item.reviewed_grams != null,
+  ).length;
+  const changed = proposal.ingredients.length - unchanged;
+  return [
+    `Reviewing the Tandoor update. ${unchanged} unchanged ${unchanged === 1 ? 'line keeps' : 'lines keep'} your matches and amounts; ${changed} new or changed ${changed === 1 ? 'line needs' : 'lines need'} review.`,
+    proposal.removed.length
+      ? `Removed in Tandoor: ${proposal.removed.join('; ')}.`
+      : '',
+    proposal.local.length
+      ? `Kept ingredients you added: ${proposal.local.map((item) => item.name).join('; ')}.`
+      : '',
+    `The cooked yield is still ${Math.round(cookedGrams * 10) / 10} g; adjust it if the ingredients changed.`,
+    'The current recipe stays in use until you save.',
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 export function tandoorLinks(): Promise<TandoorLinked[]> {

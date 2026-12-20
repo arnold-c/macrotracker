@@ -114,6 +114,9 @@ struct EditRecipe {
     revise_history: bool,
     #[serde(default)]
     use_ingredient_nutrition: bool,
+    /// Approving a pulled Tandoor version accepts it as the new baseline.
+    #[serde(default)]
+    tandoor_update_id: Option<String>,
 }
 
 async fn edit_recipe(
@@ -135,7 +138,7 @@ async fn edit_recipe(
                     source: item.source.as_ref(),
                 })
                 .collect();
-            tracker_db::recipes::update(
+            let found = tracker_db::recipes::update(
                 conn,
                 &tracker_db::recipes::RecipeUpdate {
                     revise_history: payload.revise_history,
@@ -156,7 +159,11 @@ async fn edit_recipe(
                         },
                     )
                 },
-            )
+            )?;
+            if let (true, Some(update)) = (found, &payload.tandoor_update_id) {
+                tracker_db::tandoor::accept_update(conn, user_id, update, &id)?;
+            }
+            Ok(found)
         })
         .await?;
     no_content_or_not_found(found)

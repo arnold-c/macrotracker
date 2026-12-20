@@ -3,6 +3,7 @@
 mod client;
 mod recipe;
 mod token;
+mod update;
 mod watch;
 
 pub(crate) use watch::start;
@@ -34,6 +35,8 @@ pub(crate) enum Error {
     InvalidReference,
     AlreadyImported,
     Unimportable,
+    NotLinked,
+    NoUpdate,
     InvalidUrl,
     InvalidToken,
     PrivateHost,
@@ -52,6 +55,7 @@ impl Error {
             Self::NotConnected | Self::AlreadyImported => StatusCode::CONFLICT,
             Self::InvalidReference => StatusCode::BAD_REQUEST,
             Self::Unimportable => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::NotLinked | Self::NoUpdate => StatusCode::NOT_FOUND,
             Self::InvalidUrl | Self::InvalidToken | Self::PrivateHost | Self::Unauthorized => {
                 StatusCode::BAD_REQUEST
             }
@@ -81,6 +85,8 @@ impl Error {
             Self::Unimportable => {
                 "This Tandoor recipe has no importable ingredients, or too many to import."
             }
+            Self::NotLinked => "This recipe is not linked to a Tandoor recipe.",
+            Self::NoUpdate => "This Tandoor update is no longer waiting for review.",
             Self::PrivateHost => {
                 "This Tandoor address resolves to a private network. An administrator must add its host name to TRACKER_TANDOOR_PRIVATE_HOSTS."
             }
@@ -102,6 +108,8 @@ impl Error {
             Self::InvalidReference => "tandoor_invalid_reference",
             Self::AlreadyImported => "tandoor_already_imported",
             Self::Unimportable => "tandoor_unimportable",
+            Self::NotLinked => "tandoor_not_linked",
+            Self::NoUpdate => "tandoor_no_update",
             Self::InvalidUrl => "tandoor_invalid_url",
             Self::InvalidToken => "tandoor_invalid_token",
             Self::PrivateHost => "tandoor_private_host",
@@ -306,10 +314,7 @@ async fn import_with(
     let recipe = fetch_recipe(api, id).await?;
     let proposal = recipe_import::match_recipe(state, recipe.proposal())
         .await
-        .map_err(|status| match status {
-            StatusCode::BAD_GATEWAY => Error::Unimportable,
-            status => Error::Database(status),
-        })?;
+        .map_err(proposal_error)?;
     Ok(ImportProposal {
         proposal,
         tandoor: LinkInput {
@@ -318,6 +323,14 @@ async fn import_with(
         },
         url,
     })
+}
+
+/// Proposal validation rejects recipes with no or too many ingredients.
+fn proposal_error(status: StatusCode) -> Error {
+    match status {
+        StatusCode::BAD_GATEWAY => Error::Unimportable,
+        status => Error::Database(status),
+    }
 }
 
 #[derive(Deserialize)]
@@ -443,6 +456,79 @@ pub(crate) fn route() -> Router<AppState> {
         .route("/api/v1/tandoor/import", post(import))
         .route("/api/v1/tandoor/links", get(links))
         .route("/api/v1/tandoor/check", post(check_now))
+        .route("/api/v1/tandoor/pull", post(pull))
+        .route(
+            "/api/v1/tandoor/updates/{id}",
+            get(pending_update).delete(dismiss_update),
+        )
+}
+
+#[derive(Deserialize)]
+struct PullInput {
+    food_ids: Vec<String>,
+    /// Whether approving each update should also revise past diary entries.
+    #[serde(default)]
+    revise_history: bool,
+}
+
+async fn pull(state: Owner, Json(input): Json<PullInput>) -> Result<Json<Vec<store::Link>>, Error> {
+    if input.food_ids.is_empty() || input.food_ids.len() > 50 {
+        return Err(Error::NotLinked);
+    }
+    let (client, _) = client_for(state.clone()).await?;
+    update::pull_with(
+        state.clone(),
+        &client,
+        &input.food_ids,
+        input.revise_history,
+    )
+    .await?;
+    links(state).await
+}
+
+#[derive(Serialize)]
+struct UpdateDetail {
+    id: String,
+    food_id: String,
+    revise_history: bool,
+    proposal: serde_json::Value,
+}
+
+async fn pending_update(
+    state: Owner,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<Json<UpdateDetail>, Error> {
+    let update = state
+        .db(move |conn, user| store::pending_update(conn, user, &id))
+        .await?
+        .ok_or(Error::NoUpdate)?;
+    Ok(Json(UpdateDetail {
+        proposal: serde_json::from_str(&update.proposal).map_err(|_| Error::InvalidResponse)?,
+        id: update.id,
+        food_id: update.food_id,
+        revise_history: update.revise_history,
+    }))
+}
+
+/// Acknowledge the pulled version without changing the recipe; its warning
+/// returns only when Tandoor changes again.
+async fn dismiss_update(
+    state: Owner,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<StatusCode, Error> {
+    let accepted = state
+        .db(move |conn, user| {
+            let Some(update) = store::pending_update(conn, user, &id)? else {
+                return Ok(false);
+            };
+            store::accept_update(conn, user, &id, &update.food_id)
+        })
+        .await?;
+    if accepted {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(Error::NoUpdate)
+    }
 }
 
 #[cfg(test)]
@@ -648,6 +734,71 @@ mod tests {
             store::linked_recipe(&conn, "user", 42).unwrap(),
             Some((created["id"].as_str().unwrap().into(), "Carrot soup".into()))
         );
+    }
+
+    #[tokio::test]
+    async fn approving_or_dismissing_a_pulled_update_accepts_its_version() {
+        let (_dir, database, mut conn) = crate::fixtures::database(&["user"]);
+        let carrot = tracker_db::test_support::catalogue_food(&conn, "Carrot", &[("energy", 40.0)]);
+        let ingredients = [tracker_db::recipes::RecipeIngredient {
+            food_id: &carrot,
+            portion_id: "1g",
+            quantity: 500.0,
+            source: None,
+        }];
+        let recipe = tracker_db::recipes::create(
+            &mut conn,
+            &tracker_db::recipes::RecipeInput::new("user", "Soup", 500.0, 4.0, &ingredients),
+        )
+        .unwrap();
+        store::link(&conn, "user", &recipe, 42, &"0".repeat(64)).unwrap();
+        let pending = |fingerprint: &str| {
+            store::save_update(&conn, "user", &recipe, fingerprint, "{}", false)
+                .unwrap()
+                .unwrap()
+        };
+        let router = crate::request_context::fixture_app(owner(database));
+        let send = |method: &str, uri: String, body: serde_json::Value| {
+            router.clone().oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(uri)
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+        };
+        let update = pending(&"1".repeat(64));
+        let edit = serde_json::json!({"name": "Soup", "cooked_grams": 600.0, "servings": 4.0,
+            "revise_history": false, "tandoor_update_id": update,
+            "ingredients": [{"food_id": carrot, "portion_id": "1g", "quantity": 600.0}]});
+        let response = send("PUT", format!("/api/v1/recipes/{recipe}"), edit)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let link = &store::links(&conn, "user").unwrap()[0];
+        assert_eq!(link.fingerprint, "1".repeat(64));
+        assert_eq!(link.pending_update, None);
+        let update = pending(&"2".repeat(64));
+        let path = format!("/api/v1/tandoor/updates/{update}");
+        let response = send("GET", path.clone(), serde_json::Value::Null)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let response = send("DELETE", path.clone(), serde_json::Value::Null)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(
+            store::links(&conn, "user").unwrap()[0].fingerprint,
+            "2".repeat(64)
+        );
+        let response = send("GET", path, serde_json::Value::Null).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let detail = tracker_db::recipes::get(&conn, "user", &recipe)
+            .unwrap()
+            .unwrap();
+        assert_eq!(detail.cooked_grams, 600.0);
     }
 
     #[test]

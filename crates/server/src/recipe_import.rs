@@ -54,7 +54,34 @@ pub struct IngredientProposal {
     grams: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     measure: Option<Measure>,
+    /// The mass already reviewed for this unchanged line in a saved recipe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reviewed_grams: Option<f64>,
     matches: Vec<Food>,
+}
+
+/// An ingredient line as reviewed and saved in an existing recipe.
+pub(crate) struct Reviewed {
+    pub(crate) text: String,
+    pub(crate) food: Food,
+    pub(crate) grams: f64,
+}
+
+impl Proposal {
+    /// Keep the reviewed food and mass of source lines whose text is
+    /// unchanged. Returns the reviewed lines the source no longer has.
+    pub(crate) fn carry_over(&mut self, reviewed: Vec<Reviewed>) -> Vec<String> {
+        let mut remaining = reviewed;
+        for item in &mut self.ingredients {
+            if let Some(index) = remaining.iter().position(|r| r.text == item.text) {
+                let line = remaining.remove(index);
+                item.matches.retain(|food| food.id != line.food.id);
+                item.matches.insert(0, line.food);
+                item.reviewed_grams = Some(line.grams);
+            }
+        }
+        remaining.into_iter().map(|line| line.text).collect()
+    }
 }
 #[derive(Serialize)]
 pub struct Proposal {
@@ -117,6 +144,7 @@ pub(crate) async fn match_recipe(
                         search: item.search,
                         grams: item.grams,
                         measure: item.measure,
+                        reviewed_grams: None,
                         matches,
                     })
                 })

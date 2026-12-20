@@ -41,6 +41,8 @@
     importTandoor,
     searchTandoor,
     tandoorStatus,
+    tandoorUpdate,
+    updateNotice,
     type TandoorFound,
     type TandoorLink,
   } from '$lib/tandoor/tandoor';
@@ -82,9 +84,12 @@
       search: string;
       grams: number;
       measure?: { amount: number; unit: string };
+      /** Set for unchanged lines of a pulled update: the reviewed mass. */
+      reviewed_grams?: number;
       matches: Food[];
     }[];
   };
+  type ProposalIngredient = Proposal['ingredients'][number];
   let id = $state('');
   let name = $state('');
   let cookedGrams = $state(0);
@@ -127,6 +132,8 @@
   let tandoorResults = $state<TandoorFound[] | null>(null);
   /** Set by a Tandoor import; links the recipe when it is first saved. */
   let tandoorLink = $state<TandoorLink | null>(null);
+  /** A pulled Tandoor version under review; saving approves it. */
+  let tandoorUpdateId = $state('');
   let referenceUrl = $state('');
   let savedReferenceUrl = $state('');
   let referenceBusy = $state(false);
@@ -270,7 +277,8 @@
   onMount(async () => {
     const now = new Date();
     mealTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    id = new URLSearchParams(window.location.search).get('edit') || '';
+    const params = new URLSearchParams(window.location.search);
+    id = params.get('edit') || '';
     if (!id)
       void tandoorStatus()
         .then((status) => (tandoorConnected = status.connected))
@@ -392,6 +400,8 @@
       const food = await loadFoodDetail(id);
       wholeNutrition = food.nutrients;
       savedGrams = detail.cooked_grams;
+      const updateId = params.get('tandoorUpdate');
+      if (updateId) await applyTandoorUpdate(updateId);
     } catch (cause) {
       error = cause instanceof Error ? cause.message : 'Could not load recipe';
     }
@@ -405,27 +415,64 @@
     servings = proposal.servings || 1;
     yieldEdited = false;
     itemLabel = '';
-    ingredients = proposal.ingredients.map((item) => ({
+    ingredients = proposal.ingredients.map(proposalIngredient);
+    for (const item of ingredients) void loadPortions(item);
+    importNotice =
+      'Review each catalogue match and weight. Adjust the cooked yield if needed.';
+  }
+
+  /** Reviewed lines keep their mass; others start from the source's measure. */
+  function proposalIngredient(item: ProposalIngredient): Ingredient {
+    const grams = item.reviewed_grams ?? item.grams;
+    return {
       food_id: item.matches[0]?.id || '',
       name: item.matches[0]?.name || '',
       brand: item.matches[0]?.brand,
-      grams: item.grams,
+      grams,
       portionId: '1g',
-      quantity: item.grams,
+      quantity: grams,
       portions: [],
       showNutrition: true,
       text: item.text,
       source: { text: item.text, grams: item.grams > 0 ? item.grams : null },
-      measure: item.measure
-        ? { quantity: item.measure.amount, label: item.measure.unit }
-        : null,
+      measure:
+        item.reviewed_grams == null && item.measure
+          ? { quantity: item.measure.amount, label: item.measure.unit }
+          : null,
       matches: item.matches,
       lookup: item.search,
       results: null,
-    }));
+    };
+  }
+
+  /** Load a pulled Tandoor version over the saved recipe for review. */
+  async function applyTandoorUpdate(updateId: string) {
+    const update = await tandoorUpdate<ProposalIngredient>(updateId);
+    if (update.food_id !== id)
+      throw new Error('This Tandoor update belongs to another recipe.');
+    const { proposal } = update;
+    portionRequests.invalidate();
+    tandoorUpdateId = update.id;
+    reviseHistory = update.revise_history;
+    name = proposal.name;
+    if (proposal.servings > 0 && !itemLabel.trim()) servings = proposal.servings;
+    ingredients = [
+      ...proposal.ingredients.map(proposalIngredient),
+      ...proposal.local.map((item) => ({
+        food_id: item.food_id,
+        name: item.name,
+        grams: item.grams,
+        portionId: '1g',
+        quantity: item.grams,
+        portions: [],
+        showNutrition: true,
+        matches: [],
+        lookup: '',
+        results: null,
+      })),
+    ];
     for (const item of ingredients) void loadPortions(item);
-    importNotice =
-      'Review each catalogue match and weight. Adjust the cooked yield if needed.';
+    importNotice = updateNotice(proposal, cookedGrams);
   }
 
   async function importUrl(event: SubmitEvent) {
@@ -662,6 +709,7 @@
             ...recipe,
             revise_history: reviseHistory,
             use_ingredient_nutrition: useIngredientNutrition,
+            ...(tandoorUpdateId ? { tandoor_update_id: tandoorUpdateId } : {}),
           }),
         });
       } else {
@@ -1268,7 +1316,7 @@
             !item.portions.some((p) => p.id === item.portionId) ||
             !Number.isFinite(ingredientGrams(item)) ||
             ingredientGrams(item) <= 0,
-        )}>Save recipe</button
+        )}>{tandoorUpdateId ? 'Approve Tandoor update' : 'Save recipe'}</button
     >
   </form>
 </main>

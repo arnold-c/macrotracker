@@ -50,6 +50,18 @@ pub struct Link {
     pub fingerprint: String,
     pub state: LinkState,
     pub checked_at: Option<String>,
+    /// A pulled Tandoor version awaiting review.
+    pub pending_update: Option<String>,
+}
+
+/// A pulled Tandoor version; `proposal` is the stored review JSON.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PendingUpdate {
+    pub id: String,
+    pub food_id: String,
+    pub fingerprint: String,
+    pub proposal: String,
+    pub revise_history: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -131,8 +143,9 @@ pub fn due_watchers(conn: &Connection) -> Result<Vec<String>> {
 
 pub fn links(conn: &Connection, user_id: &str) -> Result<Vec<Link>> {
     conn.prepare(
-        "SELECT l.food_id,f.name,l.tandoor_id,l.fingerprint,l.state,l.checked_at
+        "SELECT l.food_id,f.name,l.tandoor_id,l.fingerprint,l.state,l.checked_at,u.id
          FROM tandoor_links l JOIN foods f ON f.id=l.food_id
+         LEFT JOIN tandoor_updates u ON u.food_id=l.food_id
          WHERE l.user_id=?1 AND f.deleted_at IS NULL ORDER BY f.name COLLATE NOCASE",
     )?
     .query_map([user_id], |row| {
@@ -143,9 +156,75 @@ pub fn links(conn: &Connection, user_id: &str) -> Result<Vec<Link>> {
             fingerprint: row.get(3)?,
             state: row.get(4)?,
             checked_at: row.get(5)?,
+            pending_update: row.get(6)?,
         })
     })?
     .collect()
+}
+
+/// Store a pulled version for review, replacing an older pending one.
+/// Returns its ID, or None when the recipe is not the user's linked recipe.
+pub fn save_update(
+    conn: &Connection,
+    user_id: &str,
+    food_id: &str,
+    fingerprint: &str,
+    proposal: &str,
+    revise_history: bool,
+) -> Result<Option<String>> {
+    let id = uuid::Uuid::now_v7().to_string();
+    let saved = conn.execute(
+        "INSERT INTO tandoor_updates(id,food_id,user_id,fingerprint,proposal,revise_history)
+         SELECT ?1,?2,?3,?4,?5,?6 WHERE EXISTS(
+           SELECT 1 FROM tandoor_links WHERE food_id=?2 AND user_id=?3)
+         ON CONFLICT(food_id) DO UPDATE SET id=excluded.id,
+           fingerprint=excluded.fingerprint, proposal=excluded.proposal,
+           revise_history=excluded.revise_history, created_at=excluded.created_at",
+        params![id, food_id, user_id, fingerprint, proposal, revise_history],
+    )?;
+    Ok((saved > 0).then_some(id))
+}
+
+pub fn pending_update(conn: &Connection, user_id: &str, id: &str) -> Result<Option<PendingUpdate>> {
+    conn.query_row(
+        "SELECT id,food_id,fingerprint,proposal,revise_history FROM tandoor_updates
+         WHERE id=?1 AND user_id=?2",
+        params![id, user_id],
+        |row| {
+            Ok(PendingUpdate {
+                id: row.get(0)?,
+                food_id: row.get(1)?,
+                fingerprint: row.get(2)?,
+                proposal: row.get(3)?,
+                revise_history: row.get(4)?,
+            })
+        },
+    )
+    .optional()
+}
+
+/// Accept the pulled version as the recipe's baseline and close the update.
+/// Used after approving it in the editor, and to dismiss it unchanged.
+pub fn accept_update(
+    conn: &mut Connection,
+    user_id: &str,
+    id: &str,
+    food_id: &str,
+) -> Result<bool> {
+    let tx = conn.transaction()?;
+    let accepted = tx.execute(
+        "UPDATE tandoor_links SET state='current', fingerprint=(
+           SELECT fingerprint FROM tandoor_updates WHERE id=?1 AND user_id=?2 AND food_id=?3)
+         WHERE food_id=?3 AND user_id=?2 AND EXISTS(
+           SELECT 1 FROM tandoor_updates WHERE id=?1 AND user_id=?2 AND food_id=?3)",
+        params![id, user_id, food_id],
+    )? > 0;
+    tx.execute(
+        "DELETE FROM tandoor_updates WHERE id=?1 AND user_id=?2 AND food_id=?3",
+        params![id, user_id, food_id],
+    )?;
+    tx.commit()?;
+    Ok(accepted)
 }
 
 pub fn record_state(
@@ -284,5 +363,42 @@ mod tests {
         assert_eq!(saved.state, LinkState::Changed);
         assert!(saved.checked_at.is_some());
         assert!(links(&conn, "b").unwrap().is_empty());
+    }
+
+    #[test]
+    fn pulled_updates_replace_older_ones_and_accepting_advances_the_baseline() {
+        let mut conn = crate::test_support::memory(&["a", "b"]);
+        recipe(&conn, "soup", "a");
+        link(&conn, "a", "soup", 7, "old").unwrap();
+        record_state(&conn, "a", "soup", LinkState::Changed).unwrap();
+        assert_eq!(
+            save_update(&conn, "b", "soup", "new", "{}", false).unwrap(),
+            None
+        );
+        let first = save_update(&conn, "a", "soup", "new", "{}", false)
+            .unwrap()
+            .unwrap();
+        let second = save_update(&conn, "a", "soup", "newer", "{\"name\":1}", true)
+            .unwrap()
+            .unwrap();
+        assert!(pending_update(&conn, "a", &first).unwrap().is_none());
+        assert!(pending_update(&conn, "b", &second).unwrap().is_none());
+        let pending = pending_update(&conn, "a", &second).unwrap().unwrap();
+        assert_eq!(
+            (pending.fingerprint.as_str(), pending.revise_history),
+            ("newer", true)
+        );
+        assert_eq!(
+            links(&conn, "a").unwrap()[0].pending_update,
+            Some(second.clone())
+        );
+        assert!(!accept_update(&mut conn, "b", &second, "soup").unwrap());
+        assert!(!accept_update(&mut conn, "a", &second, "other").unwrap());
+        assert!(accept_update(&mut conn, "a", &second, "soup").unwrap());
+        let accepted = &links(&conn, "a").unwrap()[0];
+        assert_eq!(accepted.fingerprint, "newer");
+        assert_eq!(accepted.state, LinkState::Current);
+        assert_eq!(accepted.pending_update, None);
+        assert!(!accept_update(&mut conn, "a", &second, "soup").unwrap());
     }
 }
