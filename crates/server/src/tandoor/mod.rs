@@ -242,13 +242,11 @@ async fn client_for(state: Owner) -> Result<(Client, Url), Error> {
     let saved = saved_connection(state.clone())
         .await?
         .ok_or(Error::NotConnected)?;
-    let secret = token::open(&state.user_id, &saved.sealed_token).ok_or(
-        if token::available() {
-            Error::TokenUnreadable
-        } else {
-            Error::Unavailable
-        },
-    )?;
+    let secret = token::open(&state.user_id, &saved.sealed_token).ok_or(if token::available() {
+        Error::TokenUnreadable
+    } else {
+        Error::Unavailable
+    })?;
     let base = client::base_url(&saved.base_url)?;
     Ok((Client::new(base.clone(), secret), base))
 }
@@ -818,8 +816,14 @@ mod tests {
     async fn unreadable_saved_tokens_ask_the_user_to_enter_them_again() {
         let (_dir, database, conn) = crate::fixtures::database(&["user", "other"]);
         let sealed_for_other = token::seal("other", "tda_secret").unwrap();
-        store::save_connection(&conn, "user", "https://r.example/", &sealed_for_other, false)
-            .unwrap();
+        store::save_connection(
+            &conn,
+            "user",
+            "https://r.example/",
+            &sealed_for_other,
+            false,
+        )
+        .unwrap();
         assert_eq!(
             client_for(owner(database)).await.err(),
             Some(Error::TokenUnreadable)
