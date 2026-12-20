@@ -63,6 +63,16 @@ describe('queue view', () => {
     expect(source).toContain('const macros = $derived(queueMacros(items, per100g));');
   });
 
+  it("shows an edited food's own macros at its chosen amount", () => {
+    const editor = source.split('id={`queue-edit-${item.id}`}')[1];
+    expect(editor).toContain(
+      '<MacroSummary values={queueMacros([item], per100g)} />',
+    );
+    expect(editor.indexOf('MacroSummary')).toBeLessThan(
+      editor.indexOf('<PortionPicker'),
+    );
+  });
+
   it('selects on touch by holding a food, then tapping others', () => {
     expect(source).toContain('use:holdToSelect={() => toggle(item.id, true)}');
     expect(source).toContain('onclick={(event) => tapFood(event, item.id)}');

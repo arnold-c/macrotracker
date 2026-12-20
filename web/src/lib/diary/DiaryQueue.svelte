@@ -199,6 +199,13 @@
             </div>
             {#if expanded.includes(item.id)}
               <div id={`queue-edit-${item.id}`}>
+                <div
+                  class="item-macros"
+                  role="group"
+                  aria-label={`${item.name} macros`}
+                >
+                  <MacroSummary values={queueMacros([item], per100g)} />
+                </div>
                 <PortionPicker
                   portions={item.portions}
                   portionId={item.portion_id}
@@ -232,7 +239,8 @@
     padding: 0;
     min-width: 0;
   }
-  .queue-macros {
+  .queue-macros,
+  .item-macros {
     padding-bottom: 0.5rem;
   }
   .queue-selection {
