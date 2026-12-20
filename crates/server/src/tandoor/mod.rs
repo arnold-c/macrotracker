@@ -1,16 +1,21 @@
 //! Per-user Tandoor connection (ADR 0012, `plan-tandoor.md`). Requests use
 //! the user's own read token; responses only ever become reviewed proposals.
 mod client;
+mod recipe;
 mod token;
 
+use crate::recipe_import::{self, Proposal};
 use crate::{AppState, Owner};
 use axum::{
     Json, Router,
+    extract::Query,
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use client::{Api, Client};
+use recipe::Recipe;
+use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use tracker_db::tandoor::{self as store, TandoorConnection};
 
@@ -22,6 +27,10 @@ pub(crate) fn initialize() -> std::io::Result<()> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Error {
     Unavailable,
+    NotConnected,
+    InvalidReference,
+    AlreadyImported,
+    Unimportable,
     InvalidUrl,
     InvalidToken,
     PrivateHost,
@@ -37,6 +46,9 @@ impl Error {
     fn status(self) -> StatusCode {
         match self {
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::NotConnected | Self::AlreadyImported => StatusCode::CONFLICT,
+            Self::InvalidReference => StatusCode::BAD_REQUEST,
+            Self::Unimportable => StatusCode::UNPROCESSABLE_ENTITY,
             Self::InvalidUrl | Self::InvalidToken | Self::PrivateHost | Self::Unauthorized => {
                 StatusCode::BAD_REQUEST
             }
@@ -56,6 +68,16 @@ impl Error {
                 "Enter the HTTPS address of your Tandoor, without login details, a query or a fragment."
             }
             Self::InvalidToken => "Enter a Tandoor API token.",
+            Self::NotConnected => "Connect Tandoor in Settings first.",
+            Self::InvalidReference => {
+                "Enter a Tandoor recipe ID, or a recipe link from your connected Tandoor."
+            }
+            Self::AlreadyImported => {
+                "This Tandoor recipe is already in your Library. Edit that recipe instead."
+            }
+            Self::Unimportable => {
+                "This Tandoor recipe has no importable ingredients, or too many to import."
+            }
             Self::PrivateHost => {
                 "This Tandoor address resolves to a private network. An administrator must add its host name to TRACKER_TANDOOR_PRIVATE_HOSTS."
             }
@@ -73,6 +95,10 @@ impl Error {
     fn code(self) -> &'static str {
         match self {
             Self::Unavailable => "tandoor_unavailable",
+            Self::NotConnected => "tandoor_not_connected",
+            Self::InvalidReference => "tandoor_invalid_reference",
+            Self::AlreadyImported => "tandoor_already_imported",
+            Self::Unimportable => "tandoor_unimportable",
             Self::InvalidUrl => "tandoor_invalid_url",
             Self::InvalidToken => "tandoor_invalid_token",
             Self::PrivateHost => "tandoor_private_host",
@@ -193,11 +219,198 @@ async fn disconnect(state: Owner) -> Result<StatusCode, Error> {
     Ok(crate::request_context::no_content_or_not_found(found)?)
 }
 
+/// The signed-in user's client and base URL.
+async fn client_for(state: Owner) -> Result<(Client, Url), Error> {
+    let saved = saved_connection(state.clone())
+        .await?
+        .ok_or(Error::NotConnected)?;
+    let secret = token::open(&state.user_id, &saved.sealed_token).ok_or(Error::Unavailable)?;
+    let base = client::base_url(&saved.base_url)?;
+    Ok((Client::new(base.clone(), secret), base))
+}
+
+/// A positive recipe ID, or a `/recipe/<id>` link (including Tandoor 1's
+/// `/view/recipe/<id>`) on the connected Tandoor's origin.
+fn recipe_id(reference: &str, base: &Url) -> Result<i64, Error> {
+    let reference = reference.trim();
+    let id = match reference.parse::<i64>() {
+        Ok(id) => Some(id),
+        Err(_) => {
+            let url = Url::parse(reference).map_err(|_| Error::InvalidReference)?;
+            if url.origin() != base.origin() {
+                return Err(Error::InvalidReference);
+            }
+            let target = format!("{}#{}", url.path(), url.fragment().unwrap_or(""));
+            regex::Regex::new(r"/recipe/(\d+)")
+                .unwrap()
+                .captures(&target)
+                .and_then(|found| found[1].parse().ok())
+        }
+    };
+    id.filter(|id| *id > 0).ok_or(Error::InvalidReference)
+}
+
+pub(crate) async fn fetch_recipe(api: &impl Api, id: i64) -> Result<Recipe, Error> {
+    let value = api.get(&format!("api/recipe/{id}/")).await?;
+    let recipe: Recipe = serde_json::from_value(value).map_err(|_| Error::InvalidResponse)?;
+    if recipe.id != id {
+        return Err(Error::InvalidResponse);
+    }
+    Ok(recipe)
+}
+
+/// Saved with the recipe to create its link; trusted only as the user's own
+/// claim about their recipe, like any other import provenance.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct LinkInput {
+    pub(crate) recipe_id: i64,
+    pub(crate) fingerprint: String,
+}
+
+impl LinkInput {
+    pub(crate) fn valid(&self) -> bool {
+        self.recipe_id > 0
+            && self.fingerprint.len() == 64
+            && self
+                .fingerprint
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    }
+}
+
+#[derive(Serialize)]
+struct ImportProposal {
+    #[serde(flatten)]
+    proposal: Proposal,
+    tandoor: LinkInput,
+    url: String,
+}
+
+/// A reviewed-proposal for a Tandoor recipe that is not yet in the Library.
+async fn import_with(
+    state: Owner,
+    api: &impl Api,
+    id: i64,
+    url: String,
+) -> Result<ImportProposal, Error> {
+    let linked = state
+        .clone()
+        .db(move |conn, user| store::linked_recipe(conn, user, id))
+        .await?;
+    if linked.is_some() {
+        return Err(Error::AlreadyImported);
+    }
+    let recipe = fetch_recipe(api, id).await?;
+    let proposal = recipe_import::match_recipe(state, recipe.proposal())
+        .await
+        .map_err(|status| match status {
+            StatusCode::BAD_GATEWAY => Error::Unimportable,
+            status => Error::Database(status),
+        })?;
+    Ok(ImportProposal {
+        proposal,
+        tandoor: LinkInput {
+            recipe_id: id,
+            fingerprint: recipe.fingerprint(),
+        },
+        url,
+    })
+}
+
+#[derive(Deserialize)]
+struct ImportRequest {
+    recipe: String,
+}
+
+async fn import(
+    state: Owner,
+    Json(request): Json<ImportRequest>,
+) -> Result<Json<ImportProposal>, Error> {
+    let (client, base) = client_for(state.clone()).await?;
+    let id = recipe_id(&request.recipe, &base)?;
+    let url = match Url::parse(request.recipe.trim()) {
+        Ok(url) => url.to_string(),
+        Err(_) => base
+            .join(&format!("recipe/{id}"))
+            .map_err(|_| Error::InvalidUrl)?
+            .to_string(),
+    };
+    Ok(Json(import_with(state, &client, id, url).await?))
+}
+
+#[derive(Deserialize)]
+struct SearchRequest {
+    #[serde(default)]
+    query: String,
+}
+
+#[derive(Deserialize)]
+struct Page {
+    results: Vec<Summary>,
+}
+
+#[derive(Deserialize)]
+struct Summary {
+    id: i64,
+    name: String,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+struct Found {
+    id: i64,
+    name: String,
+    /// The Library recipe already imported from it, if any.
+    linked_food_id: Option<String>,
+}
+
+async fn search_with(
+    state: Owner,
+    api: &impl Api,
+    base: &Url,
+    query: &str,
+) -> Result<Vec<Found>, Error> {
+    let mut url = base.join("api/recipe/").map_err(|_| Error::InvalidUrl)?;
+    url.query_pairs_mut()
+        .append_pair("page_size", "25")
+        .append_pair("query", &query.trim().chars().take(200).collect::<String>());
+    let path = format!("api/recipe/?{}", url.query().unwrap_or_default());
+    let page: Page =
+        serde_json::from_value(api.get(&path).await?).map_err(|_| Error::InvalidResponse)?;
+    Ok(state
+        .db(move |conn, user| {
+            page.results
+                .into_iter()
+                .map(|summary| {
+                    Ok(Found {
+                        linked_food_id: store::linked_recipe(conn, user, summary.id)?
+                            .map(|(food_id, _)| food_id),
+                        id: summary.id,
+                        name: summary.name,
+                    })
+                })
+                .collect::<tracker_db::rusqlite::Result<Vec<_>>>()
+        })
+        .await?)
+}
+
+async fn search(
+    state: Owner,
+    Query(request): Query<SearchRequest>,
+) -> Result<Json<Vec<Found>>, Error> {
+    let (client, base) = client_for(state.clone()).await?;
+    Ok(Json(
+        search_with(state, &client, &base, &request.query).await?,
+    ))
+}
+
 pub(crate) fn route() -> Router<AppState> {
-    Router::new().route(
-        "/api/v1/tandoor/connection",
-        get(status).put(connect).delete(disconnect),
-    )
+    Router::new()
+        .route(
+            "/api/v1/tandoor/connection",
+            get(status).put(connect).delete(disconnect),
+        )
+        .route("/api/v1/tandoor/recipes", get(search))
+        .route("/api/v1/tandoor/import", post(import))
 }
 
 #[cfg(test)]
@@ -244,6 +457,164 @@ mod tests {
             )]))
             .await,
             Err(Error::InvalidResponse)
+        );
+    }
+
+    fn owner(database: std::path::PathBuf) -> Owner {
+        Owner {
+            database: Arc::new(database),
+            user_id: "user".into(),
+        }
+    }
+
+    #[test]
+    fn recipe_references_are_ids_or_links_on_the_connected_origin() {
+        let base = client::base_url("https://r.example/tandoor").unwrap();
+        assert_eq!(recipe_id(" 42 ", &base), Ok(42));
+        assert_eq!(
+            recipe_id("https://r.example/tandoor/recipe/42", &base),
+            Ok(42)
+        );
+        assert_eq!(recipe_id("https://r.example/view/recipe/7/", &base), Ok(7));
+        for reference in [
+            "0",
+            "https://other.example/recipe/42",
+            "https://r.example/search?q=soup",
+            "soup",
+        ] {
+            assert_eq!(
+                recipe_id(reference, &base),
+                Err(Error::InvalidReference),
+                "{reference}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn import_ranks_the_usda_food_first_and_refuses_linked_recipes() {
+        use tracker_core::food::FoodSource;
+        use tracker_db::foods;
+        let (_dir, database, conn) = crate::fixtures::database(&["user"]);
+        let usda = foods::insert_food(
+            &conn,
+            &foods::NewFood {
+                source: FoodSource::Usda,
+                source_id: Some("2258586".into()),
+                name: "Carrots, raw".into(),
+                brand: None,
+                aliases: None,
+                nutrients: vec![("energy", 41.0)],
+                portions: vec![],
+                barcodes: vec![],
+            },
+        )
+        .unwrap()
+        .unwrap();
+        tracker_db::test_support::catalogue_food(&conn, "Carrot", &[("energy", 40.0)]);
+        let api = Recorded(vec![("api/recipe/42/", Ok(recipe::tests::soup()))]);
+        let url = "https://r.example/recipe/42".to_string();
+        let proposal = import_with(owner(database.clone()), &api, 42, url.clone())
+            .await
+            .unwrap();
+        let json = serde_json::to_value(&proposal).unwrap();
+        assert_eq!(json["name"], "Carrot soup");
+        assert_eq!(json["url"], url);
+        assert_eq!(json["tandoor"]["recipe_id"], 42);
+        assert_eq!(
+            json["tandoor"]["fingerprint"],
+            recipe::tests::soup_fingerprint()
+        );
+        assert_eq!(json["ingredients"][0]["matches"][0]["id"], usda);
+        assert_eq!(json["ingredients"][0]["grams"], 500.0);
+        assert_eq!(json["ingredients"][1]["measure"]["unit"], "tbsp");
+        assert_eq!(
+            import_with(owner(database.clone()), &api, 7, url.clone())
+                .await
+                .err(),
+            Some(Error::NotFound)
+        );
+        conn.execute(
+            "INSERT INTO foods(id,source,name,user_id) VALUES ('soup','recipe','Soup','user')",
+            [],
+        )
+        .unwrap();
+        assert!(
+            store::link(
+                &conn,
+                "user",
+                "soup",
+                42,
+                &recipe::tests::soup_fingerprint()
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            import_with(owner(database), &api, 42, url).await.err(),
+            Some(Error::AlreadyImported)
+        );
+    }
+
+    #[tokio::test]
+    async fn search_lists_tandoor_recipes_with_their_library_links() {
+        let (_dir, database, conn) = crate::fixtures::database(&["user"]);
+        conn.execute(
+            "INSERT INTO foods(id,source,name,user_id) VALUES ('soup','recipe','Soup','user')",
+            [],
+        )
+        .unwrap();
+        store::link(&conn, "user", "soup", 42, &"a".repeat(64)).unwrap();
+        let page = serde_json::json!({"count": 2, "results": [
+            {"id": 42, "name": "Carrot soup"}, {"id": 43, "name": "Carrot cake"}]});
+        let api = Recorded(vec![("api/recipe/?page_size=25&query=carrot+s", Ok(page))]);
+        let base = client::base_url("https://r.example").unwrap();
+        let found = search_with(owner(database), &api, &base, " carrot s ")
+            .await
+            .unwrap();
+        assert_eq!(
+            found,
+            [
+                Found {
+                    id: 42,
+                    name: "Carrot soup".into(),
+                    linked_food_id: Some("soup".into())
+                },
+                Found {
+                    id: 43,
+                    name: "Carrot cake".into(),
+                    linked_food_id: None
+                },
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn saving_an_imported_recipe_links_it_and_rejects_malformed_links() {
+        let (_dir, database, conn) = crate::fixtures::database(&["user"]);
+        let carrot = tracker_db::test_support::catalogue_food(&conn, "Carrot", &[("energy", 40.0)]);
+        let router = crate::request_context::fixture_app(owner(database));
+        let save = |fingerprint: String| {
+            let body = serde_json::json!({"name": "Carrot soup", "cooked_grams": 500.0,
+                "servings": 4.0, "tandoor": {"recipe_id": 42, "fingerprint": fingerprint},
+                "import_source": {"kind": "url", "url": "https://r.example/recipe/42"},
+                "ingredients": [{"food_id": carrot, "portion_id": "1g", "quantity": 500.0}]});
+            router.clone().oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/recipes")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+        };
+        let response = save("not hex".into()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let response = save("b".repeat(64)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let created: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10_000).await.unwrap()).unwrap();
+        assert_eq!(
+            store::linked_recipe(&conn, "user", 42).unwrap(),
+            Some((created["id"].as_str().unwrap().into(), "Carrot soup".into()))
         );
     }
 

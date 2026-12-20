@@ -56,6 +56,43 @@ pub fn remove_connection(conn: &Connection, user_id: &str) -> Result<bool> {
     )? > 0)
 }
 
+/// The live Library recipe (ID, name) already imported from a Tandoor recipe.
+pub fn linked_recipe(
+    conn: &Connection,
+    user_id: &str,
+    tandoor_id: i64,
+) -> Result<Option<(String, String)>> {
+    conn.query_row(
+        "SELECT f.id,f.name FROM tandoor_links l JOIN foods f ON f.id=l.food_id
+         WHERE l.user_id=?1 AND l.tandoor_id=?2 AND f.deleted_at IS NULL",
+        params![user_id, tandoor_id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .optional()
+}
+
+/// Link the owner's live recipe to a Tandoor recipe. Links of deleted recipes
+/// are replaced; a live link to another recipe is a constraint violation.
+pub fn link(
+    conn: &Connection,
+    user_id: &str,
+    food_id: &str,
+    tandoor_id: i64,
+    fingerprint: &str,
+) -> Result<bool> {
+    conn.execute(
+        "DELETE FROM tandoor_links WHERE user_id=?1 AND tandoor_id=?2
+           AND food_id IN (SELECT id FROM foods WHERE deleted_at IS NOT NULL)",
+        params![user_id, tandoor_id],
+    )?;
+    Ok(conn.execute(
+        "INSERT INTO tandoor_links(food_id,user_id,tandoor_id,fingerprint)
+         SELECT ?1,?2,?3,?4 WHERE EXISTS(SELECT 1 FROM foods WHERE id=?1 AND user_id=?2
+           AND source='recipe' AND deleted_at IS NULL)",
+        params![food_id, user_id, tandoor_id, fingerprint],
+    )? > 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,5 +116,34 @@ mod tests {
         assert!(connection(&conn, "b").unwrap().is_none());
         assert!(remove_connection(&conn, "a").unwrap());
         assert!(!remove_connection(&conn, "a").unwrap());
+    }
+
+    fn recipe(conn: &Connection, id: &str, user: &str) {
+        conn.execute(
+            "INSERT INTO foods(id,source,name,user_id) VALUES (?1,'recipe',?1,?2)",
+            [id, user],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn links_are_owned_unique_per_live_recipe_and_replace_deleted_ones() {
+        let conn = crate::test_support::memory(&["a", "b"]);
+        recipe(&conn, "soup", "a");
+        recipe(&conn, "stew", "a");
+        recipe(&conn, "other", "b");
+        assert!(!link(&conn, "a", "other", 7, "f").unwrap());
+        assert!(link(&conn, "a", "soup", 7, "f").unwrap());
+        assert_eq!(
+            linked_recipe(&conn, "a", 7).unwrap(),
+            Some(("soup".into(), "soup".into()))
+        );
+        assert!(linked_recipe(&conn, "b", 7).unwrap().is_none());
+        assert!(link(&conn, "a", "stew", 7, "f").is_err());
+        conn.execute("UPDATE foods SET deleted_at='now' WHERE id='soup'", [])
+            .unwrap();
+        assert!(linked_recipe(&conn, "a", 7).unwrap().is_none());
+        assert!(link(&conn, "a", "stew", 7, "g").unwrap());
+        assert!(link(&conn, "b", "other", 7, "f").unwrap());
     }
 }

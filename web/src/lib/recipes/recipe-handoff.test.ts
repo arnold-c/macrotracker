@@ -75,6 +75,15 @@ it('rejects malformed metadata, source mass and diary dependencies', () => {
   expect(consumeDiaryRecipe(store)).toBeNull();
 });
 
+it('keeps a Tandoor link across the describe detour and rejects malformed ones', () => {
+  const store = storage();
+  const tandoor = { recipe_id: 42, fingerprint: 'a'.repeat(64) };
+  writeRecipeDraft({ ...draft, tandoor }, store);
+  expect(readRecipeDraft(store).tandoor).toEqual(tandoor);
+  store.setItem('recipe-draft', JSON.stringify({ ...draft, tandoor: { recipe_id: '42' } }));
+  expect(() => readRecipeDraft(store)).toThrow('Tandoor');
+});
+
 it.each([
   { quantity: '0.75' },
   { portionId: {} },

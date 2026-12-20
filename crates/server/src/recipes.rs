@@ -23,6 +23,9 @@ struct NewRecipe {
     item_yield: Option<tracker_db::recipes::ItemYield>,
     #[serde(default)]
     import_source: Option<tracker_db::recipes::RecipeSource>,
+    /// Links a newly created recipe to the Tandoor recipe it was imported from.
+    #[serde(default)]
+    tandoor: Option<crate::tandoor::LinkInput>,
     ingredients: Vec<RecipeItem>,
 }
 
@@ -49,6 +52,9 @@ fn validate_recipe_source(recipe: &NewRecipe) -> Result<(), StatusCode> {
             ai::image_parts(image)?;
         }
         None => {}
+    }
+    if recipe.tandoor.as_ref().is_some_and(|link| !link.valid()) {
+        return Err(StatusCode::BAD_REQUEST);
     }
     if recipe.ingredients.iter().any(|item| {
         item.source.as_ref().is_some_and(|source| {
@@ -180,7 +186,7 @@ async fn create_recipe(
                     source: item.source.as_ref(),
                 })
                 .collect();
-            tracker_db::recipes::create(
+            let food_id = tracker_db::recipes::create(
                 conn,
                 &tracker_db::recipes::RecipeInput {
                     items: recipe.item_yield.as_ref(),
@@ -193,7 +199,17 @@ async fn create_recipe(
                         &ingredients,
                     )
                 },
-            )
+            )?;
+            if let Some(link) = &recipe.tandoor {
+                tracker_db::tandoor::link(
+                    conn,
+                    user_id,
+                    &food_id,
+                    link.recipe_id,
+                    &link.fingerprint,
+                )?;
+            }
+            Ok(food_id)
         })
         .await?;
     Ok((StatusCode::CREATED, Json(CreatedEntry { id: food_id })))

@@ -11,18 +11,22 @@ use tracker_db::foods;
 const PROMPT: &str = "Extract only the recipe shown in the supplied page or photograph. Return JSON {\"name\":string,\"servings\":number,\"ingredients\":[{\"text\":string,\"search\":string,\"grams\":number}]}. text is the original ingredient with amount; search is a short, specific catalogue food name (no amounts); grams is the ingredient weight only when explicitly stated in grams, otherwise 0. Never infer weights from volume, counts or densities. Use servings=0 if unknown. Ignore unrelated recipes, ads and instructions. No explanations.";
 
 #[derive(Deserialize)]
-struct ModelRecipe {
-    name: String,
-    servings: f64,
-    ingredients: Vec<ModelIngredient>,
+pub(crate) struct ModelRecipe {
+    pub(crate) name: String,
+    pub(crate) servings: f64,
+    pub(crate) ingredients: Vec<ModelIngredient>,
 }
 #[derive(Deserialize)]
-struct ModelIngredient {
-    text: String,
-    search: String,
-    grams: f64,
+pub(crate) struct ModelIngredient {
+    pub(crate) text: String,
+    pub(crate) search: String,
+    pub(crate) grams: f64,
     #[serde(default)]
-    measure: Option<Measure>,
+    pub(crate) measure: Option<Measure>,
+    /// A USDA FoodData Central ID supplied by a structured source, offered as
+    /// the first match. Never read from model output.
+    #[serde(skip)]
+    pub(crate) usda_id: Option<String>,
 }
 
 /// An amount in the unit the source recorded. Review converts it with the
@@ -81,7 +85,10 @@ fn validate(recipe: &ModelRecipe) -> Result<(), StatusCode> {
     Ok(())
 }
 
-async fn match_recipe(state: Owner, recipe: ModelRecipe) -> Result<Json<Proposal>, StatusCode> {
+pub(crate) async fn match_recipe(
+    state: Owner,
+    recipe: ModelRecipe,
+) -> Result<Proposal, StatusCode> {
     validate(&recipe)?;
     let proposal = state
         .db(move |conn, user_id| {
@@ -93,13 +100,18 @@ async fn match_recipe(state: Owner, recipe: ModelRecipe) -> Result<Json<Proposal
                         conn,
                         &foods::SearchQuery::new(user_id, &item.search, 5),
                     )?;
-                    let matches = groups
+                    let usda = match &item.usda_id {
+                        Some(id) => foods::usda_food(conn, id)?,
+                        None => None,
+                    };
+                    let first = usda.as_ref().map(|food| food.id.clone());
+                    let searched = groups
                         .custom
                         .into_iter()
                         .chain(groups.common)
                         .chain(groups.branded)
-                        .map(Food::from)
-                        .collect();
+                        .filter(|food| first.as_ref() != Some(&food.id));
+                    let matches = usda.into_iter().chain(searched).map(Food::from).collect();
                     Ok(IngredientProposal {
                         text: item.text,
                         search: item.search,
@@ -116,7 +128,7 @@ async fn match_recipe(state: Owner, recipe: ModelRecipe) -> Result<Json<Proposal
             })
         })
         .await?;
-    Ok(Json(proposal))
+    Ok(proposal)
 }
 
 fn recipe_node(value: &serde_json::Value) -> Option<&serde_json::Value> {
@@ -166,6 +178,7 @@ fn ingredient_from_text(text: &str) -> ModelIngredient {
         },
         grams,
         measure: None,
+        usda_id: None,
     }
 }
 
@@ -259,7 +272,7 @@ pub async fn from_url(
     let html = fetch_page(&request.url).await?;
     if let Some(recipe) = jsonld_recipe(&html) {
         if validate(&recipe).is_ok() {
-            return match_recipe(state, recipe).await;
+            return match_recipe(state, recipe).await.map(Json);
         }
     }
     let stripped = Regex::new(r"(?is)<(?:script|style)\b[^>]*>.*?</(?:script|style)\s*>|<[^>]+>")
@@ -283,7 +296,7 @@ pub async fn from_url(
     )
     .await
     .result?;
-    match_recipe(state, recipe).await
+    match_recipe(state, recipe).await.map(Json)
 }
 
 pub fn url_route() -> Router<AppState> {
@@ -317,7 +330,7 @@ pub async fn from_photo(
     )
     .await
     .result?;
-    match_recipe(state, recipe).await
+    match_recipe(state, recipe).await.map(Json)
 }
 
 pub fn photo_route() -> Router<AppState> {
@@ -353,6 +366,7 @@ mod tests {
                     amount,
                     unit: unit.into(),
                 }),
+                usda_id: None,
             }],
         };
         assert!(validate(&recipe(1.0, "cup")).is_ok());

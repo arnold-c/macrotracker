@@ -413,6 +413,23 @@ CREATE TABLE tandoor_connections (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 "#,
+    r#"
+-- A Library recipe imported from Tandoor, with the fingerprint of the
+-- Tandoor version the user accepted. One live link per Tandoor recipe.
+CREATE TABLE tandoor_links (
+  food_id TEXT PRIMARY KEY REFERENCES foods(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tandoor_id INTEGER NOT NULL CHECK (tandoor_id > 0),
+  fingerprint TEXT NOT NULL,
+  UNIQUE (user_id, tandoor_id)
+);
+"#,
+    r#"
+-- Last change check: whether Tandoor's version still matches the accepted one.
+ALTER TABLE tandoor_links ADD COLUMN state TEXT NOT NULL DEFAULT 'current'
+  CHECK (state IN ('current', 'changed', 'removed'));
+ALTER TABLE tandoor_links ADD COLUMN checked_at TEXT;
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

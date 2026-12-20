@@ -37,6 +37,13 @@
     type PortionReference as Reference,
   } from '$lib/foods/serving-lookup';
   import type { MeasureInput } from '$lib/foods/custom-portions';
+  import {
+    importTandoor,
+    searchTandoor,
+    tandoorStatus,
+    type TandoorFound,
+    type TandoorLink,
+  } from '$lib/tandoor/tandoor';
   import { initialPortion, type Portion } from '$lib/foods/portions';
   import {
     loadFoodDetail,
@@ -114,6 +121,12 @@
   let url = $state('');
   let importNotice = $state('');
   let importSource = $state<RecipeSource | null>(null);
+  let tandoorConnected = $state(false);
+  let tandoorReference = $state('');
+  let tandoorQuery = $state('');
+  let tandoorResults = $state<TandoorFound[] | null>(null);
+  /** Set by a Tandoor import; links the recipe when it is first saved. */
+  let tandoorLink = $state<TandoorLink | null>(null);
   let referenceUrl = $state('');
   let savedReferenceUrl = $state('');
   let referenceBusy = $state(false);
@@ -258,6 +271,10 @@
     const now = new Date();
     mealTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     id = new URLSearchParams(window.location.search).get('edit') || '';
+    if (!id)
+      void tandoorStatus()
+        .then((status) => (tandoorConnected = status.connected))
+        .catch(() => {});
     let review;
     try {
       review = consumeRecipeReview<Ingredient>();
@@ -278,6 +295,7 @@
           };
         original = draft.original;
         stagingId = draft.stagingId || '';
+        tandoorLink = draft.tandoor ?? null;
         servings = draft.servings || 1;
         itemLabel = draft.itemLabel || '';
         itemCount = draft.itemCount ?? 12;
@@ -382,6 +400,7 @@
   function applyProposal(proposal: Proposal, source: RecipeSource) {
     portionRequests.invalidate();
     importSource = source;
+    tandoorLink = null;
     name = proposal.name;
     servings = proposal.servings || 1;
     yieldEdited = false;
@@ -424,6 +443,41 @@
     } catch (cause) {
       error =
         cause instanceof Error ? cause.message : 'Could not import recipe';
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function importFromTandoor(reference: string) {
+    busy = true;
+    error = '';
+    importNotice = '';
+    try {
+      const proposal = await importTandoor<Proposal>(reference);
+      applyProposal(proposal, { kind: 'url', url: proposal.url });
+      tandoorLink = proposal.tandoor;
+      tandoorResults = null;
+      importNotice =
+        'Review each catalogue match and amount. Amounts keep the units recorded in Tandoor; foods without that unit need a weight. Adjust the cooked yield if needed.';
+    } catch (cause) {
+      error =
+        cause instanceof Error
+          ? cause.message
+          : 'Could not import the Tandoor recipe';
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function findTandoorRecipes(event: SubmitEvent) {
+    event.preventDefault();
+    busy = true;
+    error = '';
+    try {
+      tandoorResults = await searchTandoor(tandoorQuery);
+    } catch (cause) {
+      error =
+        cause instanceof Error ? cause.message : 'Could not search Tandoor';
     } finally {
       busy = false;
     }
@@ -494,6 +548,7 @@
         photoDraftKey,
         original,
         stagingId,
+        tandoor: tandoorLink,
       });
       await goto('/describe?recipe=1');
     } catch (cause) {
@@ -612,7 +667,7 @@
       } else {
         await api<{ id: string }>('/recipes', {
           method: 'POST',
-          ...json(recipe),
+          ...json(tandoorLink ? { ...recipe, tandoor: tandoorLink } : recipe),
         });
         if (stagingId)
           await api<void>(`/library/staging/${encodeURIComponent(stagingId)}`, {
@@ -744,7 +799,62 @@
         AI extracts an editable draft. Check the matches and weigh the
         ingredients; no recipe is saved until you submit below.
       </p>
-    </section>{/if}
+    </section>
+    {#if tandoorConnected}
+      <section class="card" aria-label="Import from Tandoor">
+        <form
+          onsubmit={(event) => {
+            event.preventDefault();
+            void importFromTandoor(tandoorReference);
+          }}
+        >
+          <label
+            >Tandoor recipe link or ID <input
+              required
+              bind:value={tandoorReference}
+              placeholder="https://recipes.example.com/recipe/42"
+            /></label
+          >
+          <button type="submit" class="quiet" disabled={busy}
+            >Import from Tandoor</button
+          >
+        </form>
+        <form onsubmit={findTandoorRecipes}>
+          <label
+            >Or search your Tandoor <input
+              type="search"
+              bind:value={tandoorQuery}
+            /></label
+          >
+          <button type="submit" class="quiet" disabled={busy}
+            >Search Tandoor</button
+          >
+        </form>
+        {#if tandoorResults}
+          {#if tandoorResults.length}<ul class="tandoor-results">
+              {#each tandoorResults as found (found.id)}<li>
+                  {#if found.linked_food_id}{found.name} ·
+                    <a
+                      href={`/recipe?edit=${encodeURIComponent(found.linked_food_id)}`}
+                      >already imported</a
+                    >
+                  {:else}<button
+                      type="button"
+                      class="quiet"
+                      disabled={busy}
+                      onclick={() => importFromTandoor(String(found.id))}
+                      >{found.name}</button
+                    >{/if}
+                </li>{/each}
+            </ul>
+          {:else}<p>No Tandoor recipes match.</p>{/if}
+        {/if}
+        <p>
+          Ingredients keep the units recorded in Tandoor. Nothing is saved until
+          you submit below.
+        </p>
+      </section>
+    {/if}{/if}
   {#if importNotice}<p role="status" style="white-space: pre-wrap">
       {importNotice}
     </p>{/if}

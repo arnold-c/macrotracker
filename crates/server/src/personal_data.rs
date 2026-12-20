@@ -92,12 +92,14 @@ mod tests {
         // records. Identity/access survive reset. Sharing bookkeeping is lost
         // only by cascades when one of its referenced foods is reset. Tandoor
         // connections hold sealed credentials, like accounts (ADR 0012).
+        // Tandoor links are not yet portable; reset removes them by cascade.
         let instance = [
             "users",
             "auth_accounts",
             "auth_sessions",
             "shared_food_copies",
             "tandoor_connections",
+            "tandoor_links",
         ];
         let expected: BTreeSet<String> = OWNER_TABLES
             .iter()
