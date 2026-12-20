@@ -14,6 +14,7 @@
   import PersonalDataImport from '$lib/data-transfer/PersonalDataImport.svelte';
   import AdminAccounts from '$lib/accounts/AdminAccounts.svelte';
   import AiCredentials from '$lib/ai/AiCredentials.svelte';
+  import TandoorSettings from '$lib/tandoor/TandoorSettings.svelte';
 
   let administrative = $derived(
     route.url.pathname.startsWith('/admin') ||
@@ -54,6 +55,7 @@
     <ThemeSettings />
     <ColourSchemes />
   {/if}
+  {#if section === 'tandoor'}<TandoorSettings />{/if}
   {#if section === 'accounts' && $authentication.account?.is_admin}<AdminAccounts
     />{/if}
   {#if section === 'ai' && $authentication.account?.is_admin}

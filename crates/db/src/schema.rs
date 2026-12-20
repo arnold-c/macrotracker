@@ -399,6 +399,20 @@ ALTER TABLE targets ADD COLUMN previous_carbohydrate_g REAL CHECK (previous_carb
     "ALTER TABLE preferences ADD COLUMN colour_schemes TEXT
      CHECK (colour_schemes IS NULL OR
        (json_valid(colour_schemes) AND length(colour_schemes) <= 65536));",
+    r#"
+-- One Tandoor connection per user (ADR 0012). The token is sealed by the
+-- server and bound to the user; like passwords it is instance state, never
+-- part of personal exports.
+CREATE TABLE tandoor_connections (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  base_url TEXT NOT NULL,
+  sealed_token TEXT NOT NULL,
+  watch INTEGER NOT NULL DEFAULT 0 CHECK (watch IN (0, 1)),
+  checked_at TEXT,
+  check_error TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

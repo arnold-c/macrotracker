@@ -36,6 +36,7 @@ mod request_context;
 mod restore;
 mod serving_lookup;
 mod sharing;
+mod tandoor;
 mod user_settings;
 #[cfg(feature = "web")]
 mod web_assets;
@@ -101,6 +102,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let auth = auth::initialize(state.clone(), &user_id)?;
     ai_key::initialize()?;
+    tandoor::initialize()?;
     let listener = tokio::net::TcpListener::bind(address).await?;
     library::start(state.clone())
         .await

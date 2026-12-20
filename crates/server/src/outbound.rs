@@ -46,10 +46,7 @@ pub(crate) async fn resolve(
         .await
         .map_err(|_| StatusCode::BAD_GATEWAY)?
         .collect();
-    if addresses.is_empty() {
-        return Err(StatusCode::BAD_GATEWAY);
-    }
-    if !allow_private && addresses.iter().any(|a| !public_ip(a.ip())) {
+    if addresses.is_empty() || (!allow_private && addresses.iter().any(|a| !public_ip(a.ip()))) {
         return Err(StatusCode::BAD_REQUEST);
     }
     Ok(addresses)

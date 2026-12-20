@@ -2,7 +2,7 @@
 use crate::{
     AppState, ai_debug, ai_key, custom_foods, describe, diary, food_api, food_classifier, goals,
     import, label_scan, library, personal_export, programs, recipe_import, recipes, reporting,
-    restore, serving_lookup, sharing, user_settings, weigh_ins,
+    restore, serving_lookup, sharing, tandoor, user_settings, weigh_ins,
 };
 use axum::{Router, routing::get};
 
@@ -26,6 +26,7 @@ pub(crate) fn app(state: AppState) -> Router {
         .merge(restore::route())
         .merge(library::route())
         .merge(sharing::route())
+        .merge(tandoor::route())
         .route("/api/v1/describe", axum::routing::post(describe::describe))
         .route("/api/v1/ai/keys", get(ai_key::status).post(ai_key::add))
         .route(
