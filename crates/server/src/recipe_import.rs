@@ -2,7 +2,7 @@
 //! cooked yield and reviews every ingredient before creating a recipe.
 use crate::AppState;
 use crate::food_api::Food;
-use crate::{Owner, ai};
+use crate::{Owner, ai, outbound};
 use axum::{Json, Router, extract::DefaultBodyLimit, http::StatusCode, routing::post};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -197,32 +197,6 @@ pub struct UrlRequest {
     url: String,
 }
 
-fn public_ip(ip: std::net::IpAddr) -> bool {
-    match ip {
-        std::net::IpAddr::V4(v) => {
-            !v.is_private()
-                && !v.is_loopback()
-                && !v.is_link_local()
-                && !v.is_broadcast()
-                && !v.is_unspecified()
-                && !v.is_multicast()
-                && !v.is_documentation()
-                && v.octets()[0] != 0
-                && v.octets()[0] < 224
-                && !(v.octets()[0] == 100 && (64..=127).contains(&v.octets()[1]))
-                && !(v.octets()[0] == 198 && (18..=19).contains(&v.octets()[1]))
-        }
-        std::net::IpAddr::V6(v) => {
-            !v.is_loopback()
-                && !v.is_unspecified()
-                && !v.is_multicast()
-                && !v.is_unique_local()
-                && !v.is_unicast_link_local()
-                && v.to_ipv4_mapped().is_none()
-        }
-    }
-}
-
 async fn fetch_page(raw: &str) -> Result<String, StatusCode> {
     let url = reqwest::Url::parse(raw).map_err(|_| StatusCode::BAD_REQUEST)?;
     if url.scheme() != "https"
@@ -234,22 +208,8 @@ async fn fetch_page(raw: &str) -> Result<String, StatusCode> {
         return Err(StatusCode::BAD_REQUEST);
     }
     let host = url.host_str().ok_or(StatusCode::BAD_REQUEST)?;
-    let addresses: Vec<_> = tokio::net::lookup_host((host, 443))
-        .await
-        .map_err(|_| StatusCode::BAD_GATEWAY)?
-        .collect();
-    if addresses.is_empty() || addresses.iter().any(|a| !public_ip(a.ip())) {
-        return Err(StatusCode::BAD_REQUEST);
-    }
-    // Pin validated DNS answers to prevent a second, rebinding lookup. No redirects.
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .resolve_to_addrs(host, &addresses)
-        .timeout(std::time::Duration::from_secs(15))
-        .build()
-        .map_err(|_| StatusCode::BAD_GATEWAY)?;
-    let mut response = client
+    let addresses = outbound::resolve_public(host, 443).await?;
+    let response = outbound::pinned_client(host, &addresses)?
         .get(url)
         .send()
         .await
@@ -260,21 +220,10 @@ async fn fetch_page(raw: &str) -> Result<String, StatusCode> {
             .get(reqwest::header::CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
             .is_some_and(|v| v.to_ascii_lowercase().starts_with("text/html"))
-        || response.content_length().is_some_and(|n| n > 1_000_000)
     {
         return Err(StatusCode::BAD_GATEWAY);
     }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| StatusCode::BAD_GATEWAY)?
-    {
-        if bytes.len() + chunk.len() > 1_000_000 {
-            return Err(StatusCode::BAD_GATEWAY);
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = outbound::read_limited(response, 1_000_000).await?;
     String::from_utf8(bytes).map_err(|_| StatusCode::BAD_GATEWAY)
 }
 
@@ -367,12 +316,7 @@ mod tests {
         assert_eq!(recipe.ingredients[1].grams, 150.0);
     }
     #[test]
-    fn rejects_private_addresses_and_bad_proposals() {
-        assert!(!public_ip("127.0.0.1".parse().unwrap()));
-        assert!(!public_ip("::ffff:127.0.0.1".parse().unwrap()));
-        assert!(!public_ip("169.254.169.254".parse().unwrap()));
-        assert!(!public_ip("10.0.0.1".parse().unwrap()));
-        assert!(public_ip("8.8.8.8".parse().unwrap()));
+    fn rejects_bad_proposals() {
         assert!(
             validate(&ModelRecipe {
                 name: "x".into(),
