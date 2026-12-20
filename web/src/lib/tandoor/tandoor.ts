@@ -63,6 +63,45 @@ export function importTandoor<P>(
   });
 }
 
+export type TandoorLinkState = 'current' | 'changed' | 'removed';
+
+/** A Library recipe imported from Tandoor, with its last check result. */
+export interface TandoorLinked {
+  food_id: string;
+  name: string;
+  tandoor_id: number;
+  state: TandoorLinkState;
+  checked_at: string | null;
+}
+
+export function tandoorLinks(): Promise<TandoorLinked[]> {
+  return api<TandoorLinked[]>('/tandoor/links');
+}
+
+/** Check every linked recipe now; returns the updated states. */
+export function checkTandoor(): Promise<TandoorLinked[]> {
+  return api<TandoorLinked[]>('/tandoor/check', { method: 'POST' });
+}
+
+export function setTandoorWatch(watch: boolean): Promise<TandoorStatus> {
+  return api<TandoorStatus>('/tandoor/watch', {
+    method: 'PUT',
+    ...json({ watch }),
+  });
+}
+
+/** Linked recipes needing attention, changed first. */
+export function attentionLinks(links: TandoorLinked[]): TandoorLinked[] {
+  const order: Record<TandoorLinkState, number> = {
+    changed: 0,
+    removed: 1,
+    current: 2,
+  };
+  return links
+    .filter((link) => link.state !== 'current')
+    .sort((a, b) => order[a.state] - order[b.state]);
+}
+
 /** Blank tokens keep the saved one; a new connection needs a token. */
 export function connectionInput(
   baseUrl: string,

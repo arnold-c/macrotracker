@@ -107,6 +107,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     library::start(state.clone())
         .await
         .map_err(|code| format!("Could not resume library imports: {code}"))?;
+    tandoor::start(state.clone());
     axum::serve(listener, auth::protect(application::app(state), auth)).await?;
     Ok(())
 }

@@ -11,6 +11,7 @@
   import AppHeader from '$lib/ui/AppHeader.svelte';
   import LibraryFoodItem from '$lib/foods/LibraryFoodItem.svelte';
   import ShareItems from '$lib/foods/ShareItems.svelte';
+  import TandoorChanges from '$lib/tandoor/TandoorChanges.svelte';
   import { libraryShareItems } from '$lib/foods/sharing';
   import { api } from '$lib/api';
   import SearchInput from '$lib/ui/SearchInput.svelte';
@@ -289,6 +290,7 @@
     </p>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if source === 'recipe'}<TandoorChanges />{/if}
   {#if groups.ignored.length}
     <details class="ignored-items">
       <summary>

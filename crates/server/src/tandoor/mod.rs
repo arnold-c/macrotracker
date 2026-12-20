@@ -3,6 +3,9 @@
 mod client;
 mod recipe;
 mod token;
+mod watch;
+
+pub(crate) use watch::start;
 
 use crate::recipe_import::{self, Proposal};
 use crate::{AppState, Owner};
@@ -403,14 +406,43 @@ async fn search(
     ))
 }
 
+async fn links(state: Owner) -> Result<Json<Vec<store::Link>>, Error> {
+    Ok(Json(state.db(|conn, user| store::links(conn, user)).await?))
+}
+
+/// Check now, whether or not the daily watcher is enabled.
+async fn check_now(state: Owner) -> Result<Json<Vec<store::Link>>, Error> {
+    watch::check(state.clone()).await?;
+    links(state).await
+}
+
+#[derive(Deserialize)]
+struct WatchInput {
+    watch: bool,
+}
+
+async fn set_watch(state: Owner, Json(input): Json<WatchInput>) -> Result<Json<Status>, Error> {
+    let found = state
+        .clone()
+        .db(move |conn, user| store::set_watch(conn, user, input.watch))
+        .await?;
+    if !found {
+        return Err(Error::NotConnected);
+    }
+    status(state).await
+}
+
 pub(crate) fn route() -> Router<AppState> {
     Router::new()
         .route(
             "/api/v1/tandoor/connection",
             get(status).put(connect).delete(disconnect),
         )
+        .route("/api/v1/tandoor/watch", axum::routing::put(set_watch))
         .route("/api/v1/tandoor/recipes", get(search))
         .route("/api/v1/tandoor/import", post(import))
+        .route("/api/v1/tandoor/links", get(links))
+        .route("/api/v1/tandoor/check", post(check_now))
 }
 
 #[cfg(test)]

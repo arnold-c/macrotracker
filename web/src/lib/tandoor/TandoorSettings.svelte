@@ -5,6 +5,7 @@
     connectTandoor,
     connectionInput,
     disconnectTandoor,
+    setTandoorWatch,
     tandoorStatus,
     type TandoorStatus,
   } from './tandoor';
@@ -42,6 +43,24 @@
     } catch (cause) {
       error =
         cause instanceof Error ? cause.message : 'Could not connect to Tandoor';
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function changeWatch(event: Event) {
+    const watch = (event.currentTarget as HTMLInputElement).checked;
+    busy = true;
+    error = '';
+    message = '';
+    try {
+      status = await setTandoorWatch(watch);
+      message = watch
+        ? 'Linked recipes are checked daily. Changes are shown in Library → Recipes.'
+        : 'Daily checks are off.';
+    } catch (cause) {
+      error =
+        cause instanceof Error ? cause.message : 'Could not change daily checks';
     } finally {
       busy = false;
     }
@@ -116,6 +135,18 @@
     </form>
     {#if status.connected}
       <p>Connected to {status.base_url}.</p>
+      <label
+        ><input
+          type="checkbox"
+          checked={status.watch}
+          disabled={busy}
+          onchange={changeWatch}
+        /> Check imported recipes for changes daily</label
+      >
+      <p>
+        Checks only warn in Library → Recipes. Your recipes and diary are never
+        changed automatically.
+      </p>
       {#if status.check_error}<p class="error" role="alert">
           Last check failed: {status.check_error}
         </p>{/if}

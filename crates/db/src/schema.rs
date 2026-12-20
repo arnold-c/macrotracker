@@ -430,6 +430,19 @@ ALTER TABLE tandoor_links ADD COLUMN state TEXT NOT NULL DEFAULT 'current'
   CHECK (state IN ('current', 'changed', 'removed'));
 ALTER TABLE tandoor_links ADD COLUMN checked_at TEXT;
 "#,
+    r#"
+-- A manually pulled Tandoor version awaiting review. The Library recipe is
+-- unchanged until the user approves it; revise_history is the pull's choice.
+CREATE TABLE tandoor_updates (
+  id TEXT PRIMARY KEY,
+  food_id TEXT NOT NULL UNIQUE REFERENCES tandoor_links(food_id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  fingerprint TEXT NOT NULL,
+  proposal TEXT NOT NULL CHECK (json_valid(proposal)),
+  revise_history INTEGER NOT NULL CHECK (revise_history IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

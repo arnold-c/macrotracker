@@ -1,6 +1,56 @@
 //! Per-user Tandoor connections (ADR 0012). Tokens arrive already sealed;
 //! this module never sees a plaintext credential.
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 use rusqlite::{Connection, OptionalExtension, Result, params};
+use serde::Serialize;
+
+/// Whether Tandoor's current version still matches the accepted one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkState {
+    Current,
+    Changed,
+    Removed,
+}
+
+impl LinkState {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Current => "current",
+            Self::Changed => "changed",
+            Self::Removed => "removed",
+        }
+    }
+}
+
+impl ToSql for LinkState {
+    fn to_sql(&self) -> Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::from(self.as_str()))
+    }
+}
+
+impl FromSql for LinkState {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        match value.as_str()? {
+            "current" => Ok(Self::Current),
+            "changed" => Ok(Self::Changed),
+            "removed" => Ok(Self::Removed),
+            _ => Err(FromSqlError::InvalidType),
+        }
+    }
+}
+
+/// A live Library recipe linked to a Tandoor recipe.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Link {
+    pub food_id: String,
+    pub name: String,
+    pub tandoor_id: i64,
+    #[serde(skip)]
+    pub fingerprint: String,
+    pub state: LinkState,
+    pub checked_at: Option<String>,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TandoorConnection {
@@ -45,6 +95,69 @@ pub fn save_connection(
            checked_at=NULL, check_error='',
            updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
         params![user_id, base_url, sealed_token, watch],
+    )?;
+    Ok(())
+}
+
+pub fn set_watch(conn: &Connection, user_id: &str, watch: bool) -> Result<bool> {
+    Ok(conn.execute(
+        "UPDATE tandoor_connections SET watch=?2 WHERE user_id=?1",
+        params![user_id, watch],
+    )? > 0)
+}
+
+/// Record the end of a change check; an empty error means it succeeded.
+pub fn finish_check(conn: &Connection, user_id: &str, error: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE tandoor_connections SET checked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+           check_error=?2 WHERE user_id=?1",
+        params![user_id, error],
+    )?;
+    Ok(())
+}
+
+/// Enabled users watching Tandoor whose last check is a day old or missing.
+pub fn due_watchers(conn: &Connection) -> Result<Vec<String>> {
+    conn.prepare(
+        "SELECT t.user_id FROM tandoor_connections t
+         JOIN auth_accounts a ON a.user_id=t.user_id AND a.disabled=0
+         WHERE t.watch=1 AND (t.checked_at IS NULL
+           OR t.checked_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day'))
+         ORDER BY t.user_id",
+    )?
+    .query_map([], |row| row.get(0))?
+    .collect()
+}
+
+pub fn links(conn: &Connection, user_id: &str) -> Result<Vec<Link>> {
+    conn.prepare(
+        "SELECT l.food_id,f.name,l.tandoor_id,l.fingerprint,l.state,l.checked_at
+         FROM tandoor_links l JOIN foods f ON f.id=l.food_id
+         WHERE l.user_id=?1 AND f.deleted_at IS NULL ORDER BY f.name COLLATE NOCASE",
+    )?
+    .query_map([user_id], |row| {
+        Ok(Link {
+            food_id: row.get(0)?,
+            name: row.get(1)?,
+            tandoor_id: row.get(2)?,
+            fingerprint: row.get(3)?,
+            state: row.get(4)?,
+            checked_at: row.get(5)?,
+        })
+    })?
+    .collect()
+}
+
+pub fn record_state(
+    conn: &Connection,
+    user_id: &str,
+    food_id: &str,
+    state: LinkState,
+) -> Result<()> {
+    conn.execute(
+        "UPDATE tandoor_links SET state=?3, checked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         WHERE user_id=?1 AND food_id=?2",
+        params![user_id, food_id, state],
     )?;
     Ok(())
 }
@@ -145,5 +258,31 @@ mod tests {
         assert!(linked_recipe(&conn, "a", 7).unwrap().is_none());
         assert!(link(&conn, "a", "stew", 7, "g").unwrap());
         assert!(link(&conn, "b", "other", 7, "f").unwrap());
+    }
+
+    #[test]
+    fn checks_record_link_states_and_due_watchers_skip_recent_or_disabled_users() {
+        let conn = crate::test_support::memory(&["a", "b", "c"]);
+        for (user, disabled) in [("a", 0), ("b", 0), ("c", 1)] {
+            conn.execute(
+                "INSERT INTO auth_accounts(user_id,username,password_hash,disabled) VALUES (?1,?1,'x',?2)",
+                params![user, disabled],
+            )
+            .unwrap();
+            save_connection(&conn, user, "https://r.example/", "sealed", true).unwrap();
+        }
+        finish_check(&conn, "b", "").unwrap();
+        assert_eq!(due_watchers(&conn).unwrap(), ["a"]);
+        assert!(set_watch(&conn, "a", false).unwrap());
+        assert!(due_watchers(&conn).unwrap().is_empty());
+        recipe(&conn, "soup", "a");
+        link(&conn, "a", "soup", 7, "f").unwrap();
+        assert_eq!(links(&conn, "a").unwrap()[0].state, LinkState::Current);
+        record_state(&conn, "a", "soup", LinkState::Changed).unwrap();
+        record_state(&conn, "b", "soup", LinkState::Removed).unwrap();
+        let saved = &links(&conn, "a").unwrap()[0];
+        assert_eq!(saved.state, LinkState::Changed);
+        assert!(saved.checked_at.is_some());
+        assert!(links(&conn, "b").unwrap().is_empty());
     }
 }
