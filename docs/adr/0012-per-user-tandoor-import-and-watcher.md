@@ -1,6 +1,6 @@
 # Per-user Tandoor import with reviewed change updates
 
-Status: accepted. Plan: `plan-tandoor.md`.
+Status: accepted. Plan: `plan-tandoor.md`. Usage: `docs/tandoor.md`.
 
 ## Purpose
 
@@ -47,3 +47,15 @@ is no batch-authorized save.
 - Instructions, images and other non-nutrition Tandoor edits do not raise
   warnings.
 - Links do not survive cross-account import or sharing.
+
+## Implementation amendment
+
+- Tokens are sealed with AES-256-GCM in the database, under a key derived
+  from `TRACKER_AI_VAULT_KEY` with the user ID as authenticated data, rather
+  than written to the AI vault file. Without the key the feature is
+  unavailable.
+- The private-host allowlist is the operator-set environment variable
+  `TRACKER_TANDOOR_PRIVATE_HOSTS`, not an Administration page.
+- Links and pending updates are instance-only for now: they are not in
+  personal exports or same-owner backups, and reset removes them with the
+  linked recipes. Including them in same-owner backups remains planned.

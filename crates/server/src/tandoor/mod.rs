@@ -31,6 +31,7 @@ pub(crate) fn initialize() -> std::io::Result<()> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Error {
     Unavailable,
+    TokenUnreadable,
     NotConnected,
     InvalidReference,
     AlreadyImported,
@@ -52,7 +53,9 @@ impl Error {
     fn status(self) -> StatusCode {
         match self {
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-            Self::NotConnected | Self::AlreadyImported => StatusCode::CONFLICT,
+            Self::NotConnected | Self::AlreadyImported | Self::TokenUnreadable => {
+                StatusCode::CONFLICT
+            }
             Self::InvalidReference => StatusCode::BAD_REQUEST,
             Self::Unimportable => StatusCode::UNPROCESSABLE_ENTITY,
             Self::NotLinked | Self::NoUpdate => StatusCode::NOT_FOUND,
@@ -76,6 +79,9 @@ impl Error {
             }
             Self::InvalidToken => "Enter a Tandoor API token.",
             Self::NotConnected => "Connect Tandoor in Settings first.",
+            Self::TokenUnreadable => {
+                "The saved Tandoor token can no longer be read, usually because the server key changed. Enter it again in Settings → Tandoor."
+            }
             Self::InvalidReference => {
                 "Enter a Tandoor recipe ID, or a recipe link from your connected Tandoor."
             }
@@ -105,6 +111,7 @@ impl Error {
         match self {
             Self::Unavailable => "tandoor_unavailable",
             Self::NotConnected => "tandoor_not_connected",
+            Self::TokenUnreadable => "tandoor_token_unreadable",
             Self::InvalidReference => "tandoor_invalid_reference",
             Self::AlreadyImported => "tandoor_already_imported",
             Self::Unimportable => "tandoor_unimportable",
@@ -235,7 +242,13 @@ async fn client_for(state: Owner) -> Result<(Client, Url), Error> {
     let saved = saved_connection(state.clone())
         .await?
         .ok_or(Error::NotConnected)?;
-    let secret = token::open(&state.user_id, &saved.sealed_token).ok_or(Error::Unavailable)?;
+    let secret = token::open(&state.user_id, &saved.sealed_token).ok_or(
+        if token::available() {
+            Error::TokenUnreadable
+        } else {
+            Error::Unavailable
+        },
+    )?;
     let base = client::base_url(&saved.base_url)?;
     Ok((Client::new(base.clone(), secret), base))
 }
@@ -799,6 +812,18 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(detail.cooked_grams, 600.0);
+    }
+
+    #[tokio::test]
+    async fn unreadable_saved_tokens_ask_the_user_to_enter_them_again() {
+        let (_dir, database, conn) = crate::fixtures::database(&["user", "other"]);
+        let sealed_for_other = token::seal("other", "tda_secret").unwrap();
+        store::save_connection(&conn, "user", "https://r.example/", &sealed_for_other, false)
+            .unwrap();
+        assert_eq!(
+            client_for(owner(database)).await.err(),
+            Some(Error::TokenUnreadable)
+        );
     }
 
     #[test]

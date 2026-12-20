@@ -17,7 +17,9 @@ Decision: ADR 0012. Plan and remaining work: `plan-tandoor.md`.
   users from using the server to reach other machines on its network; it is
   not a control on administrators.
 
-Restart the server after changing either variable.
+Restart the server after changing either variable. Changing
+`TRACKER_AI_VAULT_KEY` makes saved Tandoor tokens unreadable, so users must
+enter their tokens again.
 
 ## Connecting (each user)
 
