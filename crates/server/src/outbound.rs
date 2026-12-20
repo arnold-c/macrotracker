@@ -32,11 +32,24 @@ pub(crate) fn public_ip(ip: IpAddr) -> bool {
 
 /// Every answer must be public; one private answer rejects the host.
 pub(crate) async fn resolve_public(host: &str, port: u16) -> Result<Vec<SocketAddr>, StatusCode> {
+    resolve(host, port, false).await
+}
+
+/// `allow_private` is only for hosts an operator explicitly trusts.
+/// A private answer otherwise rejects the host with `BAD_REQUEST`.
+pub(crate) async fn resolve(
+    host: &str,
+    port: u16,
+    allow_private: bool,
+) -> Result<Vec<SocketAddr>, StatusCode> {
     let addresses: Vec<_> = tokio::net::lookup_host((host, port))
         .await
         .map_err(|_| StatusCode::BAD_GATEWAY)?
         .collect();
-    if addresses.is_empty() || addresses.iter().any(|a| !public_ip(a.ip())) {
+    if addresses.is_empty() {
+        return Err(StatusCode::BAD_GATEWAY);
+    }
+    if !allow_private && addresses.iter().any(|a| !public_ip(a.ip())) {
         return Err(StatusCode::BAD_REQUEST);
     }
     Ok(addresses)

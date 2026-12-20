@@ -21,6 +21,26 @@ struct ModelIngredient {
     text: String,
     search: String,
     grams: f64,
+    #[serde(default)]
+    measure: Option<Measure>,
+}
+
+/// An amount in the unit the source recorded. Review converts it with the
+/// matched food's own portions; no mass is inferred here.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub(crate) struct Measure {
+    pub(crate) amount: f64,
+    pub(crate) unit: String,
+}
+
+impl Measure {
+    fn valid(&self) -> bool {
+        self.amount.is_finite()
+            && self.amount > 0.0
+            && self.amount <= 100000.0
+            && !self.unit.trim().is_empty()
+            && self.unit.len() <= 40
+    }
 }
 
 #[derive(Serialize)]
@@ -28,6 +48,8 @@ pub struct IngredientProposal {
     text: String,
     search: String,
     grams: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    measure: Option<Measure>,
     matches: Vec<Food>,
 }
 #[derive(Serialize)]
@@ -51,6 +73,7 @@ fn validate(recipe: &ModelRecipe) -> Result<(), StatusCode> {
                 || item.search.len() > 200
                 || !item.grams.is_finite()
                 || !(0.0..=100000.0).contains(&item.grams)
+                || item.measure.as_ref().is_some_and(|m| !m.valid())
         })
     {
         return Err(StatusCode::BAD_GATEWAY);
@@ -81,6 +104,7 @@ async fn match_recipe(state: Owner, recipe: ModelRecipe) -> Result<Json<Proposal
                         text: item.text,
                         search: item.search,
                         grams: item.grams,
+                        measure: item.measure,
                         matches,
                     })
                 })
@@ -141,6 +165,7 @@ fn ingredient_from_text(text: &str) -> ModelIngredient {
             search
         },
         grams,
+        measure: None,
     }
 }
 
@@ -314,6 +339,27 @@ mod tests {
         assert_eq!(recipe.ingredients[0].grams, 0.0);
         assert_eq!(recipe.ingredients[1].search, "potatoes");
         assert_eq!(recipe.ingredients[1].grams, 150.0);
+    }
+    #[test]
+    fn accepts_recorded_units_but_rejects_invalid_measures() {
+        let recipe = |amount: f64, unit: &str| ModelRecipe {
+            name: "Soup".into(),
+            servings: 2.0,
+            ingredients: vec![ModelIngredient {
+                text: "1 cup carrots".into(),
+                search: "carrots".into(),
+                grams: 0.0,
+                measure: Some(Measure {
+                    amount,
+                    unit: unit.into(),
+                }),
+            }],
+        };
+        assert!(validate(&recipe(1.0, "cup")).is_ok());
+        for (amount, unit) in [(0.0, "cup"), (f64::NAN, "cup"), (1.0, " ")] {
+            assert!(validate(&recipe(amount, unit)).is_err());
+        }
+        assert!(validate(&recipe(1.0, &"x".repeat(41))).is_err());
     }
     #[test]
     fn rejects_bad_proposals() {

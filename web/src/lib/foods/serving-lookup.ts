@@ -74,6 +74,38 @@ export function describedSelection(
   return null;
 }
 
+const multiples: Record<string, [string, number]> = {
+  kg: ['g', 1000],
+  kilogram: ['g', 1000],
+  l: ['mL', 1000],
+  litre: ['mL', 1000],
+  liter: ['mL', 1000],
+  lb: ['oz', 16],
+  pound: ['oz', 16],
+};
+
+/** Exact multiples of a base unit (kg, L, lb), never a food density. */
+export function baseMeasure(measure: MeasureInput): MeasureInput {
+  const multiple = multiples[normalizedLabel(measure.label)];
+  return multiple
+    ? { quantity: measure.quantity * multiple[1], label: multiple[0] }
+    : measure;
+}
+
+/** A source's recorded amount when the food has that unit, otherwise grams. */
+export function recordedSelection(
+  portions: Portion[],
+  measure: MeasureInput | null | undefined,
+  grams: number,
+): CopySelection {
+  return (
+    (measure && describedSelection(portions, baseMeasure(measure))) || {
+      portionId: '1g',
+      quantity: grams,
+    }
+  );
+}
+
 /** Do not copy virtual gram/ounce choices or contradictory old volume portions. */
 export function copyPortions(
   added: NewPortion[],

@@ -3,6 +3,7 @@ import { buildPortions } from './custom-portions';
 import {
   copyPortions,
   describedSelection,
+  recordedSelection,
   selectedMeasure,
   volumeUnit,
 } from './serving-lookup';
@@ -38,6 +39,34 @@ it('normalizes full volume units without confusing tsp and tbsp', () => {
   expect(describedSelection(portions, { quantity: 8, label: 'grams' })).toEqual(
     { portionId: '1g', quantity: 8 },
   );
+});
+
+it('selects recorded source units, scaling only exact unit multiples', () => {
+  const withVolume = [
+    ...portions,
+    { id: 'ml', name: '100 ml', grams: 103 },
+    { id: '1oz', name: '1 oz', grams: 28.35 },
+  ];
+  expect(
+    recordedSelection(withVolume, { quantity: 1.5, label: 'tbsp' }, 0),
+  ).toEqual({ portionId: 'tablespoon', quantity: 1.5 });
+  expect(recordedSelection(withVolume, { quantity: 0.2, label: 'kg' }, 0)).toEqual(
+    { portionId: '1g', quantity: 200 },
+  );
+  expect(recordedSelection(withVolume, { quantity: 0.5, label: 'L' }, 0)).toEqual(
+    { portionId: 'ml', quantity: 5 },
+  );
+  expect(recordedSelection(withVolume, { quantity: 1, label: 'lbs' }, 0)).toEqual(
+    { portionId: '1oz', quantity: 16 },
+  );
+  // No equivalent: keep any explicit source grams rather than guessing.
+  expect(recordedSelection(withVolume, { quantity: 1, label: 'cup' }, 0)).toEqual(
+    { portionId: '1g', quantity: 0 },
+  );
+  expect(recordedSelection(withVolume, null, 150)).toEqual({
+    portionId: '1g',
+    quantity: 150,
+  });
 });
 
 it('restores the currently selected household amount for inline conversion adjustment', () => {

@@ -30,9 +30,13 @@
   import IngredientCopy from '$lib/recipes/IngredientCopy.svelte';
   import PortionReference from '$lib/foods/PortionReference.svelte';
   import {
+    describedSelection,
+    baseMeasure,
+    recordedSelection,
     selectedMeasure,
     type PortionReference as Reference,
   } from '$lib/foods/serving-lookup';
+  import type { MeasureInput } from '$lib/foods/custom-portions';
   import { initialPortion, type Portion } from '$lib/foods/portions';
   import {
     loadFoodDetail,
@@ -52,6 +56,8 @@
     grams: number;
     text?: string;
     source?: IngredientSource | null;
+    /** The source's recorded amount, converted with the matched food's portions. */
+    measure?: MeasureInput | null;
     portionId: string;
     quantity: number;
     portions: Portion[];
@@ -68,6 +74,7 @@
       text: string;
       search: string;
       grams: number;
+      measure?: { amount: number; unit: string };
       matches: Food[];
     }[];
   };
@@ -197,6 +204,15 @@
     }
   });
 
+  /** A recorded source unit that the matched food cannot express yet. */
+  function missingEquivalent(item: Ingredient) {
+    return (
+      !!item.measure &&
+      item.portions.length > 0 &&
+      !describedSelection(item.portions, baseMeasure(item.measure))
+    );
+  }
+
   function ingredientGrams(item: Ingredient) {
     return selectedFoodMass(item.portions, item.portionId, Number(item.quantity), {
       flow: 'saved', grams: Number(item.grams),
@@ -224,8 +240,13 @@
         item.portionId = initial.id;
         item.quantity = initial.quantity;
       } else {
-        item.portionId = '1g';
-        item.quantity = item.grams;
+        const selection = recordedSelection(
+          detail.portions,
+          item.measure,
+          item.grams,
+        );
+        item.portionId = selection.portionId;
+        item.quantity = selection.quantity;
       }
     } catch {
       if (ingredients.includes(item))
@@ -376,6 +397,9 @@
       showNutrition: true,
       text: item.text,
       source: { text: item.text, grams: item.grams > 0 ? item.grams : null },
+      measure: item.measure
+        ? { quantity: item.measure.amount, label: item.measure.unit }
+        : null,
       matches: item.matches,
       lookup: item.search,
       results: null,
@@ -1022,6 +1046,13 @@
                 bind:quantity={ingredient.quantity}
               />
             {:else}<p>Loading portions…</p>{/if}
+            {#if missingEquivalent(ingredient)}<p role="status">
+                <strong>No equivalent:</strong>
+                {ingredient.name} has no portion for {ingredient.measure
+                  ?.quantity}
+                {ingredient.measure?.label}. Enter the weight, or find an
+                equivalent below.
+              </p>{/if}
             {#if ingredient.portionReference}<PortionReference
                 reference={ingredient.portionReference}
               />{/if}
@@ -1036,7 +1067,10 @@
                     ingredient.portions,
                     ingredient.portionId,
                     ingredient.quantity,
-                  )}
+                  ) ??
+                    (missingEquivalent(ingredient)
+                      ? (ingredient.measure ?? undefined)
+                      : undefined)}
                   onCreated={(food, selection) => {
                     const grams = ingredientGrams(ingredient);
                     ingredient.food_id = food.id;
