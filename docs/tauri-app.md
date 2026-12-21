@@ -94,6 +94,36 @@ it empty, so anyone can connect them to their own server.
 
 ## macOS
 
+There are two ways to get the app onto a Mac:
+
+- **Homebrew** (below): install published releases and update them with
+  `brew upgrade`, with no build tools. Use this for everyday installs and
+  for other people's Macs.
+- **`just` recipes**: build the app on the Mac. Use this while changing
+  the app.
+
+### Install with Homebrew
+
+Each release's universal `.dmg` (Apple silicon and Intel) is published
+as a cask in the `arnold-c/homebrew-tap` tap:
+
+```sh
+brew install --cask arnold-c/tap/macro-tracker
+brew upgrade --cask macro-tracker   # later, for new releases
+```
+
+The app is ad-hoc signed but not notarized, so macOS blocks its first
+launch. Open **System Settings → Privacy & Security** and click **Open
+Anyway**. Homebrew no longer offers a way around this (its
+`--no-quarantine` flag was removed in Homebrew 5). Opening without the
+prompt needs a paid Apple Developer ID and notarization. On first launch,
+choose the server (see [Choose the server](#choose-the-server)).
+
+Homebrew downloads the `.dmg` from this repository's GitHub releases,
+which must be public for that to work.
+
+### Build with `just`
+
 ```sh
 just app_icons        # when the icon changes; builds create missing icons
 just app_test
@@ -104,7 +134,9 @@ The app and a `.dmg` are written under
 `apps/tauri/target/release/bundle/`. Drag **Macro Tracker** into
 Applications. A locally built app is not quarantined, so Gatekeeper lets
 it open; a copy downloaded from elsewhere needs **System Settings →
-Privacy & Security → Open Anyway**. The app is unsigned and not notarized.
+Privacy & Security → Open Anyway**. The app is ad-hoc signed
+(`bundle.macOS.signingIdentity` is `-`), not notarized: Apple silicon
+reports a downloaded app without any signature as damaged.
 
 To update the installed app after a change, quit it and run
 `just app_install_mac`: it builds only the `.app` and replaces
@@ -118,11 +150,32 @@ Web UI changes need no app rebuild: the app loads the UI from the
 server, so deploy the server and reload the page or reopen the app.
 Rebuild only for changes under `apps/tauri/`.
 
-Since the server is chosen on first launch, one macOS build works for
-anyone. Build it with `TRACKER_APP_URL= just app_build_mac` and share the
-`.dmg`. It is still unsigned, so people who download it need
-**Open Anyway** as described above. A downloaded app that opens without
-that warning needs a paid Apple Developer ID and notarization.
+### Publish a macOS release
+
+`.github/workflows/release-macos.yml` runs when a GitHub release is
+published, which `just app_android_release` does (see
+[Publish a release](#publish-a-release)). It:
+
+1. checks that the tag matches `version` in `apps/tauri/tauri.conf.json`;
+2. on a macOS runner, generates icons, runs `just app_test` and builds
+   the universal `.dmg` with `just app_mac_release_build`, which has no
+   built-in server;
+3. attaches `macro-tracker-<version>-universal.dmg` to the release;
+4. fills in `apps/tauri/homebrew/macro-tracker.rb.in` with the version,
+   checksum and repository, and commits it to the tap as
+   `Casks/macro-tracker.rb`. Prerelease tags (`v1.2.0-beta.1`) skip this
+   step.
+
+For a release made another way, run the workflow by hand:
+`gh workflow run release-macos.yml -f tag=v<version>`. If no release
+exists for that tag yet, the workflow creates one.
+
+The tap update needs a `HOMEBREW_TAP_TOKEN` secret in this repository:
+a fine-grained token with **Contents: Read and write** on
+`arnold-c/homebrew-tap`. Without it, the workflow skips the tap with a
+warning; the rendered cask is still uploaded as the run's
+`homebrew-cask` artifact. Set the `HOMEBREW_TAP_REPO` repository
+variable to use another tap.
 
 ## Android
 
@@ -197,9 +250,11 @@ Obtainium.
 
 ### Publish a release
 
-Publishing a release builds a signed APK and attaches it to a GitHub
-release, which Obtainium then offers as an update. Do this on the Mac,
-with the Android setup above in place.
+One GitHub release, tagged `v<version>`, carries both apps. On the Mac,
+with the Android setup above in place, you build the signed APK and
+publish the release. Obtainium then offers it as an update. Publishing
+also starts the workflow that adds the macOS `.dmg` and updates the
+Homebrew cask (see [Publish a macOS release](#publish-a-macos-release)).
 
 Once, create the release signing key:
 
@@ -233,11 +288,13 @@ For each release:
    for the server, then run
    `pass-cli run --env-file .env/android.env -- just app_android_release`.
 
-`app_android_release` stops before building if `v<version>` is already
-released or the keystore or password is missing. It builds an arm64
-release APK, copies it to
-`gen/android/app/build/outputs/apk/universal/release/macro-tracker-<version>.apk`
-and runs `gh release create` with notes generated from the commits.
+`app_android_release` stops before building if the `v<version>` release
+already has an APK or the keystore or password is missing. It builds an
+arm64 release APK and copies it to
+`gen/android/app/build/outputs/apk/universal/release/macro-tracker-<version>.apk`.
+Then it runs `gh release create`, with notes generated from the
+commits. If the workflow already created the release, it runs
+`gh release upload` instead.
 `just app_android_release_build` builds the signed APK without
 publishing it.
 

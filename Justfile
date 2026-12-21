@@ -76,7 +76,8 @@ export TRACKER_ANDROID_KEY_ALIAS := env("TRACKER_ANDROID_KEY_ALIAS", "macrotrack
 
 # Android's versionCode is derived from this, so bump it for each release.
 app_version := `sed -nE 's/^[[:space:]]*"version": *"([^"]+)".*/\1/p' apps/tauri/tauri.conf.json`
-release_apk := android_apk_dir / "release" / "macro-tracker-" + app_version + ".apk"
+release_apk_name := "macro-tracker-" + app_version + ".apk"
+release_apk := android_apk_dir / "release" / release_apk_name
 
 # Create the release signing key once (keytool asks for its password)
 app_android_keystore:
@@ -98,14 +99,29 @@ app_android_release_build: _app_icons_present _app_android_overlay _app_android_
 	cd apps/tauri && TRACKER_APP_URL= cargo tauri android build --apk --target aarch64
 	cp {{android_apk_dir}}/release/app-universal-release.apk {{release_apk}}
 
-_app_release_unpublished:
-	@! gh release view v{{app_version}} >/dev/null 2>&1 || { echo 'v{{app_version}} is already released; bump version in apps/tauri/tauri.conf.json' >&2; exit 1; }
+_app_android_unpublished:
+	@! gh release view v{{app_version}} --json assets --jq '.assets[].name' 2>/dev/null | grep -qxF '{{release_apk_name}}' || { echo 'v{{app_version}} already has an APK; bump version in apps/tauri/tauri.conf.json' >&2; exit 1; }
 
-# GitHub creates the tag on the default branch's head, so push first.
+# Creating the release starts .github/workflows/release-macos.yml, which
+# adds the macOS .dmg and updates the Homebrew cask. GitHub creates the
+# tag on the default branch's head, so push first.
 
-# Publish the signed APK as a GitHub release, for Obtainium
-app_android_release: _app_release_unpublished app_android_release_build
-	gh release create v{{app_version}} {{release_apk}} --title "Macro Tracker {{app_version}}" --generate-notes
+# Publish the signed APK in the v<version> GitHub release, for Obtainium
+app_android_release: _app_android_unpublished app_android_release_build
+	if gh release view v{{app_version}} >/dev/null 2>&1; then gh release upload v{{app_version}} {{release_apk}}; else gh release create v{{app_version}} {{release_apk}} --title "Macro Tracker {{app_version}}" --generate-notes; fi
+
+mac_dmg_dir := "apps/tauri/target/universal-apple-darwin/release/bundle/dmg"
+release_dmg := "apps/tauri/target/macro-tracker-" + app_version + "-universal.dmg"
+
+# Like the APK, the release .dmg has no built-in server. CI runs this
+# (release-macos.yml); it needs the aarch64- and x86_64-apple-darwin
+# Rust targets.
+
+# Build the universal macOS .dmg for a release
+app_mac_release_build: _app_icons_present
+	rm -rf {{mac_dmg_dir}}
+	cd apps/tauri && TRACKER_APP_URL= cargo tauri build --target universal-apple-darwin --bundles dmg
+	cp {{mac_dmg_dir}}/*.dmg {{release_dmg}}
 
 # Guide website (site/README.md), served by Cloudflare Workers.
 

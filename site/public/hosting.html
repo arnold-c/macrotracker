@@ -435,9 +435,13 @@ caddy run --config Caddyfile     <span class="c"># test in the foreground</span>
                   </li>
                   <li>Safari on macOS: <em>File → Add to Dock</em>.</li>
                   <li>
-                    Or build the native macOS app
-                    <span class="tag beta">in progress</span> on the Mac:
+                    Or install the native macOS app
+                    <span class="tag beta">in progress</span> with Homebrew:
+                    <code>brew install --cask arnold-c/tap/macro-tracker</code>.
+                    It isn't notarized, so allow it once in <em>System
+                    Settings → Privacy &amp; Security → Open Anyway</em>.
                   </li>
+                  <li>Or build it on the Mac:</li>
                 </ul>
               </li>
             </ol>
@@ -527,10 +531,11 @@ just app_install_mac     <span class="c"># builds and installs /Applications/Mac
                   <li>
                     Or install the native app
                     <span class="tag beta">in progress</span>, which uses the
-                    phone's own barcode scanner. Install a release with
+                    phone's own barcode scanner. In
                     <strong>Obtainium</strong>, which also keeps it updated,
-                    then open the app and scan the QR code on your server's
-                    <em>Settings → App</em> page.
+                    add <code>https://github.com/arnold-c/macrotracker</code>
+                    and install the latest release. Then open the app and scan
+                    the QR code on your server's <em>Settings → App</em> page.
                   </li>
                   <li>
                     Or build it on the Mac with the phone plugged in over USB
