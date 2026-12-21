@@ -89,8 +89,9 @@ export TRACKER_APP_URL=https://fitness.example.com
 ```
 
 An empty `TRACKER_APP_URL=` builds the app that asks for a server, as
-releases do. Release builds (`just app_android_release`) always leave
-it empty, so anyone can connect them to their own server.
+releases do. Release builds (`app_android_release_build`,
+`app_mac_release_build`) always leave it empty, so anyone can connect
+them to their own server.
 
 ## macOS
 
@@ -151,10 +152,10 @@ Rebuild only for changes under `apps/tauri/`.
 
 ### Publish a macOS release
 
-`.github/workflows/release.yml` builds the universal `.dmg` with
-`just app_mac_release_build`, which has no built-in server, attaches
-it to the release and updates the cask in the tap. It runs when a
-release is published; see `docs/releases.md`.
+`just release X.Y.Z` publishes a release, and the release workflow
+builds the universal `.dmg` with `just app_mac_release_build`, which
+has no built-in server. It attaches the `.dmg` to the release and
+updates the cask in the tap; see `docs/releases.md`.
 
 ## Android
 
@@ -220,13 +221,12 @@ cannot update this install without uninstalling first (which signs you
 out). For installs that keep updating, publish a release and use
 Obtainium.
 
-### Publish a release
+### Release signing
 
-On the Mac, with the Android setup above in place, you build the signed
-APK and publish the `v<version>` release, which Obtainium then offers
-as an update. Publishing also starts the workflow that adds the macOS
-`.dmg` and the server binaries; `docs/releases.md` covers the whole
-release.
+`just release X.Y.Z` publishes a release, and the release workflow
+builds and signs the APK on GitHub, which Obtainium then offers as an
+update (`docs/releases.md`). Every release must be signed with the same
+key.
 
 Once, create the release signing key:
 
@@ -240,36 +240,27 @@ path to keep it elsewhere, and `TRACKER_ANDROID_KEY_ALIAS` to use an alias
 other than `macrotracker`. **Back up the keystore and its password.**
 Android only installs an update signed with the same key, so if the key
 is lost, every phone has to uninstall the app and install it again.
+Then give the workflow the keystore and its password as repository
+secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`; see
+`docs/releases.md`).
 
-For each release, after bumping `version` in
-`apps/tauri/tauri.conf.json` and pushing (`docs/releases.md`), build
-and publish with the keystore password in
-`TRACKER_ANDROID_KEYSTORE_PASSWORD`:
+To test a signed release build on your phone before releasing, build it
+locally with the keystore password in `TRACKER_ANDROID_KEYSTORE_PASSWORD`
+and install it over the Obtainium copy, which has the same signature:
 
 ```sh
-TRACKER_ANDROID_KEYSTORE_PASSWORD=... just app_android_release
+just app_set_version 0.1.2   # newer than the installed release; don't commit
+pass-cli run --env-file .env/android.env -- just app_android_release_build
+adb install -r apps/tauri/gen/android/app/build/outputs/apk/universal/release/macro-tracker-0.1.2.apk
 ```
 
-To keep the password out of your shell history, store it in Proton
-Pass and put a `pass://` reference to it in `.env/android.env`, as for
-the server, then run
-`pass-cli run --env-file .env/android.env -- just app_android_release`.
-The reference can use names or, faster, the vault's share ID and the
-item's ID: `pass://<share-id>/<item-id>/password`.
-
-The recipes pass `gh` the repository as `GH_REPO`
-(`arnold-c/macrotracker` unless you set it), since jj workspaces have
-no git checkout for `gh` to read it from.
-
-`app_android_release` stops before building if the `v<version>` release
-already has an APK or the keystore or password is missing. It builds an
-arm64 release APK and copies it to
-`gen/android/app/build/outputs/apk/universal/release/macro-tracker-<version>.apk`.
-Then it runs `gh release create`, with notes generated from the
-commits. If the workflow already created the release, it runs
-`gh release upload` instead.
-`just app_android_release_build` builds the signed APK without
-publishing it.
+`.env/android.env` holds a `pass://` reference to the password, as for
+the server. The reference can use names or, faster, the vault's share
+ID and the item's ID: `pass://<share-id>/<item-id>/password`. Without
+Proton Pass, set `TRACKER_ANDROID_KEYSTORE_PASSWORD=...` before the
+command instead. The installed version must be lower than the build's,
+since Android refuses downgrades; restore `apps/tauri/tauri.conf.json`
+afterwards.
 
 Signing is configured by `apps/tauri/android/signing.gradle`, which
 `just` copies into `gen/android/app/` and applies from its

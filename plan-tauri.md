@@ -22,7 +22,8 @@ Decision: ADR 0011. Setup and build steps: `docs/tauri-app.md`.
       `MainActivity` that passes the status bar height as `--safe-top`,
       and release signing).
 - [x] Release signing and GitHub releases for Obtainium:
-      `just app_android_keystore` and `just app_android_release`.
+      `just app_android_keystore`; the release workflow signs the APK
+      (`docs/releases.md`).
 - [x] First signed release: v0.1.0 published with the APK and `.dmg`.
 - [ ] Install v0.1.0 with Obtainium, then update it to a second release
       on the phone.
@@ -37,6 +38,10 @@ Decision: ADR 0011. Setup and build steps: `docs/tauri-app.md`.
 - [ ] First server release: `brew install
       arnold-c/tap/macro-tracker-server`, `brew services start`, and a
       download install on Linux.
+- [x] One-command releases: `just release X.Y.Z`; the tag is the
+      version, and CI builds and signs the APK too.
+- [ ] First CI-signed APK (v0.1.2): check it updates the Obtainium
+      install and that the native scanner works (ML Kit keep rule).
 
 ## Stage 1b – server chosen in the app (ADR 0013)
 
