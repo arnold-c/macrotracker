@@ -6,7 +6,7 @@
     <title>Install · Macro Tracker</title>
     <meta
       name="description"
-      content="Build and install the Macro Tracker server on a Mac mini or Linux machine: prerequisites, food databases, configuration, first sign-in, running as a service and backups."
+      content="Install the Macro Tracker server on a Mac mini or Linux machine with Homebrew, a prebuilt download or from source: food databases, configuration, first sign-in, running as a service and backups."
     />
     <link rel="icon" href="img/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="styles.css" />
@@ -34,10 +34,11 @@
           <span class="eyebrow">Install</span>
           <h1>Install the server</h1>
           <p class="lead">
-            You build Macro Tracker once on the computer that will host it,
-            such as an always-on Mac mini; a Linux machine works too. The
-            result is a single program, <code>tracker-server</code>, that serves
-            both the app and its data.
+            Macro Tracker runs on the computer that will host it, such as an
+            always-on Mac mini; a Linux machine works too. It's a single
+            program, <code>tracker-server</code>, that serves both the app and
+            its data. Install it with Homebrew or download it; building from
+            source is optional.
           </p>
           <p class="muted">
             Allow about an hour, most of it spent downloading food databases.
@@ -51,31 +52,26 @@
             <div class="titlebar"><i></i><i></i><i></i></div>
             <div class="lines">
               <div class="line" style="--d: 0s">
-                <span class="p">$</span> git clone …/macrotracker.git &amp;&amp; cd macrotracker
+                <span class="p">$</span> brew install arnold-c/tap/macro-tracker-server
               </div>
-              <div class="line" style="--d: 1s">
-                <span class="p">$</span> (cd web &amp;&amp; corepack yarn install)
+              <div class="line dim" style="--d: 1s">==&gt; Pouring macro-tracker-server</div>
+              <div class="line ok" style="--d: 1.8s">🍺  macro-tracker-server was successfully installed</div>
+              <div class="line" style="--d: 3s">
+                <span class="p">$</span> tracker-import catalogue data $(brew --prefix)/var/macro-tracker/tracker.sqlite
               </div>
-              <div class="line dim" style="--d: 1.8s">➤ Done in 14s</div>
-              <div class="line" style="--d: 2.6s">
-                <span class="p">$</span> cargo build --release -p tracker-server --features web
+              <div class="line dim" style="--d: 4.2s">cnf 5993 · foundation 395 · sr-legacy 7793 …</div>
+              <div class="line" style="--d: 5.6s">
+                <span class="p">$</span> $EDITOR $(brew --prefix)/etc/macro-tracker/server.env
               </div>
-              <div class="line dim" style="--d: 3.4s">   Compiling tracker-core</div>
-              <div class="line dim" style="--d: 4s">   Compiling tracker-db</div>
-              <div class="line dim" style="--d: 4.6s">   Compiling tracker-server</div>
-              <div class="line ok" style="--d: 5.6s">    Finished `release` profile</div>
-              <div class="line" style="--d: 6.6s">
-                <span class="p">$</span> ./target/release/tracker-import catalogue data data/tracker.sqlite
+              <div class="line" style="--d: 7s">
+                <span class="p">$</span> brew services start macro-tracker-server
               </div>
-              <div class="line dim" style="--d: 7.6s">cnf 5993 · foundation 395 · sr-legacy 7793 …</div>
-              <div class="line" style="--d: 9s">
-                <span class="p">$</span> ./target/release/tracker-server
-              </div>
-              <div class="line ok" style="--d: 9.8s">listening on 127.0.0.1:3000</div>
+              <div class="line ok" style="--d: 8s">==&gt; Successfully started `macro-tracker-server`</div>
             </div>
           </div>
           <figcaption>
-            The whole install in one picture. Each step is explained below.
+            The whole Homebrew install in one picture. Each step, and the
+            other ways to install, is explained below.
           </figcaption>
         </figure>
       </div>
@@ -91,18 +87,18 @@
               when the display is off</em>.
             </li>
             <li>
-              <strong>Rust 1.85 or newer</strong> from
-              <a href="https://rustup.rs">rustup.rs</a>. On macOS, also install
-              the Xcode Command Line Tools: <code>xcode-select --install</code>.
+              <strong><a href="https://brew.sh">Homebrew</a></strong> (macOS
+              or Linux) for the quickest install. Without it, download a
+              release: macOS on Apple silicon or Intel, or Linux on x86-64 or
+              ARM64 with glibc 2.35 or newer (Ubuntu 22.04, Debian 12 or
+              later).
             </li>
             <li>
-              <strong>Node.js 20 or newer</strong>, which includes Corepack. It
-              runs the pinned Yarn version that builds the web app. With
-              Homebrew: <code>brew install node</code>.
-            </li>
-            <li>
-              <strong>Git</strong> (or <a href="https://jj-vcs.github.io/jj/">jj</a>)
-              to download the code.
+              <strong>Only to build from source:</strong> Rust 1.85 or newer
+              from <a href="https://rustup.rs">rustup.rs</a> (on macOS, also
+              the Xcode Command Line Tools: <code>xcode-select --install</code>),
+              Node.js 20 or newer, which includes Corepack, and Git (or
+              <a href="https://jj-vcs.github.io/jj/">jj</a>).
             </li>
             <li>
               <strong>Disk space</strong>: about 20 GB free while importing the
@@ -120,45 +116,87 @@
         <section class="block" id="steps">
           <h2>Step by step</h2>
           <ol class="steps">
-            <li>
-              <h3>Get the code</h3>
-              <div class="code">
-                <pre>git clone https://github.com/arnold-c/macrotracker.git
-cd macrotracker</pre>
-              </div>
-              <p class="muted">
-                All the commands below are run from this folder. If the
-                repository is private, sign in to GitHub first (for example with
-                <code>gh auth login</code>).
-              </p>
-            </li>
-
-            <li>
-              <h3>Install the web app's dependencies</h3>
-              <div class="code">
-                <pre>cd web
-corepack yarn install
-cd ..</pre>
-              </div>
-              <p class="muted">
-                You only need to do this once, and again whenever
-                <code>web/yarn.lock</code> changes. The server build then builds
-                the web app itself.
-              </p>
-            </li>
-
-            <li>
-              <h3>Build the server and the importer</h3>
-              <div class="code">
-                <pre>cargo build --release -p tracker-server --features web
-cargo build --release -p tracker-import</pre>
-              </div>
+            <li id="get">
+              <h3>Get the server</h3>
               <p>
-                <code>--features web</code> builds the web app into the server,
-                giving you a single program at
-                <code>target/release/tracker-server</code>. The first build
-                takes a few minutes.
+                Each way gives you two programs: <code>tracker-server</code>,
+                with the web app built in, and <code>tracker-import</code>,
+                which loads the food databases.
               </p>
+              <div class="tabs">
+                <div data-tab="Homebrew">
+                  <div class="code">
+                    <pre>brew install arnold-c/tap/macro-tracker-server</pre>
+                  </div>
+                  <p>
+                    Both programs go on your <code>PATH</code>, along with
+                    <code>macro-tracker-server</code>, which runs the server
+                    with your settings for <code>brew services</code>.
+                    Settings live in
+                    <code>$(brew --prefix)/etc/macro-tracker/server.env</code>
+                    and data in
+                    <code>$(brew --prefix)/var/macro-tracker/</code>.
+                  </p>
+                </div>
+                <div data-tab="Download">
+                  <p>
+                    Each
+                    <a href="https://github.com/arnold-c/macrotracker/releases"
+                      >release</a
+                    >
+                    has an archive per platform: <code>darwin-arm64</code>,
+                    <code>darwin-x64</code>, <code>linux-x64</code> and
+                    <code>linux-arm64</code>. This unpacks it into
+                    <code>~/macrotracker</code>, which is also where your
+                    settings and data will go:
+                  </p>
+                  <div class="code">
+                    <pre>VERSION=0.1.0            <span class="c"># the latest release</span>
+PLATFORM=darwin-arm64    <span class="c"># or darwin-x64, linux-x64, linux-arm64</span>
+BASE=https://github.com/arnold-c/macrotracker/releases/download/v$VERSION
+curl -fLO $BASE/macro-tracker-server-$VERSION-$PLATFORM.tar.gz
+curl -fLO $BASE/SHA256SUMS.txt
+grep "server-$VERSION-$PLATFORM" SHA256SUMS.txt | shasum -a 256 -c
+mkdir -p ~/macrotracker
+tar -xzf macro-tracker-server-$VERSION-$PLATFORM.tar.gz --strip-components 1 -C ~/macrotracker
+cd ~/macrotracker</pre>
+                  </div>
+                  <p class="muted">
+                    Download with <code>curl</code> as shown. macOS refuses to
+                    run programs downloaded in a browser, because they're not
+                    notarized; if you did, run
+                    <code>xattr -d com.apple.quarantine tracker-server
+                    tracker-import</code>.
+                  </p>
+                </div>
+                <div data-tab="Build from source">
+                  <div class="code">
+                    <pre>git clone https://github.com/arnold-c/macrotracker.git
+cd macrotracker
+(cd web &amp;&amp; corepack yarn install)
+cargo build --release -p tracker-server --features web
+cargo build --release -p tracker-import</pre>
+                  </div>
+                  <p class="muted">
+                    <code>--features web</code> builds the web app into the
+                    server. The programs are in <code>target/release/</code>.
+                    Run <code>corepack yarn install</code> again whenever
+                    <code>web/yarn.lock</code> changes. The first build takes a
+                    few minutes.
+                  </p>
+                </div>
+              </div>
+              <div class="callout tip">
+                <strong>Commands in this guide</strong>
+                <p>
+                  The rest of this guide writes <code>tracker-server</code>
+                  and <code>tracker-import</code>. With Homebrew, type them as
+                  shown. With a download, run them from
+                  <code>~/macrotracker</code> as
+                  <code>./tracker-server</code>. From source, use
+                  <code>./target/release/tracker-server</code>.
+                </p>
+              </div>
             </li>
 
             <li id="food-data">
@@ -229,8 +267,15 @@ cargo build --release -p tracker-import</pre>
               </div>
               <p>Then import whatever you downloaded into a new database:</p>
               <div class="code">
-                <pre>./target/release/tracker-import catalogue data data/tracker.sqlite</pre>
+                <pre>tracker-import catalogue data data/tracker.sqlite</pre>
               </div>
+              <p class="muted">
+                The database must be the one the server will use
+                (<code>TRACKER_DATABASE</code> in the next step). With
+                Homebrew, that's
+                <code>$(brew --prefix)/var/macro-tracker/tracker.sqlite</code>
+                instead of <code>data/tracker.sqlite</code>.
+              </p>
               <div class="callout warn">
                 <strong>Do this before the first launch</strong>
                 <p>
@@ -251,7 +296,7 @@ cargo build --release -p tracker-import</pre>
                 the only other argument:
               </p>
               <div class="code">
-                <pre>./target/release/tracker-import catalogue data/tracker.sqlite \
+                <pre>tracker-import catalogue data/tracker.sqlite \
   --cnf ~/Downloads/cnf-2026 \
   --fdc-sr-legacy ~/Downloads/FoodData_Central_sr_legacy_food_csv_2018-04 \
   --off /Volumes/Big/en.openfoodfacts.org.products.csv.gz</pre>
@@ -280,10 +325,22 @@ cargo build --release -p tracker-import</pre>
             <li id="configure">
               <h3>Write the server's settings</h3>
               <p>
-                Settings are environment variables. Keep them in
-                <code>.env/server.env</code>, which is ignored by version control,
-                and make the file private:
+                Settings are environment variables, kept in one private file:
               </p>
+              <ul>
+                <li>
+                  <strong>Homebrew:</strong>
+                  <code>$(brew --prefix)/etc/macro-tracker/server.env</code>
+                  already exists, private, with <code>TRACKER_DATABASE</code>
+                  and <code>TRACKER_LISTEN</code> filled in. Uncomment and
+                  fill in the other lines.
+                </li>
+                <li>
+                  <strong>Download or source:</strong> create
+                  <code>.env/server.env</code> in your folder (a clone ignores
+                  it in version control) and make it private, as below.
+                </li>
+              </ul>
               <div class="code">
                 <span class="label">.env/server.env</span>
                 <pre><span class="c"># Where the database lives and where the server listens (loopback only).</span>
@@ -400,9 +457,23 @@ chmod 600 .env/server.env</pre>
 
             <li id="first-launch">
               <h3>Start it and sign in</h3>
-              <div class="code">
-                <pre>set -a; . .env/server.env; set +a
-./target/release/tracker-server</pre>
+              <div class="tabs">
+                <div data-tab="Homebrew">
+                  <div class="code">
+                    <pre>brew services start macro-tracker-server
+tail -f $(brew --prefix)/var/log/macro-tracker-server.log</pre>
+                  </div>
+                  <p class="muted">
+                    <code>brew services</code> also keeps it running; see
+                    <a href="#service">Keep it running</a>.
+                  </p>
+                </div>
+                <div data-tab="Download or source">
+                  <div class="code">
+                    <pre>set -a; . .env/server.env; set +a
+tracker-server</pre>
+                  </div>
+                </div>
               </div>
               <p>
                 The server creates or upgrades the database, creates your
@@ -423,10 +494,11 @@ chmod 600 .env/server.env</pre>
                 </p>
               </div>
               <p class="muted">
-                If you use Proton Pass CLI, <code>just run_prod</code> starts the
-                built server through <code>pass-cli run --env-file
-                .env/server.env</code>, so secrets can be references to your
-                vault rather than plain text.
+                If you use Proton Pass CLI from a clone, <code>just
+                run_prod</code> starts the built server through
+                <code>pass-cli run --env-file .env/server.env</code>, so
+                secrets can be references to your vault rather than plain
+                text.
               </p>
             </li>
 
@@ -435,7 +507,7 @@ chmod 600 .env/server.env</pre>
               <ol>
                 <li>
                   Delete the two <code>TRACKER_BOOTSTRAP_*</code> lines from
-                  <code>.env/server.env</code>.
+                  your settings file.
                 </li>
                 <li>
                   <strong>Settings → User</strong>: fill in sex, birth date,
@@ -468,6 +540,24 @@ chmod 600 .env/server.env</pre>
                 and restarts if it stops.
               </p>
               <div class="tabs">
+                <div data-tab="Homebrew">
+                  <p>
+                    <code>brew services start macro-tracker-server</code>
+                    already did this: it starts the server at login and
+                    restarts it if it stops. Restart it after changing
+                    settings:
+                  </p>
+                  <div class="code">
+                    <pre>brew services restart macro-tracker-server
+brew services list      <span class="c"># status</span></pre>
+                  </div>
+                  <p class="muted">
+                    On macOS this is a LaunchAgent, which runs while you're
+                    logged in: on a headless Mac mini, turn on automatic
+                    login, which also starts the Tailscale app. On Linux it
+                    is a systemd user service.
+                  </p>
+                </div>
                 <div data-tab="macOS (launchd)">
                   <div class="code">
                     <span class="label"
@@ -484,7 +574,7 @@ chmod 600 .env/server.env</pre>
   &lt;array&gt;
     &lt;string&gt;/bin/sh&lt;/string&gt;
     &lt;string&gt;-c&lt;/string&gt;
-    &lt;string&gt;set -a; . ./.env/server.env; exec ./target/release/tracker-server&lt;/string&gt;
+    &lt;string&gt;set -a; . ./.env/server.env; exec ./tracker-server&lt;/string&gt;
   &lt;/array&gt;
   &lt;key&gt;RunAtLoad&lt;/key&gt;&lt;true/&gt;
   &lt;key&gt;KeepAlive&lt;/key&gt;&lt;true/&gt;
@@ -515,7 +605,7 @@ Wants=network-online.target
 User=alex
 WorkingDirectory=/home/alex/macrotracker
 EnvironmentFile=/home/alex/macrotracker/.env/server.env
-ExecStart=/home/alex/macrotracker/target/release/tracker-server
+ExecStart=/home/alex/macrotracker/tracker-server
 Restart=on-failure
 
 [Install]
@@ -528,6 +618,11 @@ journalctl -u macrotracker -f      <span class="c"># logs</span></pre>
                   </div>
                 </div>
               </div>
+              <p class="muted">
+                The launchd and systemd examples use the download layout in
+                <code>~/macrotracker</code>. From source, point them at
+                <code>target/release/tracker-server</code> in your clone.
+              </p>
             </li>
 
             <li id="backups">
@@ -540,19 +635,21 @@ journalctl -u macrotracker -f      <span class="c"># logs</span></pre>
               </p>
               <div class="code">
                 <pre><span class="c"># Try a backup now (the user ID is shown in Administration → Accounts)</span>
-/Users/alex/macrotracker/target/release/tracker-server backup \
+tracker-server backup \
   --database /Users/alex/macrotracker/data/tracker.sqlite \
   --user-id single-user \
   --output-dir /Users/alex/private-backups/macros
 
 <span class="c"># Print a nightly cron line, then paste it into `crontab -e`</span>
-/Users/alex/macrotracker/target/release/tracker-server backup-cron \
+tracker-server backup-cron \
   --database /Users/alex/macrotracker/data/tracker.sqlite \
   --user-id single-user \
   --output-dir /Users/alex/private-backups/macros \
   --time 02:30 --frequency daily</pre>
               </div>
               <p class="muted">
+                With Homebrew, the database is
+                <code>$(brew --prefix)/var/macro-tracker/tracker.sqlite</code>.
                 Set up one schedule per account. Backups include diary,
                 weigh-ins, goals, Library and the database foods you've used,
                 but not passwords or AI keys. To recover onto a fresh machine,
@@ -565,11 +662,33 @@ journalctl -u macrotracker -f      <span class="c"># logs</span></pre>
 
             <li id="updating">
               <h3>Update</h3>
-              <div class="code">
-                <pre>git pull
+              <div class="tabs">
+                <div data-tab="Homebrew">
+                  <div class="code">
+                    <pre>brew upgrade macro-tracker-server
+brew services restart macro-tracker-server</pre>
+                  </div>
+                  <p class="muted">Your settings and data are kept.</p>
+                </div>
+                <div data-tab="Download">
+                  <p>
+                    Repeat the download from <a href="#get">Get the server</a>
+                    with the new <code>VERSION</code>; it replaces the two
+                    programs and leaves <code>.env/</code> and
+                    <code>data/</code> alone. Then restart the service:
+                  </p>
+                  <div class="code">
+                    <pre>launchctl kickstart -k gui/$(id -u)/com.example.macrotracker   <span class="c"># or: sudo systemctl restart macrotracker</span></pre>
+                  </div>
+                </div>
+                <div data-tab="Build from source">
+                  <div class="code">
+                    <pre>git pull
 (cd web &amp;&amp; corepack yarn install)
 cargo build --release -p tracker-server --features web
 launchctl kickstart -k gui/$(id -u)/com.example.macrotracker   <span class="c"># or: sudo systemctl restart macrotracker</span></pre>
+                  </div>
+                </div>
               </div>
               <p class="muted">
                 Database upgrades run automatically when the server starts.
@@ -589,7 +708,7 @@ launchctl kickstart -k gui/$(id -u)/com.example.macrotracker   <span class="c">#
             it, and signs out every session for that account.
           </p>
           <div class="code">
-            <pre>./target/release/tracker-server recover-admin \
+            <pre>tracker-server recover-admin \
   --database /Users/alex/macrotracker/data/tracker.sqlite \
   --user-id single-user</pre>
           </div>

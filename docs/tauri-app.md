@@ -119,8 +119,7 @@ Anyway**. Homebrew no longer offers a way around this (its
 prompt needs a paid Apple Developer ID and notarization. On first launch,
 choose the server (see [Choose the server](#choose-the-server)).
 
-Homebrew downloads the `.dmg` from this repository's GitHub releases,
-which must be public for that to work.
+Homebrew downloads the `.dmg` from this repository's GitHub releases.
 
 ### Build with `just`
 
@@ -152,30 +151,10 @@ Rebuild only for changes under `apps/tauri/`.
 
 ### Publish a macOS release
 
-`.github/workflows/release.yml` runs when a GitHub release is
-published, which `just app_android_release` does (see
-[Publish a release](#publish-a-release)). It:
-
-1. checks that the tag matches `version` in `apps/tauri/tauri.conf.json`;
-2. on a macOS runner, generates icons, runs `just app_test` and builds
-   the universal `.dmg` with `just app_mac_release_build`, which has no
-   built-in server;
-3. attaches `macro-tracker-<version>-universal.dmg` to the release;
-4. fills in `packaging/homebrew/macro-tracker.rb.in` with the version,
-   checksum and repository, and commits it to the tap as
-   `Casks/macro-tracker.rb`. Prerelease tags (`v1.2.0-beta.1`) skip this
-   step.
-
-For a release made another way, run the workflow by hand:
-`gh workflow run release.yml -f tag=v<version>`. If no release
-exists for that tag yet, the workflow creates one.
-
-The tap update needs a `HOMEBREW_TAP_TOKEN` secret in this repository:
-a fine-grained token with **Contents: Read and write** on
-`arnold-c/homebrew-tap`. Without it, the workflow skips the tap with a
-warning; the rendered cask is still uploaded as the run's
-`homebrew-cask` artifact. Set the `HOMEBREW_TAP_REPO` repository
-variable to use another tap.
+`.github/workflows/release.yml` builds the universal `.dmg` with
+`just app_mac_release_build`, which has no built-in server, attaches
+it to the release and updates the cask in the tap. It runs when a
+release is published; see `docs/releases.md`.
 
 ## Android
 
@@ -199,20 +178,13 @@ replaces `just app_android_build` and `just app_android_install` on a
 phone that only needs to run the app.
 
 1. Install Obtainium from its GitHub releases or F-Droid.
-2. The repository is private, so Obtainium needs a GitHub token that can
-   read it. Create a fine-grained personal access token on GitHub with
-   access to `arnold-c/macrotracker` only and **Contents: Read-only**
-   permission. In Obtainium, open **Settings → Source-specific →
-   GitHub** and paste it into **GitHub Personal Access Token**. (Older
-   Obtainium versions expect `username:token` there.) People without
-   read access to the repository cannot install the app this way.
-3. Tap **Add App**, enter `https://github.com/arnold-c/macrotracker`
+2. Tap **Add App**, enter `https://github.com/arnold-c/macrotracker`
    and tap **Add**. Obtainium shows the latest release; tap **Install**
    and allow installs from Obtainium when Android asks.
-4. Open Macro Tracker and connect it to your server: scan the QR code
+3. Open Macro Tracker and connect it to your server: scan the QR code
    from **Settings → App** on the server, or type its address (see
    [Choose the server](#choose-the-server)).
-5. Obtainium checks for new releases in the background and notifies
+4. Obtainium checks for new releases in the background and notifies
    you when one is available. To check by hand, pull down on its app list.
    Updates keep the chosen server and sign-in.
 
@@ -250,11 +222,11 @@ Obtainium.
 
 ### Publish a release
 
-One GitHub release, tagged `v<version>`, carries both apps. On the Mac,
-with the Android setup above in place, you build the signed APK and
-publish the release. Obtainium then offers it as an update. Publishing
-also starts the workflow that adds the macOS `.dmg` and updates the
-Homebrew cask (see [Publish a macOS release](#publish-a-macos-release)).
+On the Mac, with the Android setup above in place, you build the signed
+APK and publish the `v<version>` release, which Obtainium then offers
+as an update. Publishing also starts the workflow that adds the macOS
+`.dmg` and the server binaries; `docs/releases.md` covers the whole
+release.
 
 Once, create the release signing key:
 
@@ -269,24 +241,25 @@ other than `macrotracker`. **Back up the keystore and its password.**
 Android only installs an update signed with the same key, so if the key
 is lost, every phone has to uninstall the app and install it again.
 
-For each release:
+For each release, after bumping `version` in
+`apps/tauri/tauri.conf.json` and pushing (`docs/releases.md`), build
+and publish with the keystore password in
+`TRACKER_ANDROID_KEYSTORE_PASSWORD`:
 
-1. Bump `version` in `apps/tauri/tauri.conf.json`. Tauri derives
-   Android's `versionCode` from it, Android rejects an update whose code
-   is not higher, and the release tag is `v<version>`.
-2. Push the change. GitHub creates the tag on the default branch's
-   head.
-3. Build and publish with the keystore password in
-   `TRACKER_ANDROID_KEYSTORE_PASSWORD`:
+```sh
+TRACKER_ANDROID_KEYSTORE_PASSWORD=... just app_android_release
+```
 
-   ```sh
-   TRACKER_ANDROID_KEYSTORE_PASSWORD=... just app_android_release
-   ```
+To keep the password out of your shell history, store it in Proton
+Pass and put a `pass://` reference to it in `.env/android.env`, as for
+the server, then run
+`pass-cli run --env-file .env/android.env -- just app_android_release`.
+The reference can use names or, faster, the vault's share ID and the
+item's ID: `pass://<share-id>/<item-id>/password`.
 
-   To keep the password out of your shell history, store it in Proton
-   Pass and put a `pass://` reference to it in `.env/android.env`, as
-   for the server, then run
-   `pass-cli run --env-file .env/android.env -- just app_android_release`.
+The recipes pass `gh` the repository as `GH_REPO`
+(`arnold-c/macrotracker` unless you set it), since jj workspaces have
+no git checkout for `gh` to read it from.
 
 `app_android_release` stops before building if the `v<version>` release
 already has an APK or the keystore or password is missing. It builds an

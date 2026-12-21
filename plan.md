@@ -60,6 +60,10 @@ data/                 raw downloads and exports (gitignored)
   via `spawn_blocking`. One SQLite binding only, since `sqlx` and
   `rusqlite` would each link their own `libsqlite3-sys`. Migrations are
   plain SQL tracked with `PRAGMA user_version`.
+- **Releases**: each `v<version>` GitHub release carries the server
+  binaries (macOS, Linux), the macOS `.dmg` and the Android APK; the
+  `arnold-c/homebrew-tap` tap has the `macro-tracker-server` formula and
+  `macro-tracker` cask (`docs/releases.md`).
 - **Hosting**: one binary + one SQLite file on the Mac mini, behind
   same-host Caddy HTTPS with Tailnet-only ingress. A Cloudflare DNS-only A
   record points the app subdomain at the Mac mini's reserved Tailscale IP.
