@@ -319,6 +319,9 @@ configurable):
       it remain valid but cannot reconstruct discarded source information.
 - [x] Add/change/remove a saved recipe's reference URL independently of its
       original import source, ingredients, nutrition and diary history.
+- [x] Per-user Tandoor import with optional change watcher and reviewed
+      updates (`docs/tandoor.md`, ADR 0012; live-instance testing and
+      backup portability pending in `plan-tandoor.md`).
 
 ### 7. Native apps (`plan-tauri.md`)
 - [ ] Tauri 2 shell for macOS and Android, native barcode scanner.

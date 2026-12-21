@@ -14,6 +14,8 @@
   import PersonalDataImport from '$lib/data-transfer/PersonalDataImport.svelte';
   import AdminAccounts from '$lib/accounts/AdminAccounts.svelte';
   import AiCredentials from '$lib/ai/AiCredentials.svelte';
+  import TandoorSettings from '$lib/tandoor/TandoorSettings.svelte';
+  import TandoorPrivateHosts from '$lib/tandoor/TandoorPrivateHosts.svelte';
 
   let administrative = $derived(
     route.url.pathname.startsWith('/admin') ||
@@ -44,6 +46,9 @@
             <a href="/admin/ai">AI credentials, routing and diagnostics</a>
           </li>
           <li><a href="/admin/accounts">User accounts and access</a></li>
+          <li>
+            <a href="/admin/tandoor">Tandoor hosts on private networks</a>
+          </li>
           <li><a href="/admin/restore">Restore account backup</a></li>
         </ul>
       </section>
@@ -53,6 +58,10 @@
   {#if section === 'appearance'}
     <ThemeSettings />
     <ColourSchemes />
+  {/if}
+  {#if section === 'tandoor' && !administrative}<TandoorSettings />{/if}
+  {#if section === 'tandoor' && administrative && $authentication.account?.is_admin}
+    <TandoorPrivateHosts />
   {/if}
   {#if section === 'accounts' && $authentication.account?.is_admin}<AdminAccounts
     />{/if}

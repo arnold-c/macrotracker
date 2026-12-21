@@ -90,12 +90,20 @@ mod tests {
         }
         // These instance tables are intentionally NOT personal export/restore
         // records. Identity/access survive reset. Sharing bookkeeping is lost
-        // only by cascades when one of its referenced foods is reset.
+        // only by cascades when one of its referenced foods is reset. Tandoor
+        // connections hold sealed credentials, like accounts (ADR 0012).
+        // Tandoor links and pending updates are not yet portable; reset
+        // removes them by cascade from the linked recipe. The bulk import
+        // queue belongs to the connection and is removed on disconnect.
         let instance = [
             "users",
             "auth_accounts",
             "auth_sessions",
             "shared_food_copies",
+            "tandoor_connections",
+            "tandoor_links",
+            "tandoor_updates",
+            "tandoor_imports",
         ];
         let expected: BTreeSet<String> = OWNER_TABLES
             .iter()

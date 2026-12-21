@@ -132,7 +132,7 @@ configurable cron schedules and the recovery procedure.
 **No base64 signing/encryption key is needed for login cookies.** This is a
 server-side session design, not a signed client-side JWT. The existing
 `TRACKER_AI_VAULT_KEY` is separate and still needed if persisting encrypted AI
-credentials. Environment variables are injected only when executing the
+credentials or users' Tandoor tokens (`docs/tandoor.md`). Environment variables are injected only when executing the
 server, not into the frontend build.
 
 ## Administrator account management

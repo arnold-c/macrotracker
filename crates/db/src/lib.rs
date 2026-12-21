@@ -22,6 +22,7 @@ mod schema;
 mod search_text;
 pub mod sharing;
 pub mod summary;
+pub mod tandoor;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub mod weigh_ins;

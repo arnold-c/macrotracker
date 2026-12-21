@@ -19,6 +19,8 @@ export interface RecipeDraft<I extends DraftIngredient = DraftIngredient> {
   photoDraftKey?: string | null;
   original?: unknown;
   stagingId?: string;
+  /** Tandoor import link, kept while describing extra ingredients. */
+  tandoor?: { recipe_id: number; fingerprint: string } | null;
 }
 
 interface DiaryDraft {
@@ -86,6 +88,9 @@ function draft<I extends DraftIngredient>(value: unknown): RecipeDraft<I> {
   if (value.importSource != null && (!record(value.importSource) ||
       value.importSource.kind !== 'url' || typeof value.importSource.url !== 'string'))
     throw new Error('Invalid recipe import source');
+  if (value.tandoor != null && (!record(value.tandoor) ||
+      !finite(value.tandoor.recipe_id) || typeof value.tandoor.fingerprint !== 'string'))
+    throw new Error('Invalid Tandoor link');
   const rows = value.ingredients ?? [];
   ingredients(rows);
   // Validate shared/restored fields; compatible view-specific extras stay intact.

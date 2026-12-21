@@ -6,6 +6,7 @@ export const load: PageLoad = ({ params }) => {
     ![
       'user',
       'appearance',
+      'tandoor',
       'ai',
       'accounts',
       'export',

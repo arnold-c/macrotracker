@@ -243,6 +243,17 @@ macro targets weekly.
   historical snapshots. Ambiguous matches and collisions with independently
   created library items require attention instead of an automatic merge.
   Completed library edits and deletion tombstones are not overwritten.
+- **Tandoor link** — a saved recipe imported from the user's own Tandoor
+  connection, with the accepted Tandoor version's fingerprint. An optional
+  daily watcher and **Check now** only warn when linked recipes change or
+  are removed in Tandoor. Instruction-only changes are ignored. Links are
+  not yet included in exports or backups.
+- **Tandoor update** — a manually pulled new Tandoor version
+  awaiting review in Library. The current recipe stays in use until the
+  update is approved through the recipe editor, with the pull's chosen
+  history option (default: preserve prior entries). Dismissing acknowledges
+  that version without changing the recipe. Usage: `docs/tandoor.md`;
+  decision: ADR 0012.
 
 ### Logging
 

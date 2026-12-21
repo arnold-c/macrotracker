@@ -38,7 +38,11 @@
   import { holdToSelect, selectionHoldMs } from '$lib/diary/hold-to-select';
   import { armDiaryDrag, beginHeldDiaryDrag } from '$lib/diary/held-diary-drag';
   import { swipeDays } from '$lib/diary/swipe-days';
-  import { swipeDeleteRows, swipeDeleteIds } from '$lib/diary/swipe-delete';
+  import {
+    swipeDeleteClaims,
+    swipeDeleteRows,
+    swipeDeleteIds,
+  } from '$lib/diary/swipe-delete';
   import {
     Flame,
     Drumstick,
@@ -879,16 +883,10 @@
   use:swipeDays={{
     enabled: !!date && !transferring,
     navigate: (direction) => selectDay(moveDay(date, direction)),
-    // Leftward swipes on foods delete them instead of moving forward a day;
-    // swipes on a row that is open or settling only move that row.
-    claimed: (direction, start) => {
-      const row = start.closest('[data-entry-id]');
-      return (
-        swipeDeletes &&
-        !!row &&
-        (direction === 1 || row.hasAttribute('data-swipe'))
-      );
-    },
+    // Leftward swipes on foods (logged or queued) delete them instead of
+    // moving forward a day; swipes on a row that is open or settling only
+    // move that row.
+    claimed: swipeDeleteClaims,
   }}
 >
   <AppHeader title="Diary" {date} />
@@ -1256,7 +1254,7 @@
               <!-- Row and food-name clicks select in selection mode, otherwise edit. -->
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
               <li
-                class="entry"
+                class="entry swipe-row"
                 class:away-shadow={group.previewOutside && isShadowEntry(entry)}
                 data-entry-id={entry.id}
                 class:selected={selected.includes(entry.id)}

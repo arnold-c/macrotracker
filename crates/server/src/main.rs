@@ -25,6 +25,7 @@ mod library;
 mod macro_reports;
 mod maintenance;
 mod off;
+mod outbound;
 mod personal_data;
 mod personal_export;
 mod programs;
@@ -35,6 +36,7 @@ mod request_context;
 mod restore;
 mod serving_lookup;
 mod sharing;
+mod tandoor;
 mod user_settings;
 #[cfg(feature = "web")]
 mod web_assets;
@@ -100,10 +102,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let auth = auth::initialize(state.clone(), &user_id)?;
     ai_key::initialize()?;
+    tandoor::initialize()?;
     let listener = tokio::net::TcpListener::bind(address).await?;
     library::start(state.clone())
         .await
         .map_err(|code| format!("Could not resume library imports: {code}"))?;
+    tandoor::start(state.clone());
     axum::serve(listener, auth::protect(application::app(state), auth)).await?;
     Ok(())
 }

@@ -30,9 +30,22 @@
   import IngredientCopy from '$lib/recipes/IngredientCopy.svelte';
   import PortionReference from '$lib/foods/PortionReference.svelte';
   import {
+    describedSelection,
+    baseMeasure,
+    recordedSelection,
     selectedMeasure,
     type PortionReference as Reference,
   } from '$lib/foods/serving-lookup';
+  import type { MeasureInput } from '$lib/foods/custom-portions';
+  import {
+    importTandoor,
+    searchTandoor,
+    tandoorStatus,
+    tandoorUpdate,
+    updateNotice,
+    type TandoorFound,
+    type TandoorLink,
+  } from '$lib/tandoor/tandoor';
   import { initialPortion, type Portion } from '$lib/foods/portions';
   import {
     loadFoodDetail,
@@ -52,6 +65,8 @@
     grams: number;
     text?: string;
     source?: IngredientSource | null;
+    /** The source's recorded amount, converted with the matched food's portions. */
+    measure?: MeasureInput | null;
     portionId: string;
     quantity: number;
     portions: Portion[];
@@ -68,9 +83,13 @@
       text: string;
       search: string;
       grams: number;
+      measure?: { amount: number; unit: string };
+      /** Set for unchanged lines of a pulled update: the reviewed mass. */
+      reviewed_grams?: number;
       matches: Food[];
     }[];
   };
+  type ProposalIngredient = Proposal['ingredients'][number];
   let id = $state('');
   let name = $state('');
   let cookedGrams = $state(0);
@@ -107,6 +126,14 @@
   let url = $state('');
   let importNotice = $state('');
   let importSource = $state<RecipeSource | null>(null);
+  let tandoorConnected = $state(false);
+  let tandoorReference = $state('');
+  let tandoorQuery = $state('');
+  let tandoorResults = $state<TandoorFound[] | null>(null);
+  /** Set by a Tandoor import; links the recipe when it is first saved. */
+  let tandoorLink = $state<TandoorLink | null>(null);
+  /** A pulled Tandoor version under review; saving approves it. */
+  let tandoorUpdateId = $state('');
   let referenceUrl = $state('');
   let savedReferenceUrl = $state('');
   let referenceBusy = $state(false);
@@ -197,6 +224,15 @@
     }
   });
 
+  /** A recorded source unit that the matched food cannot express yet. */
+  function missingEquivalent(item: Ingredient) {
+    return (
+      !!item.measure &&
+      item.portions.length > 0 &&
+      !describedSelection(item.portions, baseMeasure(item.measure))
+    );
+  }
+
   function ingredientGrams(item: Ingredient) {
     return selectedFoodMass(item.portions, item.portionId, Number(item.quantity), {
       flow: 'saved', grams: Number(item.grams),
@@ -224,8 +260,13 @@
         item.portionId = initial.id;
         item.quantity = initial.quantity;
       } else {
-        item.portionId = '1g';
-        item.quantity = item.grams;
+        const selection = recordedSelection(
+          detail.portions,
+          item.measure,
+          item.grams,
+        );
+        item.portionId = selection.portionId;
+        item.quantity = selection.quantity;
       }
     } catch {
       if (ingredients.includes(item))
@@ -236,7 +277,12 @@
   onMount(async () => {
     const now = new Date();
     mealTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    id = new URLSearchParams(window.location.search).get('edit') || '';
+    const params = new URLSearchParams(window.location.search);
+    id = params.get('edit') || '';
+    if (!id)
+      void tandoorStatus()
+        .then((status) => (tandoorConnected = status.connected))
+        .catch(() => {});
     let review;
     try {
       review = consumeRecipeReview<Ingredient>();
@@ -257,6 +303,7 @@
           };
         original = draft.original;
         stagingId = draft.stagingId || '';
+        tandoorLink = draft.tandoor ?? null;
         servings = draft.servings || 1;
         itemLabel = draft.itemLabel || '';
         itemCount = draft.itemCount ?? 12;
@@ -314,6 +361,8 @@
       } catch {
         error = 'Could not read the selected diary items';
       }
+      const queued = params.get('tandoorImport');
+      if (queued && !ingredients.length) void importFromTandoor(queued);
       return;
     }
     try {
@@ -353,6 +402,8 @@
       const food = await loadFoodDetail(id);
       wholeNutrition = food.nutrients;
       savedGrams = detail.cooked_grams;
+      const updateId = params.get('tandoorUpdate');
+      if (updateId) await applyTandoorUpdate(updateId);
     } catch (cause) {
       error = cause instanceof Error ? cause.message : 'Could not load recipe';
     }
@@ -361,28 +412,69 @@
   function applyProposal(proposal: Proposal, source: RecipeSource) {
     portionRequests.invalidate();
     importSource = source;
+    tandoorLink = null;
     name = proposal.name;
     servings = proposal.servings || 1;
     yieldEdited = false;
     itemLabel = '';
-    ingredients = proposal.ingredients.map((item) => ({
+    ingredients = proposal.ingredients.map(proposalIngredient);
+    for (const item of ingredients) void loadPortions(item);
+    importNotice =
+      'Review each catalogue match and weight. Adjust the cooked yield if needed.';
+  }
+
+  /** Reviewed lines keep their mass; others start from the source's measure. */
+  function proposalIngredient(item: ProposalIngredient): Ingredient {
+    const grams = item.reviewed_grams ?? item.grams;
+    return {
       food_id: item.matches[0]?.id || '',
       name: item.matches[0]?.name || '',
       brand: item.matches[0]?.brand,
-      grams: item.grams,
+      grams,
       portionId: '1g',
-      quantity: item.grams,
+      quantity: grams,
       portions: [],
       showNutrition: true,
       text: item.text,
       source: { text: item.text, grams: item.grams > 0 ? item.grams : null },
+      measure:
+        item.reviewed_grams == null && item.measure
+          ? { quantity: item.measure.amount, label: item.measure.unit }
+          : null,
       matches: item.matches,
       lookup: item.search,
       results: null,
-    }));
+    };
+  }
+
+  /** Load a pulled Tandoor version over the saved recipe for review. */
+  async function applyTandoorUpdate(updateId: string) {
+    const update = await tandoorUpdate<ProposalIngredient>(updateId);
+    if (update.food_id !== id)
+      throw new Error('This Tandoor update belongs to another recipe.');
+    const { proposal } = update;
+    portionRequests.invalidate();
+    tandoorUpdateId = update.id;
+    reviseHistory = update.revise_history;
+    name = proposal.name;
+    if (proposal.servings > 0 && !itemLabel.trim()) servings = proposal.servings;
+    ingredients = [
+      ...proposal.ingredients.map(proposalIngredient),
+      ...proposal.local.map((item) => ({
+        food_id: item.food_id,
+        name: item.name,
+        grams: item.grams,
+        portionId: '1g',
+        quantity: item.grams,
+        portions: [],
+        showNutrition: true,
+        matches: [],
+        lookup: '',
+        results: null,
+      })),
+    ];
     for (const item of ingredients) void loadPortions(item);
-    importNotice =
-      'Review each catalogue match and weight. Adjust the cooked yield if needed.';
+    importNotice = updateNotice(proposal, cookedGrams);
   }
 
   async function importUrl(event: SubmitEvent) {
@@ -400,6 +492,41 @@
     } catch (cause) {
       error =
         cause instanceof Error ? cause.message : 'Could not import recipe';
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function importFromTandoor(reference: string) {
+    busy = true;
+    error = '';
+    importNotice = '';
+    try {
+      const proposal = await importTandoor<Proposal>(reference);
+      applyProposal(proposal, { kind: 'url', url: proposal.url });
+      tandoorLink = proposal.tandoor;
+      tandoorResults = null;
+      importNotice =
+        'Review each catalogue match and amount. Amounts keep the units recorded in Tandoor; foods without that unit need a weight. Adjust the cooked yield if needed.';
+    } catch (cause) {
+      error =
+        cause instanceof Error
+          ? cause.message
+          : 'Could not import the Tandoor recipe';
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function findTandoorRecipes(event: SubmitEvent) {
+    event.preventDefault();
+    busy = true;
+    error = '';
+    try {
+      tandoorResults = await searchTandoor(tandoorQuery);
+    } catch (cause) {
+      error =
+        cause instanceof Error ? cause.message : 'Could not search Tandoor';
     } finally {
       busy = false;
     }
@@ -470,6 +597,7 @@
         photoDraftKey,
         original,
         stagingId,
+        tandoor: tandoorLink,
       });
       await goto('/describe?recipe=1');
     } catch (cause) {
@@ -583,12 +711,13 @@
             ...recipe,
             revise_history: reviseHistory,
             use_ingredient_nutrition: useIngredientNutrition,
+            ...(tandoorUpdateId ? { tandoor_update_id: tandoorUpdateId } : {}),
           }),
         });
       } else {
         await api<{ id: string }>('/recipes', {
           method: 'POST',
-          ...json(recipe),
+          ...json(tandoorLink ? { ...recipe, tandoor: tandoorLink } : recipe),
         });
         if (stagingId)
           await api<void>(`/library/staging/${encodeURIComponent(stagingId)}`, {
@@ -720,7 +849,62 @@
         AI extracts an editable draft. Check the matches and weigh the
         ingredients; no recipe is saved until you submit below.
       </p>
-    </section>{/if}
+    </section>
+    {#if tandoorConnected}
+      <section class="card" aria-label="Import from Tandoor">
+        <form
+          onsubmit={(event) => {
+            event.preventDefault();
+            void importFromTandoor(tandoorReference);
+          }}
+        >
+          <label
+            >Tandoor recipe link or ID <input
+              required
+              bind:value={tandoorReference}
+              placeholder="https://recipes.example.com/recipe/42"
+            /></label
+          >
+          <button type="submit" class="quiet" disabled={busy}
+            >Import from Tandoor</button
+          >
+        </form>
+        <form onsubmit={findTandoorRecipes}>
+          <label
+            >Or search your Tandoor <input
+              type="search"
+              bind:value={tandoorQuery}
+            /></label
+          >
+          <button type="submit" class="quiet" disabled={busy}
+            >Search Tandoor</button
+          >
+        </form>
+        {#if tandoorResults}
+          {#if tandoorResults.length}<ul class="tandoor-results">
+              {#each tandoorResults as found (found.id)}<li>
+                  {#if found.linked_food_id}{found.name} ·
+                    <a
+                      href={`/recipe?edit=${encodeURIComponent(found.linked_food_id)}`}
+                      >already imported</a
+                    >
+                  {:else}<button
+                      type="button"
+                      class="quiet"
+                      disabled={busy}
+                      onclick={() => importFromTandoor(String(found.id))}
+                      >{found.name}</button
+                    >{/if}
+                </li>{/each}
+            </ul>
+          {:else}<p>No Tandoor recipes match.</p>{/if}
+        {/if}
+        <p>
+          Ingredients keep the units recorded in Tandoor. Nothing is saved until
+          you submit below.
+        </p>
+      </section>
+    {/if}{/if}
   {#if importNotice}<p role="status" style="white-space: pre-wrap">
       {importNotice}
     </p>{/if}
@@ -1022,6 +1206,13 @@
                 bind:quantity={ingredient.quantity}
               />
             {:else}<p>Loading portions…</p>{/if}
+            {#if missingEquivalent(ingredient)}<p role="status">
+                <strong>No equivalent:</strong>
+                {ingredient.name} has no portion for {ingredient.measure
+                  ?.quantity}
+                {ingredient.measure?.label}. Enter the weight, or find an
+                equivalent below.
+              </p>{/if}
             {#if ingredient.portionReference}<PortionReference
                 reference={ingredient.portionReference}
               />{/if}
@@ -1036,7 +1227,10 @@
                     ingredient.portions,
                     ingredient.portionId,
                     ingredient.quantity,
-                  )}
+                  ) ??
+                    (missingEquivalent(ingredient)
+                      ? (ingredient.measure ?? undefined)
+                      : undefined)}
                   onCreated={(food, selection) => {
                     const grams = ingredientGrams(ingredient);
                     ingredient.food_id = food.id;
@@ -1124,7 +1318,7 @@
             !item.portions.some((p) => p.id === item.portionId) ||
             !Number.isFinite(ingredientGrams(item)) ||
             ingredientGrams(item) <= 0,
-        )}>Save recipe</button
+        )}>{tandoorUpdateId ? 'Approve Tandoor update' : 'Save recipe'}</button
     >
   </form>
 </main>

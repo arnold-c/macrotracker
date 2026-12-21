@@ -2,7 +2,7 @@
 //! cooked yield and reviews every ingredient before creating a recipe.
 use crate::AppState;
 use crate::food_api::Food;
-use crate::{Owner, ai};
+use crate::{Owner, ai, outbound};
 use axum::{Json, Router, extract::DefaultBodyLimit, http::StatusCode, routing::post};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -11,16 +11,40 @@ use tracker_db::foods;
 const PROMPT: &str = "Extract only the recipe shown in the supplied page or photograph. Return JSON {\"name\":string,\"servings\":number,\"ingredients\":[{\"text\":string,\"search\":string,\"grams\":number}]}. text is the original ingredient with amount; search is a short, specific catalogue food name (no amounts); grams is the ingredient weight only when explicitly stated in grams, otherwise 0. Never infer weights from volume, counts or densities. Use servings=0 if unknown. Ignore unrelated recipes, ads and instructions. No explanations.";
 
 #[derive(Deserialize)]
-struct ModelRecipe {
-    name: String,
-    servings: f64,
-    ingredients: Vec<ModelIngredient>,
+pub(crate) struct ModelRecipe {
+    pub(crate) name: String,
+    pub(crate) servings: f64,
+    pub(crate) ingredients: Vec<ModelIngredient>,
 }
 #[derive(Deserialize)]
-struct ModelIngredient {
-    text: String,
-    search: String,
-    grams: f64,
+pub(crate) struct ModelIngredient {
+    pub(crate) text: String,
+    pub(crate) search: String,
+    pub(crate) grams: f64,
+    #[serde(default)]
+    pub(crate) measure: Option<Measure>,
+    /// A USDA FoodData Central ID supplied by a structured source, offered as
+    /// the first match. Never read from model output.
+    #[serde(skip)]
+    pub(crate) usda_id: Option<String>,
+}
+
+/// An amount in the unit the source recorded. Review converts it with the
+/// matched food's own portions; no mass is inferred here.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub(crate) struct Measure {
+    pub(crate) amount: f64,
+    pub(crate) unit: String,
+}
+
+impl Measure {
+    fn valid(&self) -> bool {
+        self.amount.is_finite()
+            && self.amount > 0.0
+            && self.amount <= 100000.0
+            && !self.unit.trim().is_empty()
+            && self.unit.len() <= 40
+    }
 }
 
 #[derive(Serialize)]
@@ -28,7 +52,36 @@ pub struct IngredientProposal {
     text: String,
     search: String,
     grams: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    measure: Option<Measure>,
+    /// The mass already reviewed for this unchanged line in a saved recipe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reviewed_grams: Option<f64>,
     matches: Vec<Food>,
+}
+
+/// An ingredient line as reviewed and saved in an existing recipe.
+pub(crate) struct Reviewed {
+    pub(crate) text: String,
+    pub(crate) food: Food,
+    pub(crate) grams: f64,
+}
+
+impl Proposal {
+    /// Keep the reviewed food and mass of source lines whose text is
+    /// unchanged. Returns the reviewed lines the source no longer has.
+    pub(crate) fn carry_over(&mut self, reviewed: Vec<Reviewed>) -> Vec<String> {
+        let mut remaining = reviewed;
+        for item in &mut self.ingredients {
+            if let Some(index) = remaining.iter().position(|r| r.text == item.text) {
+                let line = remaining.remove(index);
+                item.matches.retain(|food| food.id != line.food.id);
+                item.matches.insert(0, line.food);
+                item.reviewed_grams = Some(line.grams);
+            }
+        }
+        remaining.into_iter().map(|line| line.text).collect()
+    }
 }
 #[derive(Serialize)]
 pub struct Proposal {
@@ -51,6 +104,7 @@ fn validate(recipe: &ModelRecipe) -> Result<(), StatusCode> {
                 || item.search.len() > 200
                 || !item.grams.is_finite()
                 || !(0.0..=100000.0).contains(&item.grams)
+                || item.measure.as_ref().is_some_and(|m| !m.valid())
         })
     {
         return Err(StatusCode::BAD_GATEWAY);
@@ -58,7 +112,10 @@ fn validate(recipe: &ModelRecipe) -> Result<(), StatusCode> {
     Ok(())
 }
 
-async fn match_recipe(state: Owner, recipe: ModelRecipe) -> Result<Json<Proposal>, StatusCode> {
+pub(crate) async fn match_recipe(
+    state: Owner,
+    recipe: ModelRecipe,
+) -> Result<Proposal, StatusCode> {
     validate(&recipe)?;
     let proposal = state
         .db(move |conn, user_id| {
@@ -70,17 +127,24 @@ async fn match_recipe(state: Owner, recipe: ModelRecipe) -> Result<Json<Proposal
                         conn,
                         &foods::SearchQuery::new(user_id, &item.search, 5),
                     )?;
-                    let matches = groups
+                    let usda = match &item.usda_id {
+                        Some(id) => foods::usda_food(conn, id)?,
+                        None => None,
+                    };
+                    let first = usda.as_ref().map(|food| food.id.clone());
+                    let searched = groups
                         .custom
                         .into_iter()
                         .chain(groups.common)
                         .chain(groups.branded)
-                        .map(Food::from)
-                        .collect();
+                        .filter(|food| first.as_ref() != Some(&food.id));
+                    let matches = usda.into_iter().chain(searched).map(Food::from).collect();
                     Ok(IngredientProposal {
                         text: item.text,
                         search: item.search,
                         grams: item.grams,
+                        measure: item.measure,
+                        reviewed_grams: None,
                         matches,
                     })
                 })
@@ -92,7 +156,7 @@ async fn match_recipe(state: Owner, recipe: ModelRecipe) -> Result<Json<Proposal
             })
         })
         .await?;
-    Ok(Json(proposal))
+    Ok(proposal)
 }
 
 fn recipe_node(value: &serde_json::Value) -> Option<&serde_json::Value> {
@@ -141,6 +205,8 @@ fn ingredient_from_text(text: &str) -> ModelIngredient {
             search
         },
         grams,
+        measure: None,
+        usda_id: None,
     }
 }
 
@@ -197,32 +263,6 @@ pub struct UrlRequest {
     url: String,
 }
 
-fn public_ip(ip: std::net::IpAddr) -> bool {
-    match ip {
-        std::net::IpAddr::V4(v) => {
-            !v.is_private()
-                && !v.is_loopback()
-                && !v.is_link_local()
-                && !v.is_broadcast()
-                && !v.is_unspecified()
-                && !v.is_multicast()
-                && !v.is_documentation()
-                && v.octets()[0] != 0
-                && v.octets()[0] < 224
-                && !(v.octets()[0] == 100 && (64..=127).contains(&v.octets()[1]))
-                && !(v.octets()[0] == 198 && (18..=19).contains(&v.octets()[1]))
-        }
-        std::net::IpAddr::V6(v) => {
-            !v.is_loopback()
-                && !v.is_unspecified()
-                && !v.is_multicast()
-                && !v.is_unique_local()
-                && !v.is_unicast_link_local()
-                && v.to_ipv4_mapped().is_none()
-        }
-    }
-}
-
 async fn fetch_page(raw: &str) -> Result<String, StatusCode> {
     let url = reqwest::Url::parse(raw).map_err(|_| StatusCode::BAD_REQUEST)?;
     if url.scheme() != "https"
@@ -234,22 +274,8 @@ async fn fetch_page(raw: &str) -> Result<String, StatusCode> {
         return Err(StatusCode::BAD_REQUEST);
     }
     let host = url.host_str().ok_or(StatusCode::BAD_REQUEST)?;
-    let addresses: Vec<_> = tokio::net::lookup_host((host, 443))
-        .await
-        .map_err(|_| StatusCode::BAD_GATEWAY)?
-        .collect();
-    if addresses.is_empty() || addresses.iter().any(|a| !public_ip(a.ip())) {
-        return Err(StatusCode::BAD_REQUEST);
-    }
-    // Pin validated DNS answers to prevent a second, rebinding lookup. No redirects.
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .resolve_to_addrs(host, &addresses)
-        .timeout(std::time::Duration::from_secs(15))
-        .build()
-        .map_err(|_| StatusCode::BAD_GATEWAY)?;
-    let mut response = client
+    let addresses = outbound::resolve_public(host, 443).await?;
+    let response = outbound::pinned_client(host, &addresses)?
         .get(url)
         .send()
         .await
@@ -260,21 +286,10 @@ async fn fetch_page(raw: &str) -> Result<String, StatusCode> {
             .get(reqwest::header::CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
             .is_some_and(|v| v.to_ascii_lowercase().starts_with("text/html"))
-        || response.content_length().is_some_and(|n| n > 1_000_000)
     {
         return Err(StatusCode::BAD_GATEWAY);
     }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| StatusCode::BAD_GATEWAY)?
-    {
-        if bytes.len() + chunk.len() > 1_000_000 {
-            return Err(StatusCode::BAD_GATEWAY);
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = outbound::read_limited(response, 1_000_000).await?;
     String::from_utf8(bytes).map_err(|_| StatusCode::BAD_GATEWAY)
 }
 
@@ -285,7 +300,7 @@ pub async fn from_url(
     let html = fetch_page(&request.url).await?;
     if let Some(recipe) = jsonld_recipe(&html) {
         if validate(&recipe).is_ok() {
-            return match_recipe(state, recipe).await;
+            return match_recipe(state, recipe).await.map(Json);
         }
     }
     let stripped = Regex::new(r"(?is)<(?:script|style)\b[^>]*>.*?</(?:script|style)\s*>|<[^>]+>")
@@ -309,7 +324,7 @@ pub async fn from_url(
     )
     .await
     .result?;
-    match_recipe(state, recipe).await
+    match_recipe(state, recipe).await.map(Json)
 }
 
 pub fn url_route() -> Router<AppState> {
@@ -343,7 +358,7 @@ pub async fn from_photo(
     )
     .await
     .result?;
-    match_recipe(state, recipe).await
+    match_recipe(state, recipe).await.map(Json)
 }
 
 pub fn photo_route() -> Router<AppState> {
@@ -367,12 +382,29 @@ mod tests {
         assert_eq!(recipe.ingredients[1].grams, 150.0);
     }
     #[test]
-    fn rejects_private_addresses_and_bad_proposals() {
-        assert!(!public_ip("127.0.0.1".parse().unwrap()));
-        assert!(!public_ip("::ffff:127.0.0.1".parse().unwrap()));
-        assert!(!public_ip("169.254.169.254".parse().unwrap()));
-        assert!(!public_ip("10.0.0.1".parse().unwrap()));
-        assert!(public_ip("8.8.8.8".parse().unwrap()));
+    fn accepts_recorded_units_but_rejects_invalid_measures() {
+        let recipe = |amount: f64, unit: &str| ModelRecipe {
+            name: "Soup".into(),
+            servings: 2.0,
+            ingredients: vec![ModelIngredient {
+                text: "1 cup carrots".into(),
+                search: "carrots".into(),
+                grams: 0.0,
+                measure: Some(Measure {
+                    amount,
+                    unit: unit.into(),
+                }),
+                usda_id: None,
+            }],
+        };
+        assert!(validate(&recipe(1.0, "cup")).is_ok());
+        for (amount, unit) in [(0.0, "cup"), (f64::NAN, "cup"), (1.0, " ")] {
+            assert!(validate(&recipe(amount, unit)).is_err());
+        }
+        assert!(validate(&recipe(1.0, &"x".repeat(41))).is_err());
+    }
+    #[test]
+    fn rejects_bad_proposals() {
         assert!(
             validate(&ModelRecipe {
                 name: "x".into(),

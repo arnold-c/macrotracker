@@ -48,8 +48,10 @@ describe('queue view', () => {
     expect(body).toContain('aria-label="Select Apple"');
     // Removal appears only once something is selected.
     expect(body).not.toContain('selected</button>');
-    expect(source).toContain('diaryQueue.remove(...chosen);');
-    expect(source).toContain('selected = allChosen ? [] : items.map((item) => item.id);');
+    expect(source).toContain('onclick={() => remove(...chosen)}');
+    expect(source).toContain(
+      'selected = allChosen ? [] : items.map((item) => item.id);',
+    );
   });
 
   it('heads the queue with its main macro totals', () => {
@@ -60,7 +62,19 @@ describe('queue view', () => {
     expect(totals).toBeLessThan(body.indexOf('Select all'));
     for (const macro of ['calories', 'protein', 'carbs', 'fat'])
       expect(body).toContain(`<span class="sr-only">${macro}</span>`);
-    expect(source).toContain('const macros = $derived(queueMacros(items, per100g));');
+    expect(source).toContain(
+      'const macros = $derived(queueMacros(items, per100g));',
+    );
+  });
+
+  it("shows an edited food's own macros at its chosen amount", () => {
+    const editor = source.split('id={`queue-edit-${item.id}`}')[1];
+    expect(editor).toContain(
+      '<MacroSummary values={queueMacros([item], per100g)} />',
+    );
+    expect(editor.indexOf('MacroSummary')).toBeLessThan(
+      editor.indexOf('<PortionPicker'),
+    );
   });
 
   it('selects on touch by holding a food, then tapping others', () => {
@@ -71,5 +85,20 @@ describe('queue view', () => {
     // Holds are ignored inside forms, so foods must sit outside the log form.
     const form = source.split('<form')[1].split('</form>')[0];
     expect(form).not.toContain('queued-food');
+  });
+
+  it('removes a food, or its selection, by swiping left as in the diary', () => {
+    diaryQueue.add([banana]);
+    const body = view({ standalone: false });
+    const row = body.split('class="queued-food swipe-row')[1];
+    expect(row).toBeDefined();
+    // The revealed Remove is touch-only; keyboard users have the action.
+    expect(row).toMatch(
+      /class="swipe-delete" data-swipe-confirm="" tabindex="-1" aria-hidden="true"/,
+    );
+    expect(source).toContain('mobileLayout &&');
+    expect(source).toContain(
+      'remove: () => remove(...swipeDeleteIds(item.id, chosen))',
+    );
   });
 });

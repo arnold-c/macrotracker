@@ -399,6 +399,67 @@ ALTER TABLE targets ADD COLUMN previous_carbohydrate_g REAL CHECK (previous_carb
     "ALTER TABLE preferences ADD COLUMN colour_schemes TEXT
      CHECK (colour_schemes IS NULL OR
        (json_valid(colour_schemes) AND length(colour_schemes) <= 65536));",
+    r#"
+-- One Tandoor connection per user (ADR 0012). The token is sealed by the
+-- server and bound to the user; like passwords it is instance state, never
+-- part of personal exports.
+CREATE TABLE tandoor_connections (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  base_url TEXT NOT NULL,
+  sealed_token TEXT NOT NULL,
+  watch INTEGER NOT NULL DEFAULT 0 CHECK (watch IN (0, 1)),
+  checked_at TEXT,
+  check_error TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+"#,
+    r#"
+-- A Library recipe imported from Tandoor, with the fingerprint of the
+-- Tandoor version the user accepted. One live link per Tandoor recipe.
+CREATE TABLE tandoor_links (
+  food_id TEXT PRIMARY KEY REFERENCES foods(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tandoor_id INTEGER NOT NULL CHECK (tandoor_id > 0),
+  fingerprint TEXT NOT NULL,
+  UNIQUE (user_id, tandoor_id)
+);
+"#,
+    r#"
+-- Last change check: whether Tandoor's version still matches the accepted one.
+ALTER TABLE tandoor_links ADD COLUMN state TEXT NOT NULL DEFAULT 'current'
+  CHECK (state IN ('current', 'changed', 'removed'));
+ALTER TABLE tandoor_links ADD COLUMN checked_at TEXT;
+"#,
+    r#"
+-- A manually pulled Tandoor version awaiting review. The Library recipe is
+-- unchanged until the user approves it; revise_history is the pull's choice.
+CREATE TABLE tandoor_updates (
+  id TEXT PRIMARY KEY,
+  food_id TEXT NOT NULL UNIQUE REFERENCES tandoor_links(food_id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  fingerprint TEXT NOT NULL,
+  proposal TEXT NOT NULL CHECK (json_valid(proposal)),
+  revise_history INTEGER NOT NULL CHECK (revise_history IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+"#,
+    r#"
+-- Instance-wide host names an administrator allows to resolve to private
+-- addresses for Tandoor connections (ADR 0012).
+CREATE TABLE tandoor_private_hosts (host TEXT PRIMARY KEY) WITHOUT ROWID;
+"#,
+    r#"
+-- Tandoor recipes queued by bulk import for one-by-one review. Nothing is
+-- saved to the Library until a queued recipe is reviewed and saved.
+CREATE TABLE tandoor_imports (
+  user_id TEXT NOT NULL REFERENCES tandoor_connections(user_id) ON DELETE CASCADE,
+  tandoor_id INTEGER NOT NULL CHECK (tandoor_id > 0),
+  name TEXT NOT NULL,
+  skipped INTEGER NOT NULL DEFAULT 0 CHECK (skipped IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (user_id, tandoor_id)
+) WITHOUT ROWID;
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

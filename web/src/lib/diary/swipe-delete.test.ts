@@ -3,6 +3,7 @@ import { holdToSelect, selectionHoldMs } from './hold-to-select';
 import {
   deleteDistance,
   revealWidth,
+  swipeDeleteClaims,
   swipeDeleteRows,
   swipeDeleteIds,
   swipeRelease,
@@ -316,6 +317,44 @@ describe('diary swipe to delete', () => {
     swipe(-200);
     expect(click(row.button, row).defaultPrevented).toBe(false);
     expect(remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('page swipes claimed by rows', () => {
+  /** A start element inside `row`, found by its enabled marker. */
+  const startIn = (row: Row | null) =>
+    ({
+      closest: (selector: string) =>
+        selector === '[data-swipe-delete]' &&
+        row?.attributes.has('data-swipe-delete')
+          ? {
+              hasAttribute: (name: string) =>
+                name === 'data-swipe' && 'swipe' in row.dataset,
+            }
+          : null,
+    }) as unknown as Element;
+
+  it('claims leftward swipes on enabled rows, leaving rightward ones', () => {
+    const { row } = setup();
+    expect(swipeDeleteClaims(1, startIn(row))).toBe(true);
+    expect(swipeDeleteClaims(-1, startIn(row))).toBe(false);
+    expect(swipeDeleteClaims(1, startIn(null))).toBe(false);
+  });
+
+  it('claims both directions on an open row', () => {
+    const { row, swipe } = setup();
+    swipe(-60);
+    expect(swipeDeleteClaims(-1, startIn(row))).toBe(true);
+  });
+
+  it('claims nothing on disabled or destroyed rows', () => {
+    const { row, action } = setup(false);
+    expect(swipeDeleteClaims(1, startIn(row))).toBe(false);
+    const options = { enabled: true, group: () => [], remove: vi.fn() };
+    action.update(options);
+    expect(swipeDeleteClaims(1, startIn(row))).toBe(true);
+    action.destroy();
+    expect(swipeDeleteClaims(1, startIn(row))).toBe(false);
   });
 });
 

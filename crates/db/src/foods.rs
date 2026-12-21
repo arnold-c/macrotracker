@@ -667,6 +667,13 @@ pub fn summary_for_owner(conn: &Connection, user_id: &str, id: &str) -> Result<F
         params![id,user_id], |row|Ok(FoodSummary { id:row.get(0)?, name:row.get(1)?, brand:row.get(2)?, source:row.get(3)? }))
 }
 
+/// A live USDA FoodData Central food by its FDC ID, if the catalogue has it.
+pub fn usda_food(conn: &Connection, fdc_id: &str) -> Result<Option<FoodSummary>> {
+    conn.query_row("SELECT id,name,brand,source FROM foods WHERE source='usda' AND source_id=?1 AND deleted_at IS NULL",
+        [fdc_id], |row|Ok(FoodSummary { id:row.get(0)?, name:row.get(1)?, brand:row.get(2)?, source:row.get(3)? }))
+        .optional()
+}
+
 /// Serving lookup deliberately returns None for unavailable IDs (HTTP 404).
 pub fn name_and_brand_for_owner(
     conn: &Connection,
