@@ -1,9 +1,10 @@
 name: Release
 
-# Builds the universal macOS .dmg for a v<version> release, attaches it
-# to the release and updates the Homebrew cask in the tap
-# (docs/tauri-app.md). `just app_android_release` publishes the release,
-# which starts this; run it by hand for a release made another way.
+# For a v<version> release: builds the universal macOS .dmg and the
+# server binaries for macOS and Linux, attaches them to the release and
+# updates the Homebrew cask and formula in the tap (docs/releases.md).
+# `just app_android_release` publishes the release, which starts this;
+# run it by hand for a release made another way.
 
 on:
   release:
@@ -25,9 +26,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-macos:
-    name: Build universal .dmg
-    runs-on: macos-latest
+  version:
+    name: Check the release version
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -35,6 +36,7 @@ jobs:
         with:
           ref: ${{ env.RELEASE_TAG }}
 
+      # apps/tauri/tauri.conf.json holds the release version.
       - name: Check the tag matches the app version
         id: version
         run: |
@@ -46,6 +48,31 @@ jobs:
             exit 1
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Test the workspace
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo test
+        run: cargo test --workspace --locked
+
+  build-macos-app:
+    name: Build universal .dmg
+    needs: version
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
 
       # Icons are generated from the web build (just app_icons).
       - uses: actions/setup-node@v4
@@ -86,12 +113,112 @@ jobs:
           path: apps/tauri/target/macro-tracker-*-universal.dmg
           if-no-files-found: error
 
+  build-server:
+    name: Build server (${{ matrix.platform }})
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            platform: darwin-arm64
+            smoke: true
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            platform: darwin-x64
+            smoke: false
+          # Ubuntu 22.04 (glibc 2.35) so the binaries also run on older
+          # distributions.
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            platform: linux-x64
+            smoke: true
+          - os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            platform: linux-arm64
+            smoke: true
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      # The server's build script builds and embeds the web app.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install web dependencies
+        working-directory: web
+        run: |
+          corepack enable
+          yarn install --immutable
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build tracker-server and tracker-import
+        run: |
+          cargo build --release --locked --target "${{ matrix.target }}" \
+            -p tracker-server -p tracker-import --features tracker-server/web
+
+      # Starts the server on a scratch database and checks it serves the
+      # embedded web app.
+      - name: Smoke test
+        if: matrix.smoke
+        run: |
+          set -euo pipefail
+          BIN="target/${{ matrix.target }}/release"
+          SCRATCH="$(mktemp -d)"
+          TRACKER_DATABASE="$SCRATCH/tracker.sqlite" \
+          TRACKER_LISTEN=127.0.0.1:3999 \
+          TRACKER_AUTH_ORIGIN=http://localhost:3999 \
+          TRACKER_AUTH_ALLOW_HTTP=true \
+          TRACKER_BOOTSTRAP_USERNAME=smoke \
+          TRACKER_BOOTSTRAP_PASSWORD=smoke-test-password \
+            "$BIN/tracker-server" > "$SCRATCH/server.log" 2>&1 &
+          SERVER=$!
+          trap 'kill "$SERVER" 2>/dev/null || true; cat "$SCRATCH/server.log"' EXIT
+          for _ in $(seq 1 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:3999/ && break
+            sleep 1
+          done
+          curl -fsSL -o "$SCRATCH/index.html" http://127.0.0.1:3999/
+          grep -qi '<html' "$SCRATCH/index.html"
+          if "$BIN/tracker-import" >/dev/null 2>&1; then
+            echo "::error::tracker-import without arguments should fail with its usage."
+            exit 1
+          fi
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          NAME="macro-tracker-server-${VERSION}-${{ matrix.platform }}"
+          mkdir -p "$NAME"
+          cp "target/${{ matrix.target }}/release/tracker-server" \
+             "target/${{ matrix.target }}/release/tracker-import" "$NAME/"
+          tar -czf "$NAME.tar.gz" "$NAME"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-${{ matrix.platform }}
+          path: macro-tracker-server-*.tar.gz
+          if-no-files-found: error
+
   publish:
-    name: Attach .dmg and render cask
-    needs: build-macos
+    name: Attach assets and render Homebrew files
+    needs: [version, test, build-macos-app, build-server]
     runs-on: ubuntu-latest
     env:
-      VERSION: ${{ needs.build-macos.outputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -99,10 +226,16 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: macos-dmg
           path: release-assets
+          merge-multiple: true
 
-      - name: Attach the .dmg to the release
+      - name: Checksums
+        working-directory: release-assets
+        run: |
+          sha256sum macro-tracker-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Attach the assets to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -111,24 +244,21 @@ jobs:
             gh release create "$RELEASE_TAG" --verify-tag \
               --title "Macro Tracker ${VERSION}" --generate-notes
           fi
-          gh release upload "$RELEASE_TAG" release-assets/*.dmg --clobber
+          gh release upload "$RELEASE_TAG" release-assets/* --clobber
 
-      - name: Render the Homebrew cask
+      - name: Render the Homebrew cask and formula
         run: |
           set -euo pipefail
-          DMG="release-assets/macro-tracker-${VERSION}-universal.dmg"
-          SHA256="$(sha256sum "$DMG" | cut -d ' ' -f 1)"
-          sed -e "s/@VERSION@/${VERSION}/g" \
-              -e "s/@SHA256@/${SHA256}/g" \
-              -e "s|@REPO@|${GITHUB_REPOSITORY}|g" \
-              packaging/homebrew/macro-tracker.rb.in > macro-tracker.rb
-          ruby -c macro-tracker.rb
-          cat macro-tracker.rb
+          bash packaging/homebrew/render.sh "$VERSION" "$GITHUB_REPOSITORY" release-assets homebrew
+          for file in homebrew/*.rb; do
+            ruby -c "$file"
+            cat "$file"
+          done
 
       - uses: actions/upload-artifact@v4
         with:
-          name: homebrew-cask
-          path: macro-tracker.rb
+          name: homebrew
+          path: homebrew/*.rb
           if-no-files-found: error
 
   update-homebrew-tap:
@@ -143,7 +273,7 @@ jobs:
           REPO_PRIVATE: ${{ github.event.repository.private }}
         run: |
           if [ -z "$TAP_TOKEN" ]; then
-            echo "::warning::HOMEBREW_TAP_TOKEN secret is not set; skipping the Homebrew tap update. Download macro-tracker.rb from this run's artifacts instead."
+            echo "::warning::HOMEBREW_TAP_TOKEN secret is not set; skipping the Homebrew tap update. Download the cask and formula from this run's homebrew artifact instead."
             echo "should_update=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -155,18 +285,18 @@ jobs:
               ;;
           esac
           if [ "$REPO_PRIVATE" = "true" ]; then
-            echo "::warning::${GITHUB_REPOSITORY} is private, so Homebrew cannot download the .dmg. Make the repository public or host the release assets publicly."
+            echo "::warning::${GITHUB_REPOSITORY} is private, so Homebrew cannot download the release assets. Make the repository public or host the release assets publicly."
           fi
           echo "should_update=true" >> "$GITHUB_OUTPUT"
 
-      - name: Download the rendered cask
+      - name: Download the rendered cask and formula
         if: steps.check.outputs.should_update == 'true'
         uses: actions/download-artifact@v4
         with:
-          name: homebrew-cask
-          path: generated-cask
+          name: homebrew
+          path: generated
 
-      - name: Update Casks/macro-tracker.rb in the tap
+      - name: Update the tap
         if: steps.check.outputs.should_update == 'true'
         shell: bash
         env:
@@ -184,14 +314,15 @@ jobs:
           BRANCH="${BRANCH:-main}"
           git "${GIT_AUTH[@]}" clone --no-tags --depth=1 --branch "$BRANCH" "$REMOTE_URL" homebrew-tap
           cd homebrew-tap
-          mkdir -p Casks
-          cp ../generated-cask/macro-tracker.rb Casks/macro-tracker.rb
-          if [ -z "$(git status --porcelain Casks/macro-tracker.rb)" ]; then
-            echo "Casks/macro-tracker.rb is already up to date for ${VERSION}."
+          mkdir -p Casks Formula
+          cp ../generated/macro-tracker.rb Casks/macro-tracker.rb
+          cp ../generated/macro-tracker-server.rb Formula/macro-tracker-server.rb
+          if [ -z "$(git status --porcelain Casks Formula)" ]; then
+            echo "The tap is already up to date for ${VERSION}."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Casks/macro-tracker.rb
+          git add Casks/macro-tracker.rb Formula/macro-tracker-server.rb
           git commit -m "macro-tracker ${VERSION}"
           git "${GIT_AUTH[@]}" push origin "HEAD:refs/heads/${BRANCH}"

@@ -107,9 +107,9 @@ export GH_REPO := env("GH_REPO", "arnold-c/macrotracker")
 _app_android_unpublished:
 	@assets="$(gh release view v{{app_version}} --json assets --jq '.assets[].name' 2>&1)" || case "$assets" in *'release not found'*) exit 0 ;; *) echo "$assets" >&2; exit 1 ;; esac; ! printf '%s\n' "$assets" | grep -qxF '{{release_apk_name}}' || { echo 'v{{app_version}} already has an APK; bump version in apps/tauri/tauri.conf.json' >&2; exit 1; }
 
-# Creating the release starts .github/workflows/release.yml, which
-# adds the macOS .dmg and updates the Homebrew cask. GitHub creates the
-# tag on the default branch's head, so push first.
+# Creating the release starts .github/workflows/release.yml, which adds
+# the macOS .dmg and server binaries and updates the Homebrew tap. GitHub
+# creates the tag on the default branch's head, so push first.
 
 # Publish the signed APK in the v<version> GitHub release, for Obtainium
 app_android_release: _app_android_unpublished app_android_release_build
