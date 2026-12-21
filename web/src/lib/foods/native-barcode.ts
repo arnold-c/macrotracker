@@ -1,17 +1,12 @@
 // Native barcode scanner offered by the Tauri app shell on Android and iOS
-// (ADR 0011). The shell sets `__TRACKER_NATIVE__` before each page loads
-// and, with `withGlobalTauri`, exposes `__TAURI__.core.invoke`. Browsers
-// and the macOS app lack the flag and keep the zxing-wasm scanner.
+// (ADR 0011). Browsers and the macOS app lack the `barcode` flag and keep
+// the zxing-wasm scanner.
 
-type Invoke = (
-  command: string,
-  args?: Record<string, unknown>,
-) => Promise<unknown>;
-
-export interface NativeShell {
-  __TRACKER_NATIVE__?: { barcode?: boolean };
-  __TAURI__?: { core?: { invoke?: Invoke } };
-}
+import {
+  currentShell,
+  type Invoke,
+  type NativeShell,
+} from '../ui/native-shell';
 
 export interface NativeBarcodeScanner {
   /** Shows the camera behind the (transparent) page until a product
@@ -30,7 +25,7 @@ const GTIN = /^\d{8,14}$/;
 const CANCELLED = 'cancelled';
 
 export function nativeBarcodeScanner(
-  shell: NativeShell = globalThis as unknown as NativeShell,
+  shell: NativeShell = currentShell(),
 ): NativeBarcodeScanner | undefined {
   const invoke = shell.__TAURI__?.core?.invoke;
   if (shell.__TRACKER_NATIVE__?.barcode !== true || !invoke) return undefined;

@@ -1,10 +1,17 @@
 # Tauri app (macOS and Android)
 
-The app in `apps/tauri/` is a Tauri 2 shell. Its window opens your
-server's own HTTPS origin, so it signs in and behaves like the web app.
-On Android it adds the native barcode scanner (ADR 0011, `plan-tauri.md`).
-It needs the server to be reachable (Tailscale connected); there is no
-offline mode yet.
+The app in `apps/tauri/` is a Tauri 2 shell. Its window opens a Macro
+Tracker server's own HTTPS origin, so it signs in and behaves like the
+web app. The server is chosen in the app, so one build works with any
+server (ADR 0013). On Android the app adds the native barcode scanner
+(ADR 0011, `plan-tauri.md`). The server must be reachable, for example
+with Tailscale connected; there is no offline mode yet.
+
+The bundled setup page (`apps/tauri/dist/index.html`) asks for the
+server, checks it can be reached, then hands the window over to it. A
+server page reopens the setup page by navigating to
+`https://change-server.invalid/`, which the shell intercepts
+(`web/src/lib/ui/native-shell.ts`).
 
 Build on the Mac. The `just` recipes below run from the repository root.
 
@@ -48,21 +55,42 @@ Build on the Mac. The `just` recipes below run from the repository root.
 
 ## Choose the server
 
-The server origin is compiled into the app as `TRACKER_APP_URL`. It must
-match the server's `TRACKER_AUTH_ORIGIN` exactly, or sign-in and saving
-fail the Origin check, so the `just` recipes read `TRACKER_AUTH_ORIGIN`
-from `.env/server.env` and nothing else from that file. The installed
-app cannot read `.env`; the origin is fixed when the app is built.
+The app opens one Macro Tracker server, chosen on the phone or Mac
+(ADR 0013). On first launch its setup page asks for the server's
+address:
 
-To build for a different server, export the variable; it wins:
+- **Scan the QR code** (Android): on the server, open
+  **Settings → App** in a browser, then tap **Scan QR code** in the app.
+- **Type the address**, such as `https://fitness.example.com`.
+  `https://` is assumed when left out.
+
+The address must match the server's `TRACKER_AUTH_ORIGIN` exactly, or
+sign-in and saving fail the Origin check. **Settings → App** shows it.
+Only HTTPS is accepted, except `http://localhost`, `127.0.0.1` or `[::1]`
+for a local development server (with `TRACKER_AUTH_ALLOW_HTTP=true` on
+the server).
+
+The app remembers the server. Each time it starts, it checks the
+server can be reached before opening it. If not, it shows
+**Retry** and **Change server** (for example, when Tailscale is
+disconnected). To switch servers later, use **Settings → App → Change
+server** in the app. Each server has its own sign-in.
+
+### Built-in server for development builds
+
+The `just` build recipes skip the setup page by building in the
+server's `TRACKER_AUTH_ORIGIN` from `.env/server.env` as
+`TRACKER_APP_URL`. They read nothing else from that file. The app uses
+this built-in server until another one is chosen with **Change
+server**. To build in a different server, export the variable; it wins:
 
 ```sh
 export TRACKER_APP_URL=https://fitness.example.com
 ```
 
-Only HTTPS is accepted, except `http://localhost`, `127.0.0.1` or `[::1]`
-for a local development server (with `TRACKER_AUTH_ALLOW_HTTP=true` on
-the server). Changing servers means rebuilding.
+An empty `TRACKER_APP_URL=` builds the app that asks for a server, as
+releases do. Release builds (`just app_android_release`) always leave
+it empty, so anyone can connect them to their own server.
 
 ## macOS
 
@@ -88,8 +116,13 @@ installing; right-click → **Reload** reloads the page there.
 
 Web UI changes need no app rebuild: the app loads the UI from the
 server, so deploy the server and reload the page or reopen the app.
-Rebuild only for changes under `apps/tauri/` or a new
-`TRACKER_APP_URL`.
+Rebuild only for changes under `apps/tauri/`.
+
+Since the server is chosen on first launch, one macOS build works for
+anyone. Build it with `TRACKER_APP_URL= just app_build_mac` and share the
+`.dmg`. It is still unsigned, so people who download it need
+**Open Anyway** as described above. A downloaded app that opens without
+that warning needs a paid Apple Developer ID and notarization.
 
 ## Android
 
@@ -101,8 +134,9 @@ There are two ways to get the app onto a phone:
 - **`just` recipes**: build a debug APK on the Mac and install it over
   USB. Use this while changing the app.
 
-Either way, install Tailscale on the phone and sign in to your tailnet
-first, since the app only opens your server.
+Either way, the phone must be able to reach the server. For a server
+on a tailnet, install Tailscale on the phone and sign in to that
+tailnet first.
 
 ### Install with Obtainium
 
@@ -122,8 +156,12 @@ phone that only needs to run the app.
 3. Tap **Add App**, enter `https://github.com/arnold-c/macrotracker`
    and tap **Add**. Obtainium shows the latest release; tap **Install**
    and allow installs from Obtainium when Android asks.
-4. Obtainium checks for new releases in the background and notifies
+4. Open Macro Tracker and connect it to your server: scan the QR code
+   from **Settings → App** on the server, or type its address (see
+   [Choose the server](#choose-the-server)).
+5. Obtainium checks for new releases in the background and notifies
    you when one is available. To check by hand, pull down on its app list.
+   Updates keep the chosen server and sign-in.
 
 The release APK is signed with the release key, and a debug build from
 the `just` recipes is signed with a debug key. Android will not replace
@@ -131,10 +169,9 @@ an app with one signed by a different key, so uninstall a debug build
 before installing a release, and the other way round. Uninstalling
 signs you out.
 
-Every release opens the server given by `TRACKER_APP_URL` when it was
-built (see [Choose the server](#choose-the-server)). Anyone who
-installs it needs an account on that server and access to it over
-your tailnet.
+Releases have no built-in server. Each person connects the app to a
+Macro Tracker server they can reach and have an account on: their own,
+or yours if you give them an account and access to your tailnet.
 
 ### Build and install with `just`
 

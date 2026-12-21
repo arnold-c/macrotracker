@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { nativeBarcodeScanner, type NativeShell } from './native-barcode';
+import { nativeBarcodeScanner } from './native-barcode';
+import type { NativeShell } from '../ui/native-shell';
 
 type Reply = unknown | { reject: unknown };
 

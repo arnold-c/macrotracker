@@ -1,13 +1,296 @@
 <!doctype html>
-<!-- Required by Tauri as the bundled frontend, but not shown: the app window
-     opens the server origin (ADR 0011). A bundled UI belongs to the future
-     opt-in offline mode. -->
+<!-- The app's setup page (ADR 0013, docs/tauri-app.md). It opens the saved
+     or built-in server, shows an error with Retry when the server cannot be
+     reached, and asks for a server on first launch or when a server page
+     asks to change it (?change). The server's pages replace this one. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Macro Tracker</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: #1d2320;
+        --soft: #5b655f;
+        --paper: #f6f4ef;
+        --raised: #ffffff;
+        --line: #d8d4ca;
+        --accent: #2f6b4f;
+        --danger: #8a2433;
+        font-family: system-ui, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ink: #ece9e2;
+          --soft: #a9b1ab;
+          --paper: #161a18;
+          --raised: #20251f;
+          --line: #3a413c;
+          --accent: #7cc4a0;
+          --danger: #f08a98;
+        }
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: var(--paper);
+        color: var(--ink);
+      }
+      main {
+        box-sizing: border-box;
+        max-width: 28rem;
+        margin: 0 auto;
+        padding: calc(2rem + var(--safe-top, env(safe-area-inset-top))) 1.25rem
+          calc(2rem + env(safe-area-inset-bottom));
+      }
+      h1 {
+        font-family: Georgia, serif;
+        font-weight: 600;
+        margin: 0 0 1rem;
+      }
+      p {
+        line-height: 1.45;
+      }
+      .hint,
+      label {
+        color: var(--soft);
+      }
+      label {
+        display: block;
+        margin-bottom: 0.35rem;
+      }
+      input {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 0.7rem 0.8rem;
+        /* 16px or more stops focus zoom on touch devices. */
+        font-size: 1rem;
+        border: 1px solid var(--line);
+        border-radius: 0.5rem;
+        background: var(--raised);
+        color: var(--ink);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-top: 1rem;
+      }
+      button {
+        padding: 0.65rem 1rem;
+        font: inherit;
+        border: 1px solid var(--line);
+        border-radius: 0.5rem;
+        background: var(--raised);
+        color: var(--ink);
+      }
+      button.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--paper);
+        font-weight: 600;
+      }
+      .error {
+        color: var(--danger);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      /* While scanning, the camera preview is behind a transparent webview. */
+      html.scanning,
+      html.scanning body {
+        background: transparent;
+      }
+      html.scanning main {
+        visibility: hidden;
+      }
+      #scanner {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1.5rem;
+      }
+      #scanner .viewfinder {
+        width: min(70vw, 18rem);
+        aspect-ratio: 1;
+        border: 3px solid #fff;
+        border-radius: 0.75rem;
+        box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.35);
+      }
+      #scanner p {
+        margin: 0;
+        color: #fff;
+        text-shadow: 0 1px 3px #000;
+      }
+    </style>
   </head>
   <body>
-    <p>Macro Tracker opens your server. See docs/tauri-app.md.</p>
+    <main>
+      <h1>Macro Tracker</h1>
+
+      <section id="connecting" hidden>
+        <p>Connecting to <strong data-server></strong>…</p>
+      </section>
+
+      <section id="unreachable" hidden>
+        <p class="error" role="alert">Can’t reach <strong data-server></strong>.</p>
+        <p class="hint">
+          Check that the phone or Mac is online and, if the server is on a
+          tailnet, that Tailscale is connected.
+        </p>
+        <div class="actions">
+          <button type="button" class="primary" id="retry">Retry</button>
+          <button type="button" id="change">Change server</button>
+        </div>
+      </section>
+
+      <form id="choose" hidden>
+        <p class="hint">
+          Enter the address of your Macro Tracker server, or scan the QR code
+          in its <strong>Settings → App</strong> page.
+        </p>
+        <label for="address">Server address</label>
+        <input
+          id="address"
+          type="text"
+          inputmode="url"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          placeholder="https://fitness.example.com"
+          required
+        />
+        <p class="error" role="alert" id="form-error" hidden></p>
+        <div class="actions">
+          <button type="submit" class="primary">Connect</button>
+          <button type="button" id="scan" hidden>Scan QR code</button>
+          <button type="button" id="back" hidden>Back</button>
+        </div>
+      </form>
+    </main>
+
+    <div id="scanner" role="dialog" aria-label="QR code scanner" hidden>
+      <div class="viewfinder" aria-hidden="true"></div>
+      <p>Point the camera at the server’s QR code.</p>
+      <button type="button" id="cancel-scan">Cancel</button>
+    </div>
+
+    <script>
+      const invoke = window.__TAURI__.core.invoke;
+      const native = window.__TRACKER_NATIVE__ ?? {};
+      const SCANNER = 'plugin:barcode-scanner';
+      const PROBE_TIMEOUT_MS = 10000;
+      const views = ['connecting', 'unreachable', 'choose'];
+      const $ = (id) => document.getElementById(id);
+      const changing = new URLSearchParams(location.search).has('change');
+      let current = null; // the saved or built-in server
+      let attempt = null; // the server being connected to
+
+      function show(view) {
+        for (const id of views) $(id).hidden = id !== view;
+        for (const node of document.querySelectorAll('[data-server]'))
+          node.textContent = attempt ?? '';
+      }
+
+      function message(cause) {
+        if (cause instanceof Error) return cause.message;
+        return typeof cause === 'string' && cause ? cause : 'Something went wrong';
+      }
+
+      // Any response, even an error status, shows the server is reachable;
+      // no-cors keeps the response opaque, so nothing is read from it.
+      async function reachable(origin) {
+        const abort = new AbortController();
+        const timer = setTimeout(() => abort.abort(), PROBE_TIMEOUT_MS);
+        try {
+          await fetch(`${origin}/`, { mode: 'no-cors', cache: 'no-store', signal: abort.signal });
+          return true;
+        } catch {
+          return false;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      async function connect(origin) {
+        attempt = origin;
+        show('connecting');
+        try {
+          if (!(await reachable(origin))) return show('unreachable');
+          await invoke('use_server', { origin });
+          location.replace(origin);
+        } catch (cause) {
+          choose(message(cause));
+        }
+      }
+
+      function choose(error = '', value = attempt ?? current ?? '') {
+        $('address').value = value;
+        $('form-error').textContent = error;
+        $('form-error').hidden = !error;
+        $('back').hidden = !current;
+        $('scan').hidden = native.barcode !== true;
+        show('choose');
+      }
+
+      async function submit(input) {
+        let origin;
+        try {
+          origin = await invoke('check_server', { input });
+        } catch (cause) {
+          return choose(message(cause), input);
+        }
+        await connect(origin);
+      }
+
+      async function ensureCamera() {
+        const camera = async (command) => (await invoke(`${SCANNER}|${command}`))?.camera;
+        if ((await camera('check_permissions')) === 'granted') return;
+        if ((await camera('request_permissions')) !== 'granted')
+          throw new Error('Camera access is off for this app. Allow it in the phone’s app settings.');
+      }
+
+      function scanning(on) {
+        document.documentElement.classList.toggle('scanning', on);
+        $('scanner').hidden = !on;
+      }
+
+      async function scan() {
+        try {
+          await ensureCamera();
+          scanning(true);
+          const result = await invoke(`${SCANNER}|scan`, { windowed: true, formats: ['QR_CODE'] });
+          scanning(false);
+          if (typeof result?.content === 'string') await submit(result.content);
+        } catch (cause) {
+          scanning(false);
+          // The plugin rejects a cancelled scan with this message.
+          if (cause !== 'cancelled') choose(message(cause));
+        }
+      }
+
+      $('choose').addEventListener('submit', (event) => {
+        event.preventDefault();
+        void submit($('address').value);
+      });
+      $('retry').addEventListener('click', () => void connect(attempt));
+      $('change').addEventListener('click', () => choose());
+      $('back').addEventListener('click', () => void connect(current));
+      $('scan').addEventListener('click', () => void scan());
+      $('cancel-scan').addEventListener('click', () => {
+        void invoke(`${SCANNER}|cancel`).catch(() => undefined);
+      });
+
+      (async () => {
+        current = await invoke('current_server');
+        if (current && !changing) await connect(current);
+        else choose();
+      })().catch((cause) => choose(message(cause)));
+    </script>
   </body>
 </html>

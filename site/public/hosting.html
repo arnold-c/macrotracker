@@ -192,10 +192,10 @@
             <strong>Pick one and stick with it</strong>
             <p>
               The address you choose goes into
-              <code>TRACKER_AUTH_ORIGIN</code> and into the macOS and Android
-              apps when you build them. Sign-ins and saved logins belong to
-              that address, so changing it later means signing in again and
-              rebuilding the apps.
+              <code>TRACKER_AUTH_ORIGIN</code>, and the macOS and Android
+              apps connect to it. Sign-ins and saved logins belong to that
+              address, so changing it later means signing in again and
+              choosing the new address in the apps.
             </p>
           </div>
         </section>
@@ -443,13 +443,14 @@ caddy run --config Caddyfile     <span class="c"># test in the foreground</span>
             </ol>
             <div class="code">
               <pre>cargo install tauri-cli --version "^2" --locked
-export TRACKER_APP_URL=https://macmini.tail1234.ts.net
 just app_install_mac     <span class="c"># builds and installs /Applications/Macro Tracker.app</span></pre>
             </div>
             <p class="muted">
-              <code>TRACKER_APP_URL</code> must match
-              <code>TRACKER_AUTH_ORIGIN</code> exactly. If unset, the
-              <code>just</code> recipes read it from
+              On first launch the app asks for your server's address, which
+              must match <code>TRACKER_AUTH_ORIGIN</code> exactly; your
+              server's <em>Settings → App</em> page shows it. Builds made
+              with <code>just</code> skip that step by building in
+              <code>TRACKER_AUTH_ORIGIN</code> from
               <code>.env/server.env</code>. On desktop, press <kbd>⌘</kbd><kbd>K</kbd>
               for the command palette and <kbd>?</kbd> for shortcuts.
             </p>
@@ -526,8 +527,14 @@ just app_install_mac     <span class="c"># builds and installs /Applications/Mac
                   <li>
                     Or install the native app
                     <span class="tag beta">in progress</span>, which uses the
-                    phone's own barcode scanner. Build it on the Mac with the
-                    phone plugged in over USB (with USB debugging on):
+                    phone's own barcode scanner. Install a release with
+                    <strong>Obtainium</strong>, which also keeps it updated,
+                    then open the app and scan the QR code on your server's
+                    <em>Settings → App</em> page.
+                  </li>
+                  <li>
+                    Or build it on the Mac with the phone plugged in over USB
+                    (with USB debugging on):
                   </li>
                 </ol>
                 <div class="code">
@@ -729,8 +736,8 @@ just app_android_install</pre>
                 <td>Signed out after changing the address</td>
                 <td>
                   Expected: sign-ins belong to each address. Sign in again, and
-                  rebuild the macOS and Android apps with the new
-                  <code>TRACKER_APP_URL</code>.
+                  in the macOS and Android apps use <em>Settings → App →
+                  Change server</em> to enter the new address.
                 </td>
               </tr>
             </table>

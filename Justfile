@@ -5,13 +5,11 @@ build_run_prod:
 	cargo build-prod
 	just run_prod
 
-# Tauri app (docs/tauri-app.md). Builds compile in the server's
-# TRACKER_AUTH_ORIGIN from .env/server.env; an exported TRACKER_APP_URL
-# wins. Only that line is read, so no secret reaches Cargo.
+# Tauri app (docs/tauri-app.md). Development builds open the server's
+# TRACKER_AUTH_ORIGIN from .env/server.env without asking; an exported
+# TRACKER_APP_URL wins, and an empty one builds the app that asks for a
+# server. Only that line is read, so no secret reaches Cargo.
 export TRACKER_APP_URL := env("TRACKER_APP_URL", `sed -nE 's/^(export )?TRACKER_AUTH_ORIGIN="?([^"]*)"?$/\2/p' .env/server.env 2>/dev/null || true`)
-
-_app_url:
-	@test -n "$TRACKER_APP_URL" || { echo 'Set TRACKER_AUTH_ORIGIN in .env/server.env or export TRACKER_APP_URL (docs/tauri-app.md)' >&2; exit 1; }
 
 # Rerun after app_android_init so the Android project gets the icons.
 
@@ -25,21 +23,21 @@ _app_icons_present:
 	test -f apps/tauri/icons/32x32.png || just app_icons
 
 # Run the app crate's tests
-app_test: _app_url _app_icons_present
+app_test: _app_icons_present
 	cd apps/tauri && cargo test
 
 # Run the desktop app without bundling
-app_dev: _app_url _app_icons_present
+app_dev: _app_icons_present
 	cd apps/tauri && cargo tauri dev
 
 # Build the macOS .app and .dmg
-app_build_mac: _app_url _app_icons_present
+app_build_mac: _app_icons_present
 	cd apps/tauri && cargo tauri build --bundles app,dmg
 
 # Quit the app first; the bundle is replaced, not merged.
 
 # Build the macOS app and install it in /Applications
-app_install_mac: _app_url _app_icons_present
+app_install_mac: _app_icons_present
 	cd apps/tauri && cargo tauri build --bundles app
 	rm -rf "/Applications/Macro Tracker.app"
 	ditto "apps/tauri/target/release/bundle/macos/Macro Tracker.app" "/Applications/Macro Tracker.app"
@@ -64,7 +62,7 @@ _app_android_overlay:
 # debug build costs nothing noticeable.
 
 # Build a debug-signed APK for sideloading
-app_android_build: _app_url _app_icons_present _app_android_overlay
+app_android_build: _app_icons_present _app_android_overlay
 	cd apps/tauri && cargo tauri android build --debug --apk --target aarch64
 
 # Install the debug APK on the USB-connected phone
@@ -90,13 +88,14 @@ _app_android_signing:
 	@test -f "$TRACKER_ANDROID_KEYSTORE" || { echo "No keystore at $TRACKER_ANDROID_KEYSTORE; run just app_android_keystore" >&2; exit 1; }
 	@test -n "${TRACKER_ANDROID_KEYSTORE_PASSWORD:-}" || { echo 'Set TRACKER_ANDROID_KEYSTORE_PASSWORD (docs/tauri-app.md)' >&2; exit 1; }
 
-# The old output is removed so an unsigned build (named
+# Releases have no built-in server, so anyone can connect them to their
+# own. The old output is removed so an unsigned build (named
 # app-universal-release-unsigned.apk) cannot pass as a signed one.
 
 # Build the signed release APK
-app_android_release_build: _app_url _app_icons_present _app_android_overlay _app_android_signing
+app_android_release_build: _app_icons_present _app_android_overlay _app_android_signing
 	rm -rf {{android_apk_dir}}/release
-	cd apps/tauri && cargo tauri android build --apk --target aarch64
+	cd apps/tauri && TRACKER_APP_URL= cargo tauri android build --apk --target aarch64
 	cp {{android_apk_dir}}/release/app-universal-release.apk {{release_apk}}
 
 _app_release_unpublished:

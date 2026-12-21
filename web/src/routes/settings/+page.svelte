@@ -7,6 +7,7 @@
   import { authentication } from '$lib/accounts/auth';
   import UserSettings from '$lib/accounts/UserSettings.svelte';
   import ThemeSettings from '$lib/ui/ThemeSettings.svelte';
+  import AppConnection from '$lib/ui/AppConnection.svelte';
   import ColourSchemes from '$lib/ui/ColourSchemes.svelte';
   import RecoveryImport from '$lib/data-transfer/RecoveryImport.svelte';
   import ResetData from '$lib/data-transfer/ResetData.svelte';
@@ -59,6 +60,7 @@
     <ThemeSettings />
     <ColourSchemes />
   {/if}
+  {#if section === 'app'}<AppConnection />{/if}
   {#if section === 'tandoor' && !administrative}<TandoorSettings />{/if}
   {#if section === 'tandoor' && administrative && $authentication.account?.is_admin}
     <TandoorPrivateHosts />

@@ -1,15 +1,17 @@
-//! Native features offered to the hosted pages (ADR 0011). Only the server
-//! origin may call them, and pages learn which exist from
-//! `window.__TRACKER_NATIVE__` (read by web/src/lib/foods/native-barcode.ts).
+//! Native features offered to the pages (ADR 0011, ADR 0013). Only the
+//! bundled setup page and the chosen server's origin may call them, and
+//! pages learn which exist from `window.__TRACKER_NATIVE__` (read by
+//! web/src/lib/ui/native-shell.ts).
 
-use tauri::{App, Builder, Url, Wry};
+use tauri::{Builder, Manager, Url, Wry};
 
 /// Runs before each page loads. The barcode plugin exists on mobile only;
-/// macOS keeps the web scanner.
+/// macOS keeps the web scanner. `changeServer` tells the server's pages
+/// that navigating to [`crate::CHANGE_SERVER_URL`] reopens the setup page.
 pub const ADVERTISEMENT: &str = if cfg!(mobile) {
-    "window.__TRACKER_NATIVE__ = Object.freeze({ barcode: true });"
+    "window.__TRACKER_NATIVE__ = Object.freeze({ barcode: true, changeServer: true });"
 } else {
-    "window.__TRACKER_NATIVE__ = Object.freeze({ barcode: false });"
+    "window.__TRACKER_NATIVE__ = Object.freeze({ barcode: false, changeServer: true });"
 };
 
 #[cfg(mobile)]
@@ -22,20 +24,42 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
     builder
 }
 
-/// Grants the native plugins to pages from `origin` in `window` only.
+/// Grants the native plugins to the bundled setup page in `window`, which
+/// scans a server's QR code.
 #[cfg(mobile)]
-pub fn grant(app: &App, origin: &Url, window: &str) -> tauri::Result<()> {
-    use tauri::Manager;
-    app.add_capability(
-        tauri::ipc::CapabilityBuilder::new("hosted-origin-native")
-            .remote(remote_pattern(origin))
+pub fn grant_setup(manager: &impl Manager<Wry>, window: &str) -> tauri::Result<()> {
+    manager.add_capability(
+        tauri::ipc::CapabilityBuilder::new("setup-page-native")
             .window(window)
             .permission("barcode-scanner:default"),
     )
 }
 
 #[cfg(desktop)]
-pub fn grant(_app: &App, _origin: &Url, _window: &str) -> tauri::Result<()> {
+pub fn grant_setup(_manager: &impl Manager<Wry>, _window: &str) -> tauri::Result<()> {
+    Ok(())
+}
+
+/// Grants the native plugins to pages from `origin` in `window` only.
+/// A grant lasts until the app quits, even after switching servers.
+#[cfg(mobile)]
+pub fn grant_server(manager: &impl Manager<Wry>, origin: &Url, window: &str) -> tauri::Result<()> {
+    let pattern = remote_pattern(origin);
+    manager.add_capability(
+        tauri::ipc::CapabilityBuilder::new(format!("server-native:{pattern}"))
+            .local(false)
+            .remote(pattern)
+            .window(window)
+            .permission("barcode-scanner:default"),
+    )
+}
+
+#[cfg(desktop)]
+pub fn grant_server(
+    _manager: &impl Manager<Wry>,
+    _origin: &Url,
+    _window: &str,
+) -> tauri::Result<()> {
     Ok(())
 }
 

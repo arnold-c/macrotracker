@@ -15,6 +15,8 @@ origin as `TRACKER_AUTH_ORIGIN`) instead of bundling the SvelteKit build.
   Origin check and relative `/api/v1` requests are unchanged.
 - The server origin is fixed when the app is built (`TRACKER_APP_URL`). It
   must be HTTPS, except loopback HTTP for local development.
+  *Superseded by ADR 0013: the server is now chosen in the app, and
+  `TRACKER_APP_URL` is an optional default.*
 - Native features are reached through Tauri IPC from that remote origin. A
   capability, added at runtime for exactly that origin, grants only the
   plugin permissions the app needs. Today that is the barcode scanner on
@@ -39,7 +41,8 @@ SQLite either way.
 
 - No offline use yet: the phone and Mac need Tailscale connected, as the
   web app does. An unreachable server shows the webview's error page.
-- One build per server origin; changing servers means rebuilding.
+- One build per server origin; changing servers means rebuilding
+  (no longer true; see ADR 0013).
 - `window.__TAURI__` is exposed to the hosted pages. IPC from any other
   origin (e.g. a recipe site opened in the window) has no capability.
 - The service worker still registers where the webview supports it

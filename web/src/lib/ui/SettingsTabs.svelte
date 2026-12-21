@@ -4,6 +4,7 @@
   const tabs = [
     { id: 'user', label: 'User' },
     { id: 'appearance', label: 'Appearance' },
+    { id: 'app', label: 'App' },
     { id: 'tandoor', label: 'Tandoor' },
     { id: 'export', label: 'Export' },
     { id: 'import', label: 'Import' },
