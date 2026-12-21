@@ -3,6 +3,9 @@
   import { diaryQueue, logQueuedFoods } from './diary-queue';
   import { holdToSelect } from './hold-to-select';
   import { queueMacros } from './queue-macros';
+  import { swipeDeleteIds, swipeDeleteRows } from './swipe-delete';
+  import { mobileViewport } from '../ui/viewport';
+  import { Trash2 } from '@lucide/svelte';
   import { loadFoodDetail } from '../foods/food-detail';
   import type { NutrientPer100g } from '../foods/nutrition';
   import MacroSummary from '../progress/MacroSummary.svelte';
@@ -47,7 +50,9 @@
   const chosen = $derived(
     selected.filter((id) => items.some((item) => item.id === id)),
   );
-  const allChosen = $derived(items.length > 0 && chosen.length === items.length);
+  const allChosen = $derived(
+    items.length > 0 && chosen.length === items.length,
+  );
   function toggle(id: string, adding = !chosen.includes(id)) {
     selected = adding
       ? [...new Set([...chosen, id])]
@@ -72,15 +77,6 @@
     node.indeterminate = value;
     return { update: (next: boolean) => (node.indeterminate = next) };
   }
-  function removeChosen() {
-    try {
-      diaryQueue.remove(...chosen);
-      selected = [];
-    } catch (cause) {
-      error =
-        cause instanceof Error ? cause.message : 'Could not save the queue';
-    }
-  }
   onMount(() => {
     try {
       diaryQueue.hydrate(sessionStorage);
@@ -99,14 +95,41 @@
         cause instanceof Error ? cause.message : 'Could not save the queue';
     }
   }
-  function remove(id: string) {
+  function remove(...ids: string[]) {
     try {
-      diaryQueue.remove(id);
+      diaryQueue.remove(...ids);
+      selected = chosen.filter((id) => !ids.includes(id));
     } catch (cause) {
       error =
         cause instanceof Error ? cause.message : 'Could not save the queue';
     }
   }
+  // Touch only, on the mobile layout, as in the diary: swiping a food left
+  // removes it, or the whole selection it belongs to. Its open editor keeps
+  // its own gestures.
+  let mobileLayout = $state(false);
+  onMount(() => {
+    const viewport = matchMedia(mobileViewport);
+    const updateLayout = () => (mobileLayout = viewport.matches);
+    updateLayout();
+    viewport.addEventListener('change', updateLayout);
+    return () => viewport.removeEventListener('change', updateLayout);
+  });
+  let list = $state<HTMLElement>();
+  const swipeDelete = swipeDeleteRows();
+  /** Rows that slide with a swiped food: the rest of its selection. */
+  const swipeGroup = (id: string) => () => {
+    const ids = swipeDeleteIds(id, chosen);
+    const rows = list?.querySelectorAll<HTMLElement>('[data-queue-id]');
+    return [...(rows ?? [])].filter(
+      ({ dataset: { queueId } }) =>
+        queueId !== id && ids.includes(queueId ?? ''),
+    );
+  };
+  const swipeLabel = (id: string) => {
+    const count = swipeDeleteIds(id, chosen).length;
+    return count > 1 ? `Remove ${count}` : 'Remove';
+  };
   async function log(event: SubmitEvent) {
     event.preventDefault();
     error = '';
@@ -130,7 +153,7 @@
         <MacroSummary values={macros} />
       </div>
     {/if}
-    <fieldset disabled={$diaryQueue.busy}>
+    <fieldset disabled={$diaryQueue.busy} bind:this={list}>
       {#if items.length}
         <div class="queue-selection">
           <label
@@ -142,7 +165,10 @@
             /> Select all</label
           >
           {#if chosen.length}
-            <button type="button" class="remove-chosen" onclick={removeChosen}
+            <button
+              type="button"
+              class="remove-chosen"
+              onclick={() => remove(...chosen)}
               >Remove {chosen.length} selected</button
             >
           {/if}
@@ -153,12 +179,30 @@
         <!-- Touch selection starts with a hold; keyboard users have the checkbox. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <section
-          class="queued-food"
+          class="queued-food swipe-row"
           class:selected={chosen.includes(item.id)}
           aria-label={item.name}
+          data-queue-id={item.id}
           use:holdToSelect={() => toggle(item.id, true)}
+          use:swipeDelete={{
+            enabled:
+              mobileLayout && !$diaryQueue.busy && !expanded.includes(item.id),
+            group: swipeGroup(item.id),
+            remove: () => remove(...swipeDeleteIds(item.id, chosen)),
+          }}
           onclick={(event) => tapFood(event, item.id)}
         >
+          <!-- Touch-only: revealed by swiping; keyboard users have Remove. -->
+          <button
+            type="button"
+            class="swipe-delete"
+            data-swipe-confirm
+            tabindex="-1"
+            aria-hidden="true"
+            ><Trash2 size={18} aria-hidden="true" />{swipeLabel(
+              item.id,
+            )}</button
+          >
           <label class="item-selection"
             ><input
               type="checkbox"

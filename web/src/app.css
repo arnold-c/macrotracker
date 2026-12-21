@@ -1762,21 +1762,21 @@ form .action.compact-save {
 .entry.dragging-placeholder {
   opacity: 0.5;
 }
-/* Mobile swipe to delete: the food slides left over a Delete button growing
-   from the row's right edge. A short swipe leaves it open to tap; a deep
-   (armed) swipe deletes on release. */
-.entry .swipe-delete {
+/* Mobile swipe to delete (diary and queued foods): the food slides left over
+   a Delete button growing from the row's right edge. A short swipe leaves it
+   open to tap; a deep (armed) swipe deletes on release. */
+.swipe-row > .swipe-delete {
   display: none;
 }
-.hour-block .entry[data-swipe] {
+.swipe-row[data-swipe] {
   position: relative;
   overflow-x: clip;
 }
-.hour-block .entry[data-swipe] > :not(.swipe-delete) {
+.swipe-row[data-swipe] > :not(.swipe-delete) {
   transform: translateX(var(--swipe-x, 0px));
   transition: transform 200ms ease;
 }
-.hour-block .entry[data-swipe] > .swipe-delete {
+.swipe-row[data-swipe] > .swipe-delete {
   position: absolute;
   inset: 0 0 0 auto;
   width: calc(var(--swipe-x, 0px) * -1);
@@ -1798,17 +1798,17 @@ form .action.compact-save {
     width 200ms ease,
     background-color var(--ease);
 }
-.hour-block .entry[data-swipe='drag'] > :not(.swipe-delete) {
+.swipe-row[data-swipe='drag'] > :not(.swipe-delete) {
   transition: none;
 }
-.hour-block .entry[data-swipe='drag'] > .swipe-delete {
+.swipe-row[data-swipe='drag'] > .swipe-delete {
   transition: background-color var(--ease);
 }
-.hour-block .entry[data-swipe-armed] > .swipe-delete {
+.swipe-row[data-swipe-armed] > .swipe-delete {
   background: var(--danger-hover);
 }
 @media (prefers-reduced-motion: reduce) {
-  .hour-block .entry[data-swipe] > * {
+  .swipe-row[data-swipe] > * {
     transition: none;
   }
 }

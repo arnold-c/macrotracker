@@ -1,3 +1,4 @@
+import type { Direction } from '../ui/swipe';
 import { selectionHoldMs } from './hold-to-select';
 import { interactive } from './swipe-days';
 
@@ -32,6 +33,16 @@ export function swipeDeleteIds(id: string, selected: string[]): string[] {
   return selected.includes(id) ? [...selected] : [id];
 }
 
+/** Marks rows whose swipe-to-delete is enabled. */
+const enabledRow = 'data-swipe-delete';
+/** Whether a swipe-delete row owns a page swipe in `direction` (1 is
+ * leftward) starting on `start`: leftward swipes on enabled rows, and any
+ * swipe on one that is open or settling. */
+export function swipeDeleteClaims(direction: Direction, start: Element) {
+  const row = start.closest(`[${enabledRow}]`);
+  return !!row && (direction === 1 || row.hasAttribute('data-swipe'));
+}
+
 type Mode = 'drag' | 'open' | 'settle';
 type Group = { rows: HTMLElement[]; remove: SwipeDeleteOptions['remove'] };
 
@@ -42,8 +53,9 @@ type Group = { rows: HTMLElement[]; remove: SwipeDeleteOptions['remove'] };
  * action in two levels: a deep swipe deletes at once; a short one leaves the
  * rows open on `[data-swipe-confirm]` buttons, any of which deletes when
  * tapped. Tapping a row or elsewhere, or swiping back, closes them. Scrolls,
- * holds and controls are left alone. Styling reads `data-swipe`
- * (drag/open/settle), `data-swipe-armed` and `--swipe-x` (px, <= 0). */
+ * holds and controls are left alone; `swipeDeleteClaims` tells page swipes
+ * which gestures the rows own. Styling reads `data-swipe` (drag/open/settle),
+ * `data-swipe-armed` and `--swipe-x` (px, <= 0). */
 export function swipeDeleteRows() {
   let opened: Group | undefined;
   const settling = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
@@ -121,6 +133,7 @@ export function swipeDeleteRows() {
       rows: [node, ...current.group().filter((row) => row !== node)],
       remove: current.remove,
     });
+    node.toggleAttribute(enabledRow, current.enabled);
 
     function start(event: PointerEvent) {
       if (event.pointerType !== 'touch') return;
@@ -210,6 +223,7 @@ export function swipeDeleteRows() {
     return {
       update(options: SwipeDeleteOptions) {
         current = options;
+        node.toggleAttribute(enabledRow, options.enabled);
         if (options.enabled) return;
         if (inOpened(node)) close();
         if (pointer?.state === 'swiping') settle(pointer.group.rows);
@@ -218,6 +232,7 @@ export function swipeDeleteRows() {
       destroy() {
         if (inOpened(node)) close();
         clearTimeout(settling.get(node));
+        node.removeAttribute(enabledRow);
         node.removeEventListener('pointerdown', start);
         node.removeEventListener('pointermove', move);
         node.removeEventListener('pointerup', finish);
