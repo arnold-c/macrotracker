@@ -23,16 +23,20 @@ Decision: ADR 0011. Setup and build steps: `docs/tauri-app.md`.
       and release signing).
 - [x] Release signing and GitHub releases for Obtainium:
       `just app_android_keystore` and `just app_android_release`.
-- [ ] First signed release: create and back up the keystore, publish
-      v0.1.0, then install it with Obtainium and update it to a second
-      release on the phone.
-- [x] macOS releases: `.github/workflows/release-macos.yml` builds the
+- [x] First signed release: v0.1.0 published with the APK and `.dmg`.
+- [ ] Install v0.1.0 with Obtainium, then update it to a second release
+      on the phone.
+- [x] macOS releases: `.github/workflows/release.yml` builds the
       universal ad-hoc-signed `.dmg` and updates the Homebrew cask in
       `arnold-c/homebrew-tap`.
-- [ ] First macOS release: check the workflow run, then
-      `brew install --cask arnold-c/tap/macro-tracker` and Open Anyway.
-      Homebrew and Obtainium need public release assets (the repository
-      is private).
+- [ ] `brew install --cask arnold-c/tap/macro-tracker`, Open Anyway,
+      and `brew upgrade` to a second release.
+- [x] Server binaries for macOS and Linux and the
+      `macro-tracker-server` Homebrew formula in each release
+      (`docs/releases.md`).
+- [ ] First server release: `brew install
+      arnold-c/tap/macro-tracker-server`, `brew services start`, and a
+      download install on Linux.
 
 ## Stage 1b – server chosen in the app (ADR 0013)
 

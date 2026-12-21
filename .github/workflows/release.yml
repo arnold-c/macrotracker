@@ -1,0 +1,328 @@
+name: Release
+
+# For a v<version> release: builds the universal macOS .dmg and the
+# server binaries for macOS and Linux, attaches them to the release and
+# updates the Homebrew cask and formula in the tap (docs/releases.md).
+# `just app_android_release` publishes the release, which starts this;
+# run it by hand for a release made another way.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build (e.g. v0.1.0); it must exist"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+
+concurrency:
+  group: release-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Check the release version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      # apps/tauri/tauri.conf.json holds the release version.
+      - name: Check the tag matches the app version
+        id: version
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          APP_VERSION="$(jq -r .version apps/tauri/tauri.conf.json)"
+          if [ "$VERSION" != "$APP_VERSION" ]; then
+            echo "::error::Tag ${RELEASE_TAG} does not match version ${APP_VERSION} in apps/tauri/tauri.conf.json."
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Test the workspace
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo test
+        run: cargo test --workspace --locked
+
+  build-macos-app:
+    name: Build universal .dmg
+    needs: version
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      # Icons are generated from the web build (just app_icons).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install web dependencies
+        working-directory: web
+        run: |
+          corepack enable
+          yarn install --immutable
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/tauri
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,tauri-cli
+
+      - name: Generate icons
+        run: just app_icons
+
+      # Empty: the release has no built-in server (ADR 0013).
+      - name: Test the app crate
+        run: TRACKER_APP_URL= just app_test
+
+      - name: Build the .dmg
+        run: just app_mac_release_build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: apps/tauri/target/macro-tracker-*-universal.dmg
+          if-no-files-found: error
+
+  build-server:
+    name: Build server (${{ matrix.platform }})
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            platform: darwin-arm64
+            smoke: true
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            platform: darwin-x64
+            smoke: false
+          # Ubuntu 22.04 (glibc 2.35) so the binaries also run on older
+          # distributions.
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            platform: linux-x64
+            smoke: true
+          - os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            platform: linux-arm64
+            smoke: true
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      # The server's build script builds and embeds the web app.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install web dependencies
+        working-directory: web
+        run: |
+          corepack enable
+          yarn install --immutable
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build tracker-server and tracker-import
+        run: |
+          cargo build --release --locked --target "${{ matrix.target }}" \
+            -p tracker-server -p tracker-import --features tracker-server/web
+
+      # Starts the server on a scratch database and checks it serves the
+      # embedded web app.
+      - name: Smoke test
+        if: matrix.smoke
+        run: |
+          set -euo pipefail
+          BIN="target/${{ matrix.target }}/release"
+          SCRATCH="$(mktemp -d)"
+          TRACKER_DATABASE="$SCRATCH/tracker.sqlite" \
+          TRACKER_LISTEN=127.0.0.1:3999 \
+          TRACKER_AUTH_ORIGIN=http://localhost:3999 \
+          TRACKER_AUTH_ALLOW_HTTP=true \
+          TRACKER_BOOTSTRAP_USERNAME=smoke \
+          TRACKER_BOOTSTRAP_PASSWORD=smoke-test-password \
+            "$BIN/tracker-server" > "$SCRATCH/server.log" 2>&1 &
+          SERVER=$!
+          trap 'kill "$SERVER" 2>/dev/null || true; cat "$SCRATCH/server.log"' EXIT
+          for _ in $(seq 1 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:3999/ && break
+            sleep 1
+          done
+          curl -fsSL -o "$SCRATCH/index.html" http://127.0.0.1:3999/
+          grep -qi '<html' "$SCRATCH/index.html"
+          if "$BIN/tracker-import" >/dev/null 2>&1; then
+            echo "::error::tracker-import without arguments should fail with its usage."
+            exit 1
+          fi
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          NAME="macro-tracker-server-${VERSION}-${{ matrix.platform }}"
+          mkdir -p "$NAME"
+          cp "target/${{ matrix.target }}/release/tracker-server" \
+             "target/${{ matrix.target }}/release/tracker-import" "$NAME/"
+          tar -czf "$NAME.tar.gz" "$NAME"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-${{ matrix.platform }}
+          path: macro-tracker-server-*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Attach assets and render Homebrew files
+    needs: [version, test, build-macos-app, build-server]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: release-assets
+        run: |
+          sha256sum macro-tracker-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Attach the assets to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --verify-tag \
+              --title "Macro Tracker ${VERSION}" --generate-notes
+          fi
+          gh release upload "$RELEASE_TAG" release-assets/* --clobber
+
+      - name: Render the Homebrew cask and formula
+        run: |
+          set -euo pipefail
+          bash packaging/homebrew/render.sh "$VERSION" "$GITHUB_REPOSITORY" release-assets homebrew
+          for file in homebrew/*.rb; do
+            ruby -c "$file"
+            cat "$file"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: homebrew
+          path: homebrew/*.rb
+          if-no-files-found: error
+
+  update-homebrew-tap:
+    name: Update Homebrew tap
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Homebrew tap prerequisites
+        id: check
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN secret is not set; skipping the Homebrew tap update. Download the cask and formula from this run's homebrew artifact instead."
+            echo "should_update=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$RELEASE_TAG" in
+            *-*)
+              echo "::notice::Skipping the Homebrew tap update for prerelease tag ${RELEASE_TAG}."
+              echo "should_update=false" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+          esac
+          if [ "$REPO_PRIVATE" = "true" ]; then
+            echo "::warning::${GITHUB_REPOSITORY} is private, so Homebrew cannot download the release assets. Make the repository public or host the release assets publicly."
+          fi
+          echo "should_update=true" >> "$GITHUB_OUTPUT"
+
+      - name: Download the rendered cask and formula
+        if: steps.check.outputs.should_update == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: homebrew
+          path: generated
+
+      - name: Update the tap
+        if: steps.check.outputs.should_update == 'true'
+        shell: bash
+        env:
+          TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || 'arnold-c/homebrew-tap' }}
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          REMOTE_URL="https://github.com/${TAP_REPO}.git"
+          AUTH_B64="$(printf 'x-access-token:%s' "$TAP_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::${AUTH_B64}"
+          GIT_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}")
+          BRANCH="$(git "${GIT_AUTH[@]}" ls-remote --symref "$REMOTE_URL" HEAD \
+            | awk '$1 == "ref:" && $3 == "HEAD" { sub("^refs/heads/", "", $2); print $2; exit }')"
+          BRANCH="${BRANCH:-main}"
+          git "${GIT_AUTH[@]}" clone --no-tags --depth=1 --branch "$BRANCH" "$REMOTE_URL" homebrew-tap
+          cd homebrew-tap
+          mkdir -p Casks Formula
+          cp ../generated/macro-tracker.rb Casks/macro-tracker.rb
+          cp ../generated/macro-tracker-server.rb Formula/macro-tracker-server.rb
+          if [ -z "$(git status --porcelain Casks Formula)" ]; then
+            echo "The tap is already up to date for ${VERSION}."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/macro-tracker.rb Formula/macro-tracker-server.rb
+          git commit -m "macro-tracker ${VERSION}"
+          git "${GIT_AUTH[@]}" push origin "HEAD:refs/heads/${BRANCH}"

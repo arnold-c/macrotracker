@@ -273,10 +273,15 @@ tailscale serve status</pre>
                 <li>
                   <h3>Tell the tracker its address</h3>
                   <div class="code">
-                    <span class="label">.env/server.env</span>
+                    <span class="label">server.env</span>
                     <pre>TRACKER_AUTH_ORIGIN=https://macmini.tail1234.ts.net</pre>
                   </div>
-                  <p>Restart the tracker service.</p>
+                  <p>
+                    Set it in your settings file:
+                    <code>$(brew --prefix)/etc/macro-tracker/server.env</code>
+                    with Homebrew, otherwise <code>.env/server.env</code>.
+                    Then restart the tracker service.
+                  </p>
                 </li>
               </ol>
               <div class="callout warn">
@@ -377,10 +382,14 @@ caddy run --config Caddyfile     <span class="c"># test in the foreground</span>
                 <li>
                   <h3>Tell the tracker its address</h3>
                   <div class="code">
-                    <span class="label">.env/server.env</span>
+                    <span class="label">server.env</span>
                     <pre>TRACKER_AUTH_ORIGIN=https://fitness.example.com</pre>
                   </div>
-                  <p>Restart the tracker service.</p>
+                  <p>
+                    Set it in your settings file (see
+                    <a href="install.html#configure">Write the server's
+                    settings</a>), then restart the tracker service.
+                  </p>
                 </li>
               </ol>
               <div class="callout warn">

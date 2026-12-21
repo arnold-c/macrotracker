@@ -3,10 +3,14 @@
 The server binary provides local maintenance commands. They run without
 starting the HTTP server, signing in, loading AI credentials, or using
 `pass-cli`. Access is controlled by the host's OS account and file permissions.
-Run them as the OS user that owns the tracker database. Use a built
-`tracker-server` binary (normally `target/release/tracker-server` after
+Run them as the OS user that owns the tracker database. Use the
+`tracker-server` binary from a release (Homebrew puts it at
+`$(brew --prefix)/bin/tracker-server`; a download unpacks it next to your
+settings) or a source build (`target/release/tracker-server` after
 `cargo build --release -p tracker-server --features web`). Keep that binary at
-an absolute, stable path for scheduled jobs; rebuild it when updating the app.
+an absolute, stable path for scheduled jobs. With Homebrew, the database is
+`$(brew --prefix)/var/macro-tracker/tracker.sqlite`; `brew upgrade` keeps the
+binary's path.
 
 These instructions configure a schedule; **no schedule is installed by the
 application**, and no live database or private launch settings are changed.
