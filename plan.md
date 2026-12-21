@@ -349,7 +349,9 @@ configurable):
 Run: `cargo run --release -p tracker-import -- catalogue data
 <database.sqlite>` to load CNF, FDC Foundation/SR Legacy/FNDDS/Branded,
 then North American OFF products (CSV or gzip). Sources that were not
-downloaded are reported and skipped, so any subset works; a source that is
+downloaded are reported and skipped, so any subset works. Options such as
+`--cnf DIR` or `--off FILE` give a source's location outside the data
+directory, which then becomes optional; a source that is
 present but incomplete is an error naming it. This never deletes the
 output database; repeated imports use each importer's existing skip rules.
 Databases with any user rows are refused unless `--allow-existing` is

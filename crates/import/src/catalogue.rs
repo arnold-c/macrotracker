@@ -18,75 +18,174 @@ pub fn ensure_catalogue_only(conn: &Connection, allow_existing: bool) -> Result<
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Imported(ImportStats),
-    /// Not downloaded: this path does not exist, so the source is skipped.
+    /// Not downloaded: this path in the data directory does not exist, so
+    /// the source is skipped.
     Missing(PathBuf),
+    /// Skipped: no data directory and no path for this source.
+    NotGiven,
 }
 
-/// CNF, four FDC datasets, then OFF, each only if it was downloaded, so
-/// any subset works. A source that is present but incomplete or malformed
-/// is an error naming it. Each importer retains its existing transactions
-/// and repeat-import behavior; this is not an atomic batch.
+/// A reference catalogue, in import order (see [`Source::ALL`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    Cnf,
+    Fdc(fdc::Dataset),
+    Off,
+}
+
+impl Source {
+    pub const ALL: [Source; 6] = [
+        Source::Cnf,
+        Source::Fdc(fdc::Dataset::Foundation),
+        Source::Fdc(fdc::Dataset::SrLegacy),
+        Source::Fdc(fdc::Dataset::Fndds),
+        Source::Fdc(fdc::Dataset::Branded),
+        Source::Off,
+    ];
+
+    /// The command-line option giving this source's path.
+    pub fn flag(self) -> &'static str {
+        match self {
+            Source::Cnf => "--cnf",
+            Source::Fdc(fdc::Dataset::Foundation) => "--fdc-foundation",
+            Source::Fdc(fdc::Dataset::SrLegacy) => "--fdc-sr-legacy",
+            Source::Fdc(fdc::Dataset::Fndds) => "--fdc-fndds",
+            Source::Fdc(fdc::Dataset::Branded) => "--fdc-branded",
+            Source::Off => "--off",
+        }
+    }
+
+    pub fn from_flag(flag: &str) -> Option<Source> {
+        Source::ALL.into_iter().find(|source| source.flag() == flag)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Source::Cnf => "cnf",
+            Source::Fdc(fdc::Dataset::Foundation) => "foundation",
+            Source::Fdc(fdc::Dataset::SrLegacy) => "sr-legacy",
+            Source::Fdc(fdc::Dataset::Fndds) => "fndds",
+            Source::Fdc(fdc::Dataset::Branded) => "branded",
+            Source::Off => "off",
+        }
+    }
+
+    /// Where the source is expected inside a data directory. For OFF, the
+    /// uncompressed export if present, else the gzip as downloaded.
+    fn path_in(self, data: &Path) -> PathBuf {
+        match self {
+            Source::Cnf => data.join("cnf"),
+            Source::Fdc(_) => data.join("fdc").join(self.name()),
+            Source::Off => {
+                let csv = data.join("off/en.openfoodfacts.org.products.csv");
+                if csv.exists() {
+                    csv
+                } else {
+                    csv.with_extension("csv.gz")
+                }
+            }
+        }
+    }
+
+    fn import(self, conn: &mut Connection, path: &Path) -> Result<ImportStats, Error> {
+        match self {
+            Source::Cnf => cnf::import(conn, path),
+            Source::Fdc(dataset) => fdc::import(conn, path, dataset),
+            Source::Off => off::import(conn, path, &["en:canada", "en:united-states"]),
+        }
+    }
+}
+
+/// Where to find the downloaded sources: an optional data directory laid
+/// out as in the install guide, and paths given for individual sources,
+/// which win over it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Locations {
+    pub data: Option<PathBuf>,
+    pub given: Vec<(Source, PathBuf)>,
+}
+
+enum Location {
+    /// No data directory and no path given.
+    Unset,
+    /// Inside the data directory; skipped if not downloaded.
+    Expected(PathBuf),
+    /// Given explicitly, so it must exist.
+    Given(PathBuf),
+}
+
+impl Locations {
+    fn of(&self, source: Source) -> Location {
+        if let Some((_, path)) = self.given.iter().find(|(given, _)| *given == source) {
+            Location::Given(path.clone())
+        } else if let Some(data) = &self.data {
+            Location::Expected(source.path_in(data))
+        } else {
+            Location::Unset
+        }
+    }
+}
+
+/// Every source that was downloaded or given, in [`Source::ALL`] order,
+/// so any subset works. A given path that does not exist, or a source
+/// that is present but incomplete or malformed, is an error naming it.
+/// Each importer retains its existing transactions and repeat-import
+/// behavior; this is not an atomic batch.
 pub fn import(
     conn: &mut Connection,
-    data: &Path,
+    locations: &Locations,
     allow_existing: bool,
-) -> Result<Vec<(&'static str, Outcome)>, Error> {
+) -> Result<Vec<(Source, Outcome)>, Error> {
     ensure_catalogue_only(conn, allow_existing)?;
-    // A mistyped data directory would otherwise skip every source.
-    if !data.is_dir() {
-        return Err(format!("data directory {} not found", data.display()).into());
+    match &locations.data {
+        // A mistyped data directory would otherwise skip every source.
+        Some(data) if !data.is_dir() => {
+            return Err(format!("data directory {} not found", data.display()).into());
+        }
+        None if locations.given.is_empty() => {
+            return Err("nothing to import: give a data directory or a source path".into());
+        }
+        _ => {}
     }
-    let mut results = vec![(
-        "cnf",
-        import_if_present("cnf", data.join("cnf"), |dir| cnf::import(conn, dir))?,
-    )];
-    for (name, dataset) in [
-        ("foundation", fdc::Dataset::Foundation),
-        ("sr-legacy", fdc::Dataset::SrLegacy),
-        ("fndds", fdc::Dataset::Fndds),
-        ("branded", fdc::Dataset::Branded),
-    ] {
-        let dir = data.join("fdc").join(name);
-        results.push((
-            name,
-            import_if_present(name, dir, |dir| fdc::import(conn, dir, dataset))?,
-        ));
-    }
-    results.push((
-        "off",
-        import_if_present("off", off_path(data), |path| {
-            off::import(conn, path, &["en:canada", "en:united-states"])
-        })?,
-    ));
-    Ok(results)
+    Source::ALL
+        .into_iter()
+        .map(|source| Ok((source, import_from(conn, source, locations.of(source))?)))
+        .collect()
 }
 
-/// The uncompressed OFF export if present, else the gzip as downloaded.
-fn off_path(data: &Path) -> PathBuf {
-    let csv = data.join("off/en.openfoodfacts.org.products.csv");
-    if csv.exists() {
-        csv
-    } else {
-        csv.with_extension("csv.gz")
-    }
-}
-
-fn import_if_present(
-    name: &str,
-    path: PathBuf,
-    import: impl FnOnce(&Path) -> Result<ImportStats, Error>,
+fn import_from(
+    conn: &mut Connection,
+    source: Source,
+    location: Location,
 ) -> Result<Outcome, Error> {
+    let path = match location {
+        Location::Unset => return Ok(Outcome::NotGiven),
+        Location::Expected(path) if !path.exists() => return Ok(Outcome::Missing(path)),
+        Location::Expected(path) | Location::Given(path) => path,
+    };
     if !path.exists() {
-        return Ok(Outcome::Missing(path));
+        return Err(failure(source, &path, "not found"));
     }
-    import(&path)
+    source
+        .import(conn, &path)
         .map(Outcome::Imported)
-        .map_err(|error| format!("{name} ({}): {error}", path.display()).into())
+        .map_err(|error| failure(source, &path, error))
+}
+
+fn failure(source: Source, path: &Path, error: impl std::fmt::Display) -> Error {
+    format!("{} ({}): {error}", source.name(), path.display()).into()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn in_data(data: &Path) -> Locations {
+        Locations {
+            data: Some(data.to_path_buf()),
+            given: Vec::new(),
+        }
+    }
 
     #[test]
     fn refuses_personal_database_before_reading_inputs_and_preserves_rows() {
@@ -95,7 +194,7 @@ mod tests {
         conn.execute("INSERT INTO users(id) VALUES ('owner')", [])
             .unwrap();
         assert!(
-            import(&mut conn, Path::new("missing-inputs"), false)
+            import(&mut conn, &in_data(Path::new("missing-inputs")), false)
                 .unwrap_err()
                 .to_string()
                 .contains("--allow-existing")
@@ -110,16 +209,26 @@ mod tests {
             .join(path)
     }
 
-    fn outcomes(data: &Path) -> Result<Vec<(&'static str, Outcome)>, Error> {
+    fn outcomes(locations: &Locations) -> Result<Vec<(Source, Outcome)>, Error> {
         let mut conn = tracker_db::open_in_memory().unwrap();
-        import(&mut conn, data, false)
+        import(&mut conn, locations, false)
     }
 
-    fn imported(results: &[(&'static str, Outcome)]) -> Vec<&'static str> {
+    fn imported(results: &[(Source, Outcome)]) -> Vec<&'static str> {
         results
             .iter()
             .filter(|(_, outcome)| matches!(outcome, Outcome::Imported(stats) if stats.added > 0))
-            .map(|(name, _)| *name)
+            .map(|(source, _)| source.name())
+            .collect()
+    }
+
+    fn missing(results: &[(Source, Outcome)]) -> Vec<(&'static str, PathBuf)> {
+        results
+            .iter()
+            .filter_map(|(source, outcome)| match outcome {
+                Outcome::Missing(path) => Some((source.name(), path.clone())),
+                _ => None,
+            })
             .collect()
     }
 
@@ -138,26 +247,61 @@ mod tests {
         )
         .unwrap();
 
-        let results = outcomes(data.path()).unwrap();
+        let results = outcomes(&in_data(data.path())).unwrap();
         assert_eq!(imported(&results), ["cnf", "off"]);
-        let missing: Vec<_> = results
-            .iter()
-            .filter_map(|(name, outcome)| match outcome {
-                Outcome::Missing(path) => Some((*name, path.clone())),
-                Outcome::Imported(_) => None,
-            })
-            .collect();
         assert_eq!(
-            missing,
+            missing(&results),
             ["foundation", "sr-legacy", "fndds", "branded"]
                 .map(|name| (name, data.path().join("fdc").join(name)))
         );
     }
 
     #[test]
+    fn imports_sources_from_given_paths_without_a_data_directory() {
+        let locations = Locations {
+            data: None,
+            given: vec![
+                (Source::Cnf, fixture("cnf")),
+                (Source::Fdc(fdc::Dataset::SrLegacy), fixture("fdc/sr")),
+                (Source::Off, fixture("off/products.csv")),
+            ],
+        };
+        let results = outcomes(&locations).unwrap();
+        assert_eq!(imported(&results), ["cnf", "sr-legacy", "off"]);
+        let not_given: Vec<_> = results
+            .iter()
+            .filter(|(_, outcome)| *outcome == Outcome::NotGiven)
+            .map(|(source, _)| source.name())
+            .collect();
+        assert_eq!(not_given, ["foundation", "fndds", "branded"]);
+    }
+
+    #[test]
+    fn a_given_path_wins_over_the_data_directory() {
+        let data = tempfile::tempdir().unwrap();
+        let mut locations = in_data(data.path());
+        locations.given.push((Source::Cnf, fixture("cnf")));
+        let results = outcomes(&locations).unwrap();
+        assert_eq!(imported(&results), ["cnf"]);
+        assert_eq!(missing(&results).len(), 5);
+    }
+
+    #[test]
+    fn a_given_path_must_exist() {
+        let data = tempfile::tempdir().unwrap();
+        let mut locations = in_data(data.path());
+        locations
+            .given
+            .push((Source::Off, data.path().join("off.csv.gz")));
+        let error = outcomes(&locations).unwrap_err().to_string();
+        assert!(error.starts_with("off ("), "{error}");
+        assert!(error.ends_with("): not found"), "{error}");
+    }
+
+    #[test]
     fn an_empty_data_directory_imports_nothing() {
         let data = tempfile::tempdir().unwrap();
-        let results = outcomes(data.path()).unwrap();
+        let results = outcomes(&in_data(data.path())).unwrap();
         assert_eq!(results.len(), 6);
         assert!(
             results
@@ -171,21 +315,31 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_missing_data_directory() {
-        let error = outcomes(Path::new("missing-inputs")).unwrap_err();
+    fn rejects_a_missing_data_directory_or_nothing_to_import() {
+        let error = outcomes(&in_data(Path::new("missing-inputs"))).unwrap_err();
         assert!(
             error
                 .to_string()
                 .contains("data directory missing-inputs not found")
         );
+        let error = outcomes(&Locations::default()).unwrap_err();
+        assert!(error.to_string().starts_with("nothing to import"));
     }
 
     #[test]
     fn names_a_source_that_is_present_but_incomplete() {
         let data = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(data.path().join("fdc/sr-legacy")).unwrap();
-        let error = outcomes(data.path()).unwrap_err().to_string();
+        let error = outcomes(&in_data(data.path())).unwrap_err().to_string();
         assert!(error.starts_with("sr-legacy ("), "{error}");
+    }
+
+    #[test]
+    fn every_source_has_a_distinct_flag() {
+        for source in Source::ALL {
+            assert_eq!(Source::from_flag(source.flag()), Some(source));
+        }
+        assert_eq!(Source::from_flag("--usda"), None);
     }
 
     #[test]

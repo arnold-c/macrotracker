@@ -73,9 +73,11 @@ from the personal request extractor. Embedded web fallback is feature-gated.
 
 ## CLI and maintenance entry points
 
-- `tracker-import catalogue <data-dir> <database> [--allow-existing]`: CNF,
-  FDC Foundation/SR Legacy/FNDDS/Branded, then Canada/US OFF CSV or gzip,
-  each only if downloaded (missing ones are reported and skipped).
+- `tracker-import catalogue [<data-dir>] <database> [--allow-existing]
+  [--cnf DIR] [--fdc-foundation|--fdc-sr-legacy|--fdc-fndds|--fdc-branded DIR]
+  [--off FILE]`: CNF, FDC Foundation/SR Legacy/FNDDS/Branded, then Canada/US
+  OFF CSV or gzip, each only if downloaded (missing ones are reported and
+  skipped). Path options win over the data-directory layout and must exist.
   Never deletes files; conservatively refuses any owner row without opt-in.
 - `tracker-import macrofactor <export.xlsx> <database> <user-id>`.
 - `tracker-import macrofactor-food-log <export.csv> <database> <user-id> <IANA-zone>`.
@@ -154,7 +156,7 @@ separate from formatting; it does not fulfill later interaction-test extraction.
 - `crates/db/src/lib.rs`: schema/opening plus feature queries; schema migrations
   in `schema.rs`. Program repair remains upgrade/recovery-only.
 - `crates/import/src/lib.rs`: external data adapters; `src/main.rs` owns CLI
-  dispatch. `catalogue.rs` owns catalogue ordering and safety checks.
+  dispatch. `catalogue.rs` owns catalogue order, locations and safety checks.
   `off.rs` owns transport-independent field normalization for CSV and HTTP;
   presentation policy preserves their distinct unnamed-serving labels.
 - `crates/server/src/main.rs`: startup/maintenance/launcher and declarations;

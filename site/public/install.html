@@ -165,10 +165,12 @@ cargo build --release -p tracker-import</pre>
               <h3>Load the food databases <span class="tag">recommended</span></h3>
               <p>
                 Searching and barcode scanning use local copies of public food
-                databases. Download the ones you want into a
-                <code>data/</code> folder (it's ignored by version control)
-                laid out like this. Each source is optional: leave out any you
-                don't need, such as the large Open Food Facts file.
+                databases. Download the ones you want. Each source is
+                optional: leave out any you don't need, such as the large Open
+                Food Facts file. The simplest setup is a <code>data/</code>
+                folder (it's ignored by version control) laid out like this;
+                to keep the downloads elsewhere, see
+                <a href="#food-data-paths">Files somewhere else</a> below.
               </p>
               <div class="code">
                 <pre>data/
@@ -186,6 +188,7 @@ cargo build --release -p tracker-import</pre>
                   <tr>
                     <th>Source</th>
                     <th>Where to get it</th>
+                    <th>Path option</th>
                   </tr>
                   <tr>
                     <td>Canadian Nutrient File</td>
@@ -195,6 +198,7 @@ cargo build --release -p tracker-import</pre>
                         >Health Canada</a
                       >: the CSV download files
                     </td>
+                    <td><code>--cnf</code> folder</td>
                   </tr>
                   <tr>
                     <td>USDA FoodData Central</td>
@@ -203,6 +207,12 @@ cargo build --release -p tracker-import</pre>
                         >fdc.nal.usda.gov</a
                       >: the CSV versions of Foundation, SR Legacy, FNDDS and
                       Branded
+                    </td>
+                    <td>
+                      <code>--fdc-foundation</code>,
+                      <code>--fdc-sr-legacy</code>,
+                      <code>--fdc-fndds</code>,
+                      <code>--fdc-branded</code> folders
                     </td>
                   </tr>
                   <tr>
@@ -213,6 +223,7 @@ cargo build --release -p tracker-import</pre>
                       >: the CSV export. Only Canadian and US products are
                       imported.
                     </td>
+                    <td><code>--off</code> file (<code>.csv</code> or <code>.csv.gz</code>)</td>
                   </tr>
                 </table>
               </div>
@@ -232,11 +243,32 @@ cargo build --release -p tracker-import</pre>
                   again.
                 </p>
               </div>
+              <h4 id="food-data-paths">Files somewhere else</h4>
+              <p>
+                The downloads don't have to follow the <code>data/</code>
+                layout. Give each source's location with its path option from
+                the table, in any order. Without a data folder, the database is
+                the only other argument:
+              </p>
+              <div class="code">
+                <pre>./target/release/tracker-import catalogue data/tracker.sqlite \
+  --cnf ~/Downloads/cnf-2026 \
+  --fdc-sr-legacy ~/Downloads/FoodData_Central_sr_legacy_food_csv_2018-04 \
+  --off /Volumes/Big/en.openfoodfacts.org.products.csv.gz</pre>
+              </div>
+              <p>
+                You can also mix the two: keep most sources in
+                <code>data/</code> and give paths for the rest. A given path
+                wins over the <code>data/</code> layout, and must exist. A
+                folder is the one the download unzips to, holding that
+                source's CSV files.
+              </p>
               <p class="muted">
-                The importer lists each source as imported or "not
-                downloaded". A source whose folder exists but is incomplete
-                stops the import with an error naming it; sources before it
-                stay imported.
+                The importer lists each source as imported, "not downloaded"
+                (missing from <code>data/</code>) or "no path given". A given
+                path that doesn't exist, or a source whose files are
+                incomplete, stops the import with an error naming it; sources
+                before it stay imported.
               </p>
               <p class="muted">
                 Skipping this step? The app still works: barcodes fall back to
