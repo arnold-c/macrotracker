@@ -1,95 +1,124 @@
 # Releases
 
-One GitHub release, tagged `v<version>`, carries everything people
-install without cloning the repository:
+A release is one command, run after merging into `main` and pushing it:
 
-| Asset | Built by | Installed with |
-| --- | --- | --- |
-| `macro-tracker-<version>.apk` | `just app_android_release`, on your Mac | Obtainium (`docs/tauri-app.md`) |
-| `macro-tracker-<version>-universal.dmg` | `.github/workflows/release.yml` | `brew install --cask arnold-c/tap/macro-tracker` |
-| `macro-tracker-server-<version>-<platform>.tar.gz` | `.github/workflows/release.yml` | `brew install arnold-c/tap/macro-tracker-server`, or a download (install guide) |
-| `SHA256SUMS.txt` | `.github/workflows/release.yml` | checksums of the workflow's assets |
+```sh
+just release 0.1.2
+```
+
+The tag is the version. GitHub Actions then builds every asset from the
+tagged commit and attaches it to the `v0.1.2` release:
+
+| Asset | Installed with |
+| --- | --- |
+| `macro-tracker-<version>.apk` | Obtainium (`docs/tauri-app.md`) |
+| `macro-tracker-<version>-universal.dmg` | `brew install --cask arnold-c/tap/macro-tracker` |
+| `macro-tracker-server-<version>-<platform>.tar.gz` | `brew install arnold-c/tap/macro-tracker-server`, or a download (install guide) |
+| `SHA256SUMS.txt` | checksums of the assets above |
 
 The server archives exist for `darwin-arm64`, `darwin-x64`,
 `linux-x64` and `linux-arm64`. Each holds `tracker-server`, with the web
 app embedded, and `tracker-import`. The Linux builds run on glibc 2.35
 or newer (Ubuntu 22.04, Debian 12).
 
-`version` in `apps/tauri/tauri.conf.json` is the release version for
-all of them. The workflow fails if the tag doesn't match it.
+## `just release`
+
+`just release X.Y.Z`:
+
+1. checks with `packaging/release-version.sh` that the version is
+   `X.Y.Z` and newer than every other release. Android derives its
+   `versionCode` from it and refuses an update whose code is not
+   higher;
+2. stops if `vX.Y.Z` already exists;
+3. stops unless local `main` matches `main@origin`, so the release is
+   built from exactly what you pushed. Push (`jj git push`) or fetch
+   first;
+4. runs `gh release create vX.Y.Z --target <main's commit>
+   --generate-notes`. GitHub creates the tag on that commit, and
+   publishing the release starts the workflow.
+
+Follow the workflow with `gh run watch` (about 20–30 minutes). Creating
+the release in the GitHub UI (**Draft a new release**, tag `vX.Y.Z` on
+`main`) works the same way, without the local checks; the workflow
+checks the version again.
+
+The version in `apps/tauri/tauri.conf.json` is only for local builds;
+releases replace it with the tag's version. Nothing needs bumping
+before a release.
+
+To rebuild the newest release's assets, for example after fixing the
+workflow, run it by hand. It replaces the assets and updates the tap.
+Older releases can't be rebuilt, since the version check requires the
+newest version:
+
+```sh
+gh workflow run release.yml -f tag=vX.Y.Z
+```
+
+A published release runs the `release.yml` in the tagged commit; a
+manual run uses the one on `main`. Either way, everything else
+(`Justfile`, `packaging/`, the code) comes from the tagged commit, so a
+fix outside `release.yml` needs a new release.
 
 ## One-time setup
 
-- **Repository:** public, so Homebrew and Obtainium can download the
-  assets without a token.
-- **`HOMEBREW_TAP_TOKEN` secret** in this repository: a fine-grained
-  token with **Contents: Read and write** on `arnold-c/homebrew-tap`.
-  Without it, the workflow skips the tap with a warning; the rendered
-  cask and formula are still uploaded as the run's `homebrew` artifact.
-  Set the `HOMEBREW_TAP_REPO` repository variable to use another tap.
-- **Android signing key:** `just app_android_keystore`, backed up with
-  its password (`docs/tauri-app.md`, Publish a release).
-- **`.github/workflows/release.yml` on `main`:** GitHub runs the copy
-  of the workflow in the tagged commit.
+Repository secrets and variables, in **Settings → Secrets and
+variables → Actions**:
 
-## Each release
+| Name | Kind | Value |
+| --- | --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | secret | The release keystore, base64-encoded: `base64 -i ~/.android/macrotracker-release.jks \| pbcopy` |
+| `ANDROID_KEYSTORE_PASSWORD` | secret | Its password |
+| `ANDROID_KEY_ALIAS` | variable, optional | The key's alias, if not `macrotracker` |
+| `ANDROID_CERT_SHA256` | variable, optional | The key's SHA-256 fingerprint (see below), so the workflow fails if the APK is signed with another key |
+| `HOMEBREW_TAP_TOKEN` | secret | A fine-grained token with **Contents: Read and write** on `arnold-c/homebrew-tap` |
+| `HOMEBREW_TAP_REPO` | variable, optional | Another tap than `arnold-c/homebrew-tap` |
 
-1. Bump `version` in `apps/tauri/tauri.conf.json`. Android derives its
-   `versionCode` from it and rejects an update whose code is not
-   higher.
-2. Push to `main`. GitHub creates the tag on the default branch's head.
-3. Build the APK and publish the release:
-
-   ```sh
-   pass-cli run --env-file .env/android.env -- just app_android_release
-   ```
-
-   Publishing starts the workflow. To run the Android build and the
-   workflow side by side, create the release first; the recipe then
-   uploads the APK to it:
-
-   ```sh
-   gh release create v<version> --title "Macro Tracker <version>" --generate-notes
-   pass-cli run --env-file .env/android.env -- just app_android_release
-   ```
-
-4. Follow the workflow with `gh run watch` (about 20–30 minutes).
-
-For a release made another way, or to rebuild after fixing the
-workflow, run it by hand; it replaces the assets and updates the tap:
+Every release must be signed with the same Android key, or phones refuse
+the update. Keep your own backup of the keystore and its password; the
+secret can't be read back. To find the fingerprint for
+`ANDROID_CERT_SHA256`:
 
 ```sh
-gh workflow run release.yml -f tag=v<version>
+keytool -list -v -keystore ~/.android/macrotracker-release.jks | grep SHA256
 ```
 
-If no release exists for that tag yet, the workflow creates one.
+Without `HOMEBREW_TAP_TOKEN`, the workflow skips the tap with a warning;
+the rendered cask and formula are still uploaded as the run's
+`homebrew` artifact.
 
 ## What the workflow does
 
 `.github/workflows/release.yml` runs when a release is published:
 
-1. **version:** checks the tag against `apps/tauri/tauri.conf.json`.
+1. **version:** checks the tag with `packaging/release-version.sh`.
 2. **test:** `cargo test --workspace --locked`.
-3. **build-macos-app:** generates icons, runs `just app_test` and
-   builds the universal `.dmg` with `just app_mac_release_build`, which
-   has no built-in server (ADR 0013).
-4. **build-server:** for each platform, on a native runner (Linux on
+3. **build-android:** restores the keystore from the secrets, creates
+   the Android project (`just app_android_init`, `just app_icons`), sets
+   the version from the tag (`just app_set_version`), builds the signed
+   arm64 APK with `just app_android_release_build` and checks its
+   signature with `apksigner`.
+4. **build-macos-app:** generates icons, runs `just app_test`, sets the
+   version and builds the universal `.dmg` with
+   `just app_mac_release_build`.
+5. **build-server:** for each platform, on a native runner (Linux on
    Ubuntu 22.04), builds `tracker-server --features web` and
    `tracker-import`. Except for `darwin-x64`, which is cross-compiled,
    it starts the server on a scratch database and checks that it serves
    the embedded web app.
-5. **publish:** attaches the `.dmg`, server archives and
+6. **publish:** attaches the APK, `.dmg`, server archives and
    `SHA256SUMS.txt` to the release, then fills in the templates in
    `packaging/homebrew/` with `packaging/homebrew/render.sh`.
-6. **update-homebrew-tap:** commits `Casks/macro-tracker.rb` and
-   `Formula/macro-tracker-server.rb` to the tap. Prerelease tags
-   (`v1.2.0-beta.1`) skip this step.
+7. **update-homebrew-tap:** commits `Casks/macro-tracker.rb` and
+   `Formula/macro-tracker-server.rb` to the tap.
+
+Neither app release has a built-in server (ADR 0013).
 
 To check the Homebrew files without a release, render them from a
 folder holding the release's `.dmg` and server archives:
 
 ```sh
-bash packaging/homebrew/render.sh 0.1.0 arnold-c/macrotracker assets out
+bash packaging/homebrew/render.sh 0.1.2 arnold-c/macrotracker assets out
 ```
 
 ## The server formula

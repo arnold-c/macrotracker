@@ -1,10 +1,11 @@
 name: Release
 
-# For a v<version> release: builds the universal macOS .dmg and the
-# server binaries for macOS and Linux, attaches them to the release and
-# updates the Homebrew cask and formula in the tap (docs/releases.md).
-# `just app_android_release` publishes the release, which starts this;
-# run it by hand for a release made another way.
+# For a vX.Y.Z release: builds the signed Android APK, the universal
+# macOS .dmg and the server binaries for macOS and Linux from the tagged
+# commit, attaches them to the release and updates the Homebrew cask and
+# formula in the tap (docs/releases.md). The tag is the version.
+# `just release X.Y.Z` publishes the release, which starts this; run it
+# by hand to rebuild a release's assets.
 
 on:
   release:
@@ -36,17 +37,16 @@ jobs:
         with:
           ref: ${{ env.RELEASE_TAG }}
 
-      # apps/tauri/tauri.conf.json holds the release version.
-      - name: Check the tag matches the app version
+      # The tag is the version: X.Y.Z, newer than every other release.
+      - name: Check the tag
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           VERSION="${RELEASE_TAG#v}"
-          APP_VERSION="$(jq -r .version apps/tauri/tauri.conf.json)"
-          if [ "$VERSION" != "$APP_VERSION" ]; then
-            echo "::error::Tag ${RELEASE_TAG} does not match version ${APP_VERSION} in apps/tauri/tauri.conf.json."
-            exit 1
-          fi
+          bash packaging/release-version.sh "$VERSION"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
   test:
@@ -69,6 +69,8 @@ jobs:
     name: Build universal .dmg
     needs: version
     runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -104,6 +106,9 @@ jobs:
       - name: Test the app crate
         run: TRACKER_APP_URL= just app_test
 
+      - name: Set the version from the tag
+        run: just app_set_version "$VERSION"
+
       - name: Build the .dmg
         run: just app_mac_release_build
 
@@ -111,6 +116,109 @@ jobs:
         with:
           name: macos-dmg
           path: apps/tauri/target/macro-tracker-*-universal.dmg
+          if-no-files-found: error
+
+  build-android:
+    name: Build signed APK
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      # Every release must be signed with the same key, or phones refuse
+      # the update (docs/tauri-app.md).
+      - name: Restore the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS || 'macrotracker' }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Set the ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD secrets (docs/releases.md)."
+            exit 1
+          fi
+          KEYSTORE="$RUNNER_TEMP/macrotracker-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          {
+            echo "TRACKER_ANDROID_KEYSTORE=$KEYSTORE"
+            echo "TRACKER_ANDROID_KEY_ALIAS=$KEY_ALIAS"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # The runner has the Android SDK; Tauri finds the NDK through
+      # NDK_HOME.
+      - name: Point Tauri at the NDK
+        run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+
+      # Icons are generated from the web build (just app_icons).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install web dependencies
+        working-directory: web
+        run: |
+          corepack enable
+          yarn install --immutable
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/tauri
+          key: android
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,tauri-cli
+
+      # gen/android is generated, not committed; icons go in after it.
+      - name: Create the Android project
+        run: |
+          just app_android_init
+          just app_icons
+
+      - name: Set the version from the tag
+        run: just app_set_version "$VERSION"
+
+      - name: Build the signed APK
+        env:
+          TRACKER_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: just app_android_release_build
+
+      # Fails on an unsigned APK. With the ANDROID_CERT_SHA256 variable
+      # set, also fails if the APK was signed with another key.
+      - name: Check the signature
+        env:
+          EXPECTED_CERT: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          APK="$(ls apps/tauri/gen/android/app/build/outputs/apk/universal/release/macro-tracker-*.apk)"
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner"
+          "$APKSIGNER" verify --print-certs "$APK" | tee certs.txt
+          if [ -n "$EXPECTED_CERT" ]; then
+            WANT="$(printf '%s' "$EXPECTED_CERT" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            if ! grep -qi "certificate SHA-256 digest: ${WANT}" certs.txt; then
+              echo "::error::The APK is not signed with the certificate in ANDROID_CERT_SHA256."
+              exit 1
+            fi
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: apps/tauri/gen/android/app/build/outputs/apk/universal/release/macro-tracker-*.apk
           if-no-files-found: error
 
   build-server:
@@ -215,7 +323,7 @@ jobs:
 
   publish:
     name: Attach assets and render Homebrew files
-    needs: [version, test, build-macos-app, build-server]
+    needs: [version, test, build-android, build-macos-app, build-server]
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -277,13 +385,6 @@ jobs:
             echo "should_update=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          case "$RELEASE_TAG" in
-            *-*)
-              echo "::notice::Skipping the Homebrew tap update for prerelease tag ${RELEASE_TAG}."
-              echo "should_update=false" >> "$GITHUB_OUTPUT"
-              exit 0
-              ;;
-          esac
           if [ "$REPO_PRIVATE" = "true" ]; then
             echo "::warning::${GITHUB_REPOSITORY} is private, so Homebrew cannot download the release assets. Make the repository public or host the release assets publicly."
           fi

@@ -77,7 +77,9 @@ app_android_install:
 export TRACKER_ANDROID_KEYSTORE := env("TRACKER_ANDROID_KEYSTORE", home_directory() / ".android" / "macrotracker-release.jks")
 export TRACKER_ANDROID_KEY_ALIAS := env("TRACKER_ANDROID_KEY_ALIAS", "macrotracker")
 
-# Android's versionCode is derived from this, so bump it for each release.
+# Android's versionCode is derived from this. Releases set it from the
+# tag (just release, docs/releases.md); in the repository it stays at the
+# last release, for local builds.
 app_version := `sed -nE 's/^[[:space:]]*"version": *"([^"]+)".*/\1/p' apps/tauri/tauri.conf.json`
 release_apk_name := "macro-tracker-" + app_version + ".apk"
 release_apk := android_apk_dir / "release" / release_apk_name
@@ -102,21 +104,11 @@ app_android_release_build: _app_icons_present _app_android_overlay _app_android_
 	cd apps/tauri && TRACKER_APP_URL= cargo tauri android build --apk --target aarch64
 	cp {{android_apk_dir}}/release/app-universal-release.apk {{release_apk}}
 
-# gh would otherwise find the repository from a git checkout, which jj
-# workspaces lack.
-export GH_REPO := env("GH_REPO", "arnold-c/macrotracker")
-
-# A missing release is fine; any other gh failure stops the recipe.
-_app_android_unpublished:
-	@assets="$(gh release view v{{app_version}} --json assets --jq '.assets[].name' 2>&1)" || case "$assets" in *'release not found'*) exit 0 ;; *) echo "$assets" >&2; exit 1 ;; esac; ! printf '%s\n' "$assets" | grep -qxF '{{release_apk_name}}' || { echo 'v{{app_version}} already has an APK; bump version in apps/tauri/tauri.conf.json' >&2; exit 1; }
-
-# Creating the release starts .github/workflows/release.yml, which adds
-# the macOS .dmg and server binaries and updates the Homebrew tap. GitHub
-# creates the tag on the default branch's head, so push first.
-
-# Publish the signed APK in the v<version> GitHub release, for Obtainium
-app_android_release: _app_android_unpublished app_android_release_build
-	if gh release view v{{app_version}} >/dev/null 2>&1; then gh release upload v{{app_version}} {{release_apk}}; else gh release create v{{app_version}} {{release_apk}} --title "Macro Tracker {{app_version}}" --generate-notes; fi
+# Write a version into tauri.conf.json (release builds, local test builds)
+app_set_version version:
+	sed -i.bak -E 's/^([[:space:]]*"version": *")[^"]+(".*)$/\1{{version}}\2/' apps/tauri/tauri.conf.json
+	rm apps/tauri/tauri.conf.json.bak
+	@grep -qF '"version": "{{version}}"' apps/tauri/tauri.conf.json || { echo 'Could not set the version in apps/tauri/tauri.conf.json' >&2; exit 1; }
 
 mac_dmg_dir := "apps/tauri/target/universal-apple-darwin/release/bundle/dmg"
 release_dmg := "apps/tauri/target/macro-tracker-" + app_version + "-universal.dmg"
@@ -130,6 +122,20 @@ app_mac_release_build: _app_icons_present
 	rm -rf {{mac_dmg_dir}}
 	cd apps/tauri && TRACKER_APP_URL= cargo tauri build --target universal-apple-darwin --bundles dmg
 	cp {{mac_dmg_dir}}/*.dmg {{release_dmg}}
+
+# Releases (docs/releases.md). gh would otherwise find the repository
+# from a git checkout, which jj workspaces lack.
+export GH_REPO := env("GH_REPO", "arnold-c/macrotracker")
+
+# The tag goes on local main's commit, which must match main@origin, so
+# the release is built from exactly what was pushed. Publishing starts
+# .github/workflows/release.yml, which builds and attaches every asset.
+
+# Publish release v<version> from the pushed main
+release version:
+	bash packaging/release-version.sh {{version}}
+	@! gh release view v{{version}} >/dev/null 2>&1 || { echo 'v{{version}} already exists' >&2; exit 1; }
+	@main="$(jj log --no-graph -r main -T commit_id)"; pushed="$(jj log --no-graph -r main@origin -T commit_id)"; test "$main" = "$pushed" || { echo 'main differs from main@origin: push it (jj git push) or fetch first' >&2; exit 1; }; gh release create v{{version}} --target "$main" --title "Macro Tracker {{version}}" --generate-notes
 
 # Guide website (site/README.md), served by Cloudflare Workers.
 
