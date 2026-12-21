@@ -26,7 +26,7 @@ Decision: ADR 0011. Setup and build steps: `docs/tauri-app.md`.
 - [ ] First signed release: create and back up the keystore, publish
       v0.1.0, then install it with Obtainium and update it to a second
       release on the phone.
-- [x] macOS releases: `.github/workflows/release-macos.yml` builds the
+- [x] macOS releases: `.github/workflows/release.yml` builds the
       universal ad-hoc-signed `.dmg` and updates the Homebrew cask in
       `arnold-c/homebrew-tap`.
 - [ ] First macOS release: check the workflow run, then

@@ -1,6 +1,6 @@
-# Generated from apps/tauri/homebrew/macro-tracker.rb.in in
-# arnold-c/macrotracker by .github/workflows/release-macos.yml, which
-# fills in the version, checksum and repository. Edit the template.
+# Generated from packaging/homebrew/macro-tracker.rb.in in
+# arnold-c/macrotracker by .github/workflows/release.yml, which fills in
+# the version, checksum and repository. Edit the template.
 cask "macro-tracker" do
   version "@VERSION@"
   sha256 "@SHA256@"

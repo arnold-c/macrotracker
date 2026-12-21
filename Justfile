@@ -107,7 +107,7 @@ export GH_REPO := env("GH_REPO", "arnold-c/macrotracker")
 _app_android_unpublished:
 	@assets="$(gh release view v{{app_version}} --json assets --jq '.assets[].name' 2>&1)" || case "$assets" in *'release not found'*) exit 0 ;; *) echo "$assets" >&2; exit 1 ;; esac; ! printf '%s\n' "$assets" | grep -qxF '{{release_apk_name}}' || { echo 'v{{app_version}} already has an APK; bump version in apps/tauri/tauri.conf.json' >&2; exit 1; }
 
-# Creating the release starts .github/workflows/release-macos.yml, which
+# Creating the release starts .github/workflows/release.yml, which
 # adds the macOS .dmg and updates the Homebrew cask. GitHub creates the
 # tag on the default branch's head, so push first.
 
@@ -119,7 +119,7 @@ mac_dmg_dir := "apps/tauri/target/universal-apple-darwin/release/bundle/dmg"
 release_dmg := "apps/tauri/target/macro-tracker-" + app_version + "-universal.dmg"
 
 # Like the APK, the release .dmg has no built-in server. CI runs this
-# (release-macos.yml); it needs the aarch64- and x86_64-apple-darwin
+# (release.yml); it needs the aarch64- and x86_64-apple-darwin
 # Rust targets.
 
 # Build the universal macOS .dmg for a release

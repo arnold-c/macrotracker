@@ -152,7 +152,7 @@ Rebuild only for changes under `apps/tauri/`.
 
 ### Publish a macOS release
 
-`.github/workflows/release-macos.yml` runs when a GitHub release is
+`.github/workflows/release.yml` runs when a GitHub release is
 published, which `just app_android_release` does (see
 [Publish a release](#publish-a-release)). It:
 
@@ -161,13 +161,13 @@ published, which `just app_android_release` does (see
    the universal `.dmg` with `just app_mac_release_build`, which has no
    built-in server;
 3. attaches `macro-tracker-<version>-universal.dmg` to the release;
-4. fills in `apps/tauri/homebrew/macro-tracker.rb.in` with the version,
+4. fills in `packaging/homebrew/macro-tracker.rb.in` with the version,
    checksum and repository, and commits it to the tap as
    `Casks/macro-tracker.rb`. Prerelease tags (`v1.2.0-beta.1`) skip this
    step.
 
 For a release made another way, run the workflow by hand:
-`gh workflow run release-macos.yml -f tag=v<version>`. If no release
+`gh workflow run release.yml -f tag=v<version>`. If no release
 exists for that tag yet, the workflow creates one.
 
 The tap update needs a `HOMEBREW_TAP_TOKEN` secret in this repository:

@@ -1,4 +1,4 @@
-name: Release macOS
+name: Release
 
 # Builds the universal macOS .dmg for a v<version> release, attaches it
 # to the release and updates the Homebrew cask in the tap
@@ -21,7 +21,7 @@ env:
   RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
 
 concurrency:
-  group: release-macos-${{ inputs.tag || github.event.release.tag_name }}
+  group: release-${{ inputs.tag || github.event.release.tag_name }}
   cancel-in-progress: false
 
 jobs:
@@ -121,7 +121,7 @@ jobs:
           sed -e "s/@VERSION@/${VERSION}/g" \
               -e "s/@SHA256@/${SHA256}/g" \
               -e "s|@REPO@|${GITHUB_REPOSITORY}|g" \
-              apps/tauri/homebrew/macro-tracker.rb.in > macro-tracker.rb
+              packaging/homebrew/macro-tracker.rb.in > macro-tracker.rb
           ruby -c macro-tracker.rb
           cat macro-tracker.rb
 
