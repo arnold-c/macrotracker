@@ -27,11 +27,13 @@ fn parse_hosts(raw: &str) -> Vec<String> {
         .collect()
 }
 
-fn private_allowed(host: &str) -> bool {
-    let host = normalize_host(host);
-    PRIVATE_HOSTS
-        .get()
-        .is_some_and(|hosts| hosts.contains(&host))
+/// Hosts allowlisted by the server operator's environment.
+pub(crate) fn environment_hosts() -> &'static [String] {
+    PRIVATE_HOSTS.get().map(Vec::as_slice).unwrap_or_default()
+}
+
+pub(crate) fn host_allowed(host: &str, allowed: &[String]) -> bool {
+    allowed.contains(&normalize_host(host))
 }
 
 /// HTTPS without credentials, query or fragment. The trailing slash lets API
@@ -65,11 +67,17 @@ pub(crate) trait Api {
 pub(crate) struct Client {
     base: Url,
     token: String,
+    /// Whether the base host may resolve to private addresses.
+    allow_private: bool,
 }
 
 impl Client {
-    pub(crate) fn new(base: Url, token: String) -> Self {
-        Self { base, token }
+    pub(crate) fn new(base: Url, token: String, allow_private: bool) -> Self {
+        Self {
+            base,
+            token,
+            allow_private,
+        }
     }
 }
 
@@ -81,7 +89,7 @@ impl Api for Client {
         }
         let host = url.host_str().ok_or(Error::InvalidUrl)?;
         let port = url.port_or_known_default().ok_or(Error::InvalidUrl)?;
-        let addresses = outbound::resolve(host, port, private_allowed(host))
+        let addresses = outbound::resolve(host, port, self.allow_private)
             .await
             .map_err(|status| match status {
                 StatusCode::BAD_REQUEST => Error::PrivateHost,
@@ -155,5 +163,8 @@ mod tests {
             parse_hosts(" Tandoor.LAN. ,, recipes.home "),
             ["tandoor.lan", "recipes.home"]
         );
+        let allowed = parse_hosts("tandoor.lan");
+        assert!(host_allowed("Tandoor.LAN.", &allowed));
+        assert!(!host_allowed("evil.tandoor.lan", &allowed));
     }
 }

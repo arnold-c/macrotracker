@@ -220,7 +220,7 @@ async fn connect(state: Owner, Json(input): Json<ConnectionInput>) -> Result<Jso
             .and_then(|saved| token::open(&user, &saved.sealed_token))
             .ok_or(Error::InvalidToken)?,
     };
-    verify(&Client::new(base.clone(), secret.clone())).await?;
+    verify(&new_client(base.clone(), secret.clone())).await?;
     let sealed = token::seal(&user, &secret).ok_or(Error::Unavailable)?;
     let base_url = base.to_string();
     state
@@ -237,6 +237,14 @@ async fn disconnect(state: Owner) -> Result<StatusCode, Error> {
     Ok(crate::request_context::no_content_or_not_found(found)?)
 }
 
+/// A client for `base`, allowed private addresses only for allowlisted hosts.
+fn new_client(base: Url, secret: String) -> Client {
+    let allow_private = base
+        .host_str()
+        .is_some_and(|host| client::host_allowed(host, client::environment_hosts()));
+    Client::new(base, secret, allow_private)
+}
+
 /// The signed-in user's client and base URL.
 async fn client_for(state: Owner) -> Result<(Client, Url), Error> {
     let saved = saved_connection(state.clone())
@@ -248,7 +256,7 @@ async fn client_for(state: Owner) -> Result<(Client, Url), Error> {
         Error::Unavailable
     })?;
     let base = client::base_url(&saved.base_url)?;
-    Ok((Client::new(base.clone(), secret), base))
+    Ok((new_client(base.clone(), secret), base))
 }
 
 /// A positive recipe ID, or a `/recipe/<id>` link (including Tandoor 1's
