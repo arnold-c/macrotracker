@@ -93,9 +93,53 @@ Rebuild only for changes under `apps/tauri/` or a new
 
 ## Android
 
-1. On the phone, install Tailscale and sign in to your tailnet. Enable
-   **Developer options → USB debugging** and connect it by USB
-   (`adb devices` should list it).
+There are two ways to get the app onto a phone:
+
+- **Obtainium** (below): install published releases and get updates on
+  the phone, with no build tools, USB cable or `just` recipes. Use this
+  for everyday installs and for other people's phones.
+- **`just` recipes**: build a debug APK on the Mac and install it over
+  USB. Use this while changing the app.
+
+Either way, install Tailscale on the phone and sign in to your tailnet
+first, since the app only opens your server.
+
+### Install with Obtainium
+
+[Obtainium](https://github.com/ImranR98/Obtainium) installs Android apps
+from their GitHub releases and checks those releases for updates. It
+replaces `just app_android_build` and `just app_android_install` on a
+phone that only needs to run the app.
+
+1. Install Obtainium from its GitHub releases or F-Droid.
+2. The repository is private, so Obtainium needs a GitHub token that can
+   read it. Create a fine-grained personal access token on GitHub with
+   access to `arnold-c/macrotracker` only and **Contents: Read-only**
+   permission. In Obtainium, open **Settings → Source-specific →
+   GitHub** and paste it into **GitHub Personal Access Token**. (Older
+   Obtainium versions expect `username:token` there.) People without
+   read access to the repository cannot install the app this way.
+3. Tap **Add App**, enter `https://github.com/arnold-c/macrotracker`
+   and tap **Add**. Obtainium shows the latest release; tap **Install**
+   and allow installs from Obtainium when Android asks.
+4. Obtainium checks for new releases in the background and notifies
+   you when one is available. To check by hand, pull down on its app list.
+
+The release APK is signed with the release key, and a debug build from
+the `just` recipes is signed with a debug key. Android will not replace
+an app with one signed by a different key, so uninstall a debug build
+before installing a release, and the other way round. Uninstalling
+signs you out.
+
+Every release opens the server given by `TRACKER_APP_URL` when it was
+built (see [Choose the server](#choose-the-server)). Anyone who
+installs it needs an account on that server and access to it over
+your tailnet.
+
+### Build and install with `just`
+
+1. Enable **Developer options → USB debugging** on the phone and connect
+   it by USB (`adb devices` should list it).
 2. Build and install:
 
    ```sh
@@ -111,7 +155,60 @@ Rebuild only for changes under `apps/tauri/` or a new
 The APK is debug-signed, which is fine for sideloading onto your own
 phone. Each machine has its own debug key, so an APK built on another Mac
 cannot update this install without uninstalling first (which signs you
-out). A release signing key is a later step in `plan-tauri.md`.
+out). For installs that keep updating, publish a release and use
+Obtainium.
+
+### Publish a release
+
+Publishing a release builds a signed APK and attaches it to a GitHub
+release, which Obtainium then offers as an update. Do this on the Mac,
+with the Android setup above in place.
+
+Once, create the release signing key:
+
+```sh
+just app_android_keystore
+```
+
+This writes a PKCS12 keystore to `~/.android/macrotracker-release.jks`
+and asks for its password. Set `TRACKER_ANDROID_KEYSTORE` to an absolute
+path to keep it elsewhere, and `TRACKER_ANDROID_KEY_ALIAS` to use an alias
+other than `macrotracker`. **Back up the keystore and its password.**
+Android only installs an update signed with the same key, so if the key
+is lost, every phone has to uninstall the app and install it again.
+
+For each release:
+
+1. Bump `version` in `apps/tauri/tauri.conf.json`. Tauri derives
+   Android's `versionCode` from it, Android rejects an update whose code
+   is not higher, and the release tag is `v<version>`.
+2. Push the change. GitHub creates the tag on the default branch's
+   head.
+3. Build and publish with the keystore password in
+   `TRACKER_ANDROID_KEYSTORE_PASSWORD`:
+
+   ```sh
+   TRACKER_ANDROID_KEYSTORE_PASSWORD=... just app_android_release
+   ```
+
+   To keep the password out of your shell history, store it in Proton
+   Pass and put a `pass://` reference to it in `.env/android.env`, as
+   for the server, then run
+   `pass-cli run --env-file .env/android.env -- just app_android_release`.
+
+`app_android_release` stops before building if `v<version>` is already
+released or the keystore or password is missing. It builds an arm64
+release APK, copies it to
+`gen/android/app/build/outputs/apk/universal/release/macro-tracker-<version>.apk`
+and runs `gh release create` with notes generated from the commits.
+`just app_android_release_build` builds the signed APK without
+publishing it.
+
+Signing is configured by `apps/tauri/android/signing.gradle`, which
+`just` copies into `gen/android/app/` and applies from its
+`build.gradle.kts`. It signs release builds only when both
+`TRACKER_ANDROID_KEYSTORE` and `TRACKER_ANDROID_KEYSTORE_PASSWORD` are
+set, and does not change debug builds.
 
 An emulator cannot reach the Mac's loopback server and Android blocks
 plain HTTP, so use the HTTPS server for emulator and phone testing.
@@ -121,8 +218,7 @@ WebView leaves the status bar out of `env(safe-area-inset-top)`. The
 app's own `MainActivity` (`apps/tauri/android/MainActivity.kt`) passes
 the real height to the page as the `--safe-top` CSS variable, which
 `web/src/app.css` uses for the page's top padding and sticky bars.
-`just app_android_init` and `just app_android_build` copy it over the
-generated activity.
+The Android `just` recipes copy it over the generated activity.
 
 ## Bundle identifier
 
@@ -145,7 +241,14 @@ and `apps/tauri/target/` are ignored. Commit `apps/tauri/Cargo.lock`
 after the first build.
 
 `cargo tauri android init` overwrites `gen/android/`, so changes to the
-Android project live outside it and `just` copies them in: so far only
-`apps/tauri/android/MainActivity.kt`. It is Tauri's template plus the
-status bar inset; if a Tauri upgrade changes the template, carry those
-changes into it.
+Android project live outside it and `just` copies them in:
+
+- `apps/tauri/android/MainActivity.kt` is Tauri's template plus the
+  status bar inset; if a Tauri upgrade changes the template, carry those
+  changes into it.
+- `apps/tauri/android/signing.gradle` is copied to `gen/android/app/`,
+  and a line applying it is added to the end of
+  `gen/android/app/build.gradle.kts` if that file does not already
+  apply it.
+
+The release keystore is kept outside the repository.

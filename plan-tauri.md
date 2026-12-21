@@ -19,8 +19,13 @@ Decision: ADR 0011. Setup and build steps: `docs/tauri-app.md`.
       button and the camera permission prompt.
 - [x] `android init` output stays uncommitted; changes live in
       `apps/tauri/android/` and `just` copies them in (so far the
-      `MainActivity` that passes the status bar height as `--safe-top`).
-- [ ] Release signing key (debug-signed APKs are fine for sideloading).
+      `MainActivity` that passes the status bar height as `--safe-top`,
+      and release signing).
+- [x] Release signing and GitHub releases for Obtainium:
+      `just app_android_keystore` and `just app_android_release`.
+- [ ] First signed release: create and back up the keystore, publish
+      v0.1.0, then install it with Obtainium and update it to a second
+      release on the phone.
 
 ## Stage 2 – shell polish
 
