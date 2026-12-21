@@ -171,6 +171,53 @@ export function attentionLinks(links: TandoorLinked[]): TandoorLinked[] {
     .sort((a, b) => order[a.state] - order[b.state]);
 }
 
+/** A Tandoor recipe queued by bulk import, waiting for review. */
+export interface QueuedImport {
+  tandoor_id: number;
+  name: string;
+}
+
+export interface ImportQueue {
+  queued: QueuedImport[];
+  skipped: number;
+  /** Set by a bulk import: recipes listed in Tandoor, and whether all were. */
+  found?: number;
+  complete?: boolean;
+}
+
+export function tandoorImports(): Promise<ImportQueue> {
+  return api<ImportQueue>('/tandoor/imports');
+}
+
+/** Queue every Tandoor recipe not yet in the Library; nothing is saved. */
+export function bulkImportTandoor(): Promise<ImportQueue> {
+  return api<ImportQueue>('/tandoor/bulk-import', { method: 'POST' });
+}
+
+export function skipTandoorImport(tandoorId: number): Promise<void> {
+  return api<void>(`/tandoor/imports/${tandoorId}/skip`, { method: 'POST' });
+}
+
+export function requeueSkippedImports(): Promise<ImportQueue> {
+  return api<ImportQueue>('/tandoor/imports/requeue', { method: 'POST' });
+}
+
+/** Opens Create recipe and starts the import review for a queued recipe. */
+export function queuedImportLink(tandoorId: number): string {
+  return `/recipe?tandoorImport=${tandoorId}`;
+}
+
+export function bulkImportMessage(queue: ImportQueue): string {
+  const count = queue.queued.length;
+  return [
+    `Found ${queue.found ?? 0} recipes in Tandoor${queue.complete === false ? ' (only the first 5000 were listed)' : ''}.`,
+    `${count} ${count === 1 ? 'is' : 'are'} waiting for review in Library → Recipes; recipes already in your Library are not queued.`,
+    queue.skipped ? `${queue.skipped} skipped.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 /** Host names allowed to resolve to private addresses (administrators). */
 export interface PrivateHosts {
   hosts: string[];

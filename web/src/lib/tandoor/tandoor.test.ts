@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   attentionLinks,
+  bulkImportMessage,
   connectionInput,
   hostList,
   reviewLink,
@@ -45,6 +46,18 @@ it('lists changed then removed links, omitting current ones', () => {
       link('stew', 'changed'),
     ]).map((l) => l.food_id),
   ).toEqual(['stew', 'gone']);
+});
+
+it('reports what a bulk import queued', () => {
+  const queued = [{ tandoor_id: 1, name: 'Soup' }];
+  expect(
+    bulkImportMessage({ queued, skipped: 2, found: 5, complete: true }),
+  ).toBe(
+    'Found 5 recipes in Tandoor. 1 is waiting for review in Library → Recipes; recipes already in your Library are not queued. 2 skipped.',
+  );
+  expect(
+    bulkImportMessage({ queued: [], skipped: 0, found: 5000, complete: false }),
+  ).toContain('only the first 5000');
 });
 
 it('splits private hosts on lines, commas and spaces', () => {

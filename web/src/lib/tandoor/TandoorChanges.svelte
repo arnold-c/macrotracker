@@ -6,15 +6,22 @@
     checkTandoor,
     dismissTandoorUpdate,
     pullTandoor,
+    queuedImportLink,
     reviewLink,
+    skipTandoorImport,
+    tandoorImports,
     tandoorLinks,
     tandoorStatus,
+    type QueuedImport,
     type TandoorLinked,
     type TandoorStatus,
   } from './tandoor';
 
   let status = $state<TandoorStatus | null>(null);
   let links = $state<TandoorLinked[]>([]);
+  let queued = $state<QueuedImport[]>([]);
+  /** Long queues are reviewed from the top; the rest are counted. */
+  const shownQueue = 50;
   let selected = $state<string[]>([]);
   let reviseHistory = $state(false);
   let busy = $state(false);
@@ -27,7 +34,19 @@
 
   async function load() {
     status = await tandoorStatus();
-    if (status.connected) links = await tandoorLinks();
+    if (!status.connected) return;
+    [links, queued] = await Promise.all([
+      tandoorLinks(),
+      tandoorImports().then((queue) => queue.queued),
+    ]);
+  }
+
+  function skip(item: QueuedImport) {
+    void run(async () => {
+      await skipTandoorImport(item.tandoor_id);
+      queued = queued.filter((q) => q.tandoor_id !== item.tandoor_id);
+      return `Skipped ${item.name}. Requeue skipped recipes in Settings → Tandoor.`;
+    });
   }
 
   onMount(() => {
@@ -83,11 +102,15 @@
   }
 </script>
 
-{#if status?.connected && links.length}
-  <details class="card tandoor-changes" open={attention.length > 0}>
+{#if status?.connected && (links.length || queued.length)}
+  <details
+    class="card tandoor-changes"
+    open={attention.length > 0 || queued.length > 0}
+  >
     <summary>
       Tandoor: {links.length} linked
       {links.length === 1 ? 'recipe' : 'recipes'}
+      {#if queued.length} · {queued.length} to import{/if}
       {#if changed.length} · {changed.length} changed{/if}
       {#if pending.length} · {pending.length} awaiting review{/if}
       {#if removed.length} · {removed.length} removed{/if}
@@ -101,6 +124,33 @@
     {#if status.check_error}<p class="error" role="alert">
         {status.check_error}
       </p>{/if}
+    {#if queued.length}
+      <h3>To import from Tandoor</h3>
+      <p>
+        Review opens the usual import review with Tandoor's current version.
+        Nothing is saved until you save it.
+      </p>
+      <ul>
+        {#each queued.slice(0, shownQueue) as item (item.tandoor_id)}<li>
+            {item.name}
+            <EditDeleteAction
+              kind="edit"
+              label="Review"
+              ariaLabel={`Review the Tandoor recipe ${item.name}`}
+              href={queuedImportLink(item.tandoor_id)}
+            />
+            <button
+              type="button"
+              class="quiet"
+              disabled={busy}
+              onclick={() => skip(item)}>Skip</button
+            >
+          </li>{/each}
+      </ul>
+      {#if queued.length > shownQueue}<p>
+          and {queued.length - shownQueue} more.
+        </p>{/if}
+    {/if}
     {#if changed.length}
       <h3>Changed in Tandoor</h3>
       <p>

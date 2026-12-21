@@ -64,6 +64,20 @@ search your Tandoor and pick a result. No AI is used.
 - The recipe is saved only when you submit the review, with its Tandoor link.
   A Tandoor recipe that is already in your Library is not imported twice.
 
+### Importing everything
+
+Settings → Tandoor → **Import all from Tandoor** lists your Tandoor recipes
+and queues those not yet in your Library. It saves nothing. Library →
+Recipes then shows them under **To import from Tandoor** in the Tandoor card:
+
+- **Review** opens Create recipe with that recipe's current Tandoor version in
+  the usual import review. Saving it links it and removes it from the queue.
+- **Skip** hides it. Running Import all again keeps skipped recipes hidden;
+  **Requeue skipped** in Settings → Tandoor brings them back.
+- Running Import all again adds new Tandoor recipes and drops queued ones
+  that were deleted in Tandoor. Up to 5000 recipes are listed per run.
+- Disconnecting Tandoor clears the queue.
+
 ## Changes in Tandoor
 
 Library → Recipes shows a Tandoor panel when you have imported recipes. Daily
@@ -97,3 +111,4 @@ To update recipes:
   shared recipe is an ordinary recipe; re-importing it from Tandoor creates a
   new linked recipe.
 - The daily check interval is fixed.
+- Resetting personal data keeps the Tandoor connection and its import queue.

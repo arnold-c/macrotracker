@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import EditDeleteAction from '../ui/EditDeleteAction.svelte';
+  import TandoorBulkImport from './TandoorBulkImport.svelte';
   import {
     connectTandoor,
     connectionInput,
@@ -147,6 +148,7 @@
         Checks only warn in Library → Recipes. Your recipes and diary are never
         changed automatically.
       </p>
+      <TandoorBulkImport />
       {#if status.check_error}<p class="error" role="alert">
           Last check failed: {status.check_error}
         </p>{/if}

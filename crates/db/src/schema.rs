@@ -448,6 +448,18 @@ CREATE TABLE tandoor_updates (
 -- addresses for Tandoor connections (ADR 0012).
 CREATE TABLE tandoor_private_hosts (host TEXT PRIMARY KEY) WITHOUT ROWID;
 "#,
+    r#"
+-- Tandoor recipes queued by bulk import for one-by-one review. Nothing is
+-- saved to the Library until a queued recipe is reviewed and saved.
+CREATE TABLE tandoor_imports (
+  user_id TEXT NOT NULL REFERENCES tandoor_connections(user_id) ON DELETE CASCADE,
+  tandoor_id INTEGER NOT NULL CHECK (tandoor_id > 0),
+  name TEXT NOT NULL,
+  skipped INTEGER NOT NULL DEFAULT 0 CHECK (skipped IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (user_id, tandoor_id)
+) WITHOUT ROWID;
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.

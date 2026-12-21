@@ -435,6 +435,9 @@ struct SearchRequest {
 #[derive(Deserialize)]
 struct Page {
     results: Vec<Summary>,
+    /// The next page's URL; absent or null on the last page.
+    #[serde(default)]
+    next: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -479,6 +482,104 @@ async fn search_with(
                 .collect::<tracker_db::rusqlite::Result<Vec<_>>>()
         })
         .await?)
+}
+
+/// Pages of 100 listed; larger libraries are queued in part, without
+/// dropping queued entries that were not reached.
+const MAX_PAGES: usize = 50;
+
+/// Every Tandoor recipe's ID and name, and whether the listing is complete.
+async fn list_all(api: &impl Api) -> Result<(Vec<(i64, String)>, bool), Error> {
+    let mut found = Vec::new();
+    for page in 1..=MAX_PAGES {
+        let listed: Page = serde_json::from_value(
+            api.get(&format!("api/recipe/?page_size=100&page={page}"))
+                .await?,
+        )
+        .map_err(|_| Error::InvalidResponse)?;
+        let last = listed.results.is_empty() || listed.next.is_none_or(|next| next.is_null());
+        found.extend(
+            listed
+                .results
+                .into_iter()
+                .filter(|summary| summary.id > 0)
+                .map(|summary| (summary.id, summary.name.trim().chars().take(200).collect())),
+        );
+        if last {
+            return Ok((found, true));
+        }
+    }
+    Ok((found, false))
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+struct ImportQueue {
+    queued: Vec<store::QueuedImport>,
+    skipped: i64,
+    /// Set by a bulk import: recipes listed in Tandoor, and whether all were.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    found: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    complete: Option<bool>,
+}
+
+fn import_queue(
+    conn: &tracker_db::rusqlite::Connection,
+    user: &str,
+) -> tracker_db::rusqlite::Result<ImportQueue> {
+    Ok(ImportQueue {
+        queued: store::queued_imports(conn, user)?,
+        skipped: store::skipped_imports(conn, user)?,
+        found: None,
+        complete: None,
+    })
+}
+
+/// Queue every Tandoor recipe not yet in the Library for one-by-one review.
+/// Nothing is fetched in detail or saved until each recipe is reviewed.
+async fn bulk_import_with(state: Owner, api: &impl Api) -> Result<ImportQueue, Error> {
+    let (found, complete) = list_all(api).await?;
+    let listed = found.len();
+    Ok(state
+        .db(move |conn, user| {
+            store::queue_imports(conn, user, &found, complete)?;
+            Ok(ImportQueue {
+                found: Some(listed),
+                complete: Some(complete),
+                ..import_queue(conn, user)?
+            })
+        })
+        .await?)
+}
+
+async fn bulk_import(state: Owner) -> Result<Json<ImportQueue>, Error> {
+    let (client, _) = client_for(state.clone()).await?;
+    Ok(Json(bulk_import_with(state, &client).await?))
+}
+
+async fn imports(state: Owner) -> Result<Json<ImportQueue>, Error> {
+    Ok(Json(state.db(|conn, user| import_queue(conn, user)).await?))
+}
+
+async fn skip_import(
+    state: Owner,
+    axum::extract::Path(tandoor_id): axum::extract::Path<i64>,
+) -> Result<StatusCode, Error> {
+    let found = state
+        .db(move |conn, user| store::skip_import(conn, user, tandoor_id))
+        .await?;
+    Ok(crate::request_context::no_content_or_not_found(found)?)
+}
+
+async fn requeue_skipped(state: Owner) -> Result<Json<ImportQueue>, Error> {
+    Ok(Json(
+        state
+            .db(|conn, user| {
+                store::requeue_skipped(conn, user)?;
+                import_queue(conn, user)
+            })
+            .await?,
+    ))
 }
 
 async fn search(
@@ -529,6 +630,13 @@ pub(crate) fn route() -> Router<AppState> {
         .route("/api/v1/tandoor/links", get(links))
         .route("/api/v1/tandoor/check", post(check_now))
         .route("/api/v1/tandoor/pull", post(pull))
+        .route("/api/v1/tandoor/bulk-import", post(bulk_import))
+        .route("/api/v1/tandoor/imports", get(imports))
+        .route("/api/v1/tandoor/imports/requeue", post(requeue_skipped))
+        .route(
+            "/api/v1/tandoor/imports/{tandoor_id}/skip",
+            post(skip_import),
+        )
         .route(
             "/api/v1/admin/tandoor/private-hosts",
             get(private_hosts).put(set_private_hosts),
@@ -893,6 +1001,49 @@ mod tests {
             client_for(owner(database)).await.err(),
             Some(Error::TokenUnreadable)
         );
+    }
+
+    #[tokio::test]
+    async fn bulk_import_queues_every_page_except_linked_recipes() {
+        let (_dir, database, conn) = crate::fixtures::database(&["user"]);
+        store::save_connection(&conn, "user", "https://r.example/", "sealed", false).unwrap();
+        conn.execute(
+            "INSERT INTO foods(id,source,name,user_id) VALUES ('soup','recipe','Soup','user')",
+            [],
+        )
+        .unwrap();
+        store::link(&conn, "user", "soup", 42, &"a".repeat(64)).unwrap();
+        let api = Recorded(vec![
+            (
+                "api/recipe/?page_size=100&page=1",
+                Ok(
+                    serde_json::json!({"count": 3, "next": "https://r.example/api/recipe/?page=2",
+                    "results": [{"id": 42, "name": "Carrot soup"}, {"id": 43, "name": "Stew"}]}),
+                ),
+            ),
+            (
+                "api/recipe/?page_size=100&page=2",
+                Ok(serde_json::json!({"count": 3, "next": null,
+                    "results": [{"id": 44, "name": " Bread "}]})),
+            ),
+        ]);
+        let queue = bulk_import_with(owner(database), &api).await.unwrap();
+        assert_eq!(queue.found, Some(3));
+        assert_eq!(queue.complete, Some(true));
+        assert_eq!(
+            queue.queued,
+            [
+                store::QueuedImport {
+                    tandoor_id: 44,
+                    name: "Bread".into()
+                },
+                store::QueuedImport {
+                    tandoor_id: 43,
+                    name: "Stew".into()
+                },
+            ]
+        );
+        assert_eq!(queue.skipped, 0);
     }
 
     #[tokio::test]

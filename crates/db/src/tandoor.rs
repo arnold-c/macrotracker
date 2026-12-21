@@ -296,17 +296,133 @@ pub fn link(
            AND food_id IN (SELECT id FROM foods WHERE deleted_at IS NOT NULL)",
         params![user_id, tandoor_id],
     )?;
-    Ok(conn.execute(
+    let linked = conn.execute(
         "INSERT INTO tandoor_links(food_id,user_id,tandoor_id,fingerprint)
          SELECT ?1,?2,?3,?4 WHERE EXISTS(SELECT 1 FROM foods WHERE id=?1 AND user_id=?2
            AND source='recipe' AND deleted_at IS NULL)",
         params![food_id, user_id, tandoor_id, fingerprint],
+    )? > 0;
+    if linked {
+        conn.execute(
+            "DELETE FROM tandoor_imports WHERE user_id=?1 AND tandoor_id=?2",
+            params![user_id, tandoor_id],
+        )?;
+    }
+    Ok(linked)
+}
+
+/// A Tandoor recipe waiting for review after a bulk import.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct QueuedImport {
+    pub tandoor_id: i64,
+    pub name: String,
+}
+
+/// Queue every listed Tandoor recipe that is not already a live Library
+/// recipe, keeping earlier skip choices. When the listing is complete,
+/// unskipped entries that Tandoor no longer has are dropped.
+pub fn queue_imports(
+    conn: &mut Connection,
+    user_id: &str,
+    found: &[(i64, String)],
+    complete: bool,
+) -> Result<()> {
+    let tx = conn.transaction()?;
+    for (tandoor_id, name) in found {
+        tx.execute(
+            "INSERT INTO tandoor_imports(user_id,tandoor_id,name)
+             SELECT ?1,?2,?3 WHERE NOT EXISTS(
+               SELECT 1 FROM tandoor_links l JOIN foods f ON f.id=l.food_id
+               WHERE l.user_id=?1 AND l.tandoor_id=?2 AND f.deleted_at IS NULL)
+             ON CONFLICT(user_id,tandoor_id) DO UPDATE SET name=excluded.name",
+            params![user_id, tandoor_id, name],
+        )?;
+    }
+    if complete {
+        let ids = serde_json::to_string(&found.iter().map(|(id, _)| id).collect::<Vec<_>>())
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        tx.execute(
+            "DELETE FROM tandoor_imports WHERE user_id=?1 AND skipped=0
+               AND tandoor_id NOT IN (SELECT value FROM json_each(?2))",
+            params![user_id, ids],
+        )?;
+    }
+    tx.commit()
+}
+
+/// Queued recipes to review, excluding skipped ones.
+pub fn queued_imports(conn: &Connection, user_id: &str) -> Result<Vec<QueuedImport>> {
+    conn.prepare(
+        "SELECT tandoor_id,name FROM tandoor_imports WHERE user_id=?1 AND skipped=0
+         ORDER BY name COLLATE NOCASE, tandoor_id",
+    )?
+    .query_map([user_id], |row| {
+        Ok(QueuedImport {
+            tandoor_id: row.get(0)?,
+            name: row.get(1)?,
+        })
+    })?
+    .collect()
+}
+
+pub fn skipped_imports(conn: &Connection, user_id: &str) -> Result<i64> {
+    conn.query_row(
+        "SELECT count(*) FROM tandoor_imports WHERE user_id=?1 AND skipped=1",
+        [user_id],
+        |row| row.get(0),
+    )
+}
+
+pub fn skip_import(conn: &Connection, user_id: &str, tandoor_id: i64) -> Result<bool> {
+    Ok(conn.execute(
+        "UPDATE tandoor_imports SET skipped=1 WHERE user_id=?1 AND tandoor_id=?2",
+        params![user_id, tandoor_id],
     )? > 0)
+}
+
+pub fn requeue_skipped(conn: &Connection, user_id: &str) -> Result<usize> {
+    conn.execute(
+        "UPDATE tandoor_imports SET skipped=0 WHERE user_id=?1 AND skipped=1",
+        [user_id],
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bulk_queue_skips_linked_recipes_keeps_skips_and_clears_on_linking() {
+        let mut conn = crate::test_support::memory(&["a"]);
+        save_connection(&conn, "a", "https://r.example/", "sealed", false).unwrap();
+        recipe(&conn, "soup", "a");
+        link(&conn, "a", "soup", 1, "f").unwrap();
+        let found = |ids: &[i64]| -> Vec<(i64, String)> {
+            ids.iter().map(|id| (*id, format!("Recipe {id}"))).collect()
+        };
+        queue_imports(&mut conn, "a", &found(&[1, 2, 3, 4]), true).unwrap();
+        let ids = |conn: &Connection| -> Vec<i64> {
+            queued_imports(conn, "a")
+                .unwrap()
+                .iter()
+                .map(|q| q.tandoor_id)
+                .collect()
+        };
+        assert_eq!(ids(&conn), [2, 3, 4]);
+        assert!(skip_import(&conn, "a", 3).unwrap());
+        queue_imports(&mut conn, "a", &found(&[2, 3]), true).unwrap();
+        assert_eq!(ids(&conn), [2]);
+        assert_eq!(skipped_imports(&conn, "a").unwrap(), 1);
+        queue_imports(&mut conn, "a", &found(&[5]), false).unwrap();
+        assert_eq!(ids(&conn), [2, 5]);
+        recipe(&conn, "stew", "a");
+        link(&conn, "a", "stew", 2, "f").unwrap();
+        assert_eq!(ids(&conn), [5]);
+        assert_eq!(requeue_skipped(&conn, "a").unwrap(), 1);
+        assert_eq!(ids(&conn), [3, 5]);
+        remove_connection(&conn, "a").unwrap();
+        assert!(queued_imports(&conn, "a").unwrap().is_empty());
+    }
 
     #[test]
     fn private_hosts_are_replaced_as_a_set() {

@@ -58,6 +58,18 @@ import (`plan.md` 6b), recipe history revision and Library staging
 - Saving records the Tandoor recipe URL as import source and a
   `tandoor_links` row: recipe, Tandoor ID and accepted fingerprint.
 
+### Bulk import
+
+- Settings → Tandoor → **Import all from Tandoor** lists Tandoor recipes
+  (100 per page, up to 50 pages) and queues those without a live link in
+  `tandoor_imports`, keeping earlier skips and, after a complete listing,
+  dropping unskipped entries Tandoor no longer has. Nothing is fetched in
+  detail or saved.
+- Library → Recipes lists the queue: **Review** opens Create recipe with
+  `?tandoorImport=<id>`, which runs the single-recipe import against the
+  current Tandoor version; linking removes the entry. **Skip** hides it
+  until **Requeue skipped**. The queue belongs to the connection.
+
 ### Change detection
 
 - Fingerprint = SHA-256 of name, servings and ordered ingredients (ID,

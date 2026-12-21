@@ -361,6 +361,8 @@
       } catch {
         error = 'Could not read the selected diary items';
       }
+      const queued = params.get('tandoorImport');
+      if (queued && !ingredients.length) void importFromTandoor(queued);
       return;
     }
     try {
