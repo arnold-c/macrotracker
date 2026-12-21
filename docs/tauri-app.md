@@ -317,5 +317,11 @@ Android project live outside it and `just` copies them in:
   and a line applying it is added to the end of
   `gen/android/app/build.gradle.kts` if that file does not already
   apply it.
+- `apps/tauri/android/barcode-scanner.pro` is copied to
+  `gen/android/app/`, whose `build.gradle.kts` applies every `*.pro`
+  file there to release builds. It keeps the constructors ML Kit needs;
+  without it, R8 removes them and release builds crash on the first
+  camera frame of a native scan. Debug builds aren't minified, so test
+  the native scanner with a release build.
 
 The release keystore is kept outside the repository.
