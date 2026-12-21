@@ -2,8 +2,8 @@
 
 Current ownership map after backend/frontend simplification; initial validation
 figures below are explicitly historical.
-This is a navigation/audit appendix to [the execution plan](../plan-codebase-simplification.md),
-not a new API contract. Paths below have the `/api/v1` prefix. No route is
+It began as an appendix to the completed simplification plan (since removed;
+see the revision history) and is not a new API contract. Paths below have the `/api/v1` prefix. No route is
 approved for removal merely because it has no browser caller.
 
 ## HTTP paths and browser consumers
@@ -201,8 +201,8 @@ and real-device/browser checks remain open. After the formatter sandbox
 update, targeted embedded validation was attempted with
 `cargo test -p tracker-server --features web serves_embedded_web_and_rejects_unknown_api_paths`;
 cold Linux compilation timed out after 600 seconds without running tests.
-This attempt is not a pass. Subsequent default watcher evidence is recorded
-in the simplification plan's second checkpoint.
+This attempt is not a pass. Subsequent default watcher evidence was recorded
+in the (removed) simplification plan's second checkpoint.
 
 Entry points: `main.rs` owns startup/maintenance/launcher only;
 `application.rs` composes feature routes, `application_tests.rs` checks
