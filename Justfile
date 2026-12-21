@@ -99,8 +99,13 @@ app_android_release_build: _app_icons_present _app_android_overlay _app_android_
 	cd apps/tauri && TRACKER_APP_URL= cargo tauri android build --apk --target aarch64
 	cp {{android_apk_dir}}/release/app-universal-release.apk {{release_apk}}
 
+# gh would otherwise find the repository from a git checkout, which jj
+# workspaces lack.
+export GH_REPO := env("GH_REPO", "arnold-c/macrotracker")
+
+# A missing release is fine; any other gh failure stops the recipe.
 _app_android_unpublished:
-	@! gh release view v{{app_version}} --json assets --jq '.assets[].name' 2>/dev/null | grep -qxF '{{release_apk_name}}' || { echo 'v{{app_version}} already has an APK; bump version in apps/tauri/tauri.conf.json' >&2; exit 1; }
+	@assets="$(gh release view v{{app_version}} --json assets --jq '.assets[].name' 2>&1)" || case "$assets" in *'release not found'*) exit 0 ;; *) echo "$assets" >&2; exit 1 ;; esac; ! printf '%s\n' "$assets" | grep -qxF '{{release_apk_name}}' || { echo 'v{{app_version}} already has an APK; bump version in apps/tauri/tauri.conf.json' >&2; exit 1; }
 
 # Creating the release starts .github/workflows/release-macos.yml, which
 # adds the macOS .dmg and updates the Homebrew cask. GitHub creates the
