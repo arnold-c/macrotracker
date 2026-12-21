@@ -32,8 +32,10 @@ import (`plan.md` 6b), recipe history revision and Library staging
   `application/json` responses up to 2 MB, 15 s timeout,
   `Authorization: Bearer <token>`. DNS answers are validated and pinned
   with `outbound`, shared with URL import.
-- Address policy: hosts must resolve to public addresses unless listed in
-  `TRACKER_TANDOOR_PRIVATE_HOSTS`, set by the server operator. This
+- Address policy: hosts must resolve to public addresses unless an
+  administrator lists them in Administration → Tandoor
+  (`tandoor_private_hosts`) or the operator sets
+  `TRACKER_TANDOOR_PRIVATE_HOSTS`. This
   protects the instance's network from its own non-admin users (blind
   internal probing, GET side effects, cloud metadata endpoints); it is not
   a control on administrators, who already run the host.
@@ -105,13 +107,14 @@ import (`plan.md` 6b), recipe history revision and Library staging
       a side-by-side diff against the accepted version.
 - [ ] Optional per-user check interval; per-recipe badges in the main
       Library list.
-- [ ] An Administration page for the private-host allowlist, if an
-      environment variable proves inconvenient.
+- [x] An Administration page for the private-host allowlist; the
+      environment variable remains as a read-only additional source.
 
 ## Resolved decisions
 
-- Address policy: public-only by default plus an operator hostname
-  allowlist (`TRACKER_TANDOOR_PRIVATE_HOSTS`).
+- Address policy: public-only by default plus an administrator hostname
+  allowlist, editable in Administration → Tandoor, merged with
+  `TRACKER_TANDOOR_PRIVATE_HOSTS`.
 - Units: import Tandoor's recorded amount and unit; the tracker's portion
   matching and serving-size lookup do conversions. Tandoor conversions are
   not used.

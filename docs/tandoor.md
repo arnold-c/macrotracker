@@ -10,12 +10,16 @@ Decision: ADR 0012. Plan and remaining work: `plan-tandoor.md`.
   encrypts AI credentials). Tandoor tokens are sealed with a key derived from
   it and bound to each user. Without it, Settings → Tandoor reports that
   connections are unavailable.
-- `TRACKER_TANDOOR_PRIVATE_HOSTS` (optional) is a comma-separated list of host
-  names allowed to resolve to private addresses, e.g.
-  `TRACKER_TANDOOR_PRIVATE_HOSTS=recipes.example.com,tandoor.lan`. By default a
-  Tandoor address must resolve only to public addresses. This keeps ordinary
-  users from using the server to reach other machines on its network; it is
-  not a control on administrators.
+- By default a Tandoor address must resolve only to public addresses. This
+  keeps ordinary users from using the server to reach other machines on its
+  network; it is not a control on administrators. To allow a host that
+  resolves to a private address, add its exact host name (no `https://`,
+  port or path) in **Administration → Tandoor**. Changes apply to the next
+  Tandoor request.
+- `TRACKER_TANDOOR_PRIVATE_HOSTS` (optional) also allows comma-separated host
+  names from the server environment, e.g.
+  `TRACKER_TANDOOR_PRIVATE_HOSTS=recipes.example.com,tandoor.lan`. These are
+  shown read-only in Administration → Tandoor.
 
 Restart the server after changing either variable. Changing
 `TRACKER_AI_VAULT_KEY` makes saved Tandoor tokens unreadable, so users must
@@ -37,8 +41,8 @@ enter their tokens again.
   "redirected" message. Non-standard ports and path prefixes such as
   `https://example.com:8443/tandoor` work.
 - If your Caddy host name resolves to a private address from the tracker's
-  server (split DNS, or both on one LAN), an administrator must add that host
-  name to `TRACKER_TANDOOR_PRIVATE_HOSTS`. If it resolves to your public
+  server (split DNS, or both on one LAN), an administrator must allow that
+  host name in Administration → Tandoor. If it resolves to your public
   address, the router must support hairpin NAT.
 
 ## Importing

@@ -19,7 +19,7 @@ function view(path: string, is_admin: boolean) {
   return render(Settings).body;
 }
 
-it.each(['/admin/ai', '/settings/ai', '/admin/restore', '/admin/accounts'])(
+it.each(['/admin/ai', '/settings/ai', '/admin/restore', '/admin/accounts', '/admin/tandoor'])(
   'does not mount administrative views for an ordinary account: %s', (path) => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
@@ -28,9 +28,18 @@ it.each(['/admin/ai', '/settings/ai', '/admin/restore', '/admin/accounts'])(
     expect(body).not.toContain('aria-label="AI credentials"');
     expect(body).not.toContain('Check backup');
     expect(body).not.toContain('Create account');
+    expect(body).not.toContain('Tandoor on private networks');
     expect(fetch).not.toHaveBeenCalled();
   },
 );
+it('separates personal Tandoor settings from the administrator host list', () => {
+  let body = view('/admin/tandoor', true);
+  expect(body).toContain('Tandoor on private networks');
+  expect(body).not.toContain('aria-label="Tandoor connection"');
+  body = view('/settings/tandoor', true);
+  expect(body).toContain('aria-label="Tandoor connection"');
+  expect(body).not.toContain('Tandoor on private networks');
+});
 it('renders only the selected administrative view', () => {
   let body = view('/admin/ai', true);
   expect(body).toContain('aria-label="AI credentials"');

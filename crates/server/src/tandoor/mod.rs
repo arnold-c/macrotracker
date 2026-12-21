@@ -40,6 +40,7 @@ pub(crate) enum Error {
     NoUpdate,
     InvalidUrl,
     InvalidToken,
+    InvalidHost,
     PrivateHost,
     Unauthorized,
     NotFound,
@@ -59,9 +60,11 @@ impl Error {
             Self::InvalidReference => StatusCode::BAD_REQUEST,
             Self::Unimportable => StatusCode::UNPROCESSABLE_ENTITY,
             Self::NotLinked | Self::NoUpdate => StatusCode::NOT_FOUND,
-            Self::InvalidUrl | Self::InvalidToken | Self::PrivateHost | Self::Unauthorized => {
-                StatusCode::BAD_REQUEST
-            }
+            Self::InvalidUrl
+            | Self::InvalidToken
+            | Self::InvalidHost
+            | Self::PrivateHost
+            | Self::Unauthorized => StatusCode::BAD_REQUEST,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::Redirected | Self::Unreachable | Self::InvalidResponse => StatusCode::BAD_GATEWAY,
             Self::Database(status) => status,
@@ -78,6 +81,9 @@ impl Error {
                 "Enter the HTTPS address of your Tandoor, without login details, a query or a fragment."
             }
             Self::InvalidToken => "Enter a Tandoor API token.",
+            Self::InvalidHost => {
+                "Enter up to 50 host names only, such as recipes.example.com, without https://, a port or a path."
+            }
             Self::NotConnected => "Connect Tandoor in Settings first.",
             Self::TokenUnreadable => {
                 "The saved Tandoor token can no longer be read, usually because the server key changed. Enter it again in Settings → Tandoor."
@@ -94,7 +100,7 @@ impl Error {
             Self::NotLinked => "This recipe is not linked to a Tandoor recipe.",
             Self::NoUpdate => "This Tandoor update is no longer waiting for review.",
             Self::PrivateHost => {
-                "This Tandoor address resolves to a private network. An administrator must add its host name to TRACKER_TANDOOR_PRIVATE_HOSTS."
+                "This Tandoor address resolves to a private network. An administrator must allow its host name in Administration → Tandoor."
             }
             Self::Unauthorized => "Tandoor rejected the API token. Check that it has read access.",
             Self::NotFound => "Tandoor has no such recipe.",
@@ -119,6 +125,7 @@ impl Error {
             Self::NoUpdate => "tandoor_no_update",
             Self::InvalidUrl => "tandoor_invalid_url",
             Self::InvalidToken => "tandoor_invalid_token",
+            Self::InvalidHost => "tandoor_invalid_host",
             Self::PrivateHost => "tandoor_private_host",
             Self::Unauthorized => "tandoor_unauthorized",
             Self::NotFound => "tandoor_not_found",
@@ -220,7 +227,7 @@ async fn connect(state: Owner, Json(input): Json<ConnectionInput>) -> Result<Jso
             .and_then(|saved| token::open(&user, &saved.sealed_token))
             .ok_or(Error::InvalidToken)?,
     };
-    verify(&new_client(base.clone(), secret.clone())).await?;
+    verify(&new_client(state.clone(), base.clone(), secret.clone()).await?).await?;
     let sealed = token::seal(&user, &secret).ok_or(Error::Unavailable)?;
     let base_url = base.to_string();
     state
@@ -237,12 +244,58 @@ async fn disconnect(state: Owner) -> Result<StatusCode, Error> {
     Ok(crate::request_context::no_content_or_not_found(found)?)
 }
 
-/// A client for `base`, allowed private addresses only for allowlisted hosts.
-fn new_client(base: Url, secret: String) -> Client {
-    let allow_private = base
-        .host_str()
-        .is_some_and(|host| client::host_allowed(host, client::environment_hosts()));
-    Client::new(base, secret, allow_private)
+/// A client for `base`, allowed private addresses only for hosts listed by
+/// an administrator or in the server environment.
+async fn new_client(state: Owner, base: Url, secret: String) -> Result<Client, Error> {
+    let stored = state.db(|conn, _| store::private_hosts(conn)).await?;
+    let allow_private = base.host_str().is_some_and(|host| {
+        client::host_allowed(host, client::environment_hosts())
+            || client::host_allowed(host, &stored)
+    });
+    Ok(Client::new(base, secret, allow_private))
+}
+
+#[derive(Serialize)]
+struct PrivateHosts {
+    /// Editable by administrators.
+    hosts: Vec<String>,
+    /// From TRACKER_TANDOOR_PRIVATE_HOSTS; read-only here.
+    environment: Vec<String>,
+}
+
+/// Routes under /api/v1/admin/ require an administrator session.
+async fn private_hosts(state: Owner) -> Result<Json<PrivateHosts>, Error> {
+    Ok(Json(PrivateHosts {
+        hosts: state.db(|conn, _| store::private_hosts(conn)).await?,
+        environment: client::environment_hosts().to_vec(),
+    }))
+}
+
+#[derive(Deserialize)]
+struct PrivateHostsInput {
+    hosts: Vec<String>,
+}
+
+async fn set_private_hosts(
+    state: Owner,
+    Json(input): Json<PrivateHostsInput>,
+) -> Result<Json<PrivateHosts>, Error> {
+    let mut hosts = input
+        .hosts
+        .iter()
+        .filter(|raw| !raw.trim().is_empty())
+        .map(|raw| client::valid_host(raw).ok_or(Error::InvalidHost))
+        .collect::<Result<Vec<_>, _>>()?;
+    hosts.sort();
+    hosts.dedup();
+    if hosts.len() > 50 {
+        return Err(Error::InvalidHost);
+    }
+    state
+        .clone()
+        .db(move |conn, _| store::replace_private_hosts(conn, &hosts))
+        .await?;
+    private_hosts(state).await
 }
 
 /// The signed-in user's client and base URL.
@@ -256,7 +309,7 @@ async fn client_for(state: Owner) -> Result<(Client, Url), Error> {
         Error::Unavailable
     })?;
     let base = client::base_url(&saved.base_url)?;
-    Ok((new_client(base.clone(), secret), base))
+    Ok((new_client(state, base.clone(), secret).await?, base))
 }
 
 /// A positive recipe ID, or a `/recipe/<id>` link (including Tandoor 1's
@@ -476,6 +529,10 @@ pub(crate) fn route() -> Router<AppState> {
         .route("/api/v1/tandoor/links", get(links))
         .route("/api/v1/tandoor/check", post(check_now))
         .route("/api/v1/tandoor/pull", post(pull))
+        .route(
+            "/api/v1/admin/tandoor/private-hosts",
+            get(private_hosts).put(set_private_hosts),
+        )
         .route(
             "/api/v1/tandoor/updates/{id}",
             get(pending_update).delete(dismiss_update),
@@ -836,6 +893,59 @@ mod tests {
             client_for(owner(database)).await.err(),
             Some(Error::TokenUnreadable)
         );
+    }
+
+    #[tokio::test]
+    async fn administrators_replace_the_private_host_list_with_bare_host_names() {
+        let (_dir, database_path, conn) = crate::fixtures::database(&["user"]);
+        let router = crate::request_context::fixture_app(owner(database_path.clone()));
+        let send = |method: &str, body: serde_json::Value| {
+            router.clone().oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri("/api/v1/admin/tandoor/private-hosts")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+        };
+        let response = send(
+            "PUT",
+            serde_json::json!({"hosts": [" Recipes.Example.com ", "", "tandoor.lan", "recipes.example.com"]}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10_000).await.unwrap()).unwrap();
+        assert_eq!(
+            body["hosts"],
+            serde_json::json!(["recipes.example.com", "tandoor.lan"])
+        );
+        assert!(body["environment"].is_array());
+        let response = send(
+            "PUT",
+            serde_json::json!({"hosts": ["https://recipes.example.com"]}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            store::private_hosts(&conn).unwrap(),
+            ["recipes.example.com", "tandoor.lan"]
+        );
+        let allowed = |url: &str| {
+            let owner = owner(database_path.clone());
+            let base = client::base_url(url).unwrap();
+            async move {
+                new_client(owner, base, String::new())
+                    .await
+                    .unwrap()
+                    .allows_private()
+            }
+        };
+        assert!(allowed("https://Tandoor.LAN:8443/tandoor").await);
+        assert!(!allowed("https://other.lan").await);
     }
 
     #[test]

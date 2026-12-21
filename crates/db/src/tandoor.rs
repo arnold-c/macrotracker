@@ -241,6 +241,25 @@ pub fn record_state(
     Ok(())
 }
 
+/// Administrator-allowed private host names, already normalized.
+pub fn private_hosts(conn: &Connection) -> Result<Vec<String>> {
+    conn.prepare("SELECT host FROM tandoor_private_hosts ORDER BY host")?
+        .query_map([], |row| row.get(0))?
+        .collect()
+}
+
+pub fn replace_private_hosts(conn: &mut Connection, hosts: &[String]) -> Result<()> {
+    let tx = conn.transaction()?;
+    tx.execute("DELETE FROM tandoor_private_hosts", [])?;
+    for host in hosts {
+        tx.execute(
+            "INSERT OR IGNORE INTO tandoor_private_hosts(host) VALUES (?1)",
+            [host],
+        )?;
+    }
+    tx.commit()
+}
+
 pub fn remove_connection(conn: &Connection, user_id: &str) -> Result<bool> {
     Ok(conn.execute(
         "DELETE FROM tandoor_connections WHERE user_id=?1",
@@ -288,6 +307,16 @@ pub fn link(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn private_hosts_are_replaced_as_a_set() {
+        let mut conn = crate::test_support::memory(&[]);
+        replace_private_hosts(&mut conn, &["b.lan".into(), "a.lan".into(), "a.lan".into()])
+            .unwrap();
+        assert_eq!(private_hosts(&conn).unwrap(), ["a.lan", "b.lan"]);
+        replace_private_hosts(&mut conn, &[]).unwrap();
+        assert!(private_hosts(&conn).unwrap().is_empty());
+    }
 
     #[test]
     fn connections_are_per_user_and_replacing_clears_check_state() {

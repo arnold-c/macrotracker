@@ -4,6 +4,7 @@
   const tabs = [
     { id: 'ai', label: 'AI' },
     { id: 'accounts', label: 'Accounts' },
+    { id: 'tandoor', label: 'Tandoor' },
     { id: 'restore', label: 'Restore' },
   ];
 </script>

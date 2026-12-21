@@ -36,6 +36,21 @@ pub(crate) fn host_allowed(host: &str, allowed: &[String]) -> bool {
     allowed.contains(&normalize_host(host))
 }
 
+/// A normalized DNS host name or IPv4 address, without scheme, port or path.
+pub(crate) fn valid_host(raw: &str) -> Option<String> {
+    let host = normalize_host(raw);
+    let labels_valid = host.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    });
+    (!host.is_empty() && host.len() <= 253 && labels_valid).then_some(host)
+}
+
 /// HTTPS without credentials, query or fragment. The trailing slash lets API
 /// paths join below a reverse-proxy prefix such as `/tandoor/`.
 pub(crate) fn base_url(raw: &str) -> Result<Url, Error> {
@@ -78,6 +93,11 @@ impl Client {
             token,
             allow_private,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn allows_private(&self) -> bool {
+        self.allow_private
     }
 }
 
@@ -166,5 +186,25 @@ mod tests {
         let allowed = parse_hosts("tandoor.lan");
         assert!(host_allowed("Tandoor.LAN.", &allowed));
         assert!(!host_allowed("evil.tandoor.lan", &allowed));
+    }
+
+    #[test]
+    fn administrator_hosts_are_bare_host_names() {
+        assert_eq!(
+            valid_host(" Recipes.Example.com. ").as_deref(),
+            Some("recipes.example.com")
+        );
+        assert_eq!(valid_host("192.168.1.20").as_deref(), Some("192.168.1.20"));
+        for raw in [
+            "",
+            "https://recipes.example.com",
+            "recipes.example.com:8443",
+            "recipes.example.com/tandoor",
+            "recipes..example.com",
+            "-recipes.example.com",
+            "*.example.com",
+        ] {
+            assert_eq!(valid_host(raw), None, "{raw}");
+        }
     }
 }

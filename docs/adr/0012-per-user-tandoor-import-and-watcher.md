@@ -54,8 +54,10 @@ is no batch-authorized save.
   from `TRACKER_AI_VAULT_KEY` with the user ID as authenticated data, rather
   than written to the AI vault file. Without the key the feature is
   unavailable.
-- The private-host allowlist is the operator-set environment variable
-  `TRACKER_TANDOOR_PRIVATE_HOSTS`, not an Administration page.
+- The private-host allowlist is edited by administrators in
+  Administration → Tandoor and stored as instance data (exact host names).
+  The operator-set `TRACKER_TANDOOR_PRIVATE_HOSTS` is also honoured and shown
+  read-only.
 - Links and pending updates are instance-only for now: they are not in
   personal exports or same-owner backups, and reset removes them with the
   linked recipes. Including them in same-owner backups remains planned.

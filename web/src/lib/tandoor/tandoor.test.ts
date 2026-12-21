@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import {
   attentionLinks,
   connectionInput,
+  hostList,
   reviewLink,
   updateNotice,
   type TandoorLinked,
@@ -44,6 +45,15 @@ it('lists changed then removed links, omitting current ones', () => {
       link('stew', 'changed'),
     ]).map((l) => l.food_id),
   ).toEqual(['stew', 'gone']);
+});
+
+it('splits private hosts on lines, commas and spaces', () => {
+  expect(hostList(' recipes.example.com\n\ntandoor.lan, nas.lan ')).toEqual([
+    'recipes.example.com',
+    'tandoor.lan',
+    'nas.lan',
+  ]);
+  expect(hostList('  ')).toEqual([]);
 });
 
 it('keeps the saved token when the token field is blank', () => {

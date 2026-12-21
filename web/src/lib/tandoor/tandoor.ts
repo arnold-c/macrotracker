@@ -171,6 +171,32 @@ export function attentionLinks(links: TandoorLinked[]): TandoorLinked[] {
     .sort((a, b) => order[a.state] - order[b.state]);
 }
 
+/** Host names allowed to resolve to private addresses (administrators). */
+export interface PrivateHosts {
+  hosts: string[];
+  /** Set by the server operator's environment; read-only here. */
+  environment: string[];
+}
+
+export function privateHosts(): Promise<PrivateHosts> {
+  return api<PrivateHosts>('/admin/tandoor/private-hosts');
+}
+
+export function savePrivateHosts(hosts: string[]): Promise<PrivateHosts> {
+  return api<PrivateHosts>('/admin/tandoor/private-hosts', {
+    method: 'PUT',
+    ...json({ hosts }),
+  });
+}
+
+/** One host per line; commas and spaces also separate hosts. */
+export function hostList(text: string): string[] {
+  return text
+    .split(/[\s,]+/)
+    .map((host) => host.trim())
+    .filter(Boolean);
+}
+
 /** Blank tokens keep the saved one; a new connection needs a token. */
 export function connectionInput(
   baseUrl: string,

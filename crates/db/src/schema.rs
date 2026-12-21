@@ -443,6 +443,11 @@ CREATE TABLE tandoor_updates (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 "#,
+    r#"
+-- Instance-wide host names an administrator allows to resolve to private
+-- addresses for Tandoor connections (ADR 0012).
+CREATE TABLE tandoor_private_hosts (host TEXT PRIMARY KEY) WITHOUT ROWID;
+"#,
 ];
 
 /// Applies every migration newer than the database's `user_version`.
