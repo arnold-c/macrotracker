@@ -51,11 +51,14 @@ android_activity := android_app / "src/main/java/io/github/arnoldc/macrotracker/
 android_apk_dir := android_app / "build/outputs/apk/universal"
 
 # gen/android is generated, so our changes live in apps/tauri/android and
-# are copied in: MainActivity (status bar inset) and release signing.
+# are copied in: MainActivity (status bar inset), release signing and the
+# R8 rules that keep the release barcode scanner working.
 _app_android_overlay:
 	@test -d apps/tauri/gen/android || { echo 'Run just app_android_init first' >&2; exit 1; }
 	cp apps/tauri/android/MainActivity.kt {{android_activity}}
 	cp apps/tauri/android/signing.gradle {{android_app}}/signing.gradle
+	cp apps/tauri/android/barcode-scanner.pro {{android_app}}/barcode-scanner.pro
+	@grep -qF '*.pro' {{android_app}}/build.gradle.kts || { echo 'gen/android/app/build.gradle.kts no longer applies *.pro files; apply barcode-scanner.pro another way' >&2; exit 1; }
 	grep -qF 'apply(from = "signing.gradle")' {{android_app}}/build.gradle.kts || printf '\napply(from = "signing.gradle")\n' >> {{android_app}}/build.gradle.kts
 
 # The shell's Rust code is tiny and the UI comes from the server, so a

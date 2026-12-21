@@ -13,5 +13,24 @@ export async function qrCodeSvg(text: string): Promise<string> {
   }
   const { svg, error } = await writeBarcode(text, { format: 'QRCode' });
   if (error) throw new Error(error);
-  return svg;
+  return scalable(svg);
+}
+
+/** The writer draws QR codes with zint, whose SVG has a pixel width and
+ * height but no viewBox, so CSS can resize the box but not the drawing.
+ * Adds a viewBox matching that size, and drops the XML prolog, which
+ * does not belong inside HTML. */
+export function scalable(svg: string): string {
+  const start = svg.indexOf('<svg');
+  if (start < 0) return svg;
+  const element = svg.slice(start);
+  const open = element.match(/^<svg\b[^>]*>/)?.[0] ?? '';
+  if (/\sviewBox=/.test(open)) return element;
+  const width = open.match(/\swidth="([\d.]+)"/)?.[1];
+  const height = open.match(/\sheight="([\d.]+)"/)?.[1];
+  if (!width || !height) return element;
+  return element.replace(
+    '<svg',
+    `<svg viewBox="0 0 ${width} ${height}"`,
+  );
 }
