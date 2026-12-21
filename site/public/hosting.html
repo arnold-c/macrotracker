@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hosting &amp; devices · Macro Tracker</title>
+    <meta
+      name="description"
+      content="Host Macro Tracker privately with Tailscale and HTTPS, optionally on your own Cloudflare domain, then connect from a laptop and a phone."
+    />
+    <link rel="icon" href="img/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="inner">
+        <a class="brand" href="./"
+          ><span class="brand-mark" aria-hidden="true"></span>Macro Tracker</a
+        >
+        <nav class="site-nav" aria-label="Guide">
+          <a href="./">Overview</a>
+          <a href="features.html">Features</a>
+          <a href="install.html">Install</a>
+          <a href="hosting.html" aria-current="page">Hosting &amp; devices</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <div class="wrap page-hero narrow">
+        <span class="eyebrow">Hosting &amp; devices</span>
+        <h1>Reach your server from a laptop and a phone</h1>
+        <p class="lead">
+          The server only listens on its own machine. To use it elsewhere you
+          need two things: a <strong>private network</strong> joining your
+          devices, and an <strong>HTTPS address</strong>, which phones require
+          before they'll allow the camera, secure sign-in cookies or
+          installing the app. Tailscale handles both.
+        </p>
+      </div>
+
+      <section class="wrap block" id="network">
+        <figure class="stage">
+          <div class="topology">
+            <svg
+              viewBox="0 0 900 360"
+              role="img"
+              aria-label="A laptop and a phone, both running Tailscale, connect through encrypted tunnels to a Mac mini. On the Mac mini, HTTPS on port 443 is handled by tailscale serve or Caddy, which forwards to tracker-server on 127.0.0.1:3000, which stores data in SQLite. A stranger on the internet has no route. Optionally, Cloudflare DNS maps your own domain to the Mac mini's private Tailscale address."
+            >
+              <rect class="tailnet" x="200" y="34" width="462" height="300" rx="28" />
+              <text x="222" y="302" font-size="15" font-weight="700" fill="var(--info)">
+                Your tailnet
+              </text>
+              <text class="soft" x="222" y="320" font-size="12">
+                Encrypted WireGuard tunnels between your own devices
+              </text>
+
+              <!-- DNS lookup (Option B only) -->
+              <path class="dns" d="M110 92 C 160 0, 640 0, 704 92" />
+              <text class="soft" x="430" y="12" font-size="11" text-anchor="middle">
+                Option B: name lookup only, no app traffic goes through Cloudflare
+              </text>
+              <g transform="translate(704 72)">
+                <rect class="box" width="186" height="92" rx="14" />
+                <text x="14" y="24" font-size="13" font-weight="700">Cloudflare DNS</text>
+                <text class="soft" x="14" y="44" font-size="11.5">fitness.example.com</text>
+                <text class="soft" x="14" y="62" font-size="11.5">A → 100.101.102.103</text>
+                <text x="14" y="80" font-size="11.5" fill="var(--ink-soft)">
+                  ☁ DNS only (grey cloud)
+                </text>
+              </g>
+
+              <!-- Laptop -->
+              <g transform="translate(40 96)">
+                <rect class="box" x="10" y="0" width="100" height="64" rx="6" />
+                <rect x="18" y="8" width="84" height="48" rx="2" fill="var(--accent)" opacity="0.18" />
+                <path class="box" d="M0 68 h120 l-8 10 h-104z" />
+                <text x="60" y="100" text-anchor="middle" font-size="13" font-weight="650">
+                  Laptop
+                </text>
+                <text class="soft" x="60" y="116" text-anchor="middle" font-size="11">
+                  Tailscale on
+                </text>
+              </g>
+
+              <!-- Phone -->
+              <g transform="translate(75 222)">
+                <rect class="box" width="50" height="88" rx="10" />
+                <rect x="5" y="10" width="40" height="68" rx="4" fill="var(--accent)" opacity="0.18" />
+                <text x="25" y="106" text-anchor="middle" font-size="13" font-weight="650">
+                  Phone
+                </text>
+                <text class="soft" x="25" y="122" text-anchor="middle" font-size="11">
+                  Tailscale on
+                </text>
+              </g>
+
+              <!-- Tunnels -->
+              <path id="wire-laptop" class="wire" d="M165 130 C 280 130, 330 180, 440 180" />
+              <path id="wire-phone" class="wire" d="M130 262 C 260 262, 320 220, 440 220" />
+
+              <!-- Mac mini -->
+              <rect class="box" x="440" y="104" width="200" height="206" rx="18" />
+              <text x="458" y="128" font-size="13" font-weight="700">Mac mini</text>
+              <text class="soft" x="458" y="144" font-size="11">100.101.102.103</text>
+              <rect x="458" y="156" width="164" height="42" rx="10" fill="var(--surface)" stroke="var(--hairline)" />
+              <text x="470" y="174" font-size="11.5" font-weight="650">HTTPS :443</text>
+              <text class="soft" x="470" y="190" font-size="10.5">tailscale serve or Caddy</text>
+              <rect x="458" y="208" width="164" height="42" rx="10" fill="var(--surface)" stroke="var(--hairline)" />
+              <text x="470" y="226" font-size="11.5" font-weight="650">tracker-server</text>
+              <text class="soft" x="470" y="242" font-size="10.5">127.0.0.1:3000 (loopback)</text>
+              <rect x="458" y="260" width="164" height="38" rx="10" fill="var(--surface)" stroke="var(--hairline)" />
+              <text x="470" y="278" font-size="11.5" font-weight="650">SQLite</text>
+              <text class="soft" x="470" y="292" font-size="10.5">tracker.sqlite</text>
+
+              <!-- Stranger, blocked -->
+              <g transform="translate(790 230)">
+                <circle cx="20" cy="12" r="11" class="box" />
+                <path class="box" d="M0 52 q20 -34 40 0z" />
+                <text x="20" y="72" text-anchor="middle" font-size="12" font-weight="650">
+                  Anyone else
+                </text>
+              </g>
+              <path class="blocked" d="M782 262 L 668 240" />
+              <g transform="translate(712 248)">
+                <circle r="11" fill="var(--danger)" />
+                <path d="M-4 -4 L4 4 M4 -4 L-4 4" stroke="#fff" stroke-width="2.2" stroke-linecap="round" />
+              </g>
+              <text x="726" y="300" font-size="11" fill="var(--danger)" text-anchor="middle">
+                no route into your tailnet
+              </text>
+
+              <!-- Packets -->
+              <circle class="packet" r="5">
+                <animateMotion dur="2.6s" repeatCount="indefinite">
+                  <mpath href="#wire-laptop" />
+                </animateMotion>
+              </circle>
+              <circle class="packet" r="5" opacity="0.6">
+                <animateMotion dur="2.6s" begin="1.3s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear">
+                  <mpath href="#wire-laptop" />
+                </animateMotion>
+              </circle>
+              <circle class="packet" r="5">
+                <animateMotion dur="3s" begin="0.6s" repeatCount="indefinite">
+                  <mpath href="#wire-phone" />
+                </animateMotion>
+              </circle>
+              <circle class="packet" r="5" opacity="0.6">
+                <animateMotion dur="3s" begin="2.1s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear">
+                  <mpath href="#wire-phone" />
+                </animateMotion>
+              </circle>
+              <circle class="packet" r="3.5">
+                <animateMotion dur="1.6s" repeatCount="indefinite" path="M540 198 L540 208" />
+              </circle>
+            </svg>
+          </div>
+          <figcaption>
+            Your devices reach the Mac mini through Tailscale. HTTPS is handled
+            on the Mac mini and the tracker itself listens only on loopback.
+            Anyone outside your tailnet has no route to it.
+          </figcaption>
+        </figure>
+      </section>
+
+      <div class="wrap narrow">
+        <section class="block" id="choose">
+          <h2>Pick an address</h2>
+          <div class="grid">
+            <div class="card">
+              <div class="icon-badge">A</div>
+              <h3>Tailscale address <span class="tag">simplest</span></h3>
+              <p class="muted">
+                <code>https://macmini.tail1234.ts.net</code>. One command and
+                no domain needed. Tailscale gets the HTTPS certificate for you.
+              </p>
+            </div>
+            <div class="card">
+              <div class="icon-badge">B</div>
+              <h3>Your own domain</h3>
+              <p class="muted">
+                <code>https://fitness.example.com</code>. Cloudflare DNS points
+                the name at the Mac mini's private Tailscale address, and Caddy
+                handles HTTPS. Choose this if you want a memorable name.
+              </p>
+            </div>
+          </div>
+          <div class="callout">
+            <strong>Pick one and stick with it</strong>
+            <p>
+              The address you choose goes into
+              <code>TRACKER_AUTH_ORIGIN</code> and into the macOS and Android
+              apps when you build them. Sign-ins and saved logins belong to
+              that address, so changing it later means signing in again and
+              rebuilding the apps.
+            </p>
+          </div>
+        </section>
+
+        <section class="block" id="tailscale">
+          <h2>1 · Put the server on Tailscale</h2>
+          <ol class="steps">
+            <li>
+              <h3>Create a tailnet</h3>
+              <p>
+                Sign up at <a href="https://tailscale.com">tailscale.com</a>
+                (the free personal plan is plenty). In the admin console, open
+                <strong>DNS</strong> and make sure <strong>MagicDNS</strong> and
+                <strong>HTTPS Certificates</strong> are both on.
+              </p>
+            </li>
+            <li>
+              <h3>Install Tailscale on the server</h3>
+              <div class="tabs">
+                <div data-tab="macOS">
+                  <p>
+                    Install the app from
+                    <a href="https://tailscale.com/download/mac">tailscale.com/download</a>
+                    and sign in. To use the <code>tailscale</code> command in
+                    the terminal, choose <em>Settings → Install CLI</em> in the
+                    menu bar app (or call
+                    <code>/Applications/Tailscale.app/Contents/MacOS/Tailscale</code>
+                    directly).
+                  </p>
+                </div>
+                <div data-tab="Linux">
+                  <div class="code">
+                    <pre>curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up</pre>
+                  </div>
+                </div>
+              </div>
+              <div class="code">
+                <pre>tailscale status     <span class="c"># this machine's name, e.g. macmini</span>
+tailscale ip -4      <span class="c"># its private address, e.g. 100.101.102.103</span></pre>
+              </div>
+            </li>
+            <li>
+              <h3>Keep the server signed in</h3>
+              <p class="muted">
+                In the admin console's <strong>Machines</strong> list, open the
+                server's <strong>⋯</strong> menu and choose
+                <strong>Disable key expiry</strong>, so it doesn't drop off the
+                tailnet every few months.
+              </p>
+            </li>
+          </ol>
+        </section>
+
+        <section class="block" id="https">
+          <h2>2 · Give it an HTTPS address</h2>
+          <div class="tabs">
+            <div data-tab="A · Tailscale address">
+              <ol class="steps">
+                <li>
+                  <h3>Serve the tracker over HTTPS</h3>
+                  <div class="code">
+                    <pre>tailscale serve --bg 3000
+tailscale serve status</pre>
+                  </div>
+                  <p>
+                    Tailscale now forwards
+                    <code>https://macmini.tail1234.ts.net</code> (your machine and
+                    tailnet names) to <code>127.0.0.1:3000</code>, and only for
+                    devices on your tailnet. This setting survives restarts. The
+                    first visit can take a few seconds while the certificate is
+                    issued.
+                  </p>
+                </li>
+                <li>
+                  <h3>Tell the tracker its address</h3>
+                  <div class="code">
+                    <span class="label">.env/server.env</span>
+                    <pre>TRACKER_AUTH_ORIGIN=https://macmini.tail1234.ts.net</pre>
+                  </div>
+                  <p>Restart the tracker service.</p>
+                </li>
+              </ol>
+              <div class="callout warn">
+                <strong>Use serve, never funnel</strong>
+                <p>
+                  <code>tailscale funnel</code> would put the app on the public
+                  internet. Also note that certificates are published in public
+                  certificate-transparency logs, so your machine and tailnet
+                  names (not your data) become publicly visible.
+                </p>
+              </div>
+            </div>
+
+            <div data-tab="B · Your own domain (Cloudflare + Caddy)">
+              <ol class="steps">
+                <li>
+                  <h3>Add a DNS-only record in Cloudflare</h3>
+                  <p>
+                    In the Cloudflare dashboard, open your domain →
+                    <strong>DNS → Records → Add record</strong>:
+                  </p>
+                  <div class="table-wrap">
+                    <table>
+                      <tr>
+                        <th>Type</th>
+                        <th>Name</th>
+                        <th>IPv4 address</th>
+                        <th>Proxy status</th>
+                      </tr>
+                      <tr>
+                        <td>A</td>
+                        <td><code>fitness</code></td>
+                        <td><code>100.101.102.103</code> (from <code>tailscale ip -4</code>)</td>
+                        <td><strong>DNS only</strong> (grey cloud)</td>
+                      </tr>
+                    </table>
+                  </div>
+                  <p class="muted">
+                    The record must <em>not</em> be proxied (orange cloud),
+                    because Cloudflare can't reach a Tailscale address. Anyone
+                    can look up the name, but the <code>100.x</code> address only
+                    works from inside your tailnet.
+                  </p>
+                </li>
+                <li>
+                  <h3>Create a Cloudflare API token for certificates</h3>
+                  <p>
+                    <strong>My Profile → API Tokens → Create Token</strong>, then
+                    use the <em>Edit zone DNS</em> template and limit it to this
+                    one domain. Caddy uses it to prove you own the domain
+                    through DNS (the DNS-01 challenge), so no port needs to be
+                    open to the internet.
+                  </p>
+                </li>
+                <li>
+                  <h3>Install Caddy with the Cloudflare DNS module</h3>
+                  <p>
+                    The standard Caddy build doesn't include DNS providers.
+                    Download one with <code>github.com/caddy-dns/cloudflare</code>
+                    ticked from
+                    <a href="https://caddyserver.com/download">caddyserver.com/download</a>,
+                    or build it yourself:
+                  </p>
+                  <div class="code">
+                    <pre>go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
+xcaddy build --with github.com/caddy-dns/cloudflare
+sudo mv caddy /usr/local/bin/</pre>
+                  </div>
+                </li>
+                <li>
+                  <h3>Write the Caddyfile</h3>
+                  <div class="code">
+                    <span class="label">Caddyfile</span>
+                    <pre>fitness.example.com {
+	<span class="c"># Listen only on the Tailscale address, never on public interfaces.</span>
+	bind 100.101.102.103
+
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	}
+
+	reverse_proxy 127.0.0.1:3000
+}</pre>
+                  </div>
+                  <div class="code">
+                    <pre>export CLOUDFLARE_API_TOKEN=your-token
+caddy run --config Caddyfile     <span class="c"># test in the foreground</span></pre>
+                  </div>
+                  <p class="muted">
+                    Then run Caddy as a service, the same way as the tracker
+                    (launchd or systemd), with the token in its environment.
+                    Start Caddy after Tailscale is connected, otherwise it can't
+                    bind to the <code>100.x</code> address. Caddy passes the
+                    browser's <code>Origin</code> header through unchanged,
+                    which the tracker's sign-in checks need.
+                  </p>
+                </li>
+                <li>
+                  <h3>Tell the tracker its address</h3>
+                  <div class="code">
+                    <span class="label">.env/server.env</span>
+                    <pre>TRACKER_AUTH_ORIGIN=https://fitness.example.com</pre>
+                  </div>
+                  <p>Restart the tracker service.</p>
+                </li>
+              </ol>
+              <div class="callout warn">
+                <strong>Keep it private</strong>
+                <p>
+                  Don't also add this host name to a public Caddy site, a
+                  Cloudflare Tunnel or Tailscale Funnel. Any of those would
+                  give the sign-in page a public way in.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="block" id="devices">
+          <h2>3 · Connect your devices</h2>
+          <p>
+            Every device that opens the app needs Tailscale, signed in to the
+            same tailnet. After that, the app is just a web address.
+          </p>
+          <figure class="stage" style="margin: 1.5rem 0">
+            <div class="vpn">
+              <div>
+                <strong>Tailscale</strong><br /><span class="state muted"></span>
+              </div>
+              <span class="switch" aria-hidden="true"></span>
+            </div>
+          </figure>
+        </section>
+
+        <section class="feature" id="laptop">
+          <div>
+            <span class="eyebrow">Laptop</span>
+            <h2>On a laptop</h2>
+            <ol>
+              <li>
+                Install Tailscale (<a href="https://tailscale.com/download"
+                  >macOS, Windows, Linux</a
+                >) and sign in.
+              </li>
+              <li>
+                Open your address, for example
+                <code>https://macmini.tail1234.ts.net</code>, and sign in. Your
+                session lasts 30 days.
+              </li>
+              <li>
+                <strong>Make it an app</strong> (optional):
+                <ul>
+                  <li>
+                    Chrome, Edge or Brave: click <em>Install</em> in the address
+                    bar.
+                  </li>
+                  <li>Safari on macOS: <em>File → Add to Dock</em>.</li>
+                  <li>
+                    Or build the native macOS app
+                    <span class="tag beta">in progress</span> on the Mac:
+                  </li>
+                </ul>
+              </li>
+            </ol>
+            <div class="code">
+              <pre>cargo install tauri-cli --version "^2" --locked
+export TRACKER_APP_URL=https://macmini.tail1234.ts.net
+just app_install_mac     <span class="c"># builds and installs /Applications/Macro Tracker.app</span></pre>
+            </div>
+            <p class="muted">
+              <code>TRACKER_APP_URL</code> must match
+              <code>TRACKER_AUTH_ORIGIN</code> exactly. If unset, the
+              <code>just</code> recipes read it from
+              <code>.env/server.env</code>. On desktop, press <kbd>⌘</kbd><kbd>K</kbd>
+              for the command palette and <kbd>?</kbd> for shortcuts.
+            </p>
+          </div>
+          <figure class="figure stage">
+            <div class="palette-demo" style="max-width: 460px">
+              <div class="titlebar"><i></i><i></i><i></i></div>
+              <div class="query" style="font-size: 0.9rem">
+                🔒 macmini.tail1234.ts.net
+              </div>
+              <div style="padding: 1.4rem 1.4rem 1.6rem">
+                <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1rem">
+                  <span class="brand-mark" aria-hidden="true"></span>
+                  <strong>Macro Tracker</strong>
+                </div>
+                <div class="search" style="--m-surface: var(--surface); --m-hair: var(--hairline); --m-faint: var(--ink-faint); --m-ink: var(--ink-soft)">
+                  Username
+                </div>
+                <div class="search" style="--m-surface: var(--surface); --m-hair: var(--hairline); --m-faint: var(--ink-faint); --m-ink: var(--ink-soft)">
+                  Password
+                </div>
+                <span class="button" style="width: 100%; justify-content: center">Sign in</span>
+              </div>
+            </div>
+          </figure>
+        </section>
+
+        <section class="feature flip" id="phone">
+          <div>
+            <span class="eyebrow">Phone</span>
+            <h2>On a phone</h2>
+            <div class="tabs">
+              <div data-tab="iPhone">
+                <ol>
+                  <li>
+                    Install <strong>Tailscale</strong> from the App Store, sign
+                    in and allow the VPN profile.
+                  </li>
+                  <li>
+                    So you never have to remember to connect, turn on
+                    <em>VPN On Demand</em> in Tailscale's settings.
+                  </li>
+                  <li>
+                    Open your address in <strong>Safari</strong> and sign in.
+                  </li>
+                  <li>
+                    Tap <strong>Share</strong> → <strong>Add to Home
+                    Screen</strong> → <strong>Add</strong>. The Macros icon
+                    opens the app full screen.
+                  </li>
+                  <li>
+                    The first time you scan a barcode, allow camera access. If
+                    you denied it, change it in <em>Settings → Apps → Safari →
+                    Camera</em>.
+                  </li>
+                </ol>
+                <p class="muted">
+                  For voice, tap the microphone on the keyboard in
+                  <em>Describe food</em>. A native iPhone app with widgets is
+                  planned.
+                </p>
+              </div>
+              <div data-tab="Android">
+                <ol>
+                  <li>
+                    Install <strong>Tailscale</strong> from Google Play and sign
+                    in. Optionally make it the <em>Always-on VPN</em> in
+                    Android's VPN settings.
+                  </li>
+                  <li>
+                    Open your address in <strong>Chrome</strong>, sign in, then
+                    choose <strong>⋮ → Add to Home screen → Install</strong>.
+                  </li>
+                  <li>
+                    Or install the native app
+                    <span class="tag beta">in progress</span>, which uses the
+                    phone's own barcode scanner. Build it on the Mac with the
+                    phone plugged in over USB (with USB debugging on):
+                  </li>
+                </ol>
+                <div class="code">
+                  <pre>just app_android_init      <span class="c"># once</span>
+just app_icons
+just app_android_build
+just app_android_install</pre>
+                </div>
+                <p class="muted">
+                  You can also copy the <code>.apk</code> to the phone and open
+                  it. See <code>docs/tauri-app.md</code> for the Android SDK
+                  setup.
+                </p>
+              </div>
+            </div>
+          </div>
+          <figure class="figure stage">
+            <div class="a2hs">
+              <div class="phone">
+                <div class="screen">
+                  <div class="frame f1">
+                    <div class="frame-label"><span>1 · Open in Safari</span></div>
+                    <div class="app-top" style="padding-top: 80px">
+                      <h4>Diary</h4>
+                    </div>
+                    <div class="app-body">
+                      <div class="m-card overview">
+                        <div class="gauge">
+                          <svg viewBox="0 0 110 74" aria-hidden="true">
+                            <path class="track" d="M10 64 A45 45 0 0 1 100 64" />
+                            <path class="fill" d="M10 64 A45 45 0 0 1 100 64" />
+                          </svg>
+                          <div class="num">740<small>kcal left</small></div>
+                        </div>
+                        <div class="bars">
+                          <div class="bar">
+                            <div><span>Protein</span><b>96 g</b></div>
+                            <i style="--w: 64%; --c: #e5484d"></i>
+                          </div>
+                          <div class="bar">
+                            <div><span>Carbs</span><b>150 g</b></div>
+                            <i style="--w: 65%; --c: #d9a400"></i>
+                          </div>
+                          <div class="bar">
+                            <div><span>Fat</span><b>48 g</b></div>
+                            <i style="--w: 69%; --c: #12a594"></i>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="hour">
+                        <header><strong>8 AM</strong><span>385 kcal</span></header>
+                        <div class="entry">
+                          <div>Greek yogurt<small>175 g</small></div>
+                          <span class="kcal">170</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="browser-bar">
+                      <div class="url">🔒 macmini.tail1234.ts.net</div>
+                      <div class="icons">
+                        <span>‹</span><span>›</span
+                        ><span class="share-icon pulse"></span><span>□</span
+                        ><span>⧉</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="frame f2" style="background: rgb(0 0 0 / 0.35)">
+                    <div class="frame-label"><span>2 · Share → Add to Home Screen</span></div>
+                    <div class="sheet">
+                      <div class="row"><span>Copy</span><span>⧉</span></div>
+                      <div class="row"><span>Add to Reading List</span><span>◎</span></div>
+                      <div class="row"><span>Add Bookmark</span><span>☆</span></div>
+                      <div class="row hl pulse"><span>Add to Home Screen</span><span>⊞</span></div>
+                      <div class="row"><span>Find on Page</span><span>⌕</span></div>
+                    </div>
+                  </div>
+                  <div class="frame f3">
+                    <div class="home">
+                      <span class="app"><i></i>Photos</span
+                      ><span class="app"><i></i>Camera</span
+                      ><span class="app"><i></i>Maps</span
+                      ><span class="app"><i></i>Tailscale</span
+                      ><span class="app"><i></i>Music</span
+                      ><span class="app"><i></i>Notes</span
+                      ><span class="app new"><i></i>Macros</span>
+                    </div>
+                    <div class="frame-label"><span>3 · Open from the home screen</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <figcaption>Adding the web app to an iPhone home screen.</figcaption>
+          </figure>
+        </section>
+
+        <section class="block" id="household">
+          <h2>Adding other people</h2>
+          <ol>
+            <li>
+              <strong>Network access:</strong> in the Tailscale admin console,
+              either invite them to your tailnet (<em>Users → Invite</em>) or
+              share only the server with their own Tailscale account (the
+              machine's <em>⋯ → Share</em>). Sharing gives them access to that
+              one machine and nothing else.
+            </li>
+            <li>
+              <strong>App account:</strong> in Macro Tracker, go to
+              <em>Administration → Accounts → Create account</em>. Give them the
+              temporary password privately; they'll choose their own when they
+              first sign in.
+            </li>
+          </ol>
+          <p class="muted">
+            Being on the network and having an app account are separate.
+            Network access alone shows only the sign-in page, and each
+            person's diary stays private from everyone else.
+          </p>
+        </section>
+
+        <section class="block" id="verify">
+          <h2>Check that it's private</h2>
+          <ul class="checklist">
+            <li>
+              With Tailscale <strong>off</strong> on your phone (on mobile
+              data), the address doesn't load at all.
+            </li>
+            <li>
+              With Tailscale <strong>on</strong>, a fresh private browser window
+              shows the sign-in screen.
+            </li>
+            <li>
+              The tracker itself only answers on the server:
+              <code>curl http://100.101.102.103:3000</code> from another device
+              fails.
+            </li>
+            <li>
+              Signed in, you can save a weigh-in. If saving fails but pages
+              load, see the troubleshooting table below.
+            </li>
+          </ul>
+          <div class="callout tip">
+            <strong>Optional: tighten Tailscale's access rules</strong>
+            <p>
+              By default every device in your tailnet can reach every other
+              one. In <em>Access controls</em>, you can tag the server (for
+              example <code>tag:tracker</code>) and allow only port 443 to it.
+            </p>
+          </div>
+        </section>
+
+        <section class="block" id="troubleshooting">
+          <h2>Troubleshooting</h2>
+          <div class="table-wrap">
+            <table>
+              <tr>
+                <th>Symptom</th>
+                <th>Likely cause and fix</th>
+              </tr>
+              <tr>
+                <td>The page doesn't load</td>
+                <td>
+                  Tailscale is off on this device, or the server is asleep or
+                  logged out. Check <code>tailscale status</code> on both. On
+                  macOS, prevent sleep and turn on automatic login.
+                </td>
+              </tr>
+              <tr>
+                <td>The server won't start</td>
+                <td>
+                  <code>TRACKER_AUTH_ORIGIN</code> is missing, or port 3000 is
+                  already in use. Check the log file.
+                </td>
+              </tr>
+              <tr>
+                <td>Pages load, but signing in or saving fails</td>
+                <td>
+                  <code>TRACKER_AUTH_ORIGIN</code> doesn't exactly match the
+                  address in the browser (<code>http</code> vs
+                  <code>https</code>, a different host name, or an extra port or
+                  slash). Fix it and restart.
+                </td>
+              </tr>
+              <tr>
+                <td>The camera won't open</td>
+                <td>
+                  The page isn't using HTTPS, or camera permission was denied.
+                  Use the HTTPS address and allow the camera in the browser's
+                  settings.
+                </td>
+              </tr>
+              <tr>
+                <td>Certificate errors (option B)</td>
+                <td>
+                  Check Caddy's log. The API token must be able to edit DNS for
+                  that domain, and the record must be DNS only.
+                </td>
+              </tr>
+              <tr>
+                <td>Signed out after changing the address</td>
+                <td>
+                  Expected: sign-ins belong to each address. Sign in again, and
+                  rebuild the macOS and Android apps with the new
+                  <code>TRACKER_APP_URL</code>.
+                </td>
+              </tr>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="inner">
+        <span>Macro Tracker: a self-hosted food, weight and expenditure tracker.</span>
+        <span
+          ><a href="./">Overview</a> · <a href="features.html">Features</a> ·
+          <a href="install.html">Install</a></span
+        >
+      </div>
+    </footer>
+  </body>
+</html>

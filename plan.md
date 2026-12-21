@@ -39,6 +39,7 @@ crates/import/        CLI: USDA FDC, CNF, MacroFactor CSV importers
 web/                  SvelteKit + TypeScript, adapter-static
 apps/tauri/           Tauri 2 shell (own Cargo workspace); later
                       WidgetKit extension
+site/                 public guide website (static, Cloudflare Workers)
 data/                 raw downloads and exports (gitignored)
 ```
 

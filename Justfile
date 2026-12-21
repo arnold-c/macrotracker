@@ -66,3 +66,13 @@ app_android_build: _app_url _app_icons_present _app_android_activity
 # Install the debug APK on the USB-connected phone
 app_android_install:
 	adb install -r apps/tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+
+# Guide website (site/README.md), served by Cloudflare Workers.
+
+# Preview the guide site as Workers serves it
+site_dev:
+	cd site && npx wrangler dev
+
+# Deploy the guide site to Cloudflare Workers
+site_deploy:
+	cd site && npx wrangler deploy

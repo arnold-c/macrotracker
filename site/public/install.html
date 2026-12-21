@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Install · Macro Tracker</title>
+    <meta
+      name="description"
+      content="Build and install the Macro Tracker server on a Mac mini or Linux machine: prerequisites, food databases, configuration, first sign-in, running as a service and backups."
+    />
+    <link rel="icon" href="img/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="inner">
+        <a class="brand" href="./"
+          ><span class="brand-mark" aria-hidden="true"></span>Macro Tracker</a
+        >
+        <nav class="site-nav" aria-label="Guide">
+          <a href="./">Overview</a>
+          <a href="features.html">Features</a>
+          <a href="install.html" aria-current="page">Install</a>
+          <a href="hosting.html">Hosting &amp; devices</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <div class="wrap hero">
+        <div>
+          <span class="eyebrow">Install</span>
+          <h1>Install the server</h1>
+          <p class="lead">
+            You build Macro Tracker once on the computer that will host it,
+            such as an always-on Mac mini; a Linux machine works too. The
+            result is a single program, <code>tracker-server</code>, that serves
+            both the app and its data.
+          </p>
+          <p class="muted">
+            Allow about an hour, most of it spent downloading food databases.
+            Once it's running, the
+            <a href="hosting.html">hosting guide</a> connects your laptop and
+            phone.
+          </p>
+        </div>
+        <figure class="stage figure">
+          <div class="terminal">
+            <div class="titlebar"><i></i><i></i><i></i></div>
+            <div class="lines">
+              <div class="line" style="--d: 0s">
+                <span class="p">$</span> git clone …/macrotracker.git &amp;&amp; cd macrotracker
+              </div>
+              <div class="line" style="--d: 1s">
+                <span class="p">$</span> (cd web &amp;&amp; corepack yarn install)
+              </div>
+              <div class="line dim" style="--d: 1.8s">➤ Done in 14s</div>
+              <div class="line" style="--d: 2.6s">
+                <span class="p">$</span> cargo build --release -p tracker-server --features web
+              </div>
+              <div class="line dim" style="--d: 3.4s">   Compiling tracker-core</div>
+              <div class="line dim" style="--d: 4s">   Compiling tracker-db</div>
+              <div class="line dim" style="--d: 4.6s">   Compiling tracker-server</div>
+              <div class="line ok" style="--d: 5.6s">    Finished `release` profile</div>
+              <div class="line" style="--d: 6.6s">
+                <span class="p">$</span> ./target/release/tracker-import catalogue data data/tracker.sqlite
+              </div>
+              <div class="line dim" style="--d: 7.6s">cnf 5993 · foundation 395 · sr-legacy 7793 …</div>
+              <div class="line" style="--d: 9s">
+                <span class="p">$</span> ./target/release/tracker-server
+              </div>
+              <div class="line ok" style="--d: 9.8s">listening on 127.0.0.1:3000</div>
+            </div>
+          </div>
+          <figcaption>
+            The whole install in one picture. Each step is explained below.
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="wrap narrow">
+        <section class="block" id="prerequisites">
+          <h2>What you need</h2>
+          <ul class="checklist">
+            <li>
+              <strong>An always-on computer</strong>, such as a Mac mini (Apple
+              silicon is ideal) or a Linux box. It needs to stay awake: on macOS,
+              turn on <em>System Settings → Energy → Prevent automatic sleeping
+              when the display is off</em>.
+            </li>
+            <li>
+              <strong>Rust 1.85 or newer</strong> from
+              <a href="https://rustup.rs">rustup.rs</a>. On macOS, also install
+              the Xcode Command Line Tools: <code>xcode-select --install</code>.
+            </li>
+            <li>
+              <strong>Node.js 20 or newer</strong>, which includes Corepack. It
+              runs the pinned Yarn version that builds the web app. With
+              Homebrew: <code>brew install node</code>.
+            </li>
+            <li>
+              <strong>Git</strong> (or <a href="https://jj-vcs.github.io/jj/">jj</a>)
+              to download the code.
+            </li>
+            <li>
+              <strong>Disk space</strong>: about 20 GB free while importing the
+              food databases (the Open Food Facts file is large). The finished
+              database is much smaller.
+            </li>
+            <li>
+              <strong>Optional:</strong> an API key from OpenAI, Anthropic,
+              Google Gemini or OpenRouter for the AI features (describe, label
+              scan, recipe import).
+            </li>
+          </ul>
+        </section>
+
+        <section class="block" id="steps">
+          <h2>Step by step</h2>
+          <ol class="steps">
+            <li>
+              <h3>Get the code</h3>
+              <div class="code">
+                <pre>git clone https://github.com/arnold-c/macrotracker.git
+cd macrotracker</pre>
+              </div>
+              <p class="muted">
+                All the commands below are run from this folder. If the
+                repository is private, sign in to GitHub first (for example with
+                <code>gh auth login</code>).
+              </p>
+            </li>
+
+            <li>
+              <h3>Install the web app's dependencies</h3>
+              <div class="code">
+                <pre>cd web
+corepack yarn install
+cd ..</pre>
+              </div>
+              <p class="muted">
+                You only need to do this once, and again whenever
+                <code>web/yarn.lock</code> changes. The server build then builds
+                the web app itself.
+              </p>
+            </li>
+
+            <li>
+              <h3>Build the server and the importer</h3>
+              <div class="code">
+                <pre>cargo build --release -p tracker-server --features web
+cargo build --release -p tracker-import</pre>
+              </div>
+              <p>
+                <code>--features web</code> builds the web app into the server,
+                giving you a single program at
+                <code>target/release/tracker-server</code>. The first build
+                takes a few minutes.
+              </p>
+            </li>
+
+            <li id="food-data">
+              <h3>Load the food databases <span class="tag">recommended</span></h3>
+              <p>
+                Searching and barcode scanning use local copies of public food
+                databases. Download them into a <code>data/</code> folder (it's
+                ignored by version control) laid out like this:
+              </p>
+              <div class="code">
+                <pre>data/
+├── cnf/                 <span class="c"># Canadian Nutrient File CSV files</span>
+├── fdc/
+│   ├── foundation/      <span class="c"># USDA FoodData Central CSV downloads,</span>
+│   ├── sr-legacy/       <span class="c"># each zip extracted into its folder</span>
+│   ├── fndds/
+│   └── branded/
+└── off/
+    └── en.openfoodfacts.org.products.csv.gz   <span class="c"># or the unzipped .csv</span></pre>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <tr>
+                    <th>Source</th>
+                    <th>Where to get it</th>
+                  </tr>
+                  <tr>
+                    <td>Canadian Nutrient File</td>
+                    <td>
+                      <a
+                        href="https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/nutrient-data.html"
+                        >Health Canada</a
+                      >: the CSV download files
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>USDA FoodData Central</td>
+                    <td>
+                      <a href="https://fdc.nal.usda.gov/download-datasets"
+                        >fdc.nal.usda.gov</a
+                      >: the CSV versions of Foundation, SR Legacy, FNDDS and
+                      Branded
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Open Food Facts</td>
+                    <td>
+                      <a href="https://world.openfoodfacts.org/data"
+                        >openfoodfacts.org/data</a
+                      >: the CSV export. Only Canadian and US products are
+                      imported.
+                    </td>
+                  </tr>
+                </table>
+              </div>
+              <p>Then import everything into a new database:</p>
+              <div class="code">
+                <pre>./target/release/tracker-import catalogue data data/tracker.sqlite</pre>
+              </div>
+              <div class="callout warn">
+                <strong>Do this before the first launch</strong>
+                <p>
+                  The importer refuses a database that already has user
+                  accounts, so your personal data can't be touched by
+                  accident. To refresh the catalogue later, add
+                  <code>--allow-existing</code> (back up first). Re-imports
+                  skip foods that are already there.
+                </p>
+              </div>
+              <p class="muted">
+                Skipping this step? The app still works: barcodes fall back to
+                live Open Food Facts lookups, and you can create custom foods.
+                Search just has much less to find.
+              </p>
+            </li>
+
+            <li id="configure">
+              <h3>Write the server's settings</h3>
+              <p>
+                Settings are environment variables. Keep them in
+                <code>.env/server.env</code>, which is ignored by version control,
+                and make the file private:
+              </p>
+              <div class="code">
+                <span class="label">.env/server.env</span>
+                <pre><span class="c"># Where the database lives and where the server listens (loopback only).</span>
+TRACKER_DATABASE=/Users/alex/macrotracker/data/tracker.sqlite
+TRACKER_LISTEN=127.0.0.1:3000
+
+<span class="c"># The exact address you will type into the browser. See the hosting guide.</span>
+TRACKER_AUTH_ORIGIN=https://macmini.tail1234.ts.net
+
+<span class="c"># First launch only: your administrator account. Remove after signing in.</span>
+TRACKER_BOOTSTRAP_USERNAME=alex
+TRACKER_BOOTSTRAP_PASSWORD=change-me-on-first-login
+
+<span class="c"># Optional: saves AI keys and Tandoor tokens, encrypted, across restarts.</span>
+TRACKER_AI_VAULT_KEY=paste-64-hex-characters-here</pre>
+              </div>
+              <div class="code">
+                <pre>mkdir -p .env &amp;&amp; chmod 700 .env
+openssl rand -hex 32      <span class="c"># prints a value for TRACKER_AI_VAULT_KEY</span>
+chmod 600 .env/server.env</pre>
+              </div>
+              <p class="muted">
+                Use one <code>KEY=value</code> per line, with comments on their
+                own lines, so the same file works with both the shell and
+                systemd.
+              </p>
+              <details>
+                <summary><strong>All settings</strong></summary>
+                <div class="table-wrap">
+                  <table>
+                    <tr>
+                      <th>Variable</th>
+                      <th>Meaning</th>
+                    </tr>
+                    <tr>
+                      <td><code>TRACKER_AUTH_ORIGIN</code></td>
+                      <td>
+                        <strong>Required.</strong> The exact browser address:
+                        scheme and host name, plus the port if it isn't the
+                        standard one, with no path. Changes that would save data
+                        are rejected from any other address.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>TRACKER_DATABASE</code></td>
+                      <td>SQLite file (default <code>data/tracker.sqlite</code>).</td>
+                    </tr>
+                    <tr>
+                      <td><code>TRACKER_LISTEN</code></td>
+                      <td>
+                        Address and port to listen on (default
+                        <code>127.0.0.1:3000</code>). Keep it on loopback, with
+                        Tailscale or Caddy in front.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>TRACKER_BOOTSTRAP_USERNAME</code>, <code>TRACKER_BOOTSTRAP_PASSWORD</code></td>
+                      <td>
+                        Create the first administrator on first launch, with a
+                        temporary password (12 or more characters). These are
+                        ignored once accounts exist, so they can't be used to
+                        reset a password.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>TRACKER_USER_ID</code></td>
+                      <td>
+                        Internal ID for the first account (default
+                        <code>single-user</code>). Leave it alone unless you're
+                        moving an older database.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>TRACKER_AI_VAULT_KEY</code></td>
+                      <td>
+                        64 hex characters. Encrypts AI keys in
+                        <code>.env/ai-keys.age</code> and users' Tandoor tokens.
+                        Without it, keys added on the website are forgotten
+                        when the server restarts. Changing it makes saved keys
+                        and tokens unreadable.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>TRACKER_AI_VAULT_PATH</code></td>
+                      <td>Another location for the encrypted AI key file.</td>
+                    </tr>
+                    <tr>
+                      <td><code>TRACKER_AI_PROVIDER</code>, <code>TRACKER_AI_API_KEY</code>, <code>TRACKER_AI_MODEL</code></td>
+                      <td>
+                        Supply one AI key from the environment instead of
+                        entering it on the website.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>TRACKER_TANDOOR_PRIVATE_HOSTS</code></td>
+                      <td>
+                        Comma-separated Tandoor host names that may resolve to
+                        private addresses (for example a Tandoor server on your
+                        home network).
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>TRACKER_AUTH_ALLOW_HTTP</code></td>
+                      <td>
+                        <code>true</code> allows plain HTTP sign-in, but only
+                        for a <code>localhost</code> origin, for local testing.
+                        Never use it for real access.
+                      </td>
+                    </tr>
+                  </table>
+                </div>
+              </details>
+            </li>
+
+            <li id="first-launch">
+              <h3>Start it and sign in</h3>
+              <div class="code">
+                <pre>set -a; . .env/server.env; set +a
+./target/release/tracker-server</pre>
+              </div>
+              <p>
+                The server creates or upgrades the database, creates your
+                administrator and starts listening on
+                <code>127.0.0.1:3000</code>. Next, follow the
+                <a href="hosting.html">hosting guide</a> so the address in
+                <code>TRACKER_AUTH_ORIGIN</code> reaches it. Then open that
+                address, sign in and choose a new password.
+              </p>
+              <div class="callout tip">
+                <strong>Just trying it out on this computer?</strong>
+                <p>
+                  Set <code>TRACKER_AUTH_ORIGIN=http://localhost:3000</code>
+                  and <code>TRACKER_AUTH_ALLOW_HTTP=true</code>, start the
+                  server and open
+                  <a href="http://localhost:3000">http://localhost:3000</a>.
+                  Switch to the HTTPS address before using other devices.
+                </p>
+              </div>
+              <p class="muted">
+                If you use Proton Pass CLI, <code>just run_prod</code> starts the
+                built server through <code>pass-cli run --env-file
+                .env/server.env</code>, so secrets can be references to your
+                vault rather than plain text.
+              </p>
+            </li>
+
+            <li>
+              <h3>Tidy up and set up your account</h3>
+              <ol>
+                <li>
+                  Delete the two <code>TRACKER_BOOTSTRAP_*</code> lines from
+                  <code>.env/server.env</code>.
+                </li>
+                <li>
+                  <strong>Settings → User</strong>: fill in sex, birth date,
+                  height and activity, and choose the first day of your week
+                  and kg or lb.
+                </li>
+                <li>
+                  <strong>Administration → AI</strong> (optional): add a
+                  provider key and choose a model for each task.
+                </li>
+                <li>
+                  <strong>Settings → Import</strong> (optional): bring in your
+                  MacroFactor export.
+                </li>
+                <li>
+                  Add a weigh-in, then start a program in
+                  <strong>Goals &amp; Programs</strong>.
+                </li>
+                <li>
+                  <strong>Administration → Accounts</strong>: create accounts
+                  for anyone else in the household.
+                </li>
+              </ol>
+            </li>
+
+            <li id="service">
+              <h3>Keep it running</h3>
+              <p>
+                Run the server as a background service so it starts on boot
+                and restarts if it stops.
+              </p>
+              <div class="tabs">
+                <div data-tab="macOS (launchd)">
+                  <div class="code">
+                    <span class="label"
+                      >~/Library/LaunchAgents/com.example.macrotracker.plist</span
+                    >
+                    <pre>&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+&lt;!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd"&gt;
+&lt;plist version="1.0"&gt;
+&lt;dict&gt;
+  &lt;key&gt;Label&lt;/key&gt;&lt;string&gt;com.example.macrotracker&lt;/string&gt;
+  &lt;key&gt;WorkingDirectory&lt;/key&gt;&lt;string&gt;/Users/alex/macrotracker&lt;/string&gt;
+  &lt;key&gt;ProgramArguments&lt;/key&gt;
+  &lt;array&gt;
+    &lt;string&gt;/bin/sh&lt;/string&gt;
+    &lt;string&gt;-c&lt;/string&gt;
+    &lt;string&gt;set -a; . ./.env/server.env; exec ./target/release/tracker-server&lt;/string&gt;
+  &lt;/array&gt;
+  &lt;key&gt;RunAtLoad&lt;/key&gt;&lt;true/&gt;
+  &lt;key&gt;KeepAlive&lt;/key&gt;&lt;true/&gt;
+  &lt;key&gt;StandardOutPath&lt;/key&gt;&lt;string&gt;/Users/alex/Library/Logs/macrotracker.log&lt;/string&gt;
+  &lt;key&gt;StandardErrorPath&lt;/key&gt;&lt;string&gt;/Users/alex/Library/Logs/macrotracker.log&lt;/string&gt;
+&lt;/dict&gt;
+&lt;/plist&gt;</pre>
+                  </div>
+                  <div class="code">
+                    <pre>launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.example.macrotracker.plist
+launchctl kickstart -k gui/$(id -u)/com.example.macrotracker   <span class="c"># restart after updates</span></pre>
+                  </div>
+                  <p class="muted">
+                    A LaunchAgent runs while you're logged in. On a headless Mac
+                    mini, turn on automatic login, which also starts the
+                    Tailscale app.
+                  </p>
+                </div>
+                <div data-tab="Linux (systemd)">
+                  <div class="code">
+                    <span class="label">/etc/systemd/system/macrotracker.service</span>
+                    <pre>[Unit]
+Description=Macro Tracker
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+User=alex
+WorkingDirectory=/home/alex/macrotracker
+EnvironmentFile=/home/alex/macrotracker/.env/server.env
+ExecStart=/home/alex/macrotracker/target/release/tracker-server
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target</pre>
+                  </div>
+                  <div class="code">
+                    <pre>sudo systemctl daemon-reload
+sudo systemctl enable --now macrotracker
+journalctl -u macrotracker -f      <span class="c"># logs</span></pre>
+                  </div>
+                </div>
+              </div>
+            </li>
+
+            <li id="backups">
+              <h3>Schedule backups</h3>
+              <p>
+                <code>tracker-server backup</code> writes a timestamped JSON
+                backup of one account while the server keeps running. The
+                <code>backup-cron</code> command prints a matching crontab line
+                for you to paste in:
+              </p>
+              <div class="code">
+                <pre><span class="c"># Try a backup now (the user ID is shown in Administration → Accounts)</span>
+/Users/alex/macrotracker/target/release/tracker-server backup \
+  --database /Users/alex/macrotracker/data/tracker.sqlite \
+  --user-id single-user \
+  --output-dir /Users/alex/private-backups/macros
+
+<span class="c"># Print a nightly cron line, then paste it into `crontab -e`</span>
+/Users/alex/macrotracker/target/release/tracker-server backup-cron \
+  --database /Users/alex/macrotracker/data/tracker.sqlite \
+  --user-id single-user \
+  --output-dir /Users/alex/private-backups/macros \
+  --time 02:30 --frequency daily</pre>
+              </div>
+              <p class="muted">
+                Set up one schedule per account. Backups include diary,
+                weigh-ins, goals, Library and the database foods you've used,
+                but not passwords or AI keys. To recover onto a fresh machine,
+                run <code>tracker-server restore-backup --database NEW.sqlite
+                --input BACKUP.json</code>. For a full copy of every account,
+                stop the server and copy the SQLite file, which contains
+                password hashes, so keep it safe.
+              </p>
+            </li>
+
+            <li id="updating">
+              <h3>Update</h3>
+              <div class="code">
+                <pre>git pull
+(cd web &amp;&amp; corepack yarn install)
+cargo build --release -p tracker-server --features web
+launchctl kickstart -k gui/$(id -u)/com.example.macrotracker   <span class="c"># or: sudo systemctl restart macrotracker</span></pre>
+              </div>
+              <p class="muted">
+                Database upgrades run automatically when the server starts.
+                Make a backup before updating. Browsers and the apps pick up the
+                new web app when they reload; the native apps don't need
+                rebuilding.
+              </p>
+            </li>
+          </ol>
+        </section>
+
+        <section class="block" id="recovery">
+          <h2>Forgot the administrator password?</h2>
+          <p>
+            On the server, as the user that owns the database, run the command
+            below. It asks for a new temporary password twice, without showing
+            it, and signs out every session for that account.
+          </p>
+          <div class="code">
+            <pre>./target/release/tracker-server recover-admin \
+  --database /Users/alex/macrotracker/data/tracker.sqlite \
+  --user-id single-user</pre>
+          </div>
+          <p class="muted">
+            Another administrator can also reset any user's password from
+            Administration → Accounts.
+          </p>
+          <div class="actions">
+            <a class="button" href="hosting.html">Next: connect your devices →</a>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="inner">
+        <span>Macro Tracker: a self-hosted food, weight and expenditure tracker.</span>
+        <span
+          ><a href="./">Overview</a> · <a href="features.html">Features</a> ·
+          <a href="hosting.html">Hosting &amp; devices</a></span
+        >
+      </div>
+    </footer>
+  </body>
+</html>
