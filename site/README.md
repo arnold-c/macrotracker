@@ -9,7 +9,7 @@ no Worker script).
 | --- | --- |
 | `index.html` | Overview and feature summary |
 | `features.html` | Walkthrough of every feature, with animated mock-ups |
-| `install.html` | Building, configuring and running the server |
+| `install.html` | Installing (Homebrew, download or source), configuring and running the server |
 | `hosting.html` | Tailscale/Caddy/Cloudflare DNS hosting; laptop and phone setup |
 
 The illustrations are HTML/CSS/SVG drawings of the real screens, so they
