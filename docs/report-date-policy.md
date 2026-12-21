@@ -27,5 +27,5 @@ evidence/timelines; there is no process-wide cache.
 The approved additive today correction removed server-clock overload pairs.
 Compatibility omission, legacy permissive read-date lookups and program end
 date semantics remain distinct; tightening them is not implicit in cleanup.
-See [ADR 0005](adr/0005-day-from-phone-local-date.md) and the fixed-date test
-evidence in [the simplification plan](../plan-codebase-simplification.md).
+See [ADR 0005](adr/0005-day-from-phone-local-date.md) and the fixed-date
+reporting tests.

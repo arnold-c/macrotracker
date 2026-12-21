@@ -1,0 +1,24 @@
+// Release signing (docs/tauri-app.md). `just` copies this into
+// gen/android/app and applies it from build.gradle.kts. Without both
+// variables the release APK stays unsigned; debug builds are unaffected.
+def keystore = System.getenv("TRACKER_ANDROID_KEYSTORE")
+def password = System.getenv("TRACKER_ANDROID_KEYSTORE_PASSWORD")
+
+if (keystore && password) {
+    android {
+        signingConfigs {
+            release {
+                storeFile file(keystore)
+                storePassword password
+                keyAlias System.getenv("TRACKER_ANDROID_KEY_ALIAS") ?: "macrotracker"
+                // PKCS12 keystores use one password for the store and key.
+                keyPassword password
+            }
+        }
+        buildTypes {
+            release {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}

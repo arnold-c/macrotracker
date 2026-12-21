@@ -1,0 +1,1540 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Features · Macro Tracker</title>
+    <meta
+      name="description"
+      content="A walkthrough of every Macro Tracker feature: diary, food search, barcode and label scanning, AI describe, recipes, trend weight, expenditure, check-ins and more."
+    />
+    <link rel="icon" href="img/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="inner">
+        <a class="brand" href="./"
+          ><span class="brand-mark" aria-hidden="true"></span>Macro Tracker</a
+        >
+        <nav class="site-nav" aria-label="Guide">
+          <a href="./">Overview</a>
+          <a href="features.html" aria-current="page">Features</a>
+          <a href="install.html">Install</a>
+          <a href="hosting.html">Hosting &amp; devices</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="wrap with-toc">
+      <aside class="toc" aria-label="On this page">
+        <ol>
+          <li><a href="#diary">Diary</a></li>
+          <li><a href="#adding">Finding and logging food</a></li>
+          <li><a href="#barcode">Barcode and label scan</a></li>
+          <li><a href="#describe">Describe with AI</a></li>
+          <li><a href="#custom-foods">Custom foods</a></li>
+          <li><a href="#recipes">Recipes</a></li>
+          <li><a href="#library">Library</a></li>
+          <li><a href="#weight">Weigh-ins and trend</a></li>
+          <li><a href="#expenditure">Expenditure</a></li>
+          <li><a href="#balance">Balance and macros</a></li>
+          <li><a href="#goals">Goals and check-ins</a></li>
+          <li><a href="#import">Import, export, backups</a></li>
+          <li><a href="#accounts">Accounts and AI settings</a></li>
+          <li><a href="#appearance">Appearance</a></li>
+          <li><a href="#shortcuts">Keyboard shortcuts</a></li>
+          <li><a href="#apps">Apps</a></li>
+        </ol>
+      </aside>
+
+      <main id="main">
+        <div class="page-hero">
+          <span class="eyebrow">Feature tour</span>
+          <h1>Everything Macro Tracker can do</h1>
+          <p class="lead">
+            A section-by-section guide to the app, in the order you're likely to
+            use it. The pictures are simplified drawings of the real screens.
+            Inside the app, <strong>Tutorials</strong> in the sidebar covers the
+            day-to-day steps too.
+          </p>
+        </div>
+
+        <!-- ================= Diary ================= -->
+        <section class="feature" id="diary">
+          <div>
+            <span class="eyebrow">Diary</span>
+            <h2>A day, hour by hour</h2>
+            <p>
+              The Diary is where you start. There are no fixed meals: every
+              entry has a time, and entries are grouped into hour cards that
+              show each hour's calories and macros.
+            </p>
+            <ul>
+              <li>
+                <strong>Seven-day strip.</strong> The selected day is always
+                fourth. Tap a day, swipe sideways or press <kbd>←</kbd>
+                <kbd>→</kbd> to move a day at a time. The calendar icon opens a
+                month view where days with entries are tinted blue.
+              </li>
+              <li>
+                <strong>Overview.</strong> An arch shows calories left, with
+                protein, carbs and fat bars beside it. Switch between
+                <em>Remaining</em> and <em>Consumed</em>. On small screens it
+                folds away as you scroll.
+              </li>
+              <li>
+                <strong>Edit in place.</strong> Tap an entry to change its
+                amount. You can also swap the food for another one using
+                search, a barcode or a label scan, keeping the same time.
+              </li>
+              <li>
+                <strong>Select, move, copy.</strong> On a phone, hold an entry
+                or hour header to start selecting, then tap to add more. Keep
+                holding and drag to move an entry to another hour. Selected
+                entries can be moved, copied, queued as copies, turned into a
+                recipe, shared or deleted.
+              </li>
+              <li>
+                <strong>Empty hours</strong> can be shown for a range you choose
+                (different on phone and desktop). Each hour's menu adds food
+                straight at that time.
+              </li>
+              <li>
+                <strong>Mark day incomplete</strong> if you won't finish logging
+                a day. Today only counts once it's over, and days with no
+                entries count as unknown, not as zero calories.
+              </li>
+            </ul>
+            <p class="muted">
+              Reminders: a <strong>!</strong> on the Add button means you haven't
+              weighed in today, and a blue dot on Goals &amp; Programs means
+              the weekly check-in is ready.
+            </p>
+          </div>
+          <figure class="figure stage">
+            <div class="phone drag-demo">
+              <div class="screen">
+                <div class="status-bar"><span>9:41</span><span>●●● ▮</span></div>
+                <div class="app-top">
+                  <h4>Diary</h4>
+                  <span style="color: var(--m-soft)">Today</span>
+                </div>
+                <div class="app-body">
+                  <div class="week">
+                    <span>Mon<b>14</b></span><span>Tue<b>15</b></span
+                    ><span>Wed<b>16</b></span
+                    ><span class="on">Thu<b>17</b></span><span>Fri<b>18</b></span
+                    ><span>Sat<b>19</b></span><span>Sun<b>20</b></span>
+                  </div>
+                  <div class="hour">
+                    <header>
+                      <strong>8 AM</strong
+                      ><span>385 kcal · P 24 C 52 F 8</span>
+                    </header>
+                    <div class="entry">
+                      <div>
+                        Greek yogurt, plain 2%<small>175 g · Liberté</small>
+                      </div>
+                      <span class="kcal">170</span>
+                    </div>
+                    <div class="entry source">
+                      <div>Banana, raw<small>1 medium (118 g)</small></div>
+                      <span class="kcal">105</span>
+                    </div>
+                    <div class="entry">
+                      <div>Granola<small>30 g</small></div>
+                      <span class="kcal">110</span>
+                    </div>
+                  </div>
+                  <div class="hour">
+                    <header><strong>9 AM</strong><span>empty</span></header>
+                  </div>
+                  <div class="hour">
+                    <header>
+                      <strong>10 AM</strong><span>Drop here to move</span>
+                    </header>
+                    <div class="entry landing">
+                      <div>Banana, raw<small>1 medium (118 g)</small></div>
+                      <span class="kcal">105</span>
+                    </div>
+                    <div class="entry">
+                      <div>Latte, oat milk<small>1 grande</small></div>
+                      <span class="kcal">190</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="entry ghost">
+                  <div>Banana, raw<small>1 medium (118 g)</small></div>
+                  <span class="kcal">105</span>
+                </div>
+                <div class="finger" aria-hidden="true"></div>
+                <p class="hold-hint">Hold, then drag without lifting</p>
+                <div class="tabbar" aria-hidden="true">
+                  <span class="active"></span><span></span><span class="add"></span
+                  ><span></span><span></span>
+                </div>
+              </div>
+            </div>
+            <figcaption>
+              Hold an entry, then drag it to another hour without lifting your
+              finger.
+            </figcaption>
+          </figure>
+        </section>
+
+        <!-- ================= Adding food ================= -->
+        <section class="feature flip" id="adding">
+          <div>
+            <span class="eyebrow">Finding and logging food</span>
+            <h2>Search that learns your habits</h2>
+            <p>
+              Tap the orange <strong>+</strong> (or press <kbd>A</kbd>) and
+              choose <em>Add food to diary</em>. The same menu also has
+              <em>Add weigh-in</em>, <em>Scan barcode</em>,
+              <em>Scan food label</em>, <em>Describe food</em>,
+              <em>Create custom food</em> and <em>Create recipe</em>.
+            </p>
+            <ol>
+              <li>
+                <strong>Set the meal time first.</strong> Foods you've logged
+                appear at the top, ranked by favourites, how often you eat them
+                around that time, how often overall, and how recently.
+              </li>
+              <li>
+                <strong>Then everything else</strong>, in two groups: common
+                foods (Canadian Nutrient File, USDA) and branded foods (USDA
+                Branded, Open Food Facts). Foods without calories, protein,
+                carbs and fat are hidden.
+              </li>
+              <li>
+                <strong>Pick a portion.</strong> Named portions such as "1
+                medium" or "1 cup" appear as buttons next to <code>g</code>,
+                <code>oz</code> and (for drinks) <code>mL</code>. The amount you
+                last had at a similar time is filled in, with macros shown.
+              </li>
+              <li>
+                <strong>Log or Queue.</strong> <em>Log</em> saves the entry now.
+                <em>Queue</em> collects several foods for that date so you can
+                adjust them and log them together. On a phone, swipe a queued
+                food left to remove it.
+              </li>
+            </ol>
+            <p class="muted">
+              Star foods to favour them. In Food sources you can turn sources on
+              or off and reorder them with the arrows (the default is Custom,
+              Recipes, Imported, USDA, CNF, OFF). Each result shows when you
+              last had it and how much.
+            </p>
+          </div>
+          <figure class="figure stage">
+            <div class="phone">
+              <div class="screen">
+                <div class="status-bar"><span>9:41</span><span>●●● ▮</span></div>
+                <div class="app-top"><h4>Add food</h4><span>8:15 AM</span></div>
+                <div class="app-body">
+                  <div class="search">banana</div>
+                  <div class="m-card">
+                    <div class="group-label">Previously logged</div>
+                    <div class="result">
+                      <div>
+                        <span class="star">★</span> Banana, raw<small
+                          >Yesterday 8:02 AM · 1 medium · CNF</small
+                        >
+                      </div>
+                      <b>105</b>
+                    </div>
+                    <div class="pills cycle">
+                      <span>1 medium (118 g)</span><span>1 cup, sliced</span
+                      ><span>g</span>
+                    </div>
+                    <div class="m-button">
+                      <span>Queue</span><span class="primary">Log</span>
+                    </div>
+                  </div>
+                  <div class="m-card">
+                    <div class="group-label">Common</div>
+                    <div class="result">
+                      <div>Bananas, raw<small>USDA SR Legacy · 100 g</small></div>
+                      <b>89</b>
+                    </div>
+                    <div class="result">
+                      <div>Banana, dried<small>CNF · 1 cup</small></div>
+                      <b>346</b>
+                    </div>
+                    <div class="group-label">Branded</div>
+                    <div class="result">
+                      <div>Banana Bread Bar<small>Open Food Facts · 1 bar</small></div>
+                      <b>180</b>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <figcaption>
+              Foods you've had before come first, and the portion you usually
+              have is already selected.
+            </figcaption>
+          </figure>
+        </section>
+
+        <!-- ================= Barcode ================= -->
+        <section class="feature" id="barcode">
+          <div>
+            <span class="eyebrow">Barcode and label scan</span>
+            <h2>Point the camera, check, log</h2>
+            <p>
+              <em>Scan barcode</em> (<kbd>B</kbd>) opens the camera straight
+              away. It works in Safari and Brave on iPhone, and the Android app
+              uses the phone's native scanner.
+            </p>
+            <ol>
+              <li>
+                <strong>Lookup order:</strong> your own corrections first, then
+                the local food databases (including an Open Food Facts snapshot
+                for North America), then a live Open Food Facts request, which
+                is saved for next time.
+              </li>
+              <li>
+                <strong>Wrong match?</strong> Correct it, and your corrected
+                food becomes the preferred result whenever that barcode is
+                scanned again.
+              </li>
+              <li>
+                <strong>Unknown barcode?</strong> You're taken to the custom
+                food form with the label camera open. Photograph the Nutrition
+                Facts panel, and AI fills in the nutrients and serving for you
+                to check. Saving attaches the barcode, so the next scan finds
+                it.
+              </li>
+              <li>
+                <strong>No photo?</strong> Type or dictate the label ("serving
+                30 g, 120 calories, fat 2 g…"). AI fills in only the fields you
+                mention and leaves the rest alone.
+              </li>
+            </ol>
+            <div class="callout">
+              <strong>Why HTTPS matters</strong>
+              <p>
+                Phone browsers only allow camera access on secure (HTTPS)
+                pages. The <a href="hosting.html">hosting guide</a> sets up
+                HTTPS for you.
+              </p>
+            </div>
+          </div>
+          <figure class="figure stage">
+            <div class="phone">
+              <div class="screen">
+                <div class="camera">
+                  <div class="cam-top">
+                    Scan barcode<small>Hold the code inside the frame</small>
+                  </div>
+                  <div class="package">
+                    <svg viewBox="0 0 160 92" aria-hidden="true">
+                      <g fill="#10131a">
+                        <rect x="6" y="4" width="3" height="70" />
+                        <rect x="11" y="4" width="1.5" height="70" />
+                        <rect x="15" y="4" width="4" height="70" />
+                        <rect x="21" y="4" width="1.5" height="64" />
+                        <rect x="25" y="4" width="3" height="64" />
+                        <rect x="31" y="4" width="1.5" height="64" />
+                        <rect x="35" y="4" width="4.5" height="64" />
+                        <rect x="42" y="4" width="1.5" height="64" />
+                        <rect x="46" y="4" width="3" height="64" />
+                        <rect x="52" y="4" width="2" height="64" />
+                        <rect x="57" y="4" width="4" height="64" />
+                        <rect x="64" y="4" width="1.5" height="64" />
+                        <rect x="68" y="4" width="3" height="64" />
+                        <rect x="75" y="4" width="1.5" height="70" />
+                        <rect x="79" y="4" width="1.5" height="70" />
+                        <rect x="84" y="4" width="3" height="64" />
+                        <rect x="90" y="4" width="1.5" height="64" />
+                        <rect x="94" y="4" width="4" height="64" />
+                        <rect x="101" y="4" width="2" height="64" />
+                        <rect x="106" y="4" width="1.5" height="64" />
+                        <rect x="110" y="4" width="4.5" height="64" />
+                        <rect x="117" y="4" width="1.5" height="64" />
+                        <rect x="121" y="4" width="3" height="64" />
+                        <rect x="127" y="4" width="1.5" height="64" />
+                        <rect x="131" y="4" width="4" height="64" />
+                        <rect x="138" y="4" width="2" height="64" />
+                        <rect x="144" y="4" width="1.5" height="70" />
+                        <rect x="148" y="4" width="3" height="70" />
+                      </g>
+                      <text
+                        x="80"
+                        y="86"
+                        text-anchor="middle"
+                        font-family="ui-monospace, monospace"
+                        font-size="11"
+                        fill="#10131a"
+                      >
+                        0 65684 11804 5
+                      </text>
+                    </svg>
+                  </div>
+                  <div class="frame"></div>
+                  <div class="laser"></div>
+                  <div class="found">
+                    <h5>Liberté Greek yogurt, plain 2%</h5>
+                    <small style="color: #5d6472"
+                      >Open Food Facts · barcode 0 65684 11804 5</small
+                    >
+                    <div class="pills">
+                      <span class="on">175 g</span><span>g</span><span>oz</span>
+                    </div>
+                    <div class="m-button">
+                      <span>Queue</span><span class="primary">Log 170 kcal</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <figcaption>
+              The camera reads the barcode and the matching food slides up,
+              ready to log.
+            </figcaption>
+          </figure>
+        </section>
+
+        <!-- ================= Describe ================= -->
+        <section class="feature flip" id="describe">
+          <div>
+            <span class="eyebrow">Describe with AI</span>
+            <h2>Say what you ate, then check it</h2>
+            <p>
+              <em>Describe food</em> (<kbd>D</kbd>) takes ordinary text. On a
+              phone, the keyboard's dictation button lets you speak it instead.
+            </p>
+            <ol>
+              <li>
+                The AI splits your text into items and searches
+                <em>your own</em> food databases for each one. Optionally, a
+                second "classifier" model picks the best match from those
+                results.
+              </li>
+              <li>
+                Weights you state ("150 g chicken") are read directly from your
+                text, so the AI can't change them. Your original wording stays
+                next to each match.
+              </li>
+              <li>
+                Check every item: swap a match using the normal search, change
+                the portion or amount, and open the macros. Untick anything you
+                don't want.
+              </li>
+              <li>
+                Nothing is saved until you confirm. You can log the items or
+                send them to a new recipe.
+              </li>
+            </ol>
+            <p class="muted">
+              The review shows which provider and model were used, whether a
+              fallback model stepped in and why any step was skipped. AI needs
+              an administrator to add a key first (see
+              <a href="#accounts">AI settings</a>).
+            </p>
+          </div>
+          <figure class="figure stage">
+            <div class="phone" data-describe>
+              <div class="screen">
+                <div class="status-bar"><span>9:41</span><span>●●● ▮</span></div>
+                <div class="app-top"><h4>Describe food</h4></div>
+                <div class="app-body">
+                  <div class="m-card describe-box">
+                    <span data-typed
+                      >2 eggs scrambled, 1 slice sourdough with butter, 150 g
+                      blueberries</span
+                    ><span class="caret"></span>
+                  </div>
+                  <div class="thinking" hidden>
+                    <i></i><i></i><i></i> Matching foods…
+                  </div>
+                  <div class="m-card">
+                    <div class="proposal">
+                      <span class="check"></span>
+                      <div>
+                        Egg, whole, scrambled<span class="src"> · CNF</span
+                        ><br /><small class="orig">"2 eggs scrambled"</small>
+                        <div class="pills">
+                          <span class="on">2 large</span><span>g</span>
+                        </div>
+                      </div>
+                      <b>182</b>
+                    </div>
+                    <div class="proposal">
+                      <span class="check"></span>
+                      <div>
+                        Bread, sourdough<span class="src"> · USDA</span><br /><small
+                          class="orig"
+                          >"1 slice sourdough"</small
+                        >
+                        <div class="pills">
+                          <span class="on">1 slice (50 g)</span><span>g</span>
+                        </div>
+                      </div>
+                      <b>135</b>
+                    </div>
+                    <div class="proposal">
+                      <span class="check"></span>
+                      <div>
+                        Butter, salted<span class="src"> · CNF</span><br /><small
+                          class="orig"
+                          >"with butter"</small
+                        >
+                        <div class="pills">
+                          <span class="on">1 tsp</span><span>g</span>
+                        </div>
+                      </div>
+                      <b>34</b>
+                    </div>
+                    <div class="proposal">
+                      <span class="check"></span>
+                      <div>
+                        Blueberries, raw<span class="src"> · CNF</span><br /><small
+                          class="orig"
+                          >"150 g blueberries" · 150 g from your text</small
+                        >
+                      </div>
+                      <b>86</b>
+                    </div>
+                  </div>
+                  <div class="m-button reveal">
+                    <span>Create recipe</span><span class="primary">Log 4 items</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <figcaption>
+              The description becomes a list of matched foods for you to check
+              before logging.
+            </figcaption>
+          </figure>
+        </section>
+
+        <!-- ================= Custom foods ================= -->
+        <section class="feature" id="custom-foods">
+          <div>
+            <span class="eyebrow">Custom foods</span>
+            <h2>Every nutrient on the label</h2>
+            <p>
+              <em>Create custom food</em> (<kbd>F</kbd>, or <kbd>L</kbd> to
+              open the label camera) has a field for every nutrient on US and
+              Canadian Nutrition Facts labels.
+            </p>
+            <ul>
+              <li>
+                Enter the serving as an amount and unit, plus equivalent
+                portions ("1 cup = 30 g").
+              </li>
+              <li>
+                Multi-piece servings get a single-piece portion automatically:
+                19 chips = 50 g, so one chip is 50/19 g.
+              </li>
+              <li>
+                Enter both a weight and a volume and you also get tsp, tbsp, cup
+                and mL portions, without the app guessing a density.
+              </li>
+              <li>
+                After saving you can log it, just save it, or save it and add
+                it to the queue to log with other foods.
+              </li>
+              <li>
+                Editing a custom food updates your past entries by default,
+                because a mistake on the label usually means past entries were
+                wrong too. You can turn that off for any edit.
+              </li>
+            </ul>
+          </div>
+          <figure class="figure stage">
+            <div class="phone">
+              <div class="screen">
+                <div class="status-bar"><span>9:41</span><span>●●● ▮</span></div>
+                <div class="app-top"><h4>Custom food</h4></div>
+                <div class="app-body">
+                  <div class="m-card">
+                    <div class="group-label">From label photo</div>
+                    <div class="result">
+                      <div>Name<small>Sea Salt Tortilla Chips</small></div>
+                    </div>
+                    <div class="result">
+                      <div>Serving<small>19 chips = 50 g</small></div>
+                    </div>
+                    <div class="result">
+                      <div>Calories</div>
+                      <b>250</b>
+                    </div>
+                    <div class="result">
+                      <div>Fat · Saturated</div>
+                      <b>12 g · 1 g</b>
+                    </div>
+                    <div class="result">
+                      <div>Carbohydrate · Fibre</div>
+                      <b>32 g · 3 g</b>
+                    </div>
+                    <div class="result">
+                      <div>Protein</div>
+                      <b>4 g</b>
+                    </div>
+                    <div class="result">
+                      <div>Sodium · Potassium</div>
+                      <b>160 mg · 120 mg</b>
+                    </div>
+                    <div class="result">
+                      <div>Barcode<small>0 12345 67890 5 · attached</small></div>
+                    </div>
+                  </div>
+                  <div class="pills">
+                    <span class="on">1 chip (2.6 g)</span><span>19 chips</span
+                    ><span>g</span><span>oz</span>
+                  </div>
+                  <div class="m-button">
+                    <span>Save only</span><span>Save &amp; queue</span
+                    ><span class="primary">Save &amp; log</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <figcaption>
+              Check the label values, save, and the barcode is attached for
+              next time.
+            </figcaption>
+          </figure>
+        </section>
+
+        <!-- ================= Recipes ================= -->
+        <section class="feature flip" id="recipes">
+          <div>
+            <span class="eyebrow">Recipes</span>
+            <h2>Recipes from anywhere</h2>
+            <p>
+              <em>Create recipe</em> (<kbd>R</kbd>) shows nutrition per 100 g
+              and per serving as you add ingredients. Ingredients missing
+              nutrition data are flagged so you can fix them.
+            </p>
+            <div class="table-wrap">
+              <table>
+                <tr>
+                  <th>By hand</th>
+                  <td>
+                    Add ingredients by search or barcode, or describe several at
+                    once with AI.
+                  </td>
+                </tr>
+                <tr>
+                  <th>From a link</th>
+                  <td>
+                    Most recipe sites include structured recipe data, which is
+                    read without AI. If a site doesn't, AI reads the page
+                    instead.
+                  </td>
+                </tr>
+                <tr>
+                  <th>From a photo</th>
+                  <td>Photograph a cookbook page and AI reads the recipe.</td>
+                </tr>
+                <tr>
+                  <th>From Tandoor</th>
+                  <td>
+                    Connect your own
+                    <a href="https://tandoor.dev">Tandoor</a> server in Settings
+                    → Tandoor. Import one recipe or queue them all, and
+                    optionally check each day for recipes that changed there.
+                  </td>
+                </tr>
+                <tr>
+                  <th>From the diary</th>
+                  <td>
+                    Select entries and choose Create recipe. Recipes among them
+                    can stay whole or be split into their ingredients.
+                  </td>
+                </tr>
+              </table>
+            </div>
+            <ul>
+              <li>
+                Set an item yield, such as 12 tacos with 3 per serving, then log
+                by item, serving or grams.
+              </li>
+              <li>
+                Each ingredient keeps its original text ("2 cups flour") and the
+                recipe keeps its source link or photo.
+              </li>
+              <li>
+                If an ingredient is given only as a volume, an optional web
+                search finds its weight and shows the source.
+              </li>
+              <li>
+                Change a recipe's ingredients for one diary entry only. The
+                Library recipe stays the same.
+              </li>
+              <li>
+                Editing a Library recipe doesn't change past entries unless you
+                ask it to.
+              </li>
+            </ul>
+          </div>
+          <figure class="figure stage">
+            <div class="phone">
+              <div class="screen">
+                <div class="status-bar"><span>9:41</span><span>●●● ▮</span></div>
+                <div class="app-top"><h4>Chicken tacos</h4></div>
+                <div class="app-body">
+                  <div class="m-card">
+                    <div class="group-label">Per serving · 3 tacos</div>
+                    <div class="bars">
+                      <div class="bar">
+                        <div><span>Calories</span><b>612 kcal</b></div>
+                        <i style="--w: 70%; --c: #c2410c"></i>
+                      </div>
+                      <div class="bar">
+                        <div><span>Protein</span><b>46 g</b></div>
+                        <i style="--w: 62%; --c: #e5484d; --d: 0.15s"></i>
+                      </div>
+                      <div class="bar">
+                        <div><span>Carbs</span><b>58 g</b></div>
+                        <i style="--w: 48%; --c: #d9a400; --d: 0.3s"></i>
+                      </div>
+                      <div class="bar">
+                        <div><span>Fat</span><b>21 g</b></div>
+                        <i style="--w: 40%; --c: #12a594; --d: 0.45s"></i>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="m-card">
+                    <div class="group-label">Ingredients</div>
+                    <div class="result">
+                      <div>
+                        Chicken thigh, boneless<small>"600 g chicken thighs"</small>
+                      </div>
+                      <b>720</b>
+                    </div>
+                    <div class="result">
+                      <div>Corn tortilla<small>12 tortillas</small></div>
+                      <b>624</b>
+                    </div>
+                    <div class="result">
+                      <div>Salsa verde<small>"1 cup salsa" · 240 g</small></div>
+                      <b>72</b>
+                    </div>
+                    <div class="result">
+                      <div>Avocado, raw<small>2 medium</small></div>
+                      <b>400</b>
+                    </div>
+                  </div>
+                  <div class="pills">
+                    <span>🔗 URL</span><span>📷 Photo</span><span>🍲 Tandoor</span
+                    ><span>✨ Describe</span><span>▥ Barcode</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <figcaption>
+              Nutrition updates as you add ingredients, from any of five
+              sources.
+            </figcaption>
+          </figure>
+        </section>
+
+        <!-- ================= Library ================= -->
+        <section class="feature" id="library">
+          <div>
+            <span class="eyebrow">Library</span>
+            <h2>All your foods and recipes</h2>
+            <p>
+              The Library has tabs for <em>Custom foods</em>,
+              <em>Recipes</em>, <em>Imported</em> foods (for example from
+              MacroFactor) and the <em>Database</em> foods you've logged.
+            </p>
+            <ul>
+              <li>
+                Each item shows per-serving macros, how many times you've logged
+                it and when you last did. Click the name to see full nutrition
+                and ingredients.
+              </li>
+              <li>
+                Select items with the checkboxes to convert imported foods into
+                custom foods, ignore them, delete them or share them. Deleting
+                keeps your past diary entries.
+              </li>
+              <li>
+                Ignored items move to a collapsed section and can be restored
+                at any time.
+              </li>
+              <li>
+                Imported items that need attention wait in a staging area with
+                the error and a fix or retry button.
+              </li>
+            </ul>
+          </div>
+          <figure class="figure stage">
+            <div class="phone">
+              <div class="screen">
+                <div class="status-bar"><span>9:41</span><span>●●● ▮</span></div>
+                <div class="app-top"><h4>Library</h4></div>
+                <div class="app-body">
+                  <div class="pills">
+                    <span class="on">Custom foods</span><span>Recipes</span
+                    ><span>Imported</span><span>Database</span>
+                  </div>
+                  <div class="search">Search library</div>
+                  <div class="m-card">
+                    <div class="result">
+                      <div>
+                        ☑ Overnight oats<small
+                          >Logged 42× · last Tue · 1 jar</small
+                        >
+                      </div>
+                      <b>410</b>
+                    </div>
+                    <div class="result">
+                      <div>
+                        ☑ Protein pancakes<small
+                          >Logged 18× · last Sun · 3 pancakes</small
+                        >
+                      </div>
+                      <b>380</b>
+                    </div>
+                    <div class="result">
+                      <div>
+                        ☐ Homemade granola<small>Logged 9× · 30 g</small>
+                      </div>
+                      <b>140</b>
+                    </div>
+                    <div class="result">
+                      <div>
+                        ☐ Sea Salt Tortilla Chips<small>Logged 3× · 1 chip</small>
+                      </div>
+                      <b>13</b>
+                    </div>
+                  </div>
+                  <div class="m-card">
+                    <div class="group-label">2 selected</div>
+                    <div class="m-button">
+                      <span>Ignore</span><span>Delete</span
+                      ><span class="primary">Share…</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <figcaption>Select several items and act on them together.</figcaption>
+          </figure>
+        </section>
+
+        <!-- ================= Weight ================= -->
+        <section class="feature flip" id="weight">
+          <div>
+            <span class="eyebrow">Weigh-ins and trend weight</span>
+            <h2>See the trend, not the noise</h2>
+            <p>
+              Add a weigh-in from <strong>+</strong> → <em>Add weigh-in</em>
+              (<kbd>W</kbd> in the diary). Edit past weigh-ins in place under
+              Progress → Weight. Weights are in kg by default, or lb if you
+              prefer.
+            </p>
+            <ul>
+              <li>
+                The <strong>trend weight</strong> estimates your tissue weight,
+                filtering out daily water swings. Scale weights are shown as
+                faint dots behind it.
+              </li>
+              <li>
+                Choose a period from 1W to All time, scroll back through
+                history, or hover to see the values on a given day. Short
+                periods add points to the line.
+              </li>
+              <li>
+                Each chart shows how much the trend changed over the period on
+                screen. Coloured bars at the bottom mark your programs.
+              </li>
+              <li>
+                Starting, current and target weights are shown alongside the
+                average weekly change.
+              </li>
+            </ul>
+          </div>
+          <figure class="figure stage">
+            <div class="chart-card">
+              <header>
+                <strong>Trend weight</strong><span>77.6 kg · −2.0 kg in 3M</span>
+              </header>
+              <div class="ranges">
+                <span>1W</span><span>2W</span><span>1M</span
+                ><span class="on">3M</span><span>6M</span><span>1Y</span
+                ><span>All</span>
+              </div>
+              <svg class="chart" viewBox="0 0 480 212" role="img" aria-label="Weight chart: scale weights scatter around a smooth trend line falling from 79.6 to 77.6 kg"><rect class="month" x="184.9" y="10" width="149.8" height="180"/><line class="grid-line" x1="40" x2="470" y1="30" y2="30"/><text class="axis" x="2" y="33">80</text><line class="grid-line" x1="40" x2="470" y1="80" y2="80"/><text class="axis" x="2" y="83">79</text><line class="grid-line" x1="40" x2="470" y1="130" y2="130"/><text class="axis" x="2" y="133">78</text><line class="grid-line" x1="40" x2="470" y1="180" y2="180"/><text class="axis" x="2" y="183">77</text><g class="fade" fill="var(--scale)" opacity="0.5"><circle cx="40" cy="51.6" r="2.2"/><circle cx="44.8" cy="58.4" r="2.2"/><circle cx="49.7" cy="45.1" r="2.2"/><circle cx="54.5" cy="60.3" r="2.2"/><circle cx="59.3" cy="78.4" r="2.2"/><circle cx="64.2" cy="51.1" r="2.2"/><circle cx="69" cy="46.2" r="2.2"/><circle cx="73.8" cy="93.4" r="2.2"/><circle cx="83.5" cy="68.8" r="2.2"/><circle cx="98" cy="61.2" r="2.2"/><circle cx="102.8" cy="83.2" r="2.2"/><circle cx="107.6" cy="45.5" r="2.2"/><circle cx="112.5" cy="55.3" r="2.2"/><circle cx="117.3" cy="89.3" r="2.2"/><circle cx="122.1" cy="62.5" r="2.2"/><circle cx="131.8" cy="96.4" r="2.2"/><circle cx="136.6" cy="89.7" r="2.2"/><circle cx="141.5" cy="83.3" r="2.2"/><circle cx="146.3" cy="84.8" r="2.2"/><circle cx="151.1" cy="72.3" r="2.2"/><circle cx="160.8" cy="93.1" r="2.2"/><circle cx="165.6" cy="111.4" r="2.2"/><circle cx="170.4" cy="97" r="2.2"/><circle cx="175.3" cy="111.2" r="2.2"/><circle cx="180.1" cy="102.2" r="2.2"/><circle cx="184.9" cy="76.5" r="2.2"/><circle cx="189.8" cy="119.3" r="2.2"/><circle cx="194.6" cy="58.7" r="2.2"/><circle cx="199.4" cy="91.5" r="2.2"/><circle cx="204.3" cy="90.1" r="2.2"/><circle cx="233.3" cy="83.2" r="2.2"/><circle cx="238.1" cy="71.9" r="2.2"/><circle cx="242.9" cy="106.2" r="2.2"/><circle cx="247.8" cy="98.9" r="2.2"/><circle cx="257.4" cy="86.6" r="2.2"/><circle cx="262.2" cy="92.7" r="2.2"/><circle cx="271.9" cy="110.7" r="2.2"/><circle cx="281.6" cy="111.5" r="2.2"/><circle cx="286.4" cy="102.7" r="2.2"/><circle cx="291.2" cy="95.7" r="2.2"/><circle cx="296.1" cy="123.1" r="2.2"/><circle cx="300.9" cy="91.9" r="2.2"/><circle cx="310.6" cy="108.6" r="2.2"/><circle cx="315.4" cy="109.7" r="2.2"/><circle cx="329.9" cy="126.8" r="2.2"/><circle cx="334.7" cy="138.7" r="2.2"/><circle cx="339.6" cy="114.8" r="2.2"/><circle cx="344.4" cy="144" r="2.2"/><circle cx="349.2" cy="125.6" r="2.2"/><circle cx="354" cy="132.6" r="2.2"/><circle cx="368.5" cy="131.3" r="2.2"/><circle cx="373.4" cy="128.1" r="2.2"/><circle cx="378.2" cy="130.9" r="2.2"/><circle cx="387.9" cy="156.3" r="2.2"/><circle cx="392.7" cy="147.6" r="2.2"/><circle cx="397.5" cy="139.3" r="2.2"/><circle cx="402.4" cy="132.8" r="2.2"/><circle cx="407.2" cy="139.2" r="2.2"/><circle cx="412" cy="137.3" r="2.2"/><circle cx="416.9" cy="115.5" r="2.2"/><circle cx="421.7" cy="125.2" r="2.2"/><circle cx="431.3" cy="141.6" r="2.2"/><circle cx="436.2" cy="154" r="2.2"/><circle cx="445.8" cy="116.8" r="2.2"/><circle cx="450.7" cy="104.1" r="2.2"/><circle cx="455.5" cy="138.1" r="2.2"/><circle cx="460.3" cy="158.4" r="2.2"/><circle cx="465.2" cy="131.7" r="2.2"/><circle cx="470" cy="155.1" r="2.2"/></g><path class="draw" d="M40 50.000000000000284L44.8 51.38828148491214L49.7 52.7762332040534L54.5 54.16352580250063L59.3 55.54983074651389L64.2 56.934820732844855L69 58.318170096522266L73.8 59.699555216582496L78.7 61.078654919267734L83.5 62.455150878165995L88.3 63.82872801080268L93.1 65.19907487120051L98 66.5658840378984L102.8 67.92885249695885L107.6 69.28768201949069L112.5 70.64207953320107L117.3 71.9917574875285L122.1 73.33643421189421L127 74.67583426662927L131.8 76.00968878613827L136.6 77.33773581387268L141.5 78.65972062869517L146.3 79.97539606223L151.1 81.28452280680591L156 82.58686971360262L160.8 83.88221408063245L165.6 85.17034193020152L170.4 86.45104827549687L175.3 87.72413737597759L180.1 88.989422981238L184.9 90.24672856305884L189.8 91.49588753533521L194.6 92.73674346162394L199.4 93.9691502500412L204.3 95.19297233528007L209.1 96.40808484750096L213.9 97.61437376791122L218.8 98.81173607081266L223.6 100.00007985196177L228.4 101.17932444307016L233.3 102.34940051230652L238.1 103.51025015067663L242.9 104.66182694417043L247.8 105.80409603158671L252.6 106.93703414796857L257.4 108.06062965358649L262.2 109.17488254844045L267.1 110.27980447226L271.9 111.37541869000202L276.7 112.46176006286774L281.6 113.53887500486721L286.4 114.60682142499607L291.2 115.66566865508278L296.1 116.71549736341717L300.9 117.75639945424274L305.7 118.78847795325768L310.6 119.81184687925463L315.4 120.82663110207321L320.2 121.8329661870203L325.1 122.83099822597976L329.9 123.82088365539474L334.7 124.80278906137016L339.6 125.7768909721267L344.4 126.74337563806716L349.2 127.70243879973393L354 128.65428544393993L358.9 129.59912954837904L363.7 130.53719381503896L368.5 131.46870939273995L373.4 132.3939155891533L378.2 133.3130595726547L383 134.22639606438153L387.9 135.1341870208823L392.7 136.03670130775384L397.5 136.93421436466224L402.4 137.82700786218768L407.2 138.71536935089168L412 139.59959190306705L416.9 140.479973747605L421.7 141.35681789844298L426.5 142.23043177704213L431.3 143.1011268293797L436.2 143.96921813793028L441 144.83502402910588L445.8 145.69886567666572L450.7 146.56106670157058L455.5 147.42195276879315L460.3 148.28185118158174L465.2 149.14109047367631L470 150.00000000000028" fill="none" stroke="var(--weight)" stroke-width="2.6" stroke-linecap="round"/><rect x="40" y="191" width="430" height="4" rx="2" fill="var(--accent)" opacity="0.55"/><line class="cursor" x1="440" x2="440" y1="12" y2="188"/><text class="axis" x="40" y="206">1st Sep</text><text class="axis" x="184.9" y="206">1st Oct</text><text class="axis" x="334.7" y="206">1st Nov</text></svg>
+              <div class="legend">
+                <span><i style="background: var(--weight)"></i>Trend</span>
+                <span><i style="background: var(--scale)"></i>Scale weight</span>
+                <span><i style="background: var(--accent)"></i>Program</span>
+              </div>
+            </div>
+            <figcaption>
+              Scale weights scatter, while the trend line shows steady progress.
+            </figcaption>
+          </figure>
+        </section>
+
+        <!-- ================= Expenditure ================= -->
+        <section class="feature" id="expenditure">
+          <div>
+            <span class="eyebrow">Estimated expenditure</span>
+            <h2>How much you actually burn</h2>
+            <p>
+              Expenditure is worked out from your own data: what you ate and how
+              your trend weight changed. There are no step counts or exercise
+              logs.
+            </p>
+            <ul>
+              <li>
+                It starts from an estimate based on your profile (the
+                Mifflin–St Jeor formula times your activity level), which you
+                can adjust.
+              </li>
+              <li>
+                A statistical filter (a Kalman filter) tracks your tissue
+                weight, day-to-day water changes and expenditure together. The
+                estimate updates once at least 10 of the last 14 days have both
+                a complete food log and a weigh-in.
+              </li>
+              <li>
+                The shaded bands show where the true value probably lies (50%
+                and 80% ranges). They narrow as evidence builds up. When there
+                isn't enough data, the last estimate carries forward as a dotted
+                line.
+              </li>
+              <li>
+                Under the chart, each week is labelled as up, down or flat
+                (more than a 3% change counts).
+              </li>
+            </ul>
+            <div class="callout warn">
+              <strong>Experimental</strong>
+              <p>
+                The model's settings haven't been calibrated against real data
+                yet, so treat the bands as a rough guide rather than exact
+                probabilities.
+              </p>
+            </div>
+          </div>
+          <figure class="figure stage">
+            <div class="chart-card">
+              <header>
+                <strong>Expenditure</strong><span>2,531 kcal/day · +133 in 3M</span>
+              </header>
+              <div class="ranges">
+                <span>1M</span><span class="on">3M</span><span>6M</span
+                ><span>All</span>
+              </div>
+              <svg class="chart" viewBox="0 0 480 212" role="img" aria-label="Expenditure chart: an orange estimate with nested 50% and 80% credible bands that narrow as evidence accumulates, dotted where it is carried forward"><rect class="month" x="184.9" y="10" width="149.8" height="180"/><line class="grid-line" x1="40" x2="470" y1="50.9" y2="50.9"/><text class="axis" x="2" y="53.9">2800</text><line class="grid-line" x1="40" x2="470" y1="97.3" y2="97.3"/><text class="axis" x="2" y="100.3">2500</text><line class="grid-line" x1="40" x2="470" y1="143.6" y2="143.6"/><text class="axis" x="2" y="146.6">2200</text><line class="grid-line" x1="40" x2="470" y1="190" y2="190"/><text class="axis" x="2" y="193">1900</text><path class="fade" d="M40 34.2L44.8 34.6L49.7 34.8L54.5 36.5L59.3 37.6L64.2 42.1L69 41.2L73.8 41.6L78.7 44.2L83.5 45.6L88.3 45.8L93.1 46.9L98 46.5L102.8 47.2L107.6 48L112.5 47.8L117.3 49.8L122.1 48.9L127 49.4L131.8 52.3L136.6 52.3L141.5 52.6L146.3 54.1L151.1 53.9L156 54.8L160.8 55.4L165.6 57L170.4 58.7L175.3 58.6L180.1 58.2L184.9 58.6L189.8 58.8L194.6 59.7L199.4 59.6L204.3 61.7L209.1 60.2L213.9 62.6L218.8 63.5L223.6 63.1L228.4 61.5L233.3 63.1L238.1 65.3L242.9 63.2L247.8 63.2L252.6 64.1L257.4 60.9L262.2 60.1L267.1 60.5L271.9 59.7L276.7 60.2L281.6 61.2L286.4 60.6L291.2 60.9L296.1 60.9L300.9 61.2L305.7 61.7L310.6 62.4L315.4 63.6L320.2 65.4L325.1 67L329.9 65.8L334.7 67.1L339.6 65.3L344.4 66.8L349.2 67.8L354 69.9L358.9 69.2L363.7 68.7L368.5 68.9L373.4 69.4L378.2 69.3L383 69.7L387.9 71L392.7 72L397.5 71.9L402.4 69.9L407.2 69.3L412 71.5L416.9 71.3L421.7 72.9L426.5 71.8L431.3 69.7L436.2 67.5L441 65.3L445.8 63.2L450.7 61L455.5 58.8L460.3 56.7L465.2 54.5L470 52.3L470 132.7L465.2 130.5L460.3 128.4L455.5 126.2L450.7 124.1L445.8 121.9L441 119.7L436.2 117.6L431.3 115.4L426.5 113.2L421.7 112.1L416.9 110.7L412 111.2L407.2 109.2L402.4 110L397.5 112.3L392.7 112.7L387.9 111.9L383 111L378.2 110.8L373.4 111.2L368.5 111.1L363.7 111.2L358.9 112L354 113.1L349.2 111.4L344.4 110.7L339.6 109.6L334.7 111.9L329.9 111L325.1 112.6L320.2 111.5L315.4 110.3L310.6 109.5L305.7 109.4L300.9 109.4L296.1 109.8L291.2 110.4L286.4 110.6L281.6 111.9L276.7 111.6L271.9 111.9L267.1 113.4L262.2 113.7L257.4 115.3L252.6 119.4L247.8 119.4L242.9 120.3L238.1 123.2L233.3 122L228.4 121.4L223.6 124.2L218.8 125.7L213.9 125.9L209.1 124.7L204.3 127.4L199.4 126.7L194.6 128L189.8 128.6L184.9 129.8L180.1 130.9L175.3 133L170.4 134.7L165.6 134.7L160.8 134.9L156 136.2L151.1 137.2L146.3 139.4L141.5 140L136.6 141.8L131.8 144.2L127 143.6L122.1 145.6L117.3 148.9L112.5 149.7L107.6 152.6L102.8 154.7L98 157L93.1 160.5L88.3 162.7L83.5 165.9L78.7 167.9L73.8 169L69 172.5L64.2 177.3L59.3 176.9L54.5 180.1L49.7 182.9L44.8 187.4L40 191.8Z" fill="var(--expenditure)" opacity="0.12"/><path class="fade" style="--d:.8s" d="M40 72L44.8 71.3L49.7 70.4L54.5 70.9L59.3 71L64.2 74.6L69 72.7L73.8 72.2L78.7 73.9L83.5 74.5L88.3 73.9L93.1 74.2L98 73L102.8 73L107.6 73.1L112.5 72.3L117.3 73.6L122.1 72.1L127 72L131.8 74.4L136.6 73.8L141.5 73.6L146.3 74.6L151.1 73.9L156 74.3L160.8 74.5L165.6 75.6L170.4 76.9L175.3 76.5L180.1 75.6L184.9 75.7L189.8 75.6L194.6 76.1L199.4 75.7L204.3 77.4L209.1 75.6L213.9 77.8L218.8 78.5L223.6 77.8L228.4 75.8L233.3 77.2L238.1 79.2L242.9 76.9L247.8 76.7L252.6 77.4L257.4 74L262.2 72.9L267.1 73.2L271.9 72.3L276.7 72.6L281.6 73.4L286.4 72.6L291.2 72.8L296.1 72.6L300.9 72.7L305.7 73.1L310.6 73.7L315.4 74.8L320.2 76.4L325.1 77.9L329.9 76.6L334.7 77.9L339.6 75.9L344.4 77.3L349.2 78.3L354 80.3L358.9 79.5L363.7 78.9L368.5 79.1L373.4 79.4L378.2 79.3L383 79.6L387.9 80.8L392.7 81.8L397.5 81.6L402.4 79.5L407.2 78.8L412 81.1L416.9 80.7L421.7 82.3L426.5 81.8L431.3 80.6L436.2 79.5L441 78.4L445.8 77.3L450.7 76.1L455.5 75L460.3 73.9L465.2 72.8L470 71.6L470 113.4L465.2 112.3L460.3 111.2L455.5 110L450.7 108.9L445.8 107.8L441 106.7L436.2 105.5L431.3 104.4L426.5 103.3L421.7 102.7L416.9 101.3L412 101.7L407.2 99.6L402.4 100.4L397.5 102.6L392.7 102.9L387.9 102.1L383 101.1L378.2 100.9L373.4 101.1L368.5 101L363.7 101L358.9 101.7L354 102.8L349.2 100.9L344.4 100.2L339.6 99L334.7 101.2L329.9 100.1L325.1 101.7L320.2 100.4L315.4 99.1L310.6 98.2L305.7 97.9L300.9 97.8L296.1 98L291.2 98.5L286.4 98.6L281.6 99.8L276.7 99.3L271.9 99.4L267.1 100.7L262.2 100.8L257.4 102.3L252.6 106.1L247.8 105.9L242.9 106.6L238.1 109.3L233.3 107.9L228.4 107L223.6 109.5L218.8 110.8L213.9 110.7L209.1 109.2L204.3 111.6L199.4 110.6L194.6 111.6L189.8 111.8L184.9 112.7L180.1 113.5L175.3 115.1L170.4 116.5L165.6 116L160.8 115.8L156 116.6L151.1 117.2L146.3 118.9L141.5 119L136.6 120.4L131.8 122.1L127 121L122.1 122.4L117.3 125.1L112.5 125.2L107.6 127.5L102.8 128.9L98 130.5L93.1 133.3L88.3 134.6L83.5 137L78.7 138.2L73.8 138.4L69 141L64.2 144.9L59.3 143.5L54.5 145.6L49.7 147.4L44.8 150.7L40 154Z" fill="var(--expenditure)" opacity="0.2"/><path class="draw" d="M40 113L44.8 111L49.7 108.9L54.5 108.3L59.3 107.2L64.2 109.7L69 106.8L73.8 105.3L78.7 106L83.5 105.7L88.3 104.2L93.1 103.7L98 101.7L102.8 100.9L107.6 100.3L112.5 98.7L117.3 99.3L122.1 97.2L127 96.5L131.8 98.3L136.6 97.1L141.5 96.3L146.3 96.8L151.1 95.6L156 95.5L160.8 95.1L165.6 95.8L170.4 96.7L175.3 95.8L180.1 94.5L184.9 94.2L189.8 93.7L194.6 93.8L199.4 93.1L204.3 94.5L209.1 92.4L213.9 94.3L218.8 94.6L223.6 93.6L228.4 91.4L233.3 92.5L238.1 94.2L242.9 91.8L247.8 91.3L252.6 91.8L257.4 88.1L262.2 86.9L267.1 87L271.9 85.8L276.7 85.9L281.6 86.6L286.4 85.6L291.2 85.6L296.1 85.3L300.9 85.3L305.7 85.5L310.6 85.9L315.4 86.9L320.2 88.4L325.1 89.8L329.9 88.4L334.7 89.5L339.6 87.4L344.4 88.7L349.2 89.6L354 91.5L358.9 90.6L363.7 90L368.5 90L373.4 90.3L378.2 90.1L383 90.4L387.9 91.5L392.7 92.4L397.5 92.1L402.4 89.9L407.2 89.2L412 91.4L416.9 91L421.7 92.5L426.5 92.5" fill="none" stroke="var(--expenditure)" stroke-width="2.6" stroke-linecap="round"/><path class="fade" style="--d:2.6s" d="M426.5 92.5L431.3 92.5L436.2 92.5L441 92.5L445.8 92.5L450.7 92.5L455.5 92.5L460.3 92.5L465.2 92.5L470 92.5" fill="none" stroke="var(--expenditure)" stroke-width="2.6" stroke-dasharray="2 5" stroke-linecap="round"/><line class="cursor" x1="440" x2="440" y1="12" y2="188"/><text class="axis" x="40" y="206">1st Sep</text><text class="axis" x="184.9" y="206">1st Oct</text><text class="axis" x="334.7" y="206">1st Nov</text></svg>
+              <div class="legend">
+                <span><i style="background: var(--expenditure)"></i>Estimate</span>
+                <span
+                  ><i style="background: var(--expenditure); opacity: 0.35"></i
+                  >50% / 80% range</span
+                >
+                <span>⋯ carried forward</span>
+              </div>
+            </div>
+            <figcaption>
+              The bands narrow as weeks of logging build up evidence.
+            </figcaption>
+          </figure>
+        </section>
+
+        <!-- ================= Balance ================= -->
+        <section class="feature flip" id="balance">
+          <div>
+            <span class="eyebrow">Balance and macros</span>
+            <h2>Deficit, surplus and macros, day by day</h2>
+            <p>
+              Progress has an Overview dashboard and separate charts for
+              Weight, Expenditure, Calorie balance and Macros. Keys
+              <kbd>O</kbd> <kbd>W</kbd> <kbd>E</kbd> <kbd>C</kbd> <kbd>M</kbd>
+              switch between them.
+            </p>
+            <ul>
+              <li>
+                <strong>Calorie balance</strong> shows your estimated daily
+                deficit or surplus with the same uncertainty bands, plus a
+                dashed line for your program's target.
+              </li>
+              <li>
+                <strong>Macros</strong> shows daily protein, carbs and fat
+                against that day's targets. Switch between raw totals and the
+                difference from target.
+              </li>
+              <li>
+                All charts share date navigation and zoom, and mark zero with a
+                line. Number keys <kbd>1</kbd>–<kbd>7</kbd> pick the period and
+                <kbd>T</kbd> jumps to today.
+              </li>
+              <li>
+                The Overview remembers the period you chose on each device.
+              </li>
+            </ul>
+          </div>
+          <figure class="figure stage">
+            <div class="chart-card">
+              <header>
+                <strong>Calorie balance</strong><span>−495 kcal/day</span>
+              </header>
+              <div class="ranges">
+                <span>1M</span><span class="on">3M</span><span>6M</span
+                ><span>All</span>
+              </div>
+              <svg class="chart" viewBox="0 0 480 212" role="img" aria-label="Calorie balance chart: a blue estimated deficit near minus 500 kcal per day with credible bands, a zero line and a dashed target line"><rect class="month" x="184.9" y="10" width="149.8" height="180"/><line class="grid-line" x1="40" x2="470" y1="20" y2="20"/><text class="axis" x="2" y="23">+500</text><line class="grid-line" x1="40" x2="470" y1="105" y2="105"/><text class="axis" x="2" y="108">−500</text><line class="grid-line" x1="40" x2="470" y1="147.5" y2="147.5"/><text class="axis" x="2" y="150.5">−1000</text><line class="grid-line" x1="40" x2="470" y1="190" y2="190"/><text class="axis" x="2" y="193">−1500</text><path class="fade" d="M40 57.4L44.8 52.5L49.7 52.4L54.5 57L59.3 53.5L64.2 54.7L69 58.3L73.8 62L78.7 66L83.5 64.7L88.3 62.1L93.1 63L98 62.2L102.8 62.4L107.6 66.6L112.5 68.3L117.3 74.1L122.1 76.4L127 75.7L131.8 76.3L136.6 71.9L141.5 70.4L146.3 74.9L151.1 75.4L156 70.4L160.8 71.5L165.6 69.1L170.4 72.2L175.3 72.4L180.1 72.3L184.9 70.2L189.8 70.6L194.6 71.5L199.4 71.8L204.3 78.4L209.1 78.7L213.9 80.2L218.8 78.4L223.6 78.8L228.4 82.8L233.3 78.2L238.1 83L242.9 83.3L247.8 83.5L252.6 84.1L257.4 87.8L262.2 88.6L267.1 90.3L271.9 93.5L276.7 91.4L281.6 88.9L286.4 91.5L291.2 91.7L296.1 91.9L300.9 91.2L305.7 94.6L310.6 98.7L315.4 98.2L320.2 98.7L325.1 96.3L329.9 93.9L334.7 91L339.6 88.1L344.4 85.6L349.2 91.7L354 91.3L358.9 95.9L363.7 95.8L368.5 92.7L373.4 97.6L378.2 99.3L383 99.4L387.9 99.5L392.7 99.2L397.5 101.1L402.4 100.3L407.2 98.5L412 104.4L416.9 104.4L421.7 103.8L426.5 103.2L431.3 102.8L436.2 102.8L441 98.3L445.8 93.9L450.7 94.4L455.5 93.2L460.3 86.6L465.2 87.4L470 82.5L470 126.7L465.2 129.2L460.3 126L455.5 130.3L450.7 129.1L445.8 126.2L441 128.3L436.2 130.3L431.3 128L426.5 126L421.7 125.4L416.9 126.1L412 126.2L407.2 120.5L402.4 122.4L397.5 123.4L392.7 121.6L387.9 122L383 122L378.2 122.1L373.4 120.6L368.5 115.8L363.7 119.1L358.9 119.5L354 115.1L349.2 115.6L344.4 109.8L339.6 112.5L334.7 115.7L329.9 118.8L325.1 121.4L320.2 124.1L315.4 123.8L310.6 124.6L305.7 120.8L300.9 117.8L296.1 118.7L291.2 118.9L286.4 119.1L281.6 116.8L276.7 119.7L271.9 122.1L267.1 119.4L262.2 118.1L257.4 117.7L252.6 114.5L247.8 114.4L242.9 114.7L238.1 114.9L233.3 110.7L228.4 115.8L223.6 112.4L218.8 112.5L213.9 115L209.1 114.2L204.3 114.5L199.4 108.7L194.6 109.1L189.8 109L184.9 109.4L180.1 112.3L175.3 113.3L170.4 114L165.6 111.8L160.8 115.2L156 115.2L151.1 121.2L146.3 121.8L141.5 118.5L136.6 121.2L131.8 126.8L127 127.4L122.1 129.6L117.3 128.6L112.5 124.3L107.6 124.2L102.8 121.5L98 123L93.1 125.5L88.3 126.4L83.5 130.8L78.7 134.1L73.8 132.1L69 130.5L64.2 129L59.3 130.2L54.5 136L49.7 133.8L44.8 136.6L40 144.1Z" fill="var(--balance)" opacity="0.12"/><path class="fade" style="--d:.8s" d="M40 78.2L44.8 72.7L49.7 71.9L54.5 76L59.3 71.9L64.2 72.5L69 75.6L73.8 78.8L78.7 82.4L83.5 80.5L88.3 77.5L93.1 78L98 76.8L102.8 76.6L107.6 80.4L112.5 81.7L117.3 87.1L122.1 89.2L127 88.1L131.8 88.4L136.6 83.8L141.5 82L146.3 86.1L151.1 86.4L156 81.2L160.8 82L165.6 79.4L170.4 82.3L175.3 82.2L180.1 81.9L184.9 79.7L189.8 79.9L194.6 80.5L199.4 80.7L204.3 87L209.1 87.2L213.9 88.5L218.8 86.6L223.6 86.9L228.4 90.8L233.3 86L238.1 90.7L242.9 90.8L247.8 91L252.6 91.4L257.4 95L262.2 95.6L267.1 97.3L271.9 100.3L276.7 98.2L281.6 95.6L286.4 98.1L291.2 98.2L296.1 98.3L300.9 97.6L305.7 100.9L310.6 104.9L315.4 104.3L320.2 104.8L325.1 102.3L329.9 99.9L334.7 97L339.6 94L344.4 91.4L349.2 97.4L354 97L358.9 101.6L363.7 101.4L368.5 98.2L373.4 103.2L378.2 104.8L383 104.8L387.9 104.9L392.7 104.6L397.5 106.5L402.4 105.6L407.2 103.8L412 109.6L416.9 109.6L421.7 109L426.5 108.7L431.3 108.9L436.2 109.4L441 105.5L445.8 101.6L450.7 102.8L455.5 102.1L460.3 96L465.2 97.5L470 93.1L470 116.1L465.2 119.2L460.3 116.5L455.5 121.4L450.7 120.8L445.8 118.4L441 121.1L436.2 123.7L431.3 122L426.5 120.5L421.7 120.2L416.9 120.9L412 121L407.2 115.2L402.4 117.1L397.5 118L392.7 116.2L387.9 116.6L383 116.6L378.2 116.6L373.4 115.1L368.5 110.3L363.7 113.5L358.9 113.8L354 109.4L349.2 109.9L344.4 104L339.6 106.7L334.7 109.8L329.9 112.8L325.1 115.3L320.2 118L315.4 117.7L310.6 118.4L305.7 114.5L300.9 111.4L296.1 112.3L291.2 112.4L286.4 112.5L281.6 110.1L276.7 112.9L271.9 115.3L267.1 112.4L262.2 111L257.4 110.6L252.6 107.2L247.8 107L242.9 107.1L238.1 107.3L233.3 102.9L228.4 107.9L223.6 104.3L218.8 104.3L213.9 106.6L209.1 105.7L204.3 105.8L199.4 99.8L194.6 100L189.8 99.8L184.9 100L180.1 102.7L175.3 103.5L170.4 104L165.6 101.6L160.8 104.7L156 104.4L151.1 110.2L146.3 110.5L141.5 106.9L136.6 109.4L131.8 114.7L127 115L122.1 116.8L117.3 115.5L112.5 110.9L107.6 110.4L102.8 107.4L98 108.4L93.1 110.5L88.3 110.9L83.5 114.9L78.7 117.8L73.8 115.3L69 113.2L64.2 111.2L59.3 111.8L54.5 117L49.7 114.3L44.8 116.4L40 123.3Z" fill="var(--balance)" opacity="0.2"/><line x1="40" x2="470" y1="62.5" y2="62.5" stroke="var(--ink-soft)" stroke-width="1.2"/><text class="axis" x="22" y="65.5">0</text><line x1="40" x2="470" y1="105" y2="105" stroke="var(--ink)" stroke-width="1.2" stroke-dasharray="6 5" opacity="0.6"/><path class="draw" d="M40 100.8L44.8 94.5L49.7 93.1L54.5 96.5L59.3 91.9L64.2 91.9L69 94.4L73.8 97.1L78.7 100.1L83.5 97.7L88.3 94.2L93.1 94.2L98 92.6L102.8 92L107.6 95.4L112.5 96.3L117.3 101.3L122.1 103L127 101.5L131.8 101.5L136.6 96.6L141.5 94.4L146.3 98.3L151.1 98.3L156 92.8L160.8 93.3L165.6 90.5L170.4 93.1L175.3 92.9L180.1 92.3L184.9 89.8L189.8 89.8L194.6 90.3L199.4 90.3L204.3 96.4L209.1 96.4L213.9 97.6L218.8 95.5L223.6 95.6L228.4 99.3L233.3 94.4L238.1 99L242.9 99L247.8 99L252.6 99.3L257.4 102.8L262.2 103.3L267.1 104.9L271.9 107.8L276.7 105.5L281.6 102.8L286.4 105.3L291.2 105.3L296.1 105.3L300.9 104.5L305.7 107.7L310.6 111.6L315.4 111L320.2 111.4L325.1 108.8L329.9 106.4L334.7 103.4L339.6 100.3L344.4 97.7L349.2 103.6L354 103.2L358.9 107.7L363.7 107.4L368.5 104.2L373.4 109.1L378.2 110.7L383 110.7L387.9 110.7L392.7 110.4L397.5 112.3L402.4 111.4L407.2 109.5L412 115.3L416.9 115.3L421.7 114.6L426.5 114.6L431.3 115.4L436.2 116.6L441 113.3L445.8 110L450.7 111.8L455.5 111.8L460.3 106.3L465.2 108.3L470 104.6" fill="none" stroke="var(--balance)" stroke-width="2.6" stroke-linecap="round"/><line class="cursor" x1="440" x2="440" y1="12" y2="188"/><text class="axis" x="40" y="206">1st Sep</text><text class="axis" x="184.9" y="206">1st Oct</text><text class="axis" x="334.7" y="206">1st Nov</text></svg>
+              <div class="legend">
+                <span><i style="background: var(--balance)"></i>Estimated balance</span>
+                <span><i style="background: var(--ink); opacity: 0.6"></i>Target</span>
+              </div>
+            </div>
+            <figcaption>
+              A steady deficit close to the program's target of −500 kcal/day.
+            </figcaption>
+          </figure>
+        </section>
+
+        <!-- ================= Goals ================= -->
+        <section class="feature" id="goals">
+          <div>
+            <span class="eyebrow">Goals, programs and check-ins</span>
+            <h2>New targets every week</h2>
+            <ol>
+              <li>
+                Fill in your profile (sex, birth date, height, activity) and
+                choose the first day of your week in
+                <strong>Settings → User</strong>. Add a weigh-in.
+              </li>
+              <li>
+                In <strong>Goals &amp; Programs</strong>, press
+                <strong>+</strong> to start a program: a weekly rate (kg per
+                week or % of body weight per week, negative to lose weight), a
+                target weight and a starting expenditure estimate. Starting a
+                new program ends the previous one, but keeps its history.
+              </li>
+              <li>
+                The current program's dashboard shows your progress and the date
+                you'll reach your target if the current trend continues. Past
+                programs keep their own dashboards.
+              </li>
+              <li>
+                On the first day of your week a blue dot means the
+                <strong>check-in</strong> is ready. It shows your new
+                expenditure estimate, how your trend weight changed and
+                suggested targets: <em>calories = expenditure + rate × 7700 /
+                7</em>.
+              </li>
+              <li>
+                <strong>Accept</strong> the targets, or <strong>reject</strong>
+                them to keep last week's. Every past decision is listed with how
+                the suggestion differed from the targets at the time.
+              </li>
+            </ol>
+            <p class="muted">
+              Default macros for fat loss with resistance training: protein
+              1.5 g per kg of trend weight, fat 0.8 g/kg (at least 20% of
+              calories) and carbs for the remaining calories.
+            </p>
+          </div>
+          <figure class="figure stage">
+            <div class="phone checkin">
+              <div class="screen">
+                <div class="status-bar"><span>9:41</span><span>●●● ▮</span></div>
+                <div class="app-top"><h4>Weekly check-in</h4><span>Mon 14 Dec</span></div>
+                <div class="app-body">
+                  <div class="m-card">
+                    <div class="stat">
+                      <span>Expenditure</span
+                      ><b>2,530 <span class="trend-up">▲ 2%</span></b>
+                    </div>
+                    <div class="stat">
+                      <span>Trend weight</span
+                      ><b>77.6 kg <span class="trend-down">▼ 0.4</span></b>
+                    </div>
+                    <div class="stat">
+                      <span>Goal</span><b>−0.5 kg / week</b>
+                    </div>
+                  </div>
+                  <div class="m-card">
+                    <div class="group-label">Suggested targets</div>
+                    <div class="stat">
+                      <span>Calories</span><b>1,980 <small>(+50)</small></b>
+                    </div>
+                    <div class="stat"><span>Protein</span><b>116 g</b></div>
+                    <div class="stat"><span>Fat</span><b>62 g</b></div>
+                    <div class="stat"><span>Carbs</span><b>239 g</b></div>
+                  </div>
+                  <div class="m-button">
+                    <span>Reject</span><span class="primary accept">Accept</span>
+                  </div>
+                  <p class="saved">✓ Targets saved for this week</p>
+                  <div class="m-card">
+                    <div class="group-label">Past decisions</div>
+                    <div class="stat">
+                      <span>7 Dec · accepted</span><b>−80 kcal</b>
+                    </div>
+                    <div class="stat">
+                      <span>30 Nov · rejected</span><b>+120 kcal</b>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <figcaption>
+              The weekly check-in: review the suggested targets, then accept or
+              reject them.
+            </figcaption>
+          </figure>
+        </section>
+
+        <!-- ================= Import ================= -->
+        <section class="feature flip" id="import">
+          <div>
+            <span class="eyebrow">Import, export and backups</span>
+            <h2>Your data comes in and goes out</h2>
+            <div class="table-wrap">
+              <table>
+                <tr>
+                  <th>MacroFactor</th>
+                  <td>
+                    Settings → Import. Upload the full export (.xlsx) and the
+                    food-log CSV, check and correct the preview, then confirm.
+                    This brings in weigh-ins, the food diary, profile, goals,
+                    past targets, MacroFactor's expenditure (for comparison),
+                    and recipes and custom foods. AI rebuilds recipe
+                    ingredients in the background while keeping MacroFactor's
+                    nutrition values.
+                  </td>
+                </tr>
+                <tr>
+                  <th>Export</th>
+                  <td>
+                    Settings → Export: a full JSON backup, personal data as
+                    JSON, or CSV tables in a ZIP.
+                  </td>
+                </tr>
+                <tr>
+                  <th>Personal import</th>
+                  <td>
+                    Copy chosen categories (diary, Library, weigh-ins, goals)
+                    into the account you're signed in to, even from a different
+                    account. Merging is the default, and any conflicts are shown
+                    for you to decide.
+                  </td>
+                </tr>
+                <tr>
+                  <th>Restore</th>
+                  <td>
+                    Restore a JSON backup into its original account, or into a
+                    brand-new database after a disaster.
+                  </td>
+                </tr>
+                <tr>
+                  <th>Scheduled backups</th>
+                  <td>
+                    <code>tracker-server backup</code> runs from cron or launchd
+                    while the server keeps running (see
+                    <a href="install.html#backups">Install → Backups</a>).
+                  </td>
+                </tr>
+              </table>
+            </div>
+            <p class="muted">
+              JSON backups contain sensitive health information. They don't
+              contain passwords, sessions or AI keys.
+            </p>
+          </div>
+          <figure class="figure stage">
+            <div class="terminal" style="max-width: 520px">
+              <div class="titlebar"><i></i><i></i><i></i></div>
+              <div class="lines">
+                <div class="line" style="--d: 0s">
+                  <span class="p">$</span> tracker-server backup \
+                </div>
+                <div class="line" style="--d: 0.4s">
+                  --database ~/macro-tracker/data/tracker.sqlite \
+                </div>
+                <div class="line" style="--d: 0.8s">
+                  --user-id single-user --output-dir ~/backups/macros
+                </div>
+                <div class="line dim" style="--d: 1.8s">
+                  Exporting a consistent snapshot…
+                </div>
+                <div class="line ok" style="--d: 2.8s">
+                  ✓ macro-tracker-20261217T030000Z.json
+                </div>
+                <div class="line" style="--d: 4s">&nbsp;</div>
+                <div class="line" style="--d: 4.4s">
+                  <span class="p">$</span> crontab -l
+                </div>
+                <div class="line dim" style="--d: 5s">
+                  # every night at 03:00, keep the files private
+                </div>
+                <div class="line" style="--d: 5.4s">
+                  0 3 * * * /usr/local/bin/tracker-server backup …
+                </div>
+              </div>
+            </div>
+          </figure>
+        </section>
+
+        <!-- ================= Accounts ================= -->
+        <section class="feature" id="accounts">
+          <div>
+            <span class="eyebrow">Accounts, administration and AI</span>
+            <h2>One server for the whole household</h2>
+            <ul>
+              <li>
+                <strong>Private accounts.</strong> Each person has their own
+                diary, weigh-ins, profile, programs and Library. There's no
+                public sign-up: an administrator creates each account with a
+                temporary password, which must be changed at first sign-in.
+              </li>
+              <li>
+                <strong>Settings → User</strong>: change your username or
+                password, or log out. Changing your password signs out your
+                other devices. Sign-ins last 30 days.
+              </li>
+              <li>
+                <strong>Sharing.</strong> Select foods or recipes and choose
+                Share. Each person you pick gets their own copy, including
+                ingredients and nested recipes, which they can edit freely.
+                Cookbook photos are only included if you tick the box.
+              </li>
+              <li>
+                <strong>Administration → Accounts</strong>: create accounts,
+                make or remove administrators, disable accounts, reset
+                passwords, export a user's data or remove their sign-in access.
+                The last administrator can't be removed.
+              </li>
+              <li>
+                <strong>Administration → AI</strong>: add keys for OpenAI,
+                Anthropic, Google Gemini or OpenRouter (several per provider,
+                with optional expiry dates). Choose a provider and model for
+                each task (label reading, food matching, describe, recipe
+                import) and a fallback model. Optional, time-limited request
+                logs help with debugging.
+              </li>
+              <li>
+                <strong>Locked out?</strong> On the server,
+                <code>tracker-server recover-admin</code> resets an
+                administrator's password from the terminal.
+              </li>
+            </ul>
+          </div>
+          <figure class="figure stage">
+            <div class="phone">
+              <div class="screen">
+                <div class="status-bar"><span>9:41</span><span>●●● ▮</span></div>
+                <div class="app-top"><h4>Administration</h4></div>
+                <div class="app-body">
+                  <div class="pills">
+                    <span class="on">Accounts</span><span>AI</span
+                    ><span>Tandoor</span><span>Restore</span>
+                  </div>
+                  <div class="m-card">
+                    <div class="result">
+                      <div>alex<small>Administrator · you</small></div>
+                    </div>
+                    <div class="result">
+                      <div>sam<small>User · active</small></div>
+                      <span style="color: var(--m-accent)">Manage</span>
+                    </div>
+                    <div class="result">
+                      <div>jordan<small>User · must change password</small></div>
+                      <span style="color: var(--m-accent)">Manage</span>
+                    </div>
+                  </div>
+                  <div class="m-card">
+                    <div class="group-label">AI task routing</div>
+                    <div class="result">
+                      <div>Describe<small>Anthropic · your model</small></div>
+                    </div>
+                    <div class="result">
+                      <div>Label parsing<small>Google Gemini · your model</small></div>
+                    </div>
+                    <div class="result">
+                      <div>Food classifier<small>OpenRouter · optional</small></div>
+                    </div>
+                    <div class="result">
+                      <div>Fallback<small>OpenAI · tried once on failure</small></div>
+                    </div>
+                  </div>
+                  <div class="m-button">
+                    <span class="primary">Create account</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <figcaption>
+              Administrators manage accounts and choose which AI model handles
+              each task.
+            </figcaption>
+          </figure>
+        </section>
+
+        <!-- ================= Appearance ================= -->
+        <section class="feature flip" id="appearance">
+          <div>
+            <span class="eyebrow">Appearance</span>
+            <h2>Light, dark or your own colours</h2>
+            <ul>
+              <li>
+                Choose <em>Light</em>, <em>Dark</em> or <em>System</em> with the
+                sun and moon button in Settings, or in Settings → Appearance.
+                This is set separately on each device.
+              </li>
+              <li>
+                <strong>Custom colour schemes</strong>: duplicate a built-in
+                scheme and edit its colours (backgrounds, accent, macro colours,
+                calorie tones, chart lines). Then choose which scheme light and
+                dark mode use. Schemes are saved to your account, so every
+                device gets them.
+              </li>
+              <li>
+                <kbd>⌘</kbd><kbd>Z</kbd> and <kbd>⌘</kbd><kbd>⇧</kbd><kbd>Z</kbd>
+                undo and redo your colour edits.
+              </li>
+            </ul>
+          </div>
+          <figure class="figure stage">
+            <div class="theme-demo">
+              <div class="phone">
+                <div class="screen">
+                  <div class="status-bar"><span>9:41</span><span>☀︎</span></div>
+                  <div class="app-top"><h4>Appearance</h4></div>
+                  <div class="app-body">
+                    <div class="m-card">
+                      <div class="group-label">Mode</div>
+                      <div class="segmented">
+                        <span class="on">Light</span><span>Dark</span
+                        ><span>System</span>
+                      </div>
+                    </div>
+                    <div class="m-card">
+                      <div class="group-label">Light scheme · Default</div>
+                      <div class="swatches">
+                        <i style="background: #c2410c"></i
+                        ><i style="background: #e5484d"></i
+                        ><i style="background: #d9a400"></i
+                        ><i style="background: #12a594"></i
+                        ><i style="background: #16a34a"></i
+                        ><i style="background: #a855f7"></i>
+                      </div>
+                    </div>
+                    <div class="m-card overview">
+                      <div class="gauge">
+                        <svg viewBox="0 0 110 74" aria-hidden="true">
+                          <path class="track" d="M10 64 A45 45 0 0 1 100 64" />
+                          <path class="fill" d="M10 64 A45 45 0 0 1 100 64" />
+                        </svg>
+                        <div class="num">740<small>kcal left</small></div>
+                      </div>
+                      <div class="bars">
+                        <div class="bar">
+                          <div><span>Protein</span><b>96 g</b></div>
+                          <i style="--w: 64%; --c: #e5484d"></i>
+                        </div>
+                        <div class="bar">
+                          <div><span>Carbs</span><b>150 g</b></div>
+                          <i style="--w: 65%; --c: #d9a400"></i>
+                        </div>
+                        <div class="bar">
+                          <div><span>Fat</span><b>48 g</b></div>
+                          <i style="--w: 69%; --c: #12a594"></i>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="phone night" aria-hidden="true">
+                <div class="screen dark">
+                  <div class="status-bar"><span>9:41</span><span>☾</span></div>
+                  <div class="app-top"><h4>Appearance</h4></div>
+                  <div class="app-body">
+                    <div class="m-card">
+                      <div class="group-label">Mode</div>
+                      <div class="segmented">
+                        <span>Light</span><span class="on">Dark</span
+                        ><span>System</span>
+                      </div>
+                    </div>
+                    <div class="m-card">
+                      <div class="group-label">Dark scheme · Midnight (custom)</div>
+                      <div class="swatches">
+                        <i style="background: #f26b2a"></i
+                        ><i style="background: #ff6b81"></i
+                        ><i style="background: #ffd166"></i
+                        ><i style="background: #2ec4b6"></i
+                        ><i style="background: #4ade80"></i
+                        ><i style="background: #c084fc"></i>
+                      </div>
+                    </div>
+                    <div class="m-card overview">
+                      <div class="gauge">
+                        <svg viewBox="0 0 110 74" aria-hidden="true">
+                          <path class="track" d="M10 64 A45 45 0 0 1 100 64" />
+                          <path class="fill" d="M10 64 A45 45 0 0 1 100 64" />
+                        </svg>
+                        <div class="num">740<small>kcal left</small></div>
+                      </div>
+                      <div class="bars">
+                        <div class="bar">
+                          <div><span>Protein</span><b>96 g</b></div>
+                          <i style="--w: 64%; --c: #ff6b81"></i>
+                        </div>
+                        <div class="bar">
+                          <div><span>Carbs</span><b>150 g</b></div>
+                          <i style="--w: 65%; --c: #ffd166"></i>
+                        </div>
+                        <div class="bar">
+                          <div><span>Fat</span><b>48 g</b></div>
+                          <i style="--w: 69%; --c: #2ec4b6"></i>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <figcaption>Light mode, then dark mode with a custom scheme.</figcaption>
+          </figure>
+        </section>
+
+        <!-- ================= Shortcuts ================= -->
+        <section class="feature" id="shortcuts">
+          <div>
+            <span class="eyebrow">Keyboard shortcuts</span>
+            <h2>Fast on a laptop</h2>
+            <p>
+              Press <kbd>?</kbd> on any page to list its shortcuts. On wide
+              screens with a mouse or trackpad, the Add menu shows each item's
+              key.
+            </p>
+            <div class="table-wrap">
+              <table>
+                <tr>
+                  <th>Everywhere</th>
+                  <td>
+                    <kbd>⌘</kbd><kbd>K</kbd> command palette (every page and
+                    action; <kbd>↑</kbd><kbd>↓</kbd>, <kbd>Enter</kbd>,
+                    <kbd>Esc</kbd>) · <kbd>G</kbd> then
+                    <kbd>D</kbd>/<kbd>P</kbd>/<kbd>O</kbd>/<kbd>L</kbd>/<kbd>S</kbd>/<kbd>T</kbd>
+                    goes to Diary, Progress, Goals, Library, Settings or
+                    Tutorials
+                  </td>
+                </tr>
+                <tr>
+                  <th>Diary</th>
+                  <td>
+                    <kbd>A</kbd> search · <kbd>D</kbd> describe ·
+                    <kbd>B</kbd> barcode · <kbd>F</kbd> custom food ·
+                    <kbd>L</kbd> label scan · <kbd>R</kbd> recipe ·
+                    <kbd>W</kbd> weigh-in · <kbd>T</kbd> today ·
+                    <kbd>←</kbd><kbd>→</kbd> previous or next day
+                  </td>
+                </tr>
+                <tr>
+                  <th>Progress</th>
+                  <td>
+                    <kbd>O</kbd> <kbd>W</kbd> <kbd>E</kbd> <kbd>C</kbd>
+                    <kbd>M</kbd> switch charts · <kbd>1</kbd>–<kbd>7</kbd> 1W
+                    to All time · <kbd>T</kbd> today
+                  </td>
+                </tr>
+              </table>
+            </div>
+          </div>
+          <figure class="figure stage">
+            <div style="width: 100%; max-width: 500px">
+              <div class="keys-demo" aria-hidden="true">
+                <kbd>⌘</kbd><kbd>K</kbd>
+              </div>
+              <div class="palette-demo">
+                <div class="titlebar"><i></i><i></i><i></i></div>
+                <div class="query">
+                  🔍 <span class="typed">weigh </span>
+                </div>
+                <ul>
+                  <li>Add weigh-in <span>W</span></li>
+                  <li>Weight report <span>Progress</span></li>
+                  <li>Weekly check-in <span>Goals</span></li>
+                </ul>
+              </div>
+            </div>
+          </figure>
+        </section>
+
+        <!-- ================= Apps ================= -->
+        <section class="feature flip" id="apps">
+          <div>
+            <span class="eyebrow">Apps</span>
+            <h2>On the home screen, Dock or app drawer</h2>
+            <ul>
+              <li>
+                <strong>Web app (iPhone, Android, desktop):</strong> open your
+                server's address and use <em>Add to Home Screen</em> or
+                <em>Install</em>. It opens full screen with its own icon.
+              </li>
+              <li>
+                <strong>macOS app</strong> <span class="tag beta">in progress</span>:
+                a Tauri app that connects to your server's address, entered
+                on first launch. Install and update it with Homebrew
+                (<code>brew install --cask arnold-c/tap/macro-tracker</code>).
+                Sign-in persists and the web app updates without rebuilding.
+              </li>
+              <li>
+                <strong>Android app</strong> <span class="tag beta">in progress</span>:
+                the same app plus a native barcode scanner, installed from an
+                APK file or kept updated with Obtainium. Scan the QR code in
+                your server's <em>Settings → App</em> to connect it.
+              </li>
+              <li>
+                <strong>iPhone app and widgets</strong>
+                <span class="tag soon">planned</span>: a home-screen widget with
+                today's calories, macros and trend weight.
+              </li>
+            </ul>
+            <p>
+              All of these need to reach your server, so connect them first
+              with the <a href="hosting.html#devices">devices guide</a>.
+            </p>
+          </div>
+          <figure class="figure stage">
+            <div class="phone">
+              <div class="screen">
+                <div class="home" style="padding-top: 80px">
+                  <span class="app"><i></i>Photos</span
+                  ><span class="app"><i></i>Camera</span
+                  ><span class="app"><i></i>Maps</span
+                  ><span class="app"><i></i>Tailscale</span
+                  ><span class="app"><i></i>Music</span
+                  ><span class="app"><i></i>Notes</span
+                  ><span class="app new"><i></i>Macros</span
+                  ><span class="app"><i></i>Settings</span>
+                </div>
+              </div>
+            </div>
+            <figcaption>Macro Tracker installed on the home screen.</figcaption>
+          </figure>
+        </section>
+      </main>
+    </div>
+
+    <footer class="site-footer">
+      <div class="inner">
+        <span>Macro Tracker: a self-hosted food, weight and expenditure tracker.</span>
+        <span
+          ><a href="./">Overview</a> · <a href="install.html">Install</a> ·
+          <a href="hosting.html">Hosting &amp; devices</a></span
+        >
+      </div>
+    </footer>
+  </body>
+</html>

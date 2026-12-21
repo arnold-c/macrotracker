@@ -1,0 +1,12 @@
+// Cloudflare Workers static-assets site: no Worker script, just files.
+// Deploy from this directory with `npx wrangler deploy` (see README.md).
+{
+  "name": "macro-tracker-guide",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    // /features serves features.html; /features.html redirects to /features.
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

@@ -19,15 +19,38 @@ Decision: ADR 0011. Setup and build steps: `docs/tauri-app.md`.
       button and the camera permission prompt.
 - [x] `android init` output stays uncommitted; changes live in
       `apps/tauri/android/` and `just` copies them in (so far the
-      `MainActivity` that passes the status bar height as `--safe-top`).
-- [ ] Release signing key (debug-signed APKs are fine for sideloading).
+      `MainActivity` that passes the status bar height as `--safe-top`,
+      and release signing).
+- [x] Release signing and GitHub releases for Obtainium:
+      `just app_android_keystore` and `just app_android_release`.
+- [ ] First signed release: create and back up the keystore, publish
+      v0.1.0, then install it with Obtainium and update it to a second
+      release on the phone.
+- [x] macOS releases: `.github/workflows/release-macos.yml` builds the
+      universal ad-hoc-signed `.dmg` and updates the Homebrew cask in
+      `arnold-c/homebrew-tap`.
+- [ ] First macOS release: check the workflow run, then
+      `brew install --cask arnold-c/tap/macro-tracker` and Open Anyway.
+      Homebrew and Obtainium need public release assets (the repository
+      is private).
+
+## Stage 1b – server chosen in the app (ADR 0013)
+
+- [x] Setup page asks for the server (typed, or QR scan on mobile),
+      checks it is reachable and saves it; `TRACKER_APP_URL` is an
+      optional built-in default, left empty in releases.
+- [x] Settings → App shows the server's origin and QR code, and offers
+      Change server inside the app.
+- [ ] Verify on Android and macOS: first-launch setup, QR scan, Retry
+      when Tailscale is off, Change server, and a built-in-server build.
 
 ## Stage 2 – shell polish
 
 - [ ] Open other origins (recipe sources, Open Food Facts) in the system
       browser instead of the app window.
 - [ ] A local "cannot reach server" page with retry, instead of the
-      webview's error page.
+      webview's error page (done at launch by the setup page; still
+      missing when the server is lost while open).
 - [ ] Downloads (exports, backups) save to a user-visible folder.
 
 ## Stage 3 – iOS and widgets (plan milestone 7)

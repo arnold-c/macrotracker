@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Macro Tracker · Self-hosted food and weight tracking</title>
+    <meta
+      name="description"
+      content="A self-hosted MacroFactor replacement: log food, track trend weight, estimate expenditure and get weekly targets, privately on your own server."
+    />
+    <link rel="icon" href="img/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="inner">
+        <a class="brand" href="./"
+          ><span class="brand-mark" aria-hidden="true"></span>Macro Tracker</a
+        >
+        <nav class="site-nav" aria-label="Guide">
+          <a href="./" aria-current="page">Overview</a>
+          <a href="features.html">Features</a>
+          <a href="install.html">Install</a>
+          <a href="hosting.html">Hosting &amp; devices</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <div class="wrap hero">
+        <div>
+          <span class="eyebrow">Self-hosted nutrition tracking</span>
+          <h1>Your food diary, on your server, on every device.</h1>
+          <p class="lead">
+            Macro Tracker is a self-hosted replacement for MacroFactor. Log
+            food by searching, scanning a barcode, photographing a label or
+            just describing what you ate. It tracks your trend weight,
+            estimates how many calories you burn and suggests new calorie and
+            macro targets each week.
+          </p>
+          <p class="muted">
+            The whole app is one Rust program and one SQLite file on a computer
+            you own, such as a Mac mini. You open it privately from your laptop
+            and phone, and your data never goes through anyone else's cloud.
+          </p>
+          <div class="actions">
+            <a class="button" href="features.html">Tour the features →</a>
+            <a class="button ghost" href="install.html">Install it</a>
+            <a class="button ghost" href="hosting.html">Connect your devices</a>
+          </div>
+        </div>
+
+        <figure class="stage figure" aria-label="The Diary on a phone">
+          <div class="phone">
+            <div class="screen">
+              <div class="status-bar"><span>9:41</span><span>●●● ▮</span></div>
+              <div class="app-top">
+                <h4>Diary</h4>
+                <span style="color: var(--m-soft)">Thu 17 Dec</span>
+              </div>
+              <div class="app-body">
+                <div class="week">
+                  <span>Mon<b>14</b></span><span>Tue<b>15</b></span
+                  ><span>Wed<b>16</b></span><span class="on">Thu<b>17</b></span
+                  ><span>Fri<b>18</b></span><span>Sat<b>19</b></span
+                  ><span>Sun<b>20</b></span>
+                </div>
+                <div class="m-card overview">
+                  <div class="gauge">
+                    <svg viewBox="0 0 110 74" aria-hidden="true">
+                      <path class="track" d="M10 64 A45 45 0 0 1 100 64" />
+                      <path class="fill" d="M10 64 A45 45 0 0 1 100 64" />
+                    </svg>
+                    <div class="num">740<small>kcal left</small></div>
+                  </div>
+                  <div class="bars">
+                    <div class="bar">
+                      <div><span>Protein</span><b>96 / 150 g</b></div>
+                      <i style="--w: 64%; --c: #e5484d"></i>
+                    </div>
+                    <div class="bar">
+                      <div><span>Carbs</span><b>150 / 230 g</b></div>
+                      <i style="--w: 65%; --c: #d9a400; --d: 0.15s"></i>
+                    </div>
+                    <div class="bar">
+                      <div><span>Fat</span><b>48 / 70 g</b></div>
+                      <i style="--w: 69%; --c: #12a594; --d: 0.3s"></i>
+                    </div>
+                  </div>
+                </div>
+                <div class="hour">
+                  <header>
+                    <strong>8 AM</strong><span>385 kcal · P 24 C 52 F 8</span>
+                  </header>
+                  <div class="entry">
+                    <div>
+                      Greek yogurt, plain 2%<small>175 g · Liberté</small>
+                    </div>
+                    <span class="kcal">170</span>
+                  </div>
+                  <div class="entry">
+                    <div>Banana, raw<small>1 medium (118 g)</small></div>
+                    <span class="kcal">105</span>
+                  </div>
+                  <div class="entry">
+                    <div>Granola<small>30 g · custom food</small></div>
+                    <span class="kcal">110</span>
+                  </div>
+                </div>
+                <div class="hour">
+                  <header>
+                    <strong>12 PM</strong><span>675 kcal · P 48 C 70 F 20</span>
+                  </header>
+                  <div class="entry">
+                    <div>Chicken burrito bowl<small>Recipe · 1 serving</small></div>
+                    <span class="kcal">640</span>
+                  </div>
+                  <div class="entry">
+                    <div>Sparkling water<small>1 can (355 mL)</small></div>
+                    <span class="kcal">0</span>
+                  </div>
+                </div>
+              </div>
+              <div class="tabbar" aria-hidden="true">
+                <span class="active"></span><span></span><span class="add"></span
+                ><span></span><span></span>
+              </div>
+            </div>
+          </div>
+          <figcaption>
+            The Diary: calories left in the arch, macro bars beside it and
+            entries grouped by hour.
+          </figcaption>
+        </figure>
+      </div>
+
+      <section class="wrap block">
+        <span class="eyebrow">What it does</span>
+        <h2>Everything MacroFactor did, on your own server</h2>
+        <p class="lead">
+          Each card links to a step-by-step walkthrough of that feature.
+        </p>
+        <div class="grid">
+          <a class="card" href="features.html#diary">
+            <div class="icon-badge">📓</div>
+            <h3>Hour-by-hour diary</h3>
+            <p class="muted">
+              A timeline of the day with calories and macros left. Hold and drag
+              entries to move them, or copy and queue them.
+            </p>
+          </a>
+          <a class="card" href="features.html#adding">
+            <div class="icon-badge">🔎</div>
+            <h3>Fast food search</h3>
+            <p class="muted">
+              Canadian (CNF), USDA and Open Food Facts data, ranked by what you
+              usually eat at that time of day.
+            </p>
+          </a>
+          <a class="card" href="features.html#barcode">
+            <div class="icon-badge">▥</div>
+            <h3>Barcode and label scan</h3>
+            <p class="muted">
+              Scan a barcode with the phone camera. If the barcode is unknown,
+              photograph the Nutrition Facts label to create the food.
+            </p>
+          </a>
+          <a class="card" href="features.html#describe">
+            <div class="icon-badge">✨</div>
+            <h3>Describe with AI</h3>
+            <p class="muted">
+              Type or dictate "two eggs and a slice of sourdough". You check
+              every suggested match before anything is logged.
+            </p>
+          </a>
+          <a class="card" href="features.html#recipes">
+            <div class="icon-badge">🥘</div>
+            <h3>Recipes</h3>
+            <p class="muted">
+              Build recipes by hand, import them from a web link, a cookbook
+              photo or your Tandoor server, or make one from diary entries.
+            </p>
+          </a>
+          <a class="card" href="features.html#weight">
+            <div class="icon-badge">⚖️</div>
+            <h3>Trend weight</h3>
+            <p class="muted">
+              Daily weigh-ins are smoothed into a trend line, so a salty dinner
+              doesn't look like fat gain.
+            </p>
+          </a>
+          <a class="card" href="features.html#expenditure">
+            <div class="icon-badge">🔥</div>
+            <h3>Estimated expenditure</h3>
+            <p class="muted">
+              Your daily calorie burn is estimated from what you ate and how
+              your weight changed, shown with uncertainty bands.
+            </p>
+          </a>
+          <a class="card" href="features.html#goals">
+            <div class="icon-badge">🎯</div>
+            <h3>Programs and check-ins</h3>
+            <p class="muted">
+              Set a goal rate. Each week the check-in suggests new calorie and
+              macro targets, which you accept or reject.
+            </p>
+          </a>
+          <a class="card" href="features.html#import">
+            <div class="icon-badge">⇄</div>
+            <h3>Import, export, back up</h3>
+            <p class="muted">
+              Bring your MacroFactor history with you. Export JSON or CSV at any
+              time, and schedule automatic backups.
+            </p>
+          </a>
+          <a class="card" href="features.html#accounts">
+            <div class="icon-badge">👥</div>
+            <h3>Accounts and sharing</h3>
+            <p class="muted">
+              Every person gets a private account. Send each other copies of
+              foods and recipes, which you can then edit independently.
+            </p>
+          </a>
+          <a class="card" href="features.html#appearance">
+            <div class="icon-badge">🌓</div>
+            <h3>Light, dark and your colours</h3>
+            <p class="muted">
+              Choose light, dark or follow the system. Create your own colour
+              schemes, which follow your account to every device.
+            </p>
+          </a>
+          <a class="card" href="features.html#shortcuts">
+            <div class="icon-badge">⌘</div>
+            <h3>Keyboard first on desktop</h3>
+            <p class="muted">
+              Single-key shortcuts and a ⌘K command palette for every page and
+              action.
+            </p>
+          </a>
+        </div>
+      </section>
+
+      <section class="wrap block">
+        <span class="eyebrow">Getting started</span>
+        <h2>Three steps from source code to your phone</h2>
+        <div class="grid">
+          <a class="card" href="install.html">
+            <div class="icon-badge">1</div>
+            <h3>Install on a home server</h3>
+            <p class="muted">
+              Build the server on a Mac mini (or any always-on Mac or Linux
+              machine), load the food databases and create your administrator
+              account.
+            </p>
+          </a>
+          <a class="card" href="hosting.html#network">
+            <div class="icon-badge">2</div>
+            <h3>Put it on your private network</h3>
+            <p class="muted">
+              Tailscale gives the server a private HTTPS address that only your
+              own devices can reach. Using your own domain is optional.
+            </p>
+          </a>
+          <a class="card" href="hosting.html#devices">
+            <div class="icon-badge">3</div>
+            <h3>Open it on laptop and phone</h3>
+            <p class="muted">
+              Sign in from any browser and add it to your home screen. There are
+              also macOS and Android apps.
+            </p>
+          </a>
+        </div>
+      </section>
+
+      <section class="wrap block narrow">
+        <span class="eyebrow">Under the hood</span>
+        <h2>Small, private and yours</h2>
+        <div class="table-wrap">
+          <table>
+            <tr>
+              <th>Server</th>
+              <td>
+                Rust (axum). The web app is built into the binary, so there is
+                one file to run.
+              </td>
+            </tr>
+            <tr>
+              <th>Data</th>
+              <td>
+                One SQLite file. Personal backups are JSON, and a whole-instance
+                backup is just a copy of that file.
+              </td>
+            </tr>
+            <tr>
+              <th>Web app</th>
+              <td>
+                SvelteKit and mobile first. It can be installed to the home
+                screen as a web app.
+              </td>
+            </tr>
+            <tr>
+              <th>Native apps</th>
+              <td>
+                Tauri apps for macOS and Android load your server's web app.
+                Android adds a native barcode scanner.
+                <span class="tag beta">in progress</span>
+              </td>
+            </tr>
+            <tr>
+              <th>Food data</th>
+              <td>
+                Canadian Nutrient File, USDA FoodData Central and Open Food
+                Facts, all stored locally, with live Open Food Facts lookups for
+                barcodes it doesn't have.
+              </td>
+            </tr>
+            <tr>
+              <th>AI</th>
+              <td>
+                Optional. You use your own OpenAI, Anthropic, Google Gemini or
+                OpenRouter key, and an administrator picks the model for each
+                task.
+              </td>
+            </tr>
+          </table>
+        </div>
+        <div class="callout">
+          <strong>What's still being worked on</strong>
+          <p>
+            Passkeys, an iPhone app with widgets, offline logging and permanent
+            account deletion are planned. The expenditure model works but is
+            <em>not yet calibrated</em>, so treat its uncertainty bands as a
+            guide rather than exact probabilities.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="inner">
+        <span>Macro Tracker: a self-hosted food, weight and expenditure tracker.</span>
+        <span
+          ><a href="features.html">Features</a> ·
+          <a href="install.html">Install</a> ·
+          <a href="hosting.html">Hosting &amp; devices</a></span
+        >
+      </div>
+    </footer>
+  </body>
+</html>

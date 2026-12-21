@@ -70,6 +70,14 @@ it('offers light/dark mode and colour scheme editing under Appearance', () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it('shows the server address for connecting the apps under App', () => {
+  const body = view('/settings/app', false);
+  expect(body).toContain('aria-label="App connection"');
+  expect(body).toContain('https://tracker.test');
+  // Browsers are not the app shell, so they cannot change its server.
+  expect(body).not.toContain('Change server');
+});
+
 it('keeps personal import available without administrative UI', () => {
   const body = view('/settings/import', false);
   expect(body).toContain('Import MacroFactor history');

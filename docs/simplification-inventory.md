@@ -2,8 +2,8 @@
 
 Current ownership map after backend/frontend simplification; initial validation
 figures below are explicitly historical.
-This is a navigation/audit appendix to [the execution plan](../plan-codebase-simplification.md),
-not a new API contract. Paths below have the `/api/v1` prefix. No route is
+It began as an appendix to the completed simplification plan (since removed;
+see the revision history) and is not a new API contract. Paths below have the `/api/v1` prefix. No route is
 approved for removal merely because it has no browser caller.
 
 ## HTTP paths and browser consumers
@@ -73,8 +73,11 @@ from the personal request extractor. Embedded web fallback is feature-gated.
 
 ## CLI and maintenance entry points
 
-- `tracker-import catalogue <data-dir> <database> [--allow-existing]`: CNF,
-  FDC Foundation/SR Legacy/FNDDS/Branded, then Canada/US OFF CSV or gzip.
+- `tracker-import catalogue [<data-dir>] <database> [--allow-existing]
+  [--cnf DIR] [--fdc-foundation|--fdc-sr-legacy|--fdc-fndds|--fdc-branded DIR]
+  [--off FILE]`: CNF, FDC Foundation/SR Legacy/FNDDS/Branded, then Canada/US
+  OFF CSV or gzip, each only if downloaded (missing ones are reported and
+  skipped). Path options win over the data-directory layout and must exist.
   Never deletes files; conservatively refuses any owner row without opt-in.
 - `tracker-import macrofactor <export.xlsx> <database> <user-id>`.
 - `tracker-import macrofactor-food-log <export.csv> <database> <user-id> <IANA-zone>`.
@@ -153,7 +156,7 @@ separate from formatting; it does not fulfill later interaction-test extraction.
 - `crates/db/src/lib.rs`: schema/opening plus feature queries; schema migrations
   in `schema.rs`. Program repair remains upgrade/recovery-only.
 - `crates/import/src/lib.rs`: external data adapters; `src/main.rs` owns CLI
-  dispatch. `catalogue.rs` owns catalogue ordering and safety checks.
+  dispatch. `catalogue.rs` owns catalogue order, locations and safety checks.
   `off.rs` owns transport-independent field normalization for CSV and HTTP;
   presentation policy preserves their distinct unnamed-serving labels.
 - `crates/server/src/main.rs`: startup/maintenance/launcher and declarations;
@@ -201,8 +204,8 @@ and real-device/browser checks remain open. After the formatter sandbox
 update, targeted embedded validation was attempted with
 `cargo test -p tracker-server --features web serves_embedded_web_and_rejects_unknown_api_paths`;
 cold Linux compilation timed out after 600 seconds without running tests.
-This attempt is not a pass. Subsequent default watcher evidence is recorded
-in the simplification plan's second checkpoint.
+This attempt is not a pass. Subsequent default watcher evidence was recorded
+in the (removed) simplification plan's second checkpoint.
 
 Entry points: `main.rs` owns startup/maintenance/launcher only;
 `application.rs` composes feature routes, `application_tests.rs` checks
