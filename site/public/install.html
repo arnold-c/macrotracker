@@ -165,8 +165,10 @@ cargo build --release -p tracker-import</pre>
               <h3>Load the food databases <span class="tag">recommended</span></h3>
               <p>
                 Searching and barcode scanning use local copies of public food
-                databases. Download them into a <code>data/</code> folder (it's
-                ignored by version control) laid out like this:
+                databases. Download the ones you want into a
+                <code>data/</code> folder (it's ignored by version control)
+                laid out like this. Each source is optional: leave out any you
+                don't need, such as the large Open Food Facts file.
               </p>
               <div class="code">
                 <pre>data/
@@ -214,7 +216,7 @@ cargo build --release -p tracker-import</pre>
                   </tr>
                 </table>
               </div>
-              <p>Then import everything into a new database:</p>
+              <p>Then import whatever you downloaded into a new database:</p>
               <div class="code">
                 <pre>./target/release/tracker-import catalogue data data/tracker.sqlite</pre>
               </div>
@@ -225,9 +227,17 @@ cargo build --release -p tracker-import</pre>
                   accounts, so your personal data can't be touched by
                   accident. To refresh the catalogue later, add
                   <code>--allow-existing</code> (back up first). Re-imports
-                  skip foods that are already there.
+                  skip foods that are already there, so you can add a source
+                  you skipped by downloading it and running the command
+                  again.
                 </p>
               </div>
+              <p class="muted">
+                The importer lists each source as imported or "not
+                downloaded". A source whose folder exists but is incomplete
+                stops the import with an error naming it; sources before it
+                stay imported.
+              </p>
               <p class="muted">
                 Skipping this step? The app still works: barcodes fall back to
                 live Open Food Facts lookups, and you can create custom foods.

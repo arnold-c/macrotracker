@@ -74,7 +74,8 @@ from the personal request extractor. Embedded web fallback is feature-gated.
 ## CLI and maintenance entry points
 
 - `tracker-import catalogue <data-dir> <database> [--allow-existing]`: CNF,
-  FDC Foundation/SR Legacy/FNDDS/Branded, then Canada/US OFF CSV or gzip.
+  FDC Foundation/SR Legacy/FNDDS/Branded, then Canada/US OFF CSV or gzip,
+  each only if downloaded (missing ones are reported and skipped).
   Never deletes files; conservatively refuses any owner row without opt-in.
 - `tracker-import macrofactor <export.xlsx> <database> <user-id>`.
 - `tracker-import macrofactor-food-log <export.csv> <database> <user-id> <IANA-zone>`.

@@ -2,6 +2,8 @@
 
 use std::{error::Error, path::Path};
 
+use tracker_import::catalogue::Outcome;
+
 fn run(args: &[String]) -> Result<String, Box<dyn Error>> {
     match args {
         [command, data, database] if command == "catalogue" => {
@@ -55,11 +57,28 @@ fn import_catalogue(
     let mut conn = tracker_db::open(database)?;
     let results = tracker_import::catalogue::import(&mut conn, Path::new(data), allow_existing)
         .map_err(|error| -> Box<dyn Error> { error })?;
-    Ok(results
-        .into_iter()
-        .map(|(name, stats)| format!("{name}: {} added, {} skipped", stats.added, stats.skipped))
-        .collect::<Vec<_>>()
-        .join("\n"))
+    Ok(catalogue_report(&results))
+}
+
+fn catalogue_report(results: &[(&str, Outcome)]) -> String {
+    let mut lines: Vec<_> = results
+        .iter()
+        .map(|(name, outcome)| match outcome {
+            Outcome::Imported(stats) => {
+                format!("{name}: {} added, {} skipped", stats.added, stats.skipped)
+            }
+            Outcome::Missing(path) => {
+                format!("{name}: not downloaded ({} not found)", path.display())
+            }
+        })
+        .collect();
+    if results
+        .iter()
+        .all(|(_, outcome)| matches!(outcome, Outcome::Missing(_)))
+    {
+        lines.push("No catalogues found: search will only find custom foods, recipes and cached barcode lookups.".into());
+    }
+    lines.join("\n")
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -133,6 +152,24 @@ mod tests {
             .unwrap();
         assert_eq!(tables, 1);
         assert!(tracker_db::has_personal_data(&conn).unwrap());
+    }
+
+    #[test]
+    fn catalogue_report_lists_skipped_sources() {
+        let stats = tracker_import::ImportStats {
+            added: 3,
+            skipped: 1,
+        };
+        let report = catalogue_report(&[
+            ("cnf", Outcome::Imported(stats)),
+            ("off", Outcome::Missing("data/off/products.csv.gz".into())),
+        ]);
+        assert_eq!(
+            report,
+            "cnf: 3 added, 1 skipped\noff: not downloaded (data/off/products.csv.gz not found)"
+        );
+        let report = catalogue_report(&[("cnf", Outcome::Missing("data/cnf".into()))]);
+        assert!(report.ends_with("cached barcode lookups."), "{report}");
     }
 
     #[test]
