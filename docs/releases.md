@@ -136,3 +136,32 @@ The first install creates `server.env` (mode 600) with
 `TRACKER_DATABASE` and `TRACKER_LISTEN` set and the other settings
 commented out. Upgrades keep it. Set `MACRO_TRACKER_CONFIG` to use
 another settings file.
+
+To take secrets from a password manager or the keychain rather than
+`server.env`, add an executable launch hook at
+`$(brew --prefix)/etc/macro-tracker/launch`, or point
+`MACRO_TRACKER_LAUNCH` (which may be set in `server.env`) at one. The
+wrapper loads `server.env`, then starts the server as
+`launch /path/to/tracker-server`. The hook sets its variables and ends
+with `exec "$@"`, so they override `server.env`. Maintenance commands
+such as `backup` skip it, and a hook that is not executable stops
+startup. `brew services` puts Homebrew's `bin` on `PATH`, so hooks can
+call tools that Homebrew installed. For example:
+
+```sh
+#!/bin/sh
+# Proton Pass: secrets.env holds pass:// references.
+exec pass-cli run --env-file "$(brew --prefix)/etc/macro-tracker/secrets.env" -- "$@"
+```
+
+```sh
+#!/bin/sh
+# macOS keychain: security add-generic-password -s macro-tracker-ai -a "$USER" -w
+TRACKER_AI_API_KEY="$(security find-generic-password -s macro-tracker-ai -w)" || exit 1
+export TRACKER_AI_API_KEY
+exec "$@"
+```
+
+With an AI vault, keys come from the vault, so supply
+`TRACKER_AI_VAULT_KEY` from the hook instead of `TRACKER_AI_API_KEY`
+(ADR 0006). Restart the service after changing the hook.

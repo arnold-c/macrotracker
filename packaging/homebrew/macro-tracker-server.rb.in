@@ -37,7 +37,10 @@ class MacroTrackerServer < Formula
   def install
     bin.install "tracker-server", "tracker-import"
     # Loads the settings file, then runs the server (or a maintenance
-    # command such as `backup`) from the data directory.
+    # command such as `backup`) from the data directory. An executable
+    # launch hook, if present, starts the server so that it can add
+    # secrets from a password manager or keychain; it must end with
+    # `exec "$@"`. Maintenance commands bypass it.
     (bin/"macro-tracker-server").write <<~SH
       #!/bin/sh
       set -eu
@@ -51,6 +54,14 @@ class MacroTrackerServer < Formula
       set +a
       mkdir -p "#{var}/macro-tracker"
       cd "#{var}/macro-tracker"
+      launch="${MACRO_TRACKER_LAUNCH:-#{etc}/macro-tracker/launch}"
+      if [ "$#" -eq 0 ] && { [ -n "${MACRO_TRACKER_LAUNCH:-}" ] || [ -e "$launch" ]; }; then
+        if [ ! -x "$launch" ]; then
+          echo "macro-tracker-server: cannot run launch hook $launch" >&2
+          exit 1
+        fi
+        exec "$launch" "#{opt_bin}/tracker-server"
+      fi
       exec "#{opt_bin}/tracker-server" "$@"
     SH
     chmod 0755, bin/"macro-tracker-server"
@@ -97,6 +108,10 @@ class MacroTrackerServer < Formula
       It listens on 127.0.0.1:3000. Put HTTPS in front of it, for example:
         tailscale serve --bg 3000
 
+      To take secrets from a password manager or the keychain instead of
+      server.env, add an executable launch hook that ends with exec "$@":
+        #{etc}/macro-tracker/launch
+
       Data: #{var}/macro-tracker
       Log:  #{var}/log/macro-tracker-server.log
       Food catalogue: tracker-import catalogue (see the install guide).
@@ -107,6 +122,8 @@ class MacroTrackerServer < Formula
     run opt_bin/"macro-tracker-server"
     keep_alive true
     working_dir var/"macro-tracker"
+    # Lets a launch hook find Homebrew-installed tools.
+    environment_variables PATH: std_service_path_env
     log_path var/"log/macro-tracker-server.log"
     error_log_path var/"log/macro-tracker-server.log"
   end
