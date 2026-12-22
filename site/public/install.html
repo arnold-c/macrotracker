@@ -500,6 +500,19 @@ tracker-server</pre>
                 secrets can be references to your vault rather than plain
                 text.
               </p>
+              <p class="muted">
+                With Homebrew, an executable
+                <code>$(brew --prefix)/etc/macro-tracker/launch</code>
+                script starts the server instead, after loading
+                <code>server.env</code>. It can add secrets from a password
+                manager or the macOS keychain, and must end with
+                <code>exec "$@"</code>. For example:
+              </p>
+              <div class="code">
+                <span class="label">$(brew --prefix)/etc/macro-tracker/launch</span>
+                <pre>#!/bin/sh
+exec pass-cli run --env-file "$(brew --prefix)/etc/macro-tracker/secrets.env" -- "$@"</pre>
+              </div>
             </li>
 
             <li>
